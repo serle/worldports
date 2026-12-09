@@ -57,4 +57,6 @@ fn a_release_names_its_version_only_by_digits() {
     assert_eq!(KernelVersion::of_release(".7"), None);
     assert_eq!(KernelVersion::of_release("7.1.3"), Some(KernelVersion::new(7, 1)));
     assert_eq!(KernelVersion::of_release("12.04"), Some(KernelVersion::new(12, 4)));
+    let v = KernelVersion::new(7, 12);
+    assert_eq!((v.major(), v.minor(), v.to_string()), (7, 12, "7.12".to_owned()));
 }

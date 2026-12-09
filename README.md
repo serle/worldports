@@ -1,7 +1,8 @@
 # worldports
 
 One value, `World`, that carries every door from a program to the outside world: the real one in
-production, at zero cost, and any substitute in a test. For Linux 7.0 or later.
+production, at zero cost, and any substitute in a test. For
+[Linux 7.0 or later](https://github.com/serle/worldports/blob/main/crates/worldports/README.md#platform).
 
 > **Status: experimental.** worldports is under active development, and its API changes often.
 > Expect breaking changes in any 0.x release until 1.0.

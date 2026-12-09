@@ -49,6 +49,8 @@ fn malformed_and_out_of_range_text_is_refused_by_kind() {
         "2026-12-09T14x30:00Z",
         "2026-12-09T14:30x00Z",
         "2026-12-0aT14:30:00Z",
+        "202a-12-09T14:30:00Z",
+        "2026-12-09T14:1a:00Z",
     ] {
         assert_eq!(Timestamp::parse_rfc3339(bad), Err(ParseTimestampError::Shape), "{bad:?}");
     }
@@ -113,6 +115,7 @@ fn display_writes_the_calendar_date() {
     ] {
         let t = Timestamp::from_nanos(secs * 1_000_000_000);
         assert_eq!(t.to_string(), text);
+        assert_eq!(format!("{t:?}"), text);
         assert_eq!(Timestamp::parse_rfc3339(text), Ok(t));
     }
 }
@@ -179,6 +182,9 @@ mod manual {
         other.advance_to(Timestamp::EPOCH);
         assert_eq!(clock.now().to_string(), "2026-12-09T14:31:30Z");
         assert_eq!(format!("{clock:?}"), "ManualClock(2026-12-09T14:31:30Z)");
+        let joined = clock.spawn(|| ());
+        assert!(format!("{joined:?}").starts_with("ClockJoin { thread: ThreadId("), "{joined:?}");
+        joined.join();
     }
 
     #[test]

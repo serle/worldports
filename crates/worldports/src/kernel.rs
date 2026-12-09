@@ -25,6 +25,10 @@ pub struct KernelVersion {
 impl KernelVersion {
     /// The oldest kernel worldports runs on: Linux 7.0. Every mainline feature up to it is
     /// assumed, never probed.
+    ///
+    /// The platform is a scoping choice, not a need of the current calls: one OS at one recent
+    /// kernel means no per-feature probes, fallbacks or per-OS branches, and both limits may be
+    /// relaxed once the design settles.
     pub const REQUIRED: Self = Self::new(7, 0);
 
     /// Returns the version `major.minor`.

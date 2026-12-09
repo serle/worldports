@@ -5,12 +5,15 @@
 use core::{
     cell::Cell,
     future::Future,
-    pin::pin,
+    pin::{Pin, pin},
     task::{Context, Poll, Waker},
     time::Duration,
 };
 use std::{
-    sync::{Arc, PoisonError},
+    sync::{
+        Arc, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
     task::Wake,
     thread,
     time::Instant,
@@ -88,10 +91,20 @@ fn a_deadline_is_fixed_in_real_time_when_it_is_set() {
     assert!(start.elapsed() < Duration::from_secs(60));
 }
 
-/// Polls a sleep once, so it registers with the timer thread, then drops it.
-fn register_then_drop(f: impl Future<Output = ()>) {
-    let mut f = pin!(f);
+/// Polls a sleep once, so it registers with the timer thread, and returns it still pending.
+fn registered(f: impl Future<Output = ()> + Send + 'static) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+    let mut f: Pin<Box<dyn Future<Output = ()> + Send>> = Box::pin(f);
     assert_eq!(f.as_mut().poll(&mut Context::from_waker(Waker::noop())), Poll::Pending);
+    f
+}
+
+/// Counts its wakes.
+struct Count(AtomicUsize);
+
+impl Wake for Count {
+    fn wake(self: Arc<Self>) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
 }
 
 /// Returns the timer heap's length and its count of dropped entries.
@@ -107,23 +120,43 @@ fn heap() -> (usize, usize) {
 fn dropped_sleeps_are_counted_until_they_leave_the_heap() {
     let clock = SystemClock;
 
-    // 100 dropped sleeps an hour away: at the 64th drop, dropped entries are half the heap, and
-    // the heap is compacted; the 36 dropped after it stay counted.
+    // 100 sleeps an hour away, all registered, then dropped one by one: at the 64th drop,
+    // dropped entries are more than half the heap, and it is compacted to the 36 still live,
+    // which are then dropped and stay counted.
     let far = clock.now() + Duration::from_secs(3600);
-    for _ in 0..100 {
-        register_then_drop(clock.sleep_until(far));
-    }
+    let sleeps: Vec<_> = (0..100).map(|_| registered(clock.sleep_until(far))).collect();
+    drop(sleeps);
     let (len, cancelled) = heap();
     assert_eq!(cancelled, 36);
+    // Other tests may hold a few live entries of their own.
     assert!(len < 64, "the heap was compacted: {len} entries");
 
     // 10 dropped sleeps that come due soon leave the count when the timer thread pops them. A
     // live sleep due after them ends only once the thread has popped every earlier entry.
     let soon = clock.now() + Duration::from_millis(10);
-    for _ in 0..10 {
-        register_then_drop(clock.sleep_until(soon));
-    }
+    drop((0..10).map(|_| registered(clock.sleep_until(soon))).collect::<Vec<_>>());
     assert_eq!(heap().1, 46);
     block_on(clock.sleep_until(soon + Duration::from_millis(20)));
     assert_eq!(heap().1, 36, "each popped dropped entry leaves the count");
+}
+
+// A re-poll before the deadline stays pending, and the timer wakes the waker of the latest poll,
+// as an executor that moves a task between threads requires.
+#[test]
+#[cfg_attr(miri, ignore = "reads the real clocks")]
+fn a_re_poll_stays_pending_and_the_latest_waker_is_woken() {
+    let clock = SystemClock;
+    let (first, latest) = (Arc::new(Count(AtomicUsize::new(0))), Arc::new(Count(AtomicUsize::new(0))));
+    let mut sleep = pin!(clock.sleep_until(clock.now() + Duration::from_millis(20)));
+    assert_eq!(sleep.as_mut().poll(&mut Context::from_waker(&Waker::from(Arc::clone(&first)))), Poll::Pending);
+    let waker = Waker::from(Arc::clone(&latest));
+    assert_eq!(sleep.as_mut().poll(&mut Context::from_waker(&waker)), Poll::Pending);
+
+    let give_up = Instant::now() + Duration::from_secs(10);
+    while latest.0.load(Ordering::SeqCst) == 0 {
+        assert!(Instant::now() < give_up, "the latest waker was never woken");
+        thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(first.0.load(Ordering::SeqCst), 0, "the replaced waker is not woken");
+    assert_eq!(sleep.as_mut().poll(&mut Context::from_waker(&waker)), Poll::Ready(()));
 }

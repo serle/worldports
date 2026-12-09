@@ -1,8 +1,8 @@
 # worldports
 
 One value, `World`, that carries every door from a program to the outside world. In production it
-is the real one, at zero cost; in a test it is any substitute. For Linux 7.0 or later, on `x86_64`
-and `aarch64`; `Clock` and `Timestamp` alone build on any target, without `std`.
+is the real one, at zero cost; in a test it is any substitute. For [Linux 7.0 or later](#platform),
+on `x86_64` and `aarch64`; `Clock` and `Timestamp` alone build on any target, without `std`.
 
 > **Status: experimental.** worldports is under active development, and its API changes often.
 > Expect breaking changes in any 0.x release until 1.0. If you depend on it now, pin an exact
@@ -381,6 +381,15 @@ names each one. Callers can also see breaking changes before 1.0 (see the status
 - Without `std` (`default-features = false`): `Clock` and `Timestamp` only, on any target.
 - The `serde` feature reads a `Timestamp` from RFC 3339 text.
 - The minimum supported Rust version is 1.100.
+
+**Why only Linux 7.0 and later?** The platform is a scoping choice, not a limit of the idea. 0.1
+uses no 7.0-only feature, and nothing in the `World` contract is specific to Linux. Supporting one
+OS at one recent kernel lets worldports assume every feature up to it, with no per-feature probes,
+fallback paths or per-OS branches, and keeps the work on the main ideas: the `World` contract and
+its parts. Both limits may be relaxed once the design settles: older Linux kernels, and other
+operating systems such as macOS and Windows, where the parts that have a natural equivalent (the
+clock, files and environment) map directly. Requests for other platforms or older kernels will
+not be taken up before 1.0.
 
 ## License
 
