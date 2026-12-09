@@ -1,0 +1,39 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  ci:
+    # The tests run on the kernel floor, Linux 7.0 or later.
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest,cargo-hack,cargo-deny
+      - run: cargo xtask ci
+
+  msrv:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.100.0 --profile minimal
+      - run: cargo xtask msrv
+
+  nightly:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install nightly --profile minimal --component miri,rust-src
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-public-api
+      - run: cargo xtask miri
+      - run: cargo xtask docsrs
+      - run: cargo xtask public-api
