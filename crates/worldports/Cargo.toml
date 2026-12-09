@@ -1,13 +1,13 @@
 [package]
 name = "worldports"
-description = "One value, `World`, that carries every port from a program to the outside world: the real one in production at zero cost, any substitute in a test."
+description = "The World trait: one value for a program's clock, files and environment on Linux 7.0+, so tests and deterministic simulators can stand in for the OS (experimental)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["testing", "simulation", "deterministic", "mock", "dependency-injection"]
+keywords = ["testing", "simulation", "dst", "syscall", "deterministic"]
 categories = ["development-tools::testing", "os::linux-apis"]
 include = ["src/**", "README.md", "CHANGELOG.md", "LICENSE-MIT", "LICENSE-APACHE"]
 
