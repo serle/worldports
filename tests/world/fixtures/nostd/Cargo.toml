@@ -1,0 +1,21 @@
+[package]
+name = "nostd"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Implements Clock in a no_std crate, with worldports' default features off."
+
+[package.metadata.worldports]
+role = "fixture"
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+worldports.workspace = true
+
+[lints]
+workspace = true

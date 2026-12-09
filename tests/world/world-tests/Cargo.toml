@@ -1,0 +1,30 @@
+[package]
+name = "world-tests"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "The world tier's test binary: every conformance case on Host, parts! {} and an outside world."
+autotests = false
+
+[package.metadata.worldports]
+role = "tests"
+
+[lib]
+path = "lib.rs"
+test = false
+doctest = false
+
+[[test]]
+name = "world"
+path = "world/main.rs"
+
+[dev-dependencies]
+outside = { path = "../fixtures/outside" }
+worldports = { workspace = true, features = ["std", "serde"] }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.145"
+
+[lints]
+workspace = true

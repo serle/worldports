@@ -1,0 +1,17 @@
+[package]
+name = "onedep"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "The README's program, built with a one-line dependency on worldports."
+
+[package.metadata.worldports]
+role = "fixture"
+
+[dependencies]
+worldports = { path = "../../../../crates/worldports", version = "0.1.0" }
+
+[lints]
+workspace = true

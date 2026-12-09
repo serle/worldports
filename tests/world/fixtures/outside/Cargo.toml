@@ -1,0 +1,17 @@
+[package]
+name = "outside"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Implements World and every part outside the crate, through its public API only."
+
+[package.metadata.worldports]
+role = "fixture"
+
+[dependencies]
+worldports = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true
