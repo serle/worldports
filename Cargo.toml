@@ -1,0 +1,56 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "tests/*/*-tests", "tests/*/fixtures/*", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/serle/worldports"
+
+[workspace.dependencies]
+worldports = { path = "crates/worldports", version = "0.1.0", default-features = false }
+libc = "0.2.178"
+serde = { version = "1.0.228", default-features = false }
+thiserror = { version = "2.0.17", default-features = false }
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unsafe_op_in_unsafe_fn = "deny"
+unused_qualifications = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)", "cfg(coverage)", "cfg(docsrs)"] }
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
+missing_safety_doc = "deny"
+unnecessary_safety_comment = "warn"
+unnecessary_safety_doc = "warn"
+cast_possible_truncation = "warn"
+cast_possible_wrap = "warn"
+cast_sign_loss = "warn"
+cast_lossless = "warn"
+checked_conversions = "warn"
+cast_ptr_alignment = "warn"
+ptr_as_ptr = "warn"
+ptr_cast_constness = "warn"
+borrow_as_ptr = "warn"
+transmute_ptr_to_ptr = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+unwrap_used = "warn"
+todo = "warn"
+unimplemented = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+await_holding_lock = "deny"
+await_holding_refcell_ref = "deny"
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
+too_long_first_doc_paragraph = "warn"
+doc_markdown = "warn"
+
+[profile.release]
+debug = "line-tables-only"

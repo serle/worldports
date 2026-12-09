@@ -1,0 +1,17 @@
+[package]
+name = "xtask"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "The repository's lanes: cargo xtask <lane>."
+
+[package.metadata.worldports]
+role = "bin"
+
+[dependencies]
+thiserror = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

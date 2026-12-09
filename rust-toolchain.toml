@@ -1,0 +1,5 @@
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+# A bare-metal target with no `std`, for the `nostd` lane.
+targets = ["thumbv7em-none-eabihf"]
