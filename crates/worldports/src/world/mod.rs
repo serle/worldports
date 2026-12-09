@@ -1,5 +1,11 @@
 //! The world: every door from a program to the outside, as one value `W: World`.
 //!
+//! The module is private: its items are reached through the crate root only.
+//!
+//! ```compile_fail,E0603
+//! use worldports::world::World;
+//! ```
+//!
 //! Design: .notes/design/WORLDPORTS.md §02, §03
 
 mod env;

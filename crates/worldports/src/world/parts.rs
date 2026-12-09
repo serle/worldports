@@ -20,8 +20,8 @@ use crate::{Clock, ClockSpawn, SystemClock};
 /// ```
 ///
 /// The fields are public, so the full literal is the same value:
-/// `Parts { clock: clock.clone(), fs: StdFs, env: StdEnv }`. A later release adds parts, and a
-/// full literal must then name them too, which `parts!` does not.
+/// `Parts { clock: clock.clone(), fs: StdFs, env: StdEnv }`. A full literal names every part, so
+/// it changes each time a part is added to the world; `parts!` names only the parts replaced.
 ///
 /// Each type parameter must be the part it names, so a value that is not one is refused where
 /// it is written:
