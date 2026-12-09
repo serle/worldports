@@ -6,7 +6,6 @@ use core::{
     cmp, mem,
     pin::Pin,
     task::{Context, Poll},
-    time::Duration,
 };
 use std::{
     collections::BinaryHeap,
@@ -19,14 +18,24 @@ use std::{
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
-use super::{Clock, ClockJoin, ClockSpawn, ProcessClock, Timestamp};
+use super::{Clock, ClockJoin, ProcessClock, Spawn, Timestamp};
 
 /// The system's clock: what [`Host`](struct@crate::Host) reads by default. Zero-sized.
 ///
-/// `now` is the monotonic clock read against one wall-clock anchor taken at the process's first
-/// read, so it never runs backwards and still reads as a calendar instant. `block_until` is
-/// `std::thread::sleep`. `sleep_until` is served by one timer thread for the whole process,
-/// started at the first sleep that has to wait, so it works on any executor.
+/// `now` is the wall clock, `SystemTime::now()`, read on every call. It follows every step of
+/// the system's time: an operator's `date -s`, an NTP step, the jump after a suspend or a paused
+/// VM. So two reads can go backwards, and a duration between two reads is only as good as the
+/// system's time between them. An instant before 1970 reads as [`Timestamp::EPOCH`].
+///
+/// A deadline, `sleep_until(t)` or `block_until(t)`, is turned into "this much real time from
+/// now", `t - now()`, when the call is made, and waited on the monotonic clock. A later step does
+/// not move it, and time spent suspended does not count toward it, so a wait across a suspend
+/// ends later on the wall clock than `t`. `block_until` is `std::thread::sleep`. `sleep_until`
+/// is served by one timer thread for the whole process, started at the first sleep that has to
+/// wait, so it works on any executor.
+///
+/// **After `fork`,** the child has no timer thread, and a `sleep_until` in the child that has to
+/// wait never ends; `block_until` is unaffected.
 ///
 /// # Panics
 ///
@@ -38,16 +47,17 @@ pub struct SystemClock;
 impl Clock for SystemClock {
     #[inline]
     fn now(&self) -> Timestamp {
-        stamp(Instant::now())
+        stamp(wall())
     }
 
+    #[inline]
     fn sleep_until(&self, t: Timestamp) -> impl Future<Output = ()> + Send + use<> {
-        Sleep { at: instant_of(t), slot: None }
+        Sleep { at: deadline(t), slot: None }
     }
 
     #[inline]
     fn block_until(&self, t: Timestamp) {
-        let at = instant_of(t);
+        let at = deadline(t);
         loop {
             let now = Instant::now();
             if now >= at {
@@ -58,7 +68,13 @@ impl Clock for SystemClock {
     }
 }
 
-impl ClockSpawn for SystemClock {
+impl Spawn for SystemClock {
+    /// Starts a thread with `std::thread::spawn`.
+    ///
+    /// # Panics
+    ///
+    /// When the system cannot start a thread, as `std::thread::spawn` does.
+    #[inline]
     fn spawn<T: Send + 'static>(&self, f: impl FnOnce() -> T + Send + 'static) -> ClockJoin<T> {
         ClockJoin::new(thread::spawn(f))
     }
@@ -71,25 +87,30 @@ impl ProcessClock for SystemClock {
     }
 }
 
-/// The monotonic instant of the process's first read, and the wall time then, in nanoseconds.
-fn anchor() -> &'static (Instant, u64) {
-    static ANCHOR: OnceLock<(Instant, u64)> = OnceLock::new();
-    ANCHOR.get_or_init(|| {
-        let wall = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| u64::try_from(d.as_nanos()).unwrap_or(u64::MAX));
-        (Instant::now(), wall)
-    })
-}
-
+/// The wall clock. A test moves it by a step to check that `now` follows it.
 #[inline]
-fn stamp(mono: Instant) -> Timestamp {
-    let (m0, w0) = *anchor();
-    let since = u64::try_from(mono.saturating_duration_since(m0).as_nanos()).unwrap_or(u64::MAX);
-    Timestamp::from_nanos(w0.saturating_add(since))
+fn wall() -> SystemTime {
+    let now = SystemTime::now();
+    #[cfg(test)]
+    let now = now + tests::step();
+    now
 }
 
-fn instant_of(t: Timestamp) -> Instant {
-    let (m0, w0) = *anchor();
-    m0 + Duration::from_nanos(t.as_nanos().saturating_sub(w0))
+/// The wall time `w` as a timestamp, clamped to the epoch and to the year 2554.
+#[inline]
+fn stamp(w: SystemTime) -> Timestamp {
+    w.duration_since(UNIX_EPOCH)
+        .map_or(Timestamp::EPOCH, |d| Timestamp::from_nanos(u64::try_from(d.as_nanos()).unwrap_or(u64::MAX)))
+}
+
+/// The monotonic instant at which this clock reaches `t`, judged now: the wall time still to go,
+/// counted from the monotonic clock's present.
+fn deadline(t: Timestamp) -> Instant {
+    // The wall clock is read first, so the span is never shorter than the time still to go.
+    let left = t.saturating_since(stamp(wall()));
+    // `Instant` counts seconds in an `i64`, so adding at most the 584 years a `Timestamp` spans
+    // cannot overflow.
+    Instant::now() + left
 }
 
 /// One sleep's registration: its latest waker, and whether it fired or was dropped.
@@ -252,3 +273,6 @@ impl Drop for Sleep {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -12,7 +12,7 @@ use std::{
 };
 
 use outside::{Bench, WallClock};
-use worldports::{Clock, ClockSpawn, Host, ManualClock, SystemClock, World, parts};
+use worldports::{Clock, Host, ManualClock, Spawn, SystemClock, World, parts};
 
 use crate::on_every_world;
 
@@ -39,7 +39,8 @@ fn block_on<F: Future>(f: F) -> F::Output {
 fn time_moves_forward_and_threads_join<W: World>(w: &W, world: &str) {
     let clock = w.clock();
     let first = clock.now();
-    assert!(clock.now() >= first, "{world}: the clock never runs backwards");
+    // On a wall clock this holds only while nobody steps the system's time between the reads.
+    assert!(clock.now() >= first, "{world}: the clock does not run backwards");
     clock.block_until(first);
     block_on(clock.sleep_until(first));
     let worker = clock.clone();

@@ -53,6 +53,7 @@ fn main() -> ExitCode {
         "fmt" => cargo(&["fmt", "--all", "--check"]),
         "clippy" => cargo(&["clippy", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"]),
         "test" => test(),
+        "onedep" => onedep(),
         "doc" => doc(),
         "features" => cargo(&["hack", "check", "--package", "worldports", "--each-feature", "--no-dev-deps"]),
         "nostd" => nostd(),
@@ -77,7 +78,8 @@ fn main() -> ExitCode {
 
 fn help() -> Lane {
     let text = "cargo xtask <lane>\n\
-        \n  ci          fmt, clippy, test, doc, features, nostd (bare metal), deny, lines, package\
+        \n  ci          fmt, clippy, onedep, test, doc, features, nostd (bare metal), deny, lines, package\
+        \n  onedep      the README's program alone, on worldports' default features\
         \n  msrv        builds on the minimum supported Rust (1.100.0)\
         \n  miri        the crate's unit tests under Miri (nightly)\
         \n  docsrs      the docs as docs.rs builds them (nightly)\
@@ -90,6 +92,7 @@ fn help() -> Lane {
 fn ci() -> Lane {
     cargo(&["fmt", "--all", "--check"])?;
     cargo(&["clippy", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"])?;
+    onedep()?;
     test()?;
     doc()?;
     cargo(&["hack", "check", "--package", "worldports", "--each-feature", "--no-dev-deps"])?;
@@ -103,6 +106,14 @@ fn ci() -> Lane {
 /// by worldports without the feature fails to build.
 fn nostd() -> Lane {
     cargo(&["check", "--package", "nostd", "--target", "thumbv7em-none-eabihf"])
+}
+
+/// Builds and tests the `onedep` fixture on its own. In a workspace build the features of every
+/// member are unified, and other members switch `std` on; alone, the fixture sees only
+/// worldports' default features, as a user's `worldports = "0.1"` does.
+fn onedep() -> Lane {
+    cargo(&["check", "--package", "onedep"])?;
+    cargo(&["test", "--package", "onedep"])
 }
 
 fn test() -> Lane {

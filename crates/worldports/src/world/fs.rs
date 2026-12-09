@@ -147,7 +147,8 @@ pub trait Fs: Clone + Send + Sync {
     /// As `std::fs::remove_file`.
     fn remove_file(&self, path: impl AsRef<Path>) -> io::Result<()>;
 
-    /// Renames a file or directory, replacing `to` when it is a file.
+    /// Renames a file or directory, replacing `to` when it exists: a file by a file, or an empty
+    /// directory by a directory.
     ///
     /// # Errors
     ///
@@ -175,6 +176,7 @@ impl Fs for StdFs {
         fs::write(path, bytes)
     }
 
+    #[inline]
     fn read_dir(&self, path: impl AsRef<Path>) -> io::Result<Vec<DirEntry>> {
         fs::read_dir(path)?.map(|e| e.and_then(|e| Ok(DirEntry::new(e.file_name(), kind_of(e.file_type()?))))).collect()
     }

@@ -4,6 +4,7 @@
 use core::{mem::size_of_val, time::Duration};
 use std::ffi::OsString;
 
+use super::host::without_paths;
 use crate::{Clock, Env, Host, ManualClock, Parts, StdEnv, StdFs, SystemClock, World, parts};
 
 #[derive(Clone)]
@@ -44,6 +45,9 @@ fn named_parts_replace_hosts_and_share_the_tests_clock() {
 #[test]
 fn host_names_its_clock() {
     assert_eq!(format!("{Host:?}"), "Host<SystemClock>");
+    assert_eq!(without_paths("a::Feed<b::c::Wall, u64>"), "Feed<Wall, u64>");
+    assert_eq!(without_paths("Wall"), "Wall");
+    assert_eq!(without_paths("a::Feed<&'static b::Wall, [c::Tick; 2]>"), "Feed<&'static Wall, [Tick; 2]>");
     assert_eq!(Host, Host::new());
     assert_eq!(Host::<SystemClock>::default(), Host);
 }

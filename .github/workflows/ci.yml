@@ -10,7 +10,9 @@ env:
 
 jobs:
   ci:
-    # The tests run on the kernel floor, Linux 7.0 or later.
+    # The tests need the kernel floor, Linux 7.0 or later, which this image runs. It is pinned,
+    # never `ubuntu-latest`, so a change of image shows in this file. The tests run in debug
+    # builds, where `Host`'s kernel backstop is armed.
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4

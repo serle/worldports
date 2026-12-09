@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use worldports::{Clock, Env, Fs, Host, Timestamp, World};
+use worldports::{Host, Timestamp, prelude::*};
 
 /// Reads the last SPX quote the feed handler wrote, `<stamp> <bid> <ask>`.
 #[derive(Default)]
@@ -73,7 +73,7 @@ fn main() -> ExitCode {
 mod tests {
     use std::{ffi::OsString, path::PathBuf, time::Duration};
 
-    use worldports::{Env, ManualClock, parts};
+    use worldports::{ManualClock, parts, prelude::*};
 
     use super::QuoteReader;
 
@@ -100,10 +100,11 @@ mod tests {
         std::fs::write(dir.join("spx.last"), "2026-12-09T14:30:00Z 6050.25 6050.50\n")?;
 
         let clock = ManualClock::at("2026-12-09T14:30:00Z");
-        let reader = QuoteReader::in_world(parts! { clock: clock.clone(), env: FeedDir(dir) });
+        let reader = QuoteReader::in_world(parts! { clock: clock.clone(), env: FeedDir(dir.clone()) });
 
         clock.advance(Duration::from_secs(90));
         assert_eq!(reader.last()?, ("6050.25 6050.50".to_owned(), Duration::from_secs(90)));
+        std::fs::remove_dir_all(&dir)?;
         Ok(())
     }
 

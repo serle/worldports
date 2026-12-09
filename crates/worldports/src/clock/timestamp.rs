@@ -61,9 +61,13 @@ impl Timestamp {
     /// Reads RFC 3339 text with a `Z` or `±hh:mm` offset and up to nine fraction digits:
     /// `2026-12-09T14:30:00Z`, `2026-12-09T09:30:00.25-05:00`.
     ///
+    /// The date must exist (`2026-02-29` does not; `2028-02-29` does), and the offset is at most
+    /// `±23:59`. A leap second, `23:59:60`, is accepted and read as the first second of the next
+    /// minute, since a `Timestamp` counts no leap seconds.
+    ///
     /// # Errors
     ///
-    /// [`ParseTimestampError::Shape`] for text of any other shape,
+    /// [`ParseTimestampError::Shape`] for text of any other shape or a date that does not exist,
     /// [`ParseTimestampError::BeforeEpoch`] for an instant before 1970, and
     /// [`ParseTimestampError::PastRange`] for one past the year 2554.
     pub fn parse_rfc3339(text: &str) -> Result<Self, ParseTimestampError> {
@@ -81,7 +85,7 @@ impl Timestamp {
         }
         let (year, month, day) = (num(0..4)?, num(5..7)?, num(8..10)?);
         let (hour, minute, second) = (num(11..13)?, num(14..16)?, num(17..19)?);
-        if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 60 {
+        if !(1..=12).contains(&month) || !(1..=days_in_month(year, month)).contains(&day) || hour > 23 || minute > 59 || second > 60 {
             return Err(BAD);
         }
         let mut i = 19;
@@ -101,7 +105,11 @@ impl Timestamp {
         let offset: i64 = match b.get(i) {
             Some(b'Z' | b'z') if i + 1 == b.len() => 0,
             Some(&sign @ (b'+' | b'-')) if i + 6 == b.len() && b[i + 3] == b':' => {
-                let o = i64::try_from(num(i + 1..i + 3)? * 3600 + num(i + 4..i + 6)? * 60).map_err(|_| BAD)?;
+                let (oh, om) = (num(i + 1..i + 3)?, num(i + 4..i + 6)?);
+                if oh > 23 || om > 59 {
+                    return Err(BAD);
+                }
+                let o = i64::try_from(oh * 3600 + om * 60).map_err(|_| BAD)?;
                 if sign == b'-' { -o } else { o }
             }
             _ => return Err(BAD),
@@ -167,6 +175,16 @@ impl ops::Sub for Timestamp {
     /// Returns the time between two instants, or zero when `rhs` is later.
     fn sub(self, rhs: Self) -> Duration {
         self.saturating_since(rhs)
+    }
+}
+
+/// The number of days in `month` (1 to 12) of `year`, by the Gregorian calendar.
+const fn days_in_month(year: u64, month: u64) -> u64 {
+    match month {
+        2 if year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400)) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
     }
 }
 

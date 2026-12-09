@@ -106,8 +106,27 @@ impl<C: ProcessClock> hash::Hash for Host<C> {
 
 impl<C: ProcessClock> fmt::Debug for Host<C> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Host<{}>", any::type_name::<C>().rsplit("::").next().unwrap_or("?"))
+        write!(f, "Host<{}>", without_paths(any::type_name::<C>()))
     }
+}
+
+/// Returns a type's name with every path dropped: `a::Foo<b::Bar>` is `Foo<Bar>`.
+pub(super) fn without_paths(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    let mut segment = 0;
+    for (i, c) in name.char_indices() {
+        if c.is_alphanumeric() || c == '_' || c == ':' {
+            if name[i..].starts_with("::") {
+                out.truncate(segment);
+            }
+        } else {
+            segment = out.len() + c.len_utf8();
+        }
+        if c != ':' {
+            out.push(c);
+        }
+    }
+    out
 }
 
 impl<C: ProcessClock> World for Host<C> {

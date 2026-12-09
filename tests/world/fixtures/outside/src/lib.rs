@@ -12,7 +12,7 @@ use std::{
 };
 
 pub use fs::MemFs;
-use worldports::{Clock, ClockJoin, ClockSpawn, Env, KernelTooOld, KernelVersion, ManualClock, ProcessClock, SystemClock, Timestamp, World};
+use worldports::{Clock, ClockJoin, Env, KernelTooOld, KernelVersion, ManualClock, ProcessClock, Spawn, SystemClock, Timestamp, World};
 
 /// An environment a test fills, shared by every clone.
 #[derive(Clone, Debug, Default)]
@@ -58,7 +58,7 @@ impl Clock for WallClock {
     }
 }
 
-impl ClockSpawn for WallClock {
+impl Spawn for WallClock {
     fn spawn<T: Send + 'static>(&self, f: impl FnOnce() -> T + Send + 'static) -> ClockJoin<T> {
         ClockJoin::new(thread::spawn(f))
     }

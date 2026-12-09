@@ -43,9 +43,14 @@ pub trait Clock: Clone + Send + Sync + 'static {
 /// A program that starts a worker writes `w.clock().spawn(..)` instead of
 /// `std::thread::spawn(..)`. On [`SystemClock`] and [`ManualClock`] it is `std::thread::spawn`.
 #[cfg(feature = "std")]
-#[diagnostic::on_unimplemented(message = "`{Self}` is not a clock that starts threads: it does not implement `ClockSpawn`")]
-pub trait ClockSpawn: Clock {
+#[diagnostic::on_unimplemented(message = "`{Self}` is not a clock that starts threads: it does not implement `Spawn`")]
+pub trait Spawn: Clock {
     /// Starts a thread running `f`; [`ClockJoin::join`] waits for it and returns its value.
+    ///
+    /// # Panics
+    ///
+    /// [`SystemClock`] and [`ManualClock`] panic when the system cannot start a thread, as
+    /// `std::thread::spawn` does.
     fn spawn<T: Send + 'static>(&self, f: impl FnOnce() -> T + Send + 'static) -> ClockJoin<T>;
 }
 
@@ -61,12 +66,12 @@ pub trait ClockSpawn: Clock {
     label = "`Host` reads a process clock, which it never stores",
     note = "a clock a test moves by hand goes into a world through `parts!`, which stores it"
 )]
-pub trait ProcessClock: ClockSpawn {
+pub trait ProcessClock: Spawn {
     /// Returns the process's one instance of this clock.
     fn process() -> &'static Self;
 }
 
-/// A thread started by [`ClockSpawn::spawn`], joined with [`join`](ClockJoin::join).
+/// A thread started by [`Spawn::spawn`], joined with [`join`](ClockJoin::join).
 #[cfg(feature = "std")]
 #[must_use = "join it, or a panic in the thread is never seen"]
 pub struct ClockJoin<T> {

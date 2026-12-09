@@ -15,7 +15,7 @@ use std::{
     thread,
 };
 
-use super::{Clock, ClockJoin, ClockSpawn, Timestamp};
+use super::{Clock, ClockJoin, Spawn, Timestamp};
 
 /// A clock a test moves by hand, never by reading the wall: composed into a world with
 /// `parts! { clock: .. }`.
@@ -28,7 +28,7 @@ use super::{Clock, ClockJoin, ClockSpawn, Timestamp};
 /// ```
 /// use std::time::Duration;
 ///
-/// use worldports::{Clock, ManualClock};
+/// use worldports::{ManualClock, prelude::*};
 ///
 /// let clock = ManualClock::at("2026-12-09T14:30:00Z");
 /// let program = clock.clone();
@@ -151,7 +151,12 @@ impl Clock for ManualClock {
     }
 }
 
-impl ClockSpawn for ManualClock {
+impl Spawn for ManualClock {
+    /// Starts a thread with `std::thread::spawn`; the clock does not track it.
+    ///
+    /// # Panics
+    ///
+    /// When the system cannot start a thread, as `std::thread::spawn` does.
     fn spawn<T: Send + 'static>(&self, f: impl FnOnce() -> T + Send + 'static) -> ClockJoin<T> {
         ClockJoin::new(thread::spawn(f))
     }

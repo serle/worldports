@@ -16,7 +16,7 @@ use std::{env, ffi::OsString, path::PathBuf};
 /// ```
 /// use std::ffi::OsString;
 ///
-/// use worldports::Env;
+/// use worldports::prelude::*;
 ///
 /// /// An environment with one variable.
 /// #[derive(Clone)]

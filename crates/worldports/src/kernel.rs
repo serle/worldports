@@ -50,6 +50,9 @@ impl KernelVersion {
     #[must_use]
     pub fn of_release(release: &str) -> Option<Self> {
         let (major, rest) = release.split_once('.')?;
+        if !major.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
         let minor = &rest[..rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len())];
         Some(Self::new(major.parse().ok()?, minor.parse().ok()?))
     }
@@ -133,6 +136,10 @@ impl KernelTooOld {
 /// The running kernel's check, made once per process. The answer is a fact of the process, so
 /// it lives in a `static` and a zero-sized world never stores it.
 pub(crate) fn running_cached() -> &'static Result<KernelVersion, KernelTooOld> {
+    #[cfg(test)]
+    if let Some(declared) = tests::declared() {
+        return declared;
+    }
     static RUNNING: OnceLock<Result<KernelVersion, KernelTooOld>> = OnceLock::new();
     RUNNING.get_or_init(|| {
         if cfg!(miri) {
@@ -161,13 +168,19 @@ pub(crate) fn backstop() {
 
 /// The running kernel's release, `uname -r`.
 fn release() -> io::Result<String> {
-    let mut uts = MaybeUninit::<libc::utsname>::uninit();
+    // Zeroed, not uninitialised: every field stays initialised even if `uname` writes only the
+    // NUL-terminated part of each string.
+    let mut uts = MaybeUninit::<libc::utsname>::zeroed();
     // SAFETY: `uts` is valid for writes of one `utsname`, which is all `uname` writes.
     if unsafe { libc::uname(uts.as_mut_ptr()) } != 0 {
         return Err(io::Error::last_os_error());
     }
-    // SAFETY: `uname` returned 0, so it initialised every field of `uts`.
+    // SAFETY: `uts` was zeroed, and every field of a `utsname` is a `c_char` array, for which all
+    // zeros is a valid value; `uname` wrote only `c_char`s over it.
     let uts = unsafe { uts.assume_init() };
     let bytes: Vec<u8> = uts.release.iter().take_while(|c| **c != 0).map(|c| c.to_ne_bytes()[0]).collect();
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,37 @@
+error[E0277]: `ManualClock` is not a process clock: compose it with `parts! { clock: .. }`
+ --> ui/host_on_a_manual_clock.rs:4:13
+  |
+4 |     let _w: Host<ManualClock> = Host::default();
+  |             ^^^^^^^^^^^^^^^^^ `Host` reads a process clock, which it never stores
+  |
+  = help: the trait `ProcessClock` is not implemented for `ManualClock`
+  = note: a clock a test moves by hand goes into a world through `parts!`, which stores it
+help: the trait `ProcessClock` is implemented for `SystemClock`
+ --> $WORKSPACE/crates/worldports/src/clock/system.rs
+  |
+  | impl ProcessClock for SystemClock {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `Host`
+ --> $WORKSPACE/crates/worldports/src/world/host.rs
+  |
+  | pub struct Host<C: ProcessClock = SystemClock> {
+  |                    ^^^^^^^^^^^^ required by this bound in `Host`
+
+error[E0277]: `ManualClock` is not a process clock: compose it with `parts! { clock: .. }`
+ --> ui/host_on_a_manual_clock.rs:4:33
+  |
+4 |     let _w: Host<ManualClock> = Host::default();
+  |                                 ^^^^ `Host` reads a process clock, which it never stores
+  |
+  = help: the trait `ProcessClock` is not implemented for `ManualClock`
+  = note: a clock a test moves by hand goes into a world through `parts!`, which stores it
+help: the trait `ProcessClock` is implemented for `SystemClock`
+ --> $WORKSPACE/crates/worldports/src/clock/system.rs
+  |
+  | impl ProcessClock for SystemClock {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `Host`
+ --> $WORKSPACE/crates/worldports/src/world/host.rs
+  |
+  | pub struct Host<C: ProcessClock = SystemClock> {
+  |                    ^^^^^^^^^^^^ required by this bound in `Host`

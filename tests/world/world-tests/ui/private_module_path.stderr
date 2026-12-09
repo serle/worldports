@@ -1,0 +1,13 @@
+error[E0603]: module `world` is private
+ --> ui/private_module_path.rs:1:17
+  |
+1 | use worldports::world::World;
+  |                 ^^^^^  ----- trait `World` is not publicly re-exported
+  |                 |
+  |                 private module
+  |
+note: the module `world` is defined here
+ --> $WORKSPACE/crates/worldports/src/lib.rs
+  |
+  | mod world;
+  | ^^^^^^^^^

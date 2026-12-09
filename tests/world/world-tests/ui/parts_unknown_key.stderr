@@ -1,0 +1,7 @@
+error: no key `clokc` in parts!; the keys are clock, fs, env
+ --> ui/parts_unknown_key.rs:4:14
+  |
+4 |     let _w = parts! { clokc: 1 };
+  |              ^^^^^^^^^^^^^^^^^^^
+  |
+  = note: this error originates in the macro `$crate::parts` which comes from the expansion of the macro `parts` (in Nightly builds, run with -Z macro-backtrace for more info)

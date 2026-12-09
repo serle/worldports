@@ -8,12 +8,13 @@ compile_error!("worldports with the `std` feature builds on Linux (x86_64, aarch
 mod clock;
 #[cfg(feature = "std")]
 mod kernel;
+pub mod prelude;
 #[cfg(feature = "std")]
 mod world;
 
 pub use clock::{Clock, ParseTimestampError, Timestamp};
 #[cfg(feature = "std")]
-pub use clock::{ClockJoin, ClockSpawn, ManualClock, ProcessClock, SystemClock};
+pub use clock::{ClockJoin, ManualClock, ProcessClock, Spawn, SystemClock};
 #[cfg(feature = "std")]
 pub use kernel::{KernelTooOld, KernelVersion};
 #[cfg(feature = "std")]

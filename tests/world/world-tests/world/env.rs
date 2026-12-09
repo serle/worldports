@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use outside::Bench;
-use worldports::{Env, World};
+use worldports::{Env, Host, World};
 
 use crate::on_every_world;
 
@@ -25,6 +25,14 @@ fn reads_agree<W: World>(w: &W, world: &str) {
 #[test]
 fn every_read_agrees_with_the_others() {
     on_every_world!(reads_agree);
+}
+
+#[test]
+fn host_lists_the_variables_it_reads() {
+    // Cargo and nextest set it for every test they run.
+    let key = "CARGO_MANIFEST_DIR";
+    let value = Host.env().var_os(key).expect("the test runner sets CARGO_MANIFEST_DIR");
+    assert!(Host.env().vars().contains(&(key.into(), value)), "`vars` lists {key}");
 }
 
 #[test]

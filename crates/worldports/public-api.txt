@@ -1,4 +1,75 @@
 pub mod worldports
+pub mod worldports::prelude
+pub trait worldports::prelude::Clock: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
+pub fn worldports::prelude::Clock::block_until(&self, worldports::Timestamp)
+pub fn worldports::prelude::Clock::now(&self) -> worldports::Timestamp
+pub fn worldports::prelude::Clock::sleep_until(&self, worldports::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<Self>
+impl worldports::Clock for worldports::ManualClock
+pub fn worldports::ManualClock::block_until(&self, worldports::Timestamp)
+pub fn worldports::ManualClock::now(&self) -> worldports::Timestamp
+pub fn worldports::ManualClock::sleep_until(&self, worldports::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<>
+impl worldports::Clock for worldports::SystemClock
+pub fn worldports::SystemClock::block_until(&self, worldports::Timestamp)
+pub fn worldports::SystemClock::now(&self) -> worldports::Timestamp
+pub fn worldports::SystemClock::sleep_until(&self, worldports::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<>
+pub trait worldports::prelude::Env: core::clone::Clone + core::marker::Send + core::marker::Sync
+pub fn worldports::prelude::Env::temp_dir(&self) -> std::path::PathBuf
+pub fn worldports::prelude::Env::var(&self, &str) -> core::option::Option<alloc::string::String>
+pub fn worldports::prelude::Env::var_os(&self, &str) -> core::option::Option<std::ffi::os_str::OsString>
+pub fn worldports::prelude::Env::vars(&self) -> alloc::vec::Vec<(std::ffi::os_str::OsString, std::ffi::os_str::OsString)>
+impl worldports::Env for worldports::StdEnv
+pub fn worldports::StdEnv::temp_dir(&self) -> std::path::PathBuf
+pub fn worldports::StdEnv::var(&self, &str) -> core::option::Option<alloc::string::String>
+pub fn worldports::StdEnv::var_os(&self, &str) -> core::option::Option<std::ffi::os_str::OsString>
+pub fn worldports::StdEnv::vars(&self) -> alloc::vec::Vec<(std::ffi::os_str::OsString, std::ffi::os_str::OsString)>
+pub trait worldports::prelude::Fs: core::clone::Clone + core::marker::Send + core::marker::Sync
+pub fn worldports::prelude::Fs::create_dir_all(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::prelude::Fs::metadata(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::prelude::Fs::read(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<u8>>
+pub fn worldports::prelude::Fs::read_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<worldports::DirEntry>>
+pub fn worldports::prelude::Fs::read_to_string(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::string::String>
+pub fn worldports::prelude::Fs::remove_file(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::prelude::Fs::rename(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::prelude::Fs::write(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<[u8]>) -> core::io::error::Result<()>
+impl worldports::Fs for worldports::StdFs
+pub fn worldports::StdFs::create_dir_all(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::StdFs::metadata(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::StdFs::read(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<u8>>
+pub fn worldports::StdFs::read_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<worldports::DirEntry>>
+pub fn worldports::StdFs::read_to_string(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::string::String>
+pub fn worldports::StdFs::remove_file(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::StdFs::rename(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::StdFs::write(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<[u8]>) -> core::io::error::Result<()>
+pub trait worldports::prelude::Spawn: worldports::Clock
+pub fn worldports::prelude::Spawn::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
+impl worldports::Spawn for worldports::ManualClock
+pub fn worldports::ManualClock::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
+impl worldports::Spawn for worldports::SystemClock
+pub fn worldports::SystemClock::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
+pub trait worldports::prelude::World: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::prelude::World::Clock: worldports::Clock + worldports::Spawn
+pub type worldports::prelude::World::Env: worldports::Env
+pub type worldports::prelude::World::Fs: worldports::Fs
+pub fn worldports::prelude::World::check_kernel(&self) -> core::result::Result<(), worldports::KernelTooOld>
+pub fn worldports::prelude::World::clock(&self) -> Self::Clock
+pub fn worldports::prelude::World::env(&self) -> &Self::Env
+pub fn worldports::prelude::World::fs(&self) -> &Self::Fs
+impl<C, F, E> worldports::World for worldports::Parts<C, F, E> where C: worldports::Clock + worldports::Spawn, F: worldports::Fs + 'static, E: worldports::Env + 'static
+pub type worldports::Parts<C, F, E>::Clock = C
+pub type worldports::Parts<C, F, E>::Env = E
+pub type worldports::Parts<C, F, E>::Fs = F
+pub fn worldports::Parts<C, F, E>::check_kernel(&self) -> core::result::Result<(), worldports::KernelTooOld>
+pub fn worldports::Parts<C, F, E>::clock(&self) -> C
+pub fn worldports::Parts<C, F, E>::env(&self) -> &E
+pub fn worldports::Parts<C, F, E>::fs(&self) -> &F
+impl<C: worldports::ProcessClock> worldports::World for worldports::Host<C>
+pub type worldports::Host<C>::Clock = C
+pub type worldports::Host<C>::Env = worldports::StdEnv
+pub type worldports::Host<C>::Fs = worldports::StdFs
+pub fn worldports::Host<C>::check_kernel(&self) -> core::result::Result<(), worldports::KernelTooOld>
+pub fn worldports::Host<C>::clock(&self) -> C
+pub fn worldports::Host<C>::env(&self) -> &worldports::StdEnv
+pub fn worldports::Host<C>::fs(&self) -> &worldports::StdFs
 pub macro worldports::parts!
 #[non_exhaustive] pub enum worldports::FileKind
 pub worldports::FileKind::Dir
@@ -152,7 +223,7 @@ impl worldports::Clock for worldports::ManualClock
 pub fn worldports::ManualClock::block_until(&self, worldports::Timestamp)
 pub fn worldports::ManualClock::now(&self) -> worldports::Timestamp
 pub fn worldports::ManualClock::sleep_until(&self, worldports::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<>
-impl worldports::ClockSpawn for worldports::ManualClock
+impl worldports::Spawn for worldports::ManualClock
 pub fn worldports::ManualClock::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
 #[non_exhaustive] pub struct worldports::Metadata
 pub worldports::Metadata::id: worldports::FileId
@@ -173,13 +244,13 @@ impl core::hash::Hash for worldports::Metadata
 pub fn worldports::Metadata::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::Metadata
 impl core::marker::StructuralPartialEq for worldports::Metadata
-pub struct worldports::Parts<C: worldports::Clock + worldports::ClockSpawn, F: worldports::Fs, E: worldports::Env>
+pub struct worldports::Parts<C: worldports::Clock + worldports::Spawn, F: worldports::Fs, E: worldports::Env>
 pub worldports::Parts::clock: C
 pub worldports::Parts::env: E
 pub worldports::Parts::fs: F
 impl worldports::Parts
 pub const fn worldports::Parts::host() -> Self
-impl<C, F, E> worldports::World for worldports::Parts<C, F, E> where C: worldports::Clock + worldports::ClockSpawn, F: worldports::Fs + 'static, E: worldports::Env + 'static
+impl<C, F, E> worldports::World for worldports::Parts<C, F, E> where C: worldports::Clock + worldports::Spawn, F: worldports::Fs + 'static, E: worldports::Env + 'static
 pub type worldports::Parts<C, F, E>::Clock = C
 pub type worldports::Parts<C, F, E>::Env = E
 pub type worldports::Parts<C, F, E>::Fs = F
@@ -187,11 +258,11 @@ pub fn worldports::Parts<C, F, E>::check_kernel(&self) -> core::result::Result<(
 pub fn worldports::Parts<C, F, E>::clock(&self) -> C
 pub fn worldports::Parts<C, F, E>::env(&self) -> &E
 pub fn worldports::Parts<C, F, E>::fs(&self) -> &F
-impl<C: core::clone::Clone + worldports::Clock + worldports::ClockSpawn, F: core::clone::Clone + worldports::Fs, E: core::clone::Clone + worldports::Env> core::clone::Clone for worldports::Parts<C, F, E>
+impl<C: core::clone::Clone + worldports::Clock + worldports::Spawn, F: core::clone::Clone + worldports::Fs, E: core::clone::Clone + worldports::Env> core::clone::Clone for worldports::Parts<C, F, E>
 pub fn worldports::Parts<C, F, E>::clone(&self) -> Self
-impl<C: core::fmt::Debug + worldports::Clock + worldports::ClockSpawn, F: core::fmt::Debug + worldports::Fs, E: core::fmt::Debug + worldports::Env> core::fmt::Debug for worldports::Parts<C, F, E>
+impl<C: core::fmt::Debug + worldports::Clock + worldports::Spawn, F: core::fmt::Debug + worldports::Fs, E: core::fmt::Debug + worldports::Env> core::fmt::Debug for worldports::Parts<C, F, E>
 pub fn worldports::Parts<C, F, E>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<C: core::marker::Copy + worldports::Clock + worldports::ClockSpawn, F: core::marker::Copy + worldports::Fs, E: core::marker::Copy + worldports::Env> core::marker::Copy for worldports::Parts<C, F, E>
+impl<C: core::marker::Copy + worldports::Clock + worldports::Spawn, F: core::marker::Copy + worldports::Fs, E: core::marker::Copy + worldports::Env> core::marker::Copy for worldports::Parts<C, F, E>
 pub struct worldports::StdEnv
 impl core::clone::Clone for worldports::StdEnv
 pub fn worldports::StdEnv::clone(&self) -> Self
@@ -252,10 +323,10 @@ impl worldports::Clock for worldports::SystemClock
 pub fn worldports::SystemClock::block_until(&self, worldports::Timestamp)
 pub fn worldports::SystemClock::now(&self) -> worldports::Timestamp
 pub fn worldports::SystemClock::sleep_until(&self, worldports::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<>
-impl worldports::ClockSpawn for worldports::SystemClock
-pub fn worldports::SystemClock::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
 impl worldports::ProcessClock for worldports::SystemClock
 pub fn worldports::SystemClock::process() -> &'static Self
+impl worldports::Spawn for worldports::SystemClock
+pub fn worldports::SystemClock::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
 pub struct worldports::Timestamp(_)
 impl worldports::Timestamp
 pub const worldports::Timestamp::EPOCH: Self
@@ -309,12 +380,6 @@ impl worldports::Clock for worldports::SystemClock
 pub fn worldports::SystemClock::block_until(&self, worldports::Timestamp)
 pub fn worldports::SystemClock::now(&self) -> worldports::Timestamp
 pub fn worldports::SystemClock::sleep_until(&self, worldports::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<>
-pub trait worldports::ClockSpawn: worldports::Clock
-pub fn worldports::ClockSpawn::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
-impl worldports::ClockSpawn for worldports::ManualClock
-pub fn worldports::ManualClock::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
-impl worldports::ClockSpawn for worldports::SystemClock
-pub fn worldports::SystemClock::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
 pub trait worldports::Env: core::clone::Clone + core::marker::Send + core::marker::Sync
 pub fn worldports::Env::temp_dir(&self) -> std::path::PathBuf
 pub fn worldports::Env::var(&self, &str) -> core::option::Option<alloc::string::String>
@@ -343,19 +408,25 @@ pub fn worldports::StdFs::read_to_string(&self, impl core::convert::AsRef<std::p
 pub fn worldports::StdFs::remove_file(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
 pub fn worldports::StdFs::rename(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
 pub fn worldports::StdFs::write(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<[u8]>) -> core::io::error::Result<()>
-pub trait worldports::ProcessClock: worldports::ClockSpawn
+pub trait worldports::ProcessClock: worldports::Spawn
 pub fn worldports::ProcessClock::process() -> &'static Self
 impl worldports::ProcessClock for worldports::SystemClock
 pub fn worldports::SystemClock::process() -> &'static Self
+pub trait worldports::Spawn: worldports::Clock
+pub fn worldports::Spawn::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
+impl worldports::Spawn for worldports::ManualClock
+pub fn worldports::ManualClock::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
+impl worldports::Spawn for worldports::SystemClock
+pub fn worldports::SystemClock::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
 pub trait worldports::World: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
-pub type worldports::World::Clock: worldports::Clock + worldports::ClockSpawn
+pub type worldports::World::Clock: worldports::Clock + worldports::Spawn
 pub type worldports::World::Env: worldports::Env
 pub type worldports::World::Fs: worldports::Fs
 pub fn worldports::World::check_kernel(&self) -> core::result::Result<(), worldports::KernelTooOld>
 pub fn worldports::World::clock(&self) -> Self::Clock
 pub fn worldports::World::env(&self) -> &Self::Env
 pub fn worldports::World::fs(&self) -> &Self::Fs
-impl<C, F, E> worldports::World for worldports::Parts<C, F, E> where C: worldports::Clock + worldports::ClockSpawn, F: worldports::Fs + 'static, E: worldports::Env + 'static
+impl<C, F, E> worldports::World for worldports::Parts<C, F, E> where C: worldports::Clock + worldports::Spawn, F: worldports::Fs + 'static, E: worldports::Env + 'static
 pub type worldports::Parts<C, F, E>::Clock = C
 pub type worldports::Parts<C, F, E>::Env = E
 pub type worldports::Parts<C, F, E>::Fs = F

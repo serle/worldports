@@ -19,7 +19,7 @@ pub use self::{
     host::Host,
     parts::Parts,
 };
-use crate::{Clock, ClockSpawn, KernelTooOld, KernelVersion};
+use crate::{Clock, KernelTooOld, KernelVersion, Spawn};
 
 /// Everything outside a program's own memory that it touches, as one value: the clock, the
 /// files and the environment.
@@ -30,7 +30,7 @@ use crate::{Clock, ClockSpawn, KernelTooOld, KernelVersion};
 /// `w.clone()`.
 ///
 /// ```
-/// use worldports::{Env, Host, World};
+/// use worldports::{Host, prelude::*};
 ///
 /// /// Reads which SPX feed a desk subscribes to.
 /// struct Desk<W: World = Host> {
@@ -67,7 +67,7 @@ use crate::{Clock, ClockSpawn, KernelTooOld, KernelVersion};
 )]
 pub trait World: Clone + Send + Sync + 'static {
     /// The clock: reading time, sleeping, starting threads.
-    type Clock: Clock + ClockSpawn;
+    type Clock: Clock + Spawn;
     /// The files: everything named by a path.
     type Fs: Fs;
     /// The environment variables.

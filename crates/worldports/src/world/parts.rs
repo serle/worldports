@@ -4,7 +4,7 @@
 //! Design: .notes/design/WORLDPORTS.md §04
 
 use super::{Env, Fs, StdEnv, StdFs, World};
-use crate::{Clock, ClockSpawn, SystemClock};
+use crate::{Clock, Spawn, SystemClock};
 
 /// A world composed from parts: one field per part, each named as its accessor.
 ///
@@ -12,7 +12,7 @@ use crate::{Clock, ClockSpawn, SystemClock};
 /// the rest with [`Host`](struct@crate::Host)'s:
 ///
 /// ```
-/// use worldports::{Clock, ManualClock, World, parts};
+/// use worldports::{ManualClock, parts, prelude::*};
 ///
 /// let clock = ManualClock::at("2026-12-09T14:30:00Z");
 /// let w = parts! { clock: clock.clone() }; // Host's files and environment, a hand-moved clock
@@ -33,7 +33,7 @@ use crate::{Clock, ClockSpawn, SystemClock};
 /// // error[E0277]: `{integer}` is not an environment part: it does not implement `Env`
 /// ```
 #[derive(Clone, Copy, Debug)]
-pub struct Parts<C: Clock + ClockSpawn = SystemClock, F: Fs = StdFs, E: Env = StdEnv> {
+pub struct Parts<C: Clock + Spawn = SystemClock, F: Fs = StdFs, E: Env = StdEnv> {
     /// The clock: [`World::clock`] returns a clone of it.
     pub clock: C,
     /// The files: [`World::fs`] lends it.
@@ -59,7 +59,7 @@ impl Parts {
 
 impl<C, F, E> World for Parts<C, F, E>
 where
-    C: Clock + ClockSpawn,
+    C: Clock + Spawn,
     F: Fs + 'static,
     E: Env + 'static,
 {
@@ -90,7 +90,7 @@ where
 ///
 /// | Key | Value | When left out |
 /// |---|---|---|
-/// | `clock` | a [`Clock`] that is also a [`ClockSpawn`] | [`SystemClock`] |
+/// | `clock` | a [`Clock`] that is also [`Spawn`] (starts threads) | [`SystemClock`] |
 /// | `fs` | an [`Fs`] | [`StdFs`] |
 /// | `env` | an [`Env`] | [`StdEnv`] |
 ///
@@ -100,7 +100,7 @@ where
 /// ```
 /// use std::{ffi::OsString, time::Duration};
 ///
-/// use worldports::{Clock, Env, ManualClock, World, parts};
+/// use worldports::{ManualClock, parts, prelude::*};
 ///
 /// /// The test's environment: one variable.
 /// #[derive(Clone)]
