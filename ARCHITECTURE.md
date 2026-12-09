@@ -21,7 +21,8 @@ dev-dependency or by a lane.
 
 | Module | Holds |
 |---|---|
-| `clock` | `Clock`, `ClockSpawn`, `ProcessClock`, `ClockJoin`; `SystemClock`, `ManualClock`, `Timestamp` |
+| `prelude` | the traits a caller needs in scope, re-exported: `World`, `Clock`, `Spawn`, `Fs`, `Env` |
+| `clock` | `Clock`, `Spawn`, `ProcessClock`, `ClockJoin`; `SystemClock`, `ManualClock`, `Timestamp` |
 | `world` | `World`; the parts `Fs` and `Env` with `StdFs` and `StdEnv`; `Host`; `Parts` and `parts!` |
 | `kernel` | `KernelVersion`, `KernelTooOld`, the running kernel read once, the debug backstop |
 
