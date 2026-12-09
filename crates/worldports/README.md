@@ -12,8 +12,8 @@ A program that reads the time, files or environment variables directly cannot be
 edges: a test cannot stop the clock or hand it a different environment. worldports puts every such
 door behind one value. The program stores a `W: World` at its root, with the real world as the
 default, and calls `w.clock()`, `w.fs()` and `w.env()` instead of `std::time`, `std::fs` and
-`std::env`. In production that value is `Host`, which is zero-sized, and its calls are the direct
-ones, inlined. In a test it is the real world with any part replaced.
+`std::env`. In production that value is `Host`, which is zero-sized, and most of its calls are the
+`std` call itself, inlined. In a test it is the real world with any part replaced.
 
 > **What worldports is, and is not.** worldports is the *contract*. It provides the `World` trait
 > and its parts, the real implementation `Host`, and small helpers for swapping a part in a test
@@ -47,8 +47,11 @@ matter most when things go wrong are the ones least tested.
 one type, `World`. A program carries one `w: W` from its root, and code that called
 `std::fs::read(p)` calls `w.fs().read(p)` instead. That single change gives four things:
 
-- **Zero cost in production.** The default world, `Host`, is zero-sized, and every call inlines to
-  the `std` call it replaces. A release build is the program you would have written by hand.
+- **Zero cost in production.** The default world, `Host`, is zero-sized, and most of its calls are
+  the `std` call they replace, inlined: on `Host`, `w.fs().read(p)` is `std::fs::read(p)`. For
+  those calls, a release build is the program you would have written by hand. The few calls that
+  differ, among them an async sleep served by a timer thread of worldports' own, are listed in
+  [How `Host` differs from calling `std` directly](#how-host-differs-from-calling-std-directly).
 - **Control in tests.** Swap any part with `parts! { clock: ManualClock::at(t) }`, and time moves
   only when the test says so. Timeouts, expiries and retries become exact, fast and repeatable, with
   no `sleep` in a test.
@@ -164,6 +167,15 @@ mod tests {
 
     use super::QuoteReader;
 
+    /// The test's directory, removed when the test ends, passed or failed.
+    struct TempDir(PathBuf);
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
     /// The test's environment: one variable.
     #[derive(Clone)]
     struct FeedDir(PathBuf);
@@ -182,16 +194,15 @@ mod tests {
 
     #[test]
     fn a_quote_ages_with_the_clock() -> std::io::Result<()> {
-        let dir = std::env::temp_dir().join(format!("spx-quotes-{}", std::process::id()));
-        std::fs::create_dir_all(&dir)?;
-        std::fs::write(dir.join("spx.last"), "2026-12-09T14:30:00Z 6050.25 6050.50\n")?;
+        let dir = TempDir(std::env::temp_dir().join(format!("spx-quotes-{}", std::process::id())));
+        std::fs::create_dir_all(&dir.0)?;
+        std::fs::write(dir.0.join("spx.last"), "2026-12-09T14:30:00Z 6050.25 6050.50\n")?;
 
         let clock = ManualClock::at("2026-12-09T14:30:00Z");
-        let reader = QuoteReader::in_world(parts! { clock: clock.clone(), env: FeedDir(dir.clone()) });
+        let reader = QuoteReader::in_world(parts! { clock: clock.clone(), env: FeedDir(dir.0.clone()) });
 
         clock.advance(Duration::from_secs(90));
         assert_eq!(reader.last()?, ("6050.25 6050.50".to_owned(), Duration::from_secs(90)));
-        std::fs::remove_dir_all(&dir)?;
         Ok(())
     }
 }
@@ -205,7 +216,7 @@ Production writes `QuoteReader::new()` and never names a world: `QuoteReader` me
 - **`World`** is the trait of a world. Its **parts** are the drawers it hands out, one per kind of
   door: `clock()`, `fs()` and `env()`, each with its own trait (`Clock`, `Fs`, `Env`).
 - **`Host`** is the production world, both a type and a constant of the same name. It is
-  zero-sized, and each of its parts is the direct call: `w.fs().read_to_string(p)` on `Host` is
+  zero-sized, and its parts are thin calls over `std`: `w.fs().read_to_string(p)` on `Host` is
   `std::fs::read_to_string(p)`.
 - **`parts!`** composes a world from the parts a test names, and fills the rest with `Host`'s.
   Here the test replaces the clock and the environment, and keeps `Host`'s real files.
@@ -268,7 +279,8 @@ until every thread has parked" needs a clock that counts threads, which a simula
 implementing `Clock` itself (Part 2).
 
 A thread a program starts goes through its clock, `w.clock().spawn(..)`, so a clock that counts
-threads can see it start. On the real clock it is `std::thread::spawn`.
+threads can see it start. On the real clock it is `std::thread::spawn`, and joining it returns the
+thread's value or resumes its panic.
 
 ### What this release contains
 
@@ -297,9 +309,35 @@ a part may need new methods at each 0.x release (Part 2).
 | **Capabilities** ([cap-std](https://docs.rs/cap-std)) | the aim is security, which files a program may touch; a test can hand over a different directory but cannot move time |
 
 worldports gives a program one value for every door, so every library it calls can take the same
-`w`, and one test controls all of them. On `Host` it costs nothing: `Host` and its parts are
-zero-sized, every part method is `#[inline]`, and monomorphisation turns `w.fs().read(p)` into
-`std::fs::read(p)`.
+`w`, and one test controls all of them. On `Host` the calls that mirror `std` cost nothing: `Host`
+and its parts are zero-sized, every part method is `#[inline]`, and monomorphisation turns
+`w.fs().read(p)` on `Host` into `std::fs::read(p)`.
+
+### How `Host` differs from calling `std` directly
+
+Most of `Host`'s calls are the `std` call itself: `read`, `read_to_string`, `write`,
+`create_dir_all`, `remove_file`, `rename`, `var_os`, `vars`, `temp_dir`, `now` and `block_until`.
+These differ:
+
+- **`sleep_until` on `SystemClock`** has no `std` equivalent. The first async sleep that has to
+  wait starts one thread for the whole process, `worldports-timer` (shown as `worldports-time` by
+  `ps` and `top`, which cut thread names at 15 bytes), and every sleep is woken from it, so it works
+  on any executor.
+  - The thread does not survive `fork`: in a child process, a `sleep_until` that has to wait never
+    ends.
+  - It is not tokio's timer, so tokio's paused time (`time::pause`, `start_paused`) neither moves
+    it nor waits for it. A tokio clock is planned for a later release.
+- **`read_dir`** reads the whole listing into a `Vec` up front, asks each entry for its type (one
+  more `lstat` per entry on a file system that does not report types), and fails on the first
+  entry it cannot read.
+- **`metadata`** returns worldports' `Metadata` (length, kind and file id), not
+  `std::fs::Metadata`.
+- **`var`** returns `None` for a value that is not UTF-8, where `std::env::var` returns an error;
+  `var_os` returns the value.
+- **`spawn(..).join()`** returns the thread's value and resumes its panic, where
+  `JoinHandle::join` returns a `Result`.
+- **In debug builds,** the first `fs()` checks the kernel once (one `uname`, cached) and panics on
+  a kernel older than Linux 7.0. Release builds make no check.
 
 ## Part 2: implementing a world
 

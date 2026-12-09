@@ -1,4 +1,4 @@
-# The `rust` skill's options that the pinned stable toolchain accepts. Stable rustfmt refuses
+# The formatting options the pinned stable toolchain accepts. Stable rustfmt refuses
 # `imports_granularity`, `group_imports` and `format_code_in_doc_comments` (nightly only), so
 # imports are merged per crate and grouped std / external / crate by hand, and doc examples are
 # formatted by hand; `wrap_comments = false` is already the default.

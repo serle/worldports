@@ -62,8 +62,9 @@ impl Timestamp {
     /// `2026-12-09T14:30:00Z`, `2026-12-09T09:30:00.25-05:00`.
     ///
     /// The date must exist (`2026-02-29` does not; `2028-02-29` does), and the offset is at most
-    /// `±23:59`. A leap second, `23:59:60`, is accepted and read as the first second of the next
-    /// minute, since a `Timestamp` counts no leap seconds.
+    /// `±23:59`. A seconds field of `60` (a leap second) is accepted in any minute, as RFC 3339's
+    /// grammar allows, and read as the first second of the next minute, since a `Timestamp`
+    /// counts no leap seconds.
     ///
     /// # Errors
     ///

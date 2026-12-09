@@ -31,6 +31,9 @@ pub trait Clock: Clone + Send + Sync + 'static {
     /// Returns the current instant on this clock.
     fn now(&self) -> Timestamp;
     /// Returns a future that ends when this clock reaches `t`, at once when it already has.
+    ///
+    /// On `SystemClock` it is served by a timer thread of worldports' own, not by the executor's
+    /// timer; see `SystemClock`.
     fn sleep_until(&self, t: Timestamp) -> impl Future<Output = ()> + Send + use<Self>;
     /// Blocks the calling thread until this clock reaches `t`, returning at once when it already
     /// has.

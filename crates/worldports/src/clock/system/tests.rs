@@ -132,8 +132,9 @@ fn dropped_sleeps_are_counted_until_they_leave_the_heap() {
     assert!(len < 64, "the heap was compacted: {len} entries");
 
     // 10 dropped sleeps that come due soon leave the count when the timer thread pops them. A
-    // live sleep due after them ends only once the thread has popped every earlier entry.
-    let soon = clock.now() + Duration::from_millis(10);
+    // live sleep due after them ends only once the thread has popped every earlier entry. The
+    // 200 ms gives the registrations time to finish before the timer reaches them.
+    let soon = clock.now() + Duration::from_millis(200);
     drop((0..10).map(|_| registered(clock.sleep_until(soon))).collect::<Vec<_>>());
     assert_eq!(heap().1, 46);
     block_on(clock.sleep_until(soon + Duration::from_millis(20)));

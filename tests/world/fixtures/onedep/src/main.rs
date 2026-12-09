@@ -77,6 +77,15 @@ mod tests {
 
     use super::QuoteReader;
 
+    /// The test's directory, removed when the test ends, passed or failed.
+    struct TempDir(PathBuf);
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
     /// The test's environment: one variable.
     #[derive(Clone)]
     struct FeedDir(PathBuf);
@@ -95,16 +104,15 @@ mod tests {
 
     #[test]
     fn a_quote_ages_with_the_clock() -> std::io::Result<()> {
-        let dir = std::env::temp_dir().join(format!("spx-quotes-{}", std::process::id()));
-        std::fs::create_dir_all(&dir)?;
-        std::fs::write(dir.join("spx.last"), "2026-12-09T14:30:00Z 6050.25 6050.50\n")?;
+        let dir = TempDir(std::env::temp_dir().join(format!("spx-quotes-{}", std::process::id())));
+        std::fs::create_dir_all(&dir.0)?;
+        std::fs::write(dir.0.join("spx.last"), "2026-12-09T14:30:00Z 6050.25 6050.50\n")?;
 
         let clock = ManualClock::at("2026-12-09T14:30:00Z");
-        let reader = QuoteReader::in_world(parts! { clock: clock.clone(), env: FeedDir(dir.clone()) });
+        let reader = QuoteReader::in_world(parts! { clock: clock.clone(), env: FeedDir(dir.0.clone()) });
 
         clock.advance(Duration::from_secs(90));
         assert_eq!(reader.last()?, ("6050.25 6050.50".to_owned(), Duration::from_secs(90)));
-        std::fs::remove_dir_all(&dir)?;
         Ok(())
     }
 

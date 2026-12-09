@@ -1,4 +1,4 @@
-//! `Host`, the production world: zero-sized, each part the direct call, inlined.
+//! `Host`, the production world: zero-sized, its parts thin calls over `std`.
 //!
 //! Design: .notes/design/WORLDPORTS.md §04, §07
 
@@ -9,10 +9,21 @@ use crate::{KernelTooOld, KernelVersion, ProcessClock, SystemClock, kernel};
 
 /// The production world: the real clock, files and environment. Zero-sized.
 ///
-/// Each part is the direct call (`StdFs` is `std::fs`, `StdEnv` is `std::env`), inlined, so a
-/// program generic over `W: World` compiles on `Host` to the code it would have been without
-/// the parameter. Its value is the constant of the same name, so `QuoteReader::in_world(Host)`
-/// reads as it should.
+/// Most of its calls are the `std` call itself, inlined: `read`, `read_to_string`, `write`,
+/// `create_dir_all`, `remove_file`, `rename`, `var_os`, `vars`, `temp_dir`, `now` and
+/// `block_until`. For those, a program generic over `W: World` compiles on `Host` to the code it
+/// would have been without the parameter: `w.fs().read(p)` is `std::fs::read(p)`. These differ:
+///
+/// - `read_dir` reads the whole listing into a `Vec` up front, asks each entry for its type, and
+///   fails on the first entry it cannot read;
+/// - `metadata` returns worldports' [`Metadata`](crate::Metadata), not `std::fs::Metadata`;
+/// - `env().var` returns `None` for a value that is not UTF-8;
+/// - `clock().spawn(..).join()` resumes the thread's panic instead of returning a `Result`;
+/// - [`SystemClock`]'s async `sleep_until` is served by a timer thread of worldports' own;
+/// - in debug builds, the first `fs()` checks the kernel (below).
+///
+/// Its value is the constant of the same name, so `QuoteReader::in_world(Host)` reads as it
+/// should.
 ///
 /// Its one parameter is its clock, a [`ProcessClock`] it reads without storing:
 /// [`SystemClock`] by default. A world on any other process clock is `Host::<C>::default()`.

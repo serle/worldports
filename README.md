@@ -16,8 +16,8 @@ pub struct QuoteReader<W: World = Host> {
 }
 ```
 
-In production `W` is `Host`: zero-sized, each call the direct one, inlined. In a test it is the
-real world with any part replaced: `parts! { clock: ManualClock::at("2026-12-09T14:30:00Z") }`.
+In production `W` is `Host`: zero-sized, most calls the `std` call itself, inlined. In a test it is
+the real world with any part replaced: `parts! { clock: ManualClock::at("2026-12-09T14:30:00Z") }`.
 
 The crate's documentation, with the shortest complete program and its test, is its README:
 [`crates/worldports/README.md`](https://github.com/serle/worldports/blob/main/crates/worldports/README.md).

@@ -30,12 +30,17 @@ use super::{Clock, ClockJoin, ProcessClock, Spawn, Timestamp};
 /// A deadline, `sleep_until(t)` or `block_until(t)`, is turned into "this much real time from
 /// now", `t - now()`, when the call is made, and waited on the monotonic clock. A later step does
 /// not move it, and time spent suspended does not count toward it, so a wait across a suspend
-/// ends later on the wall clock than `t`. `block_until` is `std::thread::sleep`. `sleep_until`
-/// is served by one timer thread for the whole process, started at the first sleep that has to
-/// wait, so it works on any executor.
+/// ends later on the wall clock than `t`. `block_until` is `std::thread::sleep`.
 ///
-/// **After `fork`,** the child has no timer thread, and a `sleep_until` in the child that has to
-/// wait never ends; `block_until` is unaffected.
+/// **The timer thread.** The async `sleep_until` has no `std` equivalent. The first sleep that
+/// has to wait starts one thread for the whole process, `worldports-timer` (shown as
+/// `worldports-time` by `ps` and `top`, which cut thread names at 15 bytes), and every sleep is
+/// woken from it, so it works on any executor.
+///
+/// - **After `fork`,** the child has no timer thread, and a `sleep_until` in the child that has
+///   to wait never ends; `block_until` is unaffected.
+/// - **It is not tokio's timer,** so tokio's paused time (`time::pause`, `start_paused`) neither
+///   moves it nor waits for it. A tokio clock is planned for a later release.
 ///
 /// # Panics
 ///
@@ -50,6 +55,15 @@ impl Clock for SystemClock {
         stamp(wall())
     }
 
+    /// Returns a future that ends after the real time from now until `t`, fixed when it is called.
+    ///
+    /// It is served by the process's `worldports-timer` thread, started by the first sleep that
+    /// has to wait. That thread does not survive `fork`, and it is not tokio's timer, so tokio's
+    /// paused time does not apply to it; see [`SystemClock`].
+    ///
+    /// # Panics
+    ///
+    /// The first sleep that has to wait panics when the process cannot start the timer thread.
     #[inline]
     fn sleep_until(&self, t: Timestamp) -> impl Future<Output = ()> + Send + use<> {
         Sleep { at: deadline(t), slot: None }
