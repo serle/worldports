@@ -13,7 +13,7 @@ use std::{
 };
 
 use outside::Bench;
-use worldports::{Clock, ClockJoin, Interest, Os, PollEntry, Spawn, Timestamp, WallClockId, WallTime, World};
+use worldports::{Clock, Interest, Os, PollEntry, Scheduled, Threads, Timestamp, WallClockId, WallTime, World};
 use worldports_host::{Host, ManualClock, Parts, ProcessClock, SystemClock, parts};
 
 use crate::on_every_world;
@@ -46,7 +46,8 @@ fn time_moves_forward_and_threads_join<W: World>(w: &W, world: &str) {
     clock.sleep_by(first);
     block_on(clock.sleep_by_async(first));
     let worker = clock.clone();
-    assert!(clock.spawn(move || worker.now() >= first).join(), "{world}: a clone shares the timeline");
+    let seen = thread::spawn(move || worker.now() >= first).join().expect("the reader does not panic");
+    assert!(seen, "{world}: a clone shares the timeline");
 }
 
 #[test]
@@ -132,11 +133,7 @@ impl Clock for WallClock {
     }
 }
 
-impl Spawn for WallClock {
-    fn spawn<T: Send + 'static>(&self, f: impl FnOnce() -> T + Send + 'static) -> ClockJoin<T> {
-        ClockJoin::new(thread::spawn(f))
-    }
-}
+impl<T: Threads> Scheduled<T> for WallClock {}
 
 impl ProcessClock for WallClock {
     fn process() -> &'static Self {

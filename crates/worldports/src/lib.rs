@@ -45,8 +45,6 @@ mod world;
 
 pub use clock::{Clock, ParseWallTimeError, TickRate, TickRateError, Ticks, Timestamp, WallClockId, WallTime};
 #[cfg(feature = "std")]
-pub use clock::{ClockJoin, Spawn};
-#[cfg(feature = "std")]
 pub use kernel::{KernelTooOld, KernelVersion};
 #[cfg(feature = "std")]
 pub use world::*;

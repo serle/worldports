@@ -10,7 +10,7 @@ mod tokio;
 #[cfg(feature = "tokio")]
 pub use self::tokio::TokioClock;
 pub use self::{manual::ManualClock, system::SystemClock};
-use worldports::Spawn;
+use worldports::Clock;
 
 /// A clock with one instance per process, which the zero-sized [`Host`](struct@crate::Host) lends
 /// without storing it.
@@ -22,7 +22,7 @@ use worldports::Spawn;
     label = "`Host` reads a process clock, which it never stores",
     note = "a clock a test moves by hand goes into a world through `parts!`, which stores it"
 )]
-pub trait ProcessClock: Spawn {
+pub trait ProcessClock: Clock {
     /// Returns the process's one instance of this clock.
     fn process() -> &'static Self;
 }

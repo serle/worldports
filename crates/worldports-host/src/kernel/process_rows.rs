@@ -145,6 +145,21 @@ macro_rules! process_rows {
             admit!(self, PidfdOpen);
             raw::pidfd_open(pid.as_raw())
         }
+        /// `pidfd_open(2)` with `PIDFD_THREAD`: a descriptor of thread `tid` of this process,
+        /// readable once the thread has fully exited.
+        #[inline]
+        #[track_caller]
+        fn pidfd_open_thread(&self, tid: Tid) -> io::Result<OwnedFd> {
+            admit!(self, PidfdOpenThread);
+            raw::pidfd_open_thread(tid.as_raw())
+        }
+        /// `sched_yield(2)`.
+        #[inline]
+        #[track_caller]
+        fn sched_yield(&self) {
+            admit!(@sure self, SchedYield);
+            raw::sched_yield();
+        }
         /// `kill(2)`.
         #[inline]
         #[track_caller]

@@ -10,10 +10,9 @@ use std::{
     collections::BTreeMap,
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
     task::Waker,
-    thread,
 };
 
-use worldports::{Clock, ClockJoin, Spawn, Timestamp, WallTime};
+use worldports::{Clock, Timestamp, WallTime};
 
 /// A clock a test moves by hand, never by reading the wall: composed into a world with
 /// `parts! { clock: .. }`.
@@ -168,17 +167,6 @@ impl Clock for ManualClock {
             at: deadline,
             id: None,
         }
-    }
-}
-
-impl Spawn for ManualClock {
-    /// Starts a thread with `std::thread::spawn`; the clock does not track it.
-    ///
-    /// # Panics
-    ///
-    /// When the system cannot start a thread, as `std::thread::spawn` does.
-    fn spawn<T: Send + 'static>(&self, f: impl FnOnce() -> T + Send + 'static) -> ClockJoin<T> {
-        ClockJoin::new(thread::spawn(f))
     }
 }
 

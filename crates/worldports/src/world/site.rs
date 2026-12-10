@@ -23,6 +23,7 @@ use std::{
     path::{Path, PathBuf},
     ptr::NonNull,
     string::String,
+    thread,
     vec::Vec,
 };
 
@@ -32,7 +33,7 @@ use super::{
     Advice, AsDescriptor, CapSet, CloneVm, CpuSet, DirEntry, DiscardAdvice, DrvInfo, Env, EventfdFlags, ExitStatus, FallocateFlags, FileHandle, FlockOp, Fs, HandBackError, IoasMapFlags, IommuOption,
     IovaRanges, Library, LoadFailure, LoadFlags, LoadedObject, Loader, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, OfdLock,
     OpenOptions, Os, PageScan, PageScanReport, PageSize, Pgid, Pid, PollEntry, ProcessAdvice, Prot, Pthread, Random, RandomStream, Rlimit, RlimitResource, SchedPolicy, Seals, Shm, Signal, StatFlags,
-    StatFs, StatusFlag, StatusFlags, Statx, StatxMask, ThreadMemPolicy, ThreadStack, Tid, Uname, UnlinkFlags, Unmapped, WaitEnd, Watched, World, XattrFlags,
+    StatFs, StatusFlag, StatusFlags, Statx, StatxMask, ThreadMemPolicy, ThreadStack, Threads, Tid, Uname, UnlinkFlags, Unmapped, WaitEnd, Watched, World, XattrFlags,
 };
 use crate::{Timestamp, WallClockId, WallTime};
 
@@ -173,7 +174,7 @@ impl<W: World> Drop for Leave<'_, W> {
 /// The call markers and each view's one method, from one list per part. A part's `unsafe fn`s
 /// get an `unsafe` view, which passes its caller's obligation on to the part's method unchanged.
 macro_rules! calls {
-    ($Part:ident = $Assoc:ident . $accessor:ident, $module:ident: $( $( #[$attr:meta] )* $Marker:ident = $entry:literal => fn $m:ident $( < $g:ident > )? ( $( $a:ident : $t:ty ),* ) -> $ret:ty ; )*
+    ($Part:ident = $Assoc:ident . $accessor:ident, $module:ident: $( $( #[$attr:meta] )* $Marker:ident = $entry:literal => fn $m:ident $( [ $( $g:tt )* ] )? ( $( $a:ident : $t:ty ),* ) -> $ret:ty ; )*
         $( ; unsafe: $( $UMarker:ident = $uentry:literal => fn $um:ident ( $( $ua:ident : $ut:ty ),* ) -> $uret:ty ; )* )?
     ) => {
         #[doc(hidden)]
@@ -207,7 +208,7 @@ macro_rules! calls {
                 /// As the part's own method.
                 #[inline]
                 #[track_caller]
-                pub fn $m $( < $g > )? (self, $( $a: $t ),*) -> $ret {
+                pub fn $m $( < $( $g )* > )? (self, $( $a: $t ),*) -> $ret {
                     let _leave = self.enter();
                     self.world.$accessor().$m($( $a ),*)
                 }
@@ -277,6 +278,21 @@ calls! { Random = Random.random, random:
     Fill = "random.fill" => fn fill(buf: &mut [u8]) -> io::Result<()>;
     NextU64 = "random.next_u64" => fn next_u64() -> io::Result<u64>;
     Stream = "random.stream" => fn stream(key: u64) -> io::Result<RandomStream>;
+}
+
+calls! { Threads = Threads.threads, threads:
+    Spawn = "threads.spawn" => fn spawn[F: FnOnce() -> R + Send + 'static, R: Send + 'static](name: &str, f: F) -> io::Result<P::JoinHandle<R>>;
+    Join = "threads.join" => fn join[R: Send + 'static](h: &mut P::JoinHandle<R>) -> io::Result<Option<thread::Result<R>>>;
+    JoinBy = "threads.join_by" => fn join_by[R: Send + 'static](h: &mut P::JoinHandle<R>, deadline: Timestamp) -> io::Result<Option<thread::Result<R>>>;
+    ParkBy = "threads.park_by" => fn park_by(deadline: Timestamp) -> Option<()>;
+    Unpark = "threads.unpark" => fn unpark(t: &P::Thread) -> ();
+    YieldNow = "threads.yield_now" => fn yield_now() -> ();
+    Lock = "threads.lock" => fn lock['a, T: Send + 'a](m: &'a P::Mutex<T>) -> Option<P::MutexGuard<'a, T>>;
+    LockBy = "threads.lock_by" => fn lock_by['a, T: Send + 'a](m: &'a P::Mutex<T>, deadline: Timestamp) -> Option<P::MutexGuard<'a, T>>;
+    CondvarWaitBy = "threads.condvar_wait_by" => fn condvar_wait_by['a, T: Send + 'a](cv: &P::Condvar, guard: P::MutexGuard<'a, T>, deadline: Timestamp) -> Option<P::MutexGuard<'a, T>>;
+    CondvarNotifyOne = "threads.condvar_notify_one" => fn condvar_notify_one(cv: &P::Condvar) -> ();
+    CondvarNotifyAll = "threads.condvar_notify_all" => fn condvar_notify_all(cv: &P::Condvar) -> ();
+    BarrierWaitBy = "threads.barrier_wait_by" => fn barrier_wait_by(b: &P::Barrier, deadline: Timestamp) -> Option<bool>;
 }
 
 calls! { Shm = Shm.shm, shm:
@@ -380,7 +396,7 @@ calls! { Os = Os.os, os:
     FutexWake = "os.futex_wake" => fn futex_wake(word: &AtomicU32, n: u32) -> u32;
     SpinWaitBy = "os.spin_wait_by" => fn spin_wait_by(word: &AtomicU32, expected: u32, deadline: Timestamp) -> Option<u32>;
     SpinWait64By = "os.spin_wait64_by" => fn spin_wait64_by(word: &AtomicU64, expected: u64, deadline: Timestamp) -> Option<u64>;
-    SpinUntilBy = "os.spin_until_by" => fn spin_until_by<T>(watch: &[Watched<'_>], deadline: Timestamp, done: impl FnMut() -> Option<T>) -> Option<T>;
+    SpinUntilBy = "os.spin_until_by" => fn spin_until_by[T](watch: &[Watched<'_>], deadline: Timestamp, done: impl FnMut() -> Option<T>) -> Option<T>;
     Poll = "os.poll" => fn poll(entries: &mut [PollEntry<'_, P>]) -> io::Result<Option<NonZeroUsize>>;
     PollBy = "os.poll_by" => fn poll_by(entries: &mut [PollEntry<'_, P>], deadline: Timestamp) -> io::Result<Option<NonZeroUsize>>;
     UnixPair = "os.unix_pair" => fn unix_pair() -> io::Result<(P::UnixSocket, P::UnixSocket)>;
@@ -421,14 +437,14 @@ calls! { Loader = Loader.loader, loader:
 
 #[cfg(all(test, feature = "macros"))]
 mod tests {
-    use super::{World, env, fs, loader, os, random, shm};
+    use super::{World, env, fs, loader, os, random, shm, threads};
     use crate::{Port, Table};
 
     /// `sites!` checks a row's call against its own list, since a proc macro cannot read this
     /// crate: the list and the markers must name the same calls.
     #[test]
     fn the_macros_calls_are_the_markers() {
-        let mut markers: Vec<&str> = [fs::ENTRIES, shm::ENTRIES, env::ENTRIES, os::ENTRIES, loader::ENTRIES, random::ENTRIES].concat();
+        let mut markers: Vec<&str> = [fs::ENTRIES, shm::ENTRIES, env::ENTRIES, os::ENTRIES, loader::ENTRIES, random::ENTRIES, threads::ENTRIES].concat();
         let mut listed: Vec<&str> = worldports_macros::call_entries!().to_vec();
         markers.sort_unstable();
         listed.sort_unstable();
@@ -439,7 +455,7 @@ mod tests {
     /// below are `World`'s accessors, which `accessors` compiles against.
     #[test]
     fn the_macros_part_names_are_the_worlds() {
-        const PARTS: [&str; 9] = ["clock", "fs", "env", "os", "shm", "loader", "random", "endpoint", "store"];
+        const PARTS: [&str; 10] = ["clock", "fs", "env", "os", "shm", "loader", "random", "threads", "endpoint", "store"];
         let mut listed: Vec<&str> = worldports_macros::part_names!().to_vec();
         listed.sort_unstable();
         let mut parts = PARTS.to_vec();
@@ -452,7 +468,7 @@ mod tests {
     /// they were. Adding one means adding it to both by hand.
     #[expect(dead_code, reason = "compiled for its names, never called")]
     fn accessors<W: World, P: Port, T: Table>(w: &W) {
-        let _ = (w.clock(), w.fs(), w.env(), w.os(), w.shm(), w.loader(), w.random());
+        let _ = (w.clock(), w.fs(), w.env(), w.os(), w.shm(), w.loader(), w.random(), w.threads());
         let _ = (W::endpoint::<P>, W::store::<T>);
     }
 }

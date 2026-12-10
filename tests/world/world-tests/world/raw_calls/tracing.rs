@@ -294,6 +294,15 @@ unsafe impl Kernel for Tracing {
         self.fault(RawCall::PidfdOpen)?;
         Linux.pidfd_open(pid)
     }
+    fn pidfd_open_thread(&self, tid: Tid) -> io::Result<OwnedFd> {
+        self.saw(RawCall::PidfdOpenThread);
+        self.fault(RawCall::PidfdOpenThread)?;
+        Linux.pidfd_open_thread(tid)
+    }
+    fn sched_yield(&self) {
+        self.saw(RawCall::SchedYield);
+        Linux.sched_yield();
+    }
     fn kill(&self, pid: Pid, signal: Signal) -> io::Result<()> {
         self.saw(RawCall::Kill);
         self.fault(RawCall::Kill)?;

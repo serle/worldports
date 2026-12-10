@@ -2,10 +2,9 @@
 //! running kernel's cached check for the calling thread.
 
 use core::cell::Cell;
-use std::{
-    panic::{self, AssertUnwindSafe},
-    sync::LazyLock,
-};
+#[cfg(debug_assertions)]
+use std::panic::{self, AssertUnwindSafe};
+use std::sync::LazyLock;
 
 use worldports::{KernelTooOld, KernelVersion, World};
 
@@ -29,7 +28,7 @@ fn an_old_kernel_is_refused_by_every_check() {
     DECLARED.set(Some(&OLD));
     let refused = running_kernel().unwrap_err();
     assert_eq!(refused.found(), "6.8.0-49-generic");
-    assert_eq!(Host::checked(), Err(refused.clone()));
+    assert_eq!(Host::checked(), Err(refused.clone().into()));
     assert_eq!(Host.check_kernel(), Err(refused.clone()));
     assert_eq!(parts! {}.check_kernel(), Err(refused));
     DECLARED.set(None);

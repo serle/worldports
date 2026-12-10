@@ -108,6 +108,10 @@ raw_call! {
     Setpgid = "setpgid",
     #[doc = "`Kernel::pidfd_open`."]
     PidfdOpen = "pidfd_open",
+    #[doc = "`Kernel::pidfd_open_thread`."]
+    PidfdOpenThread = "pidfd_open_thread",
+    #[doc = "`Kernel::sched_yield`."]
+    SchedYield = "sched_yield",
     #[doc = "`Kernel::kill`."]
     Kill = "kill",
     #[doc = "`Kernel::prctl`."]
@@ -186,6 +190,8 @@ raw_call! {
     FutexWait = "futex_wait",
     #[doc = "A spin in real time: `spin_wait_by`, `spin_wait64_by`, `spin_until_by`."]
     Spin = "spin",
+    #[doc = "A thread's start: `threads.spawn`, whose thread std starts (`clone3` inside `std::thread`)."]
+    Clone3 = "clone3",
 }
 
 impl fmt::Display for RawCall {

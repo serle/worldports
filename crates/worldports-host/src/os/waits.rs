@@ -68,12 +68,12 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
     }
 
     /// Whether `deadline` has passed on this part's clock.
-    fn passed(&self, deadline: Timestamp) -> bool {
+    pub(crate) fn passed(&self, deadline: Timestamp) -> bool {
         self.clock.now() >= deadline
     }
 
     /// Asks the kernel whether a real wait may run: `Unsupported` when it may not.
-    fn admit_wait(&self, call: RawCall) -> io::Result<()> {
+    pub(crate) fn admit_wait(&self, call: RawCall) -> io::Result<()> {
         if self.kernel.admits_real(call) { Ok(()) } else { Err(refused(call)) }
     }
 
@@ -126,7 +126,7 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
     }
 
     /// Waits until `fd` is ready for `events` or `deadline`: whether it is.
-    fn wait_ready(&self, fd: BorrowedFd<'_>, events: i16, deadline: Timestamp) -> io::Result<bool> {
+    pub(crate) fn wait_ready(&self, fd: BorrowedFd<'_>, events: i16, deadline: Timestamp) -> io::Result<bool> {
         self.admit_wait(RawCall::Ppoll)?;
         let mut one = [libc::pollfd {
             fd: fd.as_raw_fd(),
@@ -151,7 +151,7 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
 
     /// `futex(FUTEX_WAIT)` until `deadline` on the world's clock.
     #[track_caller]
-    pub(super) fn futex_until(&self, word: &AtomicU32, expected: u32, deadline: Timestamp) -> Option<WaitEnd> {
+    pub(crate) fn futex_until(&self, word: &AtomicU32, expected: u32, deadline: Timestamp) -> Option<WaitEnd> {
         self.admit_sure(RawCall::FutexWait);
         match raw::futex_wait(word, expected, Some(&self.timeout_to(deadline))) {
             Ok(()) => Some(WaitEnd::Woken),

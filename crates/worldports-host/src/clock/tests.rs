@@ -14,9 +14,10 @@ mod manual {
             mpsc::{self, RecvTimeoutError},
         },
         task::Wake,
+        thread,
     };
 
-    use worldports::{Clock, Spawn, Timestamp};
+    use worldports::{Clock, Timestamp};
 
     use crate::ManualClock;
 
@@ -36,9 +37,6 @@ mod manual {
         other.advance_to(Timestamp::ZERO);
         assert_eq!(clock.now().to_string(), "t+90s");
         assert_eq!(format!("{clock:?}"), "ManualClock(t+90s)");
-        let joined = clock.spawn(|| ());
-        assert!(format!("{joined:?}").starts_with("ClockJoin { thread: ThreadId("), "{joined:?}");
-        joined.join();
     }
 
     #[test]
@@ -100,7 +98,7 @@ mod manual {
         clock.advance_to(Timestamp::from_nanos(deadline.as_nanos() - 1));
         let (tx, rx) = mpsc::channel();
         let worker = clock.clone();
-        let joined = clock.spawn(move || {
+        let joined = thread::spawn(move || {
             worker.sleep_by(deadline);
             tx.send(worker.now()).expect("the test holds the receiver");
         });
@@ -108,7 +106,7 @@ mod manual {
         assert_eq!(rx.recv_timeout(Duration::from_millis(100)), Err(RecvTimeoutError::Timeout), "returned before its deadline");
         clock.advance_to(deadline);
         assert_eq!(rx.recv(), Ok(deadline));
-        joined.join();
+        joined.join().expect("the worker does not panic");
     }
 
     #[test]
@@ -122,12 +120,5 @@ mod manual {
     #[should_panic(expected = "ManualClock::at(\"14:30\")")]
     fn a_malformed_start_is_reported_where_it_is_written() {
         let _ = ManualClock::at("14:30");
-    }
-
-    #[test]
-    #[should_panic(expected = "worker failed")]
-    fn join_resumes_the_threads_panic() {
-        let clock = ManualClock::at("2026-12-09T14:30:00Z");
-        clock.spawn(|| panic!("worker failed")).join();
     }
 }

@@ -70,6 +70,17 @@ pub enum Leaked<'a> {
         /// Its descriptor.
         fd: BorrowedFd<'a>,
     },
+    /// A thread whose handle (`LibcJoinHandle`) was kept: the thread runs on, detached.
+    Thread {
+        /// The thread's name.
+        name: &'a str,
+    },
+    /// A thread whose handle was dropped unjoined while it still ran: it runs on, detached. The
+    /// one variant told of a drop rather than a `leak`, so a world reports it.
+    Detached {
+        /// The thread's name.
+        name: &'a str,
+    },
 }
 
 /// What a world is told of the program's labelled sites and points.

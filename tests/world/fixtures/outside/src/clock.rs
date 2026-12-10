@@ -2,14 +2,13 @@
 
 use std::{
     future::Future,
-    panic::{self, AssertUnwindSafe},
     pin::Pin,
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
     task::{Context, Poll, Waker},
     time::Duration,
 };
 
-use worldports::{Clock, ClockJoin, Spawn, Timestamp};
+use worldports::{Clock, Timestamp};
 
 /// A clock that moves only when the test moves it, shared by every clone.
 #[derive(Clone, Debug)]
@@ -74,12 +73,6 @@ impl Clock for BenchClock {
 /// Runs each task itself, when it is joined, on the joining thread: no thread is started. It is
 /// the door a simulator uses to join a task it schedules itself, [`ClockJoin::with_join`]. A task
 /// that waits for its starter to move first would never run; the bench's tests start none.
-impl Spawn for BenchClock {
-    fn spawn<T: Send + 'static>(&self, f: impl FnOnce() -> T + Send + 'static) -> ClockJoin<T> {
-        ClockJoin::with_join(move || panic::catch_unwind(AssertUnwindSafe(f)))
-    }
-}
-
 /// A sleep on a [`BenchClock`]: ready once the clock reaches its instant.
 struct Sleep {
     clock: BenchClock,

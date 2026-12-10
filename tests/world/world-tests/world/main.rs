@@ -21,6 +21,7 @@ mod parts;
 mod random;
 mod raw_calls;
 mod sites;
+mod threads;
 mod wall_time;
 mod workers;
 

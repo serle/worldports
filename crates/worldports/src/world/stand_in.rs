@@ -1,0 +1,277 @@
+//! The stand-ins: a do-nothing part for each part a world may not have, and `Never`, the resource
+//! none of them can make.
+//!
+//! The rule is one: a stand-in refuses with `Unsupported` where a call can fail, and answers
+//! empty where it cannot.
+
+use core::{
+    convert::Infallible,
+    ffi::c_void,
+    fmt,
+    num::NonZeroUsize,
+    ops::Range,
+    ptr::NonNull,
+    sync::atomic::{AtomicU32, AtomicU64, Ordering},
+};
+use std::{
+    ffi::OsString,
+    io,
+    path::{Path, PathBuf},
+};
+
+#[cfg(target_arch = "x86_64")]
+use super::CpuFeatures;
+use super::{
+    AsDescriptor, Descriptors, Env, Fd, ForkGuard, Fs, Leak, Library, LoadedObject, Loader, Mapping, Os, Pid, Scheduled, Shm, ShmRegion, Threads, UnixSocket, Worker, WorkerExit, loader::Issuer,
+};
+use super::{Pgid, Pthread, Tid, WaitEnd, Watched};
+use crate::{Timestamp, WallClockId, WallTime};
+
+/// The resource a stand-in names and never makes: it has no value, so every method on it is
+/// unreachable.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Never(Infallible);
+
+impl Never {
+    /// Answers anything: a `Never` does not exist, so this is never called.
+    const fn absurd<T>(&self) -> T {
+        match self.0 {}
+    }
+}
+
+impl fmt::Debug for Never {
+    fn fmt(&self, _: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.absurd()
+    }
+}
+
+impl Leak for Never {}
+impl Fd for Never {}
+impl UnixSocket for Never {}
+
+impl<P: Descriptors + ?Sized> AsDescriptor<P> for Never {
+    fn as_descriptor(&self) -> P::Descriptor<'_> {
+        self.absurd()
+    }
+}
+
+impl Mapping for Never {
+    fn as_ptr(&self) -> *mut u8 {
+        self.absurd()
+    }
+
+    fn len(&self) -> usize {
+        self.absurd()
+    }
+
+    #[expect(unsafe_code, reason = "the contract's unsafe method, unreachable on `Never`")]
+    unsafe fn zero(&self, _range: Range<usize>) {
+        self.absurd()
+    }
+}
+
+impl ShmRegion for Never {
+    fn as_ptr(&self) -> *mut u8 {
+        self.absurd()
+    }
+
+    fn len(&self) -> usize {
+        self.absurd()
+    }
+}
+
+impl Worker for Never {
+    fn pid(&self) -> Pid {
+        self.absurd()
+    }
+
+    fn wait(&self, _deadline: Option<Timestamp>) -> io::Result<Option<WorkerExit>> {
+        self.absurd()
+    }
+
+    fn output(&self) -> impl io::Read + use<'_> {
+        self.absurd::<io::Empty>()
+    }
+}
+
+/// Implements `Descriptors` (with `()` as the descriptor) and `Scheduled` by every `Threads`.
+macro_rules! stand_in {
+    ($($part:ident),*) => {$(
+        impl Descriptors for $part {
+            type Descriptor<'a> = ();
+        }
+        impl<T: Threads> Scheduled<T> for $part {}
+    )*};
+}
+
+stand_in!(NoFs, NoOs, NoShm);
+
+/// The files of a world with none: every call answers `Unsupported`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct NoFs;
+
+impl Fs for NoFs {
+    type File = Never;
+    type Dir = Never;
+}
+
+/// The environment of a world with none: no variables, no arguments, and `/` as the current
+/// directory.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct NoEnv;
+
+impl Env for NoEnv {
+    fn args_os(&self) -> Vec<OsString> {
+        Vec::new()
+    }
+
+    fn var_os(&self, _key: &str) -> Option<OsString> {
+        None
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        Vec::new()
+    }
+
+    fn current_dir(&self) -> io::Result<PathBuf> {
+        Ok(Path::new("/").to_path_buf())
+    }
+}
+
+impl<T: Threads> Scheduled<T> for NoEnv {}
+
+/// The system calls of a world with none: every call that can fail answers `Unsupported`, and
+/// its resources are [`Never`].
+///
+/// The calls that cannot fail answer a machine of one process that does nothing: the IDs are 1,
+/// the user `nobody` (65534, so no privileged path opens), the wall clock the epoch, pages
+/// 4096 bytes and no CPU features. A wait never blocks, since no other thread can wake it: it
+/// answers at once from the word. Its fork guard never reports a fork: a world on it starts no
+/// worker.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct NoOs;
+
+impl ForkGuard for NoOs {
+    fn is_forked(&self) -> bool {
+        false
+    }
+}
+
+impl Os for NoOs {
+    type Mapping = Never;
+    type Fd = Never;
+    type UnixSocket = Never;
+    type Pidfd = Never;
+    type ForkGuard = Self;
+    type Worker = Never;
+
+    fn clock_gettime(&self, _clock: WallClockId) -> WallTime {
+        WallTime::EPOCH
+    }
+
+    fn getpid(&self) -> Pid {
+        ONE
+    }
+
+    fn getppid(&self) -> Pid {
+        ONE
+    }
+
+    fn gettid(&self) -> Tid {
+        Tid::from_raw(1).unwrap_or_else(|| unreachable!("1 is an ID"))
+    }
+
+    fn getpgrp(&self) -> Pgid {
+        Pgid::from_raw(1).unwrap_or_else(|| unreachable!("1 is an ID"))
+    }
+
+    fn pthread_self(&self) -> Pthread {
+        Pthread::new(1)
+    }
+
+    fn geteuid(&self) -> u32 {
+        NOBODY
+    }
+
+    fn getuid(&self) -> u32 {
+        NOBODY
+    }
+
+    fn page_size(&self) -> NonZeroUsize {
+        NonZeroUsize::new(4096).unwrap_or_else(|| unreachable!("4096 is not 0"))
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    fn cpu_features(&self) -> CpuFeatures {
+        CpuFeatures::NONE
+    }
+
+    fn futex_wait_by(&self, word: &AtomicU32, expected: u32, _deadline: Timestamp) -> Option<WaitEnd> {
+        (word.load(Ordering::Acquire) != expected).then_some(WaitEnd::Changed)
+    }
+
+    fn futex_wake(&self, _word: &AtomicU32, _n: u32) -> u32 {
+        0
+    }
+
+    fn spin_wait_by(&self, word: &AtomicU32, expected: u32, _deadline: Timestamp) -> Option<u32> {
+        Some(word.load(Ordering::Acquire)).filter(|&v| v != expected)
+    }
+
+    fn spin_wait64_by(&self, word: &AtomicU64, expected: u64, _deadline: Timestamp) -> Option<u64> {
+        Some(word.load(Ordering::Acquire)).filter(|&v| v != expected)
+    }
+
+    fn spin_until_by<T>(&self, _watch: &[Watched<'_>], _deadline: Timestamp, mut done: impl FnMut() -> Option<T>) -> Option<T> {
+        done()
+    }
+
+    fn fork_guard(&self) -> Self {
+        Self
+    }
+}
+
+/// The one process and its parent, in [`NoOs`]'s answers.
+const ONE: Pid = match Pid::from_raw(1) {
+    Some(p) => p,
+    None => unreachable!(),
+};
+
+/// The user `nobody`, in [`NoOs`]'s answers.
+const NOBODY: u32 = 65_534;
+
+/// The shared memory of a world with none: every call answers `Unsupported`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct NoShm;
+
+impl Shm for NoShm {
+    type Region = Never;
+}
+
+/// The dynamic linker of a world with none: it finds nothing and loads nothing. Its one token
+/// is the main program's, which names no symbol.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct NoLoader;
+
+// SAFETY: the loader answers no definition (`None` from every lookup), so the promises about the
+// definitions it answers hold vacuously, and the token it makes names no library to load.
+#[expect(unsafe_code, reason = "the contract's own stand-in implements its unsafe trait")]
+unsafe impl Loader for NoLoader {
+    fn issuer(&self) -> Issuer {
+        Issuer::STAND_IN
+    }
+
+    fn main_program(&self) -> Library {
+        Library::new(0, Issuer::STAND_IN)
+    }
+
+    fn object_of(&self, lib: Library) -> LoadedObject {
+        LoadedObject::new(lib.raw(), Issuer::STAND_IN, None)
+    }
+
+    fn is_undefined_at(&self, _addr: NonNull<c_void>) -> bool {
+        false
+    }
+}
+
+impl<T: Threads> Scheduled<T> for NoLoader {}

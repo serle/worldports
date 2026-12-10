@@ -3,6 +3,8 @@
 use core::fmt;
 use std::io;
 
+use super::{Scheduled, Threads, unsupported};
+
 /// The world's randomness: one kernel call, `fill`, and the draws derived from it.
 ///
 /// A world that is simulated answers every draw from its run's seed, so a run repeats; `Host`
@@ -175,6 +177,18 @@ fn block<const R: usize>(key: &[u32; 8], [counter, nonce]: [u64; 2]) -> [u8; 64]
     }
     out
 }
+
+/// The randomness of a world that has none: every call answers `Unsupported`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct NoRandom;
+
+impl Random for NoRandom {
+    fn fill(&self, _buf: &mut [u8]) -> io::Result<()> {
+        Err(unsupported())
+    }
+}
+
+impl<T: Threads> Scheduled<T> for NoRandom {}
 
 #[cfg(test)]
 mod tests {

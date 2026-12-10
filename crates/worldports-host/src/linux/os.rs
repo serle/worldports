@@ -417,6 +417,18 @@ pub(crate) fn pidfd_open(pid: c_int) -> io::Result<OwnedFd> {
     // SAFETY: `fd` is the call's result: -1, or a new descriptor nobody else owns.
     unsafe { owned_long(fd) }
 }
+/// `pidfd_open(2)` of thread `tid` (`PIDFD_THREAD`).
+pub(crate) fn pidfd_open_thread(tid: c_int) -> io::Result<OwnedFd> {
+    // SAFETY: no pointer argument; the descriptor returned is new.
+    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, tid, libc::PIDFD_THREAD) };
+    // SAFETY: `fd` is the call's result: -1, or a new descriptor nobody else owns.
+    unsafe { owned_long(fd) }
+}
+/// `sched_yield(2)`, which cannot fail on Linux.
+pub(crate) fn sched_yield() {
+    // SAFETY: no argument.
+    unsafe { libc::sched_yield() };
+}
 /// `kill(2)`.
 pub(crate) fn kill(pid: c_int, signal: Signal) -> io::Result<()> {
     // SAFETY: no pointer argument.

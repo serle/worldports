@@ -11,7 +11,7 @@ use std::{
 };
 
 use outside::{MemDir, MemFile, MemFs, Token};
-use worldports::{AsDescriptor, Clock, Descriptors, DirEntry, Fs, Interest, Metadata, OpenOptions, Os, PollEntry, Readiness, World};
+use worldports::{AsDescriptor, Clock, Descriptors, DirEntry, Fs, Interest, Metadata, OpenOptions, Os, PollEntry, Readiness, Scheduled, Threads, World};
 use worldports_host::{Host, foreign_part, parts};
 
 /// The in-memory files of [`MemFs`], made fit to sit beside the host's `Os`: its own two
@@ -50,6 +50,8 @@ impl AsDescriptor<MixFs> for MixDir {
 // The double's handles, as the host's parts read them: not a descriptor there; the host's
 // handles, as the double reads them: none of its own.
 foreign_part! { part: MixFs, resources: [MixFile, MixDir] }
+
+impl<T: Threads> Scheduled<T> for MixFs {}
 
 impl Fs for MixFs {
     type File = MixFile;

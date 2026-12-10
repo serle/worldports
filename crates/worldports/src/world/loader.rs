@@ -34,6 +34,9 @@ impl Issuer {
         Self(NonZeroU64::new(id).unwrap_or_else(|| unreachable!("2^64 ids are never handed out")))
     }
 
+    /// The id of the stand-in loader's tokens: never one [`fresh`](Self::fresh) hands out.
+    pub(crate) const STAND_IN: Self = Self(NonZeroU64::MAX);
+
     /// Returns the id as a number, for a diagnostic.
     #[must_use]
     pub const fn get(self) -> u64 {

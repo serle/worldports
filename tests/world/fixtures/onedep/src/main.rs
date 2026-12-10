@@ -88,7 +88,7 @@ fn main() -> ExitCode {
 mod tests {
     use std::{ffi::OsString, path::PathBuf, time::Duration};
 
-    use worldports::{WallClockId, prelude::*};
+    use worldports::{Scheduled, WallClockId, prelude::*};
     use worldports_host::{Host, parts};
 
     use super::QuoteReader;
@@ -105,6 +105,8 @@ mod tests {
     /// The test's environment: one variable.
     #[derive(Clone)]
     struct FeedDir(PathBuf);
+
+    impl<T: Threads> Scheduled<T> for FeedDir {}
 
     impl Env for FeedDir {
         fn args_os(&self) -> Vec<OsString> {

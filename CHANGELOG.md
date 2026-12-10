@@ -39,6 +39,14 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   and a refused wait with no error panics naming the call. `RAW_CALLS` rows name `RawCall`s,
   and `RawCalls::of::<C>()` takes a call marker.
 - `Kernel::openat` replaces `Linux`'s own `openat`, with the same arguments.
+- Each of `World`'s associated types carries `+ Scheduled<Self::Threads>`, and `Parts` repeats
+  the bounds on its `World` impl: every part a world names must implement `Scheduled` for the
+  world's `Threads`. A hand-written part writes `impl<T: Threads> Scheduled<T> for MyPart {}` if
+  it never blocks a thread. Every host part is scheduled by `LibcThreads<_, _>` and `NoThreads`.
+- `Host::checked` and `Host::checked_with` answer `StartupError` (`KernelTooOld`, or
+  `RandomUnseeded` when `getrandom(GRND_NONBLOCK)` answers `EAGAIN`) in place of `KernelTooOld`.
+- `Parts` gains the type parameter `Th: Threads` (default `LibcThreads<C>`) and the field
+  `threads`, before `X`; its clock needs only `Clock`.
 
 ### Added
 
@@ -63,12 +71,32 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   `GRND_NONBLOCK`, never waiting), `next_u64` and `stream(key)`; `RandomStream`, a `ChaCha8`
   stream that is a function of its seed; `LibcRandom` (zero-sized over `Linux`), the `parts!`
   key `random`, the call markers `random_calls` and the `RAW_CALLS` row `random.fill`.
+- The `Threads` part: `World::threads`, `Threads` (`spawn`, `join`, `join_by`, `park_by`,
+  `unpark`, `yield_now`, `spin_hint`, the mutex's `lock` and `lock_by`, `condvar_wait_by` and the
+  notifies, `barrier_wait_by`), with the atomics as associated types; `Word`, `AtomicWord`,
+  `AtomicFlag` and `AtomicPointer` (std's method sets, implemented for std's atomics, plus
+  `from_ptr` and `as_std`); the aliases `AtomicOf`, `AtomicBoolOf`, `AtomicPtrOf`, `MutexOf`,
+  `MutexGuardOf`, `CondvarOf`, `BarrierOf`, `JoinHandleOf` and `ThreadOf`; the marker
+  `Scheduled<T: Threads>`; the call markers `threads_calls`.
+- `LibcThreads` (zero-sized over `Linux` and `SystemClock`, lent from `Host`'s system calls):
+  std's threads, std's atomics, and `LibcMutex`, `LibcCondvar` and `LibcBarrier`, each a futex
+  word waited on with a deadline; `LibcJoinHandle` joins with a deadline through the thread's
+  done word and its thread pidfd, and a handle dropped while its thread runs reports
+  `Leaked::Detached`. The `parts!` key `threads`; the `Kernel` rows `pidfd_open_thread` and
+  `sched_yield`; the admission `RawCall::Clone3`; the `RAW_CALLS` rows `threads.join`,
+  `threads.join_by`, `threads.spawn`, `threads.yield_now`, `LibcJoinHandle::drop` and the
+  started thread's own.
+- The stand-ins: `NoFs`, `NoEnv`, `NoOs`, `NoShm`, `NoLoader`, `NoRandom` and `NoThreads`, each
+  scheduled by every `Threads`, and `Never`, the resource none of them makes.
+- `StartupError`, and the startup check of a seeded random generator.
 
 ### Removed
 
 - `Timestamp::EPOCH`, `Timestamp::parse_rfc3339`, its `FromStr`, RFC 3339 `Display` and serde
   `Deserialize` (all on `WallTime` now); `ParseTimestampError` (`ParseWallTimeError`).
 - `Os::getrandom` (`Random::fill`).
+- `Spawn` and `ClockJoin`: a thread starts through `World::threads` (`Threads::spawn`), and is
+  joined with `join` or `join_by`.
 - `Os::close` (dropping a descriptor closes it), `WaitResult`, `GivenBack`, `ClonedPid`,
   `ClonedExit`, `PollFd` and `PollFlags`.
 

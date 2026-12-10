@@ -24,7 +24,7 @@ thiserror = { version = "2.0.17", default-features = false }
 missing_docs = "warn"
 unsafe_op_in_unsafe_fn = "deny"
 unused_qualifications = "warn"
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)", "cfg(coverage)", "cfg(docsrs)"] }
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)", "cfg(worldports_loom)", "cfg(coverage)", "cfg(docsrs)"] }
 
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "deny"

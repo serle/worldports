@@ -39,8 +39,9 @@ use self::memory_rows::memory_rows;
 use self::process_rows::process_rows;
 pub use self::raw_call::RawCall;
 pub use self::raw_calls::{RAW_CALLS, RawCalls};
+pub use self::running::StartupError;
 pub use self::running::running_kernel;
-pub(crate) use self::running::{backstop, checked_on};
+pub(crate) use self::running::{backstop, checked_on, seeded_on};
 use crate::linux::{fs as raw_fs, os as raw, shm as raw_shm};
 pub use crate::linux::{fs::OfdCommand, os::Fcntl, os::Prctl};
 

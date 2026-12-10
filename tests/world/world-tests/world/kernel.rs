@@ -30,7 +30,7 @@ use worldports::{
 };
 use worldports_host::{Cache, Host, IntoOwnedFd, Kernel, Leaked, LibcOs, Linux, ManualClock, PosixShm, RawCall, SiteObserver, SystemClock, TypedCall, parts};
 
-use crate::{every_part, os_ipc, os_memory, os_process, random};
+use crate::{every_part, os_ipc, os_memory, os_process, random, threads};
 
 const PAGE: usize = 4096;
 
@@ -116,23 +116,32 @@ pub(crate) fn counted() -> Host<SystemClock, Counting> {
     Host::with_kernel(Counting::default())
 }
 
-/// The `os.` and `shm.` entries of the contract's catalogue, read from its call lists.
+/// The `os.`, `shm.`, `random.` and `threads.` entries of the contract's catalogue, read from its call lists.
 pub(crate) fn catalogue() -> Vec<&'static str> {
     let source = include_str!("../../../../crates/worldports/src/world/site.rs");
     source
         .split('"')
         .filter(|s| {
-            (s.starts_with("os.") || s.starts_with("shm.") || s.starts_with("random.")) && s[s.find('.').unwrap_or(0) + 1..].bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+            (s.starts_with("os.") || s.starts_with("shm.") || s.starts_with("random.") || s.starts_with("threads."))
+                && s[s.find('.').unwrap_or(0) + 1..].bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
         })
         .collect()
 }
 
 /// The calls that do not reach a [`Kernel`] method of their own: the draws derived from
-/// `random.fill`, the waits and spins (each asks `Kernel::admits_real` first), the machine's
+/// `random.fill`, the threads' locks, park and barrier, the waits and spins (each asks `Kernel::admits_real` first), the machine's
 /// facts read once, and the workers.
-pub(crate) const NOT_KERNEL_CALLS: [&str; 12] = [
+pub(crate) const NOT_KERNEL_CALLS: [&str; 20] = [
     "random.next_u64",
     "random.stream",
+    "threads.park_by",
+    "threads.unpark",
+    "threads.lock",
+    "threads.lock_by",
+    "threads.condvar_wait_by",
+    "threads.condvar_notify_one",
+    "threads.condvar_notify_all",
+    "threads.barrier_wait_by",
     "os.futex_wait_by",
     "os.futex_wake",
     "os.spin_wait_by",
@@ -241,6 +250,7 @@ pub(crate) fn every_call<K: Kernel>(w: &Host<SystemClock, K>) {
     os_process::eventfds(w);
     os_process::facts(w);
     random::fills(w);
+    threads::spawns(w);
     every_part::every_part(w);
     static RUN: AtomicU32 = AtomicU32::new(0);
     let run = RUN.fetch_add(1, Ordering::Relaxed);

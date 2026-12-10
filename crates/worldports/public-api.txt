@@ -43,6 +43,299 @@ impl<'a> core::marker::Copy for worldports::conformance::LoaderProbe<'a>
 pub fn worldports::conformance::fds_truncation<O: worldports::Os>(&O) -> core::result::Result<(), worldports::conformance::CutIncoherence>
 pub fn worldports::conformance::loader_coherence<L: worldports::Loader>(&L, core::option::Option<worldports::conformance::LoaderProbe<'_>>) -> core::result::Result<(), worldports::conformance::Incoherence>
 pub mod worldports::prelude
+pub trait worldports::prelude::AtomicFlag: core::marker::Send + core::marker::Sync + core::default::Default + core::fmt::Debug + 'static
+pub fn worldports::prelude::AtomicFlag::as_std(&self) -> &core::sync::atomic::AtomicBool
+pub fn worldports::prelude::AtomicFlag::compare_exchange(&self, bool, bool, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<bool, bool>
+pub fn worldports::prelude::AtomicFlag::compare_exchange_weak(&self, bool, bool, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<bool, bool>
+pub fn worldports::prelude::AtomicFlag::fetch_and(&self, bool, core::sync::atomic::Ordering) -> bool
+pub fn worldports::prelude::AtomicFlag::fetch_nand(&self, bool, core::sync::atomic::Ordering) -> bool
+pub fn worldports::prelude::AtomicFlag::fetch_not(&self, core::sync::atomic::Ordering) -> bool
+pub fn worldports::prelude::AtomicFlag::fetch_or(&self, bool, core::sync::atomic::Ordering) -> bool
+pub fn worldports::prelude::AtomicFlag::fetch_xor(&self, bool, core::sync::atomic::Ordering) -> bool
+pub unsafe fn worldports::prelude::AtomicFlag::from_ptr<'a>(*mut bool) -> &'a Self
+pub fn worldports::prelude::AtomicFlag::get_mut(&mut self) -> &mut bool
+pub fn worldports::prelude::AtomicFlag::into_inner(self) -> bool
+pub fn worldports::prelude::AtomicFlag::load(&self, core::sync::atomic::Ordering) -> bool
+pub fn worldports::prelude::AtomicFlag::new(bool) -> Self
+pub fn worldports::prelude::AtomicFlag::store(&self, bool, core::sync::atomic::Ordering)
+pub fn worldports::prelude::AtomicFlag::swap(&self, bool, core::sync::atomic::Ordering) -> bool
+pub fn worldports::prelude::AtomicFlag::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(bool) -> core::option::Option<bool>) -> core::result::Result<bool, bool>
+pub fn worldports::prelude::AtomicFlag::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(bool) -> bool) -> bool
+impl worldports::AtomicFlag for core::sync::atomic::AtomicBool
+pub fn core::sync::atomic::AtomicBool::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicBool::compare_exchange(&self, bool, bool, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<bool, bool>
+pub fn core::sync::atomic::AtomicBool::compare_exchange_weak(&self, bool, bool, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<bool, bool>
+pub fn core::sync::atomic::AtomicBool::fetch_and(&self, bool, core::sync::atomic::Ordering) -> bool
+pub fn core::sync::atomic::AtomicBool::fetch_nand(&self, bool, core::sync::atomic::Ordering) -> bool
+pub fn core::sync::atomic::AtomicBool::fetch_not(&self, core::sync::atomic::Ordering) -> bool
+pub fn core::sync::atomic::AtomicBool::fetch_or(&self, bool, core::sync::atomic::Ordering) -> bool
+pub fn core::sync::atomic::AtomicBool::fetch_xor(&self, bool, core::sync::atomic::Ordering) -> bool
+pub unsafe fn core::sync::atomic::AtomicBool::from_ptr<'a>(*mut bool) -> &'a Self
+pub fn core::sync::atomic::AtomicBool::get_mut(&mut self) -> &mut bool
+pub fn core::sync::atomic::AtomicBool::into_inner(self) -> bool
+pub fn core::sync::atomic::AtomicBool::load(&self, core::sync::atomic::Ordering) -> bool
+pub fn core::sync::atomic::AtomicBool::new(bool) -> Self
+pub fn core::sync::atomic::AtomicBool::store(&self, bool, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicBool::swap(&self, bool, core::sync::atomic::Ordering) -> bool
+pub fn core::sync::atomic::AtomicBool::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(bool) -> core::option::Option<bool>) -> core::result::Result<bool, bool>
+pub fn core::sync::atomic::AtomicBool::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(bool) -> bool) -> bool
+pub trait worldports::prelude::AtomicPointer<T: 'static>: core::marker::Send + core::marker::Sync + core::default::Default + core::fmt::Debug + 'static
+pub fn worldports::prelude::AtomicPointer::as_std(&self) -> &core::sync::atomic::AtomicPtr<T>
+pub fn worldports::prelude::AtomicPointer::compare_exchange(&self, *mut T, *mut T, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<*mut T, *mut T>
+pub fn worldports::prelude::AtomicPointer::compare_exchange_weak(&self, *mut T, *mut T, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<*mut T, *mut T>
+pub unsafe fn worldports::prelude::AtomicPointer::from_ptr<'a>(*mut *mut T) -> &'a Self
+pub fn worldports::prelude::AtomicPointer::get_mut(&mut self) -> &mut *mut T
+pub fn worldports::prelude::AtomicPointer::into_inner(self) -> *mut T
+pub fn worldports::prelude::AtomicPointer::load(&self, core::sync::atomic::Ordering) -> *mut T
+pub fn worldports::prelude::AtomicPointer::new(*mut T) -> Self
+pub fn worldports::prelude::AtomicPointer::store(&self, *mut T, core::sync::atomic::Ordering)
+pub fn worldports::prelude::AtomicPointer::swap(&self, *mut T, core::sync::atomic::Ordering) -> *mut T
+pub fn worldports::prelude::AtomicPointer::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(*mut T) -> core::option::Option<*mut T>) -> core::result::Result<*mut T, *mut T>
+pub fn worldports::prelude::AtomicPointer::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(*mut T) -> *mut T) -> *mut T
+impl<T: 'static> worldports::AtomicPointer<T> for core::sync::atomic::AtomicPtr<T>
+pub fn core::sync::atomic::AtomicPtr<T>::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicPtr<T>::compare_exchange(&self, *mut T, *mut T, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<*mut T, *mut T>
+pub fn core::sync::atomic::AtomicPtr<T>::compare_exchange_weak(&self, *mut T, *mut T, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<*mut T, *mut T>
+pub unsafe fn core::sync::atomic::AtomicPtr<T>::from_ptr<'a>(*mut *mut T) -> &'a Self
+pub fn core::sync::atomic::AtomicPtr<T>::get_mut(&mut self) -> &mut *mut T
+pub fn core::sync::atomic::AtomicPtr<T>::into_inner(self) -> *mut T
+pub fn core::sync::atomic::AtomicPtr<T>::load(&self, core::sync::atomic::Ordering) -> *mut T
+pub fn core::sync::atomic::AtomicPtr<T>::new(*mut T) -> Self
+pub fn core::sync::atomic::AtomicPtr<T>::store(&self, *mut T, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicPtr<T>::swap(&self, *mut T, core::sync::atomic::Ordering) -> *mut T
+pub fn core::sync::atomic::AtomicPtr<T>::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(*mut T) -> core::option::Option<*mut T>) -> core::result::Result<*mut T, *mut T>
+pub fn core::sync::atomic::AtomicPtr<T>::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(*mut T) -> *mut T) -> *mut T
+pub trait worldports::prelude::AtomicWord<V: worldports::Word>: core::marker::Send + core::marker::Sync + core::default::Default + core::fmt::Debug + 'static
+pub fn worldports::prelude::AtomicWord::as_std(&self) -> &<V as worldports::Word>::Std
+pub fn worldports::prelude::AtomicWord::compare_exchange(&self, V, V, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<V, V>
+pub fn worldports::prelude::AtomicWord::compare_exchange_weak(&self, V, V, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<V, V>
+pub fn worldports::prelude::AtomicWord::fetch_add(&self, V, core::sync::atomic::Ordering) -> V
+pub fn worldports::prelude::AtomicWord::fetch_and(&self, V, core::sync::atomic::Ordering) -> V
+pub fn worldports::prelude::AtomicWord::fetch_max(&self, V, core::sync::atomic::Ordering) -> V
+pub fn worldports::prelude::AtomicWord::fetch_min(&self, V, core::sync::atomic::Ordering) -> V
+pub fn worldports::prelude::AtomicWord::fetch_nand(&self, V, core::sync::atomic::Ordering) -> V
+pub fn worldports::prelude::AtomicWord::fetch_or(&self, V, core::sync::atomic::Ordering) -> V
+pub fn worldports::prelude::AtomicWord::fetch_sub(&self, V, core::sync::atomic::Ordering) -> V
+pub fn worldports::prelude::AtomicWord::fetch_xor(&self, V, core::sync::atomic::Ordering) -> V
+pub unsafe fn worldports::prelude::AtomicWord::from_ptr<'a>(*mut V) -> &'a Self
+pub fn worldports::prelude::AtomicWord::get_mut(&mut self) -> &mut V
+pub fn worldports::prelude::AtomicWord::into_inner(self) -> V
+pub fn worldports::prelude::AtomicWord::load(&self, core::sync::atomic::Ordering) -> V
+pub fn worldports::prelude::AtomicWord::new(V) -> Self
+pub fn worldports::prelude::AtomicWord::store(&self, V, core::sync::atomic::Ordering)
+pub fn worldports::prelude::AtomicWord::swap(&self, V, core::sync::atomic::Ordering) -> V
+pub fn worldports::prelude::AtomicWord::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(V) -> core::option::Option<V>) -> core::result::Result<V, V>
+pub fn worldports::prelude::AtomicWord::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(V) -> V) -> V
+impl worldports::AtomicWord<i16> for core::sync::atomic::AtomicI16
+pub fn core::sync::atomic::AtomicI16::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicI16::compare_exchange(&self, i16, i16, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<i16, i16>
+pub fn core::sync::atomic::AtomicI16::compare_exchange_weak(&self, i16, i16, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<i16, i16>
+pub fn core::sync::atomic::AtomicI16::fetch_add(&self, i16, core::sync::atomic::Ordering) -> i16
+pub fn core::sync::atomic::AtomicI16::fetch_and(&self, i16, core::sync::atomic::Ordering) -> i16
+pub fn core::sync::atomic::AtomicI16::fetch_max(&self, i16, core::sync::atomic::Ordering) -> i16
+pub fn core::sync::atomic::AtomicI16::fetch_min(&self, i16, core::sync::atomic::Ordering) -> i16
+pub fn core::sync::atomic::AtomicI16::fetch_nand(&self, i16, core::sync::atomic::Ordering) -> i16
+pub fn core::sync::atomic::AtomicI16::fetch_or(&self, i16, core::sync::atomic::Ordering) -> i16
+pub fn core::sync::atomic::AtomicI16::fetch_sub(&self, i16, core::sync::atomic::Ordering) -> i16
+pub fn core::sync::atomic::AtomicI16::fetch_xor(&self, i16, core::sync::atomic::Ordering) -> i16
+pub unsafe fn core::sync::atomic::AtomicI16::from_ptr<'a>(*mut i16) -> &'a Self
+pub fn core::sync::atomic::AtomicI16::get_mut(&mut self) -> &mut i16
+pub fn core::sync::atomic::AtomicI16::into_inner(self) -> i16
+pub fn core::sync::atomic::AtomicI16::load(&self, core::sync::atomic::Ordering) -> i16
+pub fn core::sync::atomic::AtomicI16::new(i16) -> Self
+pub fn core::sync::atomic::AtomicI16::store(&self, i16, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicI16::swap(&self, i16, core::sync::atomic::Ordering) -> i16
+pub fn core::sync::atomic::AtomicI16::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(i16) -> core::option::Option<i16>) -> core::result::Result<i16, i16>
+pub fn core::sync::atomic::AtomicI16::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(i16) -> i16) -> i16
+impl worldports::AtomicWord<i32> for core::sync::atomic::AtomicI32
+pub fn core::sync::atomic::AtomicI32::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicI32::compare_exchange(&self, i32, i32, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<i32, i32>
+pub fn core::sync::atomic::AtomicI32::compare_exchange_weak(&self, i32, i32, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<i32, i32>
+pub fn core::sync::atomic::AtomicI32::fetch_add(&self, i32, core::sync::atomic::Ordering) -> i32
+pub fn core::sync::atomic::AtomicI32::fetch_and(&self, i32, core::sync::atomic::Ordering) -> i32
+pub fn core::sync::atomic::AtomicI32::fetch_max(&self, i32, core::sync::atomic::Ordering) -> i32
+pub fn core::sync::atomic::AtomicI32::fetch_min(&self, i32, core::sync::atomic::Ordering) -> i32
+pub fn core::sync::atomic::AtomicI32::fetch_nand(&self, i32, core::sync::atomic::Ordering) -> i32
+pub fn core::sync::atomic::AtomicI32::fetch_or(&self, i32, core::sync::atomic::Ordering) -> i32
+pub fn core::sync::atomic::AtomicI32::fetch_sub(&self, i32, core::sync::atomic::Ordering) -> i32
+pub fn core::sync::atomic::AtomicI32::fetch_xor(&self, i32, core::sync::atomic::Ordering) -> i32
+pub unsafe fn core::sync::atomic::AtomicI32::from_ptr<'a>(*mut i32) -> &'a Self
+pub fn core::sync::atomic::AtomicI32::get_mut(&mut self) -> &mut i32
+pub fn core::sync::atomic::AtomicI32::into_inner(self) -> i32
+pub fn core::sync::atomic::AtomicI32::load(&self, core::sync::atomic::Ordering) -> i32
+pub fn core::sync::atomic::AtomicI32::new(i32) -> Self
+pub fn core::sync::atomic::AtomicI32::store(&self, i32, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicI32::swap(&self, i32, core::sync::atomic::Ordering) -> i32
+pub fn core::sync::atomic::AtomicI32::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(i32) -> core::option::Option<i32>) -> core::result::Result<i32, i32>
+pub fn core::sync::atomic::AtomicI32::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(i32) -> i32) -> i32
+impl worldports::AtomicWord<i64> for core::sync::atomic::AtomicI64
+pub fn core::sync::atomic::AtomicI64::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicI64::compare_exchange(&self, i64, i64, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<i64, i64>
+pub fn core::sync::atomic::AtomicI64::compare_exchange_weak(&self, i64, i64, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<i64, i64>
+pub fn core::sync::atomic::AtomicI64::fetch_add(&self, i64, core::sync::atomic::Ordering) -> i64
+pub fn core::sync::atomic::AtomicI64::fetch_and(&self, i64, core::sync::atomic::Ordering) -> i64
+pub fn core::sync::atomic::AtomicI64::fetch_max(&self, i64, core::sync::atomic::Ordering) -> i64
+pub fn core::sync::atomic::AtomicI64::fetch_min(&self, i64, core::sync::atomic::Ordering) -> i64
+pub fn core::sync::atomic::AtomicI64::fetch_nand(&self, i64, core::sync::atomic::Ordering) -> i64
+pub fn core::sync::atomic::AtomicI64::fetch_or(&self, i64, core::sync::atomic::Ordering) -> i64
+pub fn core::sync::atomic::AtomicI64::fetch_sub(&self, i64, core::sync::atomic::Ordering) -> i64
+pub fn core::sync::atomic::AtomicI64::fetch_xor(&self, i64, core::sync::atomic::Ordering) -> i64
+pub unsafe fn core::sync::atomic::AtomicI64::from_ptr<'a>(*mut i64) -> &'a Self
+pub fn core::sync::atomic::AtomicI64::get_mut(&mut self) -> &mut i64
+pub fn core::sync::atomic::AtomicI64::into_inner(self) -> i64
+pub fn core::sync::atomic::AtomicI64::load(&self, core::sync::atomic::Ordering) -> i64
+pub fn core::sync::atomic::AtomicI64::new(i64) -> Self
+pub fn core::sync::atomic::AtomicI64::store(&self, i64, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicI64::swap(&self, i64, core::sync::atomic::Ordering) -> i64
+pub fn core::sync::atomic::AtomicI64::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(i64) -> core::option::Option<i64>) -> core::result::Result<i64, i64>
+pub fn core::sync::atomic::AtomicI64::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(i64) -> i64) -> i64
+impl worldports::AtomicWord<i8> for core::sync::atomic::AtomicI8
+pub fn core::sync::atomic::AtomicI8::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicI8::compare_exchange(&self, i8, i8, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<i8, i8>
+pub fn core::sync::atomic::AtomicI8::compare_exchange_weak(&self, i8, i8, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<i8, i8>
+pub fn core::sync::atomic::AtomicI8::fetch_add(&self, i8, core::sync::atomic::Ordering) -> i8
+pub fn core::sync::atomic::AtomicI8::fetch_and(&self, i8, core::sync::atomic::Ordering) -> i8
+pub fn core::sync::atomic::AtomicI8::fetch_max(&self, i8, core::sync::atomic::Ordering) -> i8
+pub fn core::sync::atomic::AtomicI8::fetch_min(&self, i8, core::sync::atomic::Ordering) -> i8
+pub fn core::sync::atomic::AtomicI8::fetch_nand(&self, i8, core::sync::atomic::Ordering) -> i8
+pub fn core::sync::atomic::AtomicI8::fetch_or(&self, i8, core::sync::atomic::Ordering) -> i8
+pub fn core::sync::atomic::AtomicI8::fetch_sub(&self, i8, core::sync::atomic::Ordering) -> i8
+pub fn core::sync::atomic::AtomicI8::fetch_xor(&self, i8, core::sync::atomic::Ordering) -> i8
+pub unsafe fn core::sync::atomic::AtomicI8::from_ptr<'a>(*mut i8) -> &'a Self
+pub fn core::sync::atomic::AtomicI8::get_mut(&mut self) -> &mut i8
+pub fn core::sync::atomic::AtomicI8::into_inner(self) -> i8
+pub fn core::sync::atomic::AtomicI8::load(&self, core::sync::atomic::Ordering) -> i8
+pub fn core::sync::atomic::AtomicI8::new(i8) -> Self
+pub fn core::sync::atomic::AtomicI8::store(&self, i8, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicI8::swap(&self, i8, core::sync::atomic::Ordering) -> i8
+pub fn core::sync::atomic::AtomicI8::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(i8) -> core::option::Option<i8>) -> core::result::Result<i8, i8>
+pub fn core::sync::atomic::AtomicI8::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(i8) -> i8) -> i8
+impl worldports::AtomicWord<isize> for core::sync::atomic::AtomicIsize
+pub fn core::sync::atomic::AtomicIsize::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicIsize::compare_exchange(&self, isize, isize, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<isize, isize>
+pub fn core::sync::atomic::AtomicIsize::compare_exchange_weak(&self, isize, isize, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<isize, isize>
+pub fn core::sync::atomic::AtomicIsize::fetch_add(&self, isize, core::sync::atomic::Ordering) -> isize
+pub fn core::sync::atomic::AtomicIsize::fetch_and(&self, isize, core::sync::atomic::Ordering) -> isize
+pub fn core::sync::atomic::AtomicIsize::fetch_max(&self, isize, core::sync::atomic::Ordering) -> isize
+pub fn core::sync::atomic::AtomicIsize::fetch_min(&self, isize, core::sync::atomic::Ordering) -> isize
+pub fn core::sync::atomic::AtomicIsize::fetch_nand(&self, isize, core::sync::atomic::Ordering) -> isize
+pub fn core::sync::atomic::AtomicIsize::fetch_or(&self, isize, core::sync::atomic::Ordering) -> isize
+pub fn core::sync::atomic::AtomicIsize::fetch_sub(&self, isize, core::sync::atomic::Ordering) -> isize
+pub fn core::sync::atomic::AtomicIsize::fetch_xor(&self, isize, core::sync::atomic::Ordering) -> isize
+pub unsafe fn core::sync::atomic::AtomicIsize::from_ptr<'a>(*mut isize) -> &'a Self
+pub fn core::sync::atomic::AtomicIsize::get_mut(&mut self) -> &mut isize
+pub fn core::sync::atomic::AtomicIsize::into_inner(self) -> isize
+pub fn core::sync::atomic::AtomicIsize::load(&self, core::sync::atomic::Ordering) -> isize
+pub fn core::sync::atomic::AtomicIsize::new(isize) -> Self
+pub fn core::sync::atomic::AtomicIsize::store(&self, isize, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicIsize::swap(&self, isize, core::sync::atomic::Ordering) -> isize
+pub fn core::sync::atomic::AtomicIsize::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(isize) -> core::option::Option<isize>) -> core::result::Result<isize, isize>
+pub fn core::sync::atomic::AtomicIsize::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(isize) -> isize) -> isize
+impl worldports::AtomicWord<u16> for core::sync::atomic::AtomicU16
+pub fn core::sync::atomic::AtomicU16::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicU16::compare_exchange(&self, u16, u16, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<u16, u16>
+pub fn core::sync::atomic::AtomicU16::compare_exchange_weak(&self, u16, u16, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<u16, u16>
+pub fn core::sync::atomic::AtomicU16::fetch_add(&self, u16, core::sync::atomic::Ordering) -> u16
+pub fn core::sync::atomic::AtomicU16::fetch_and(&self, u16, core::sync::atomic::Ordering) -> u16
+pub fn core::sync::atomic::AtomicU16::fetch_max(&self, u16, core::sync::atomic::Ordering) -> u16
+pub fn core::sync::atomic::AtomicU16::fetch_min(&self, u16, core::sync::atomic::Ordering) -> u16
+pub fn core::sync::atomic::AtomicU16::fetch_nand(&self, u16, core::sync::atomic::Ordering) -> u16
+pub fn core::sync::atomic::AtomicU16::fetch_or(&self, u16, core::sync::atomic::Ordering) -> u16
+pub fn core::sync::atomic::AtomicU16::fetch_sub(&self, u16, core::sync::atomic::Ordering) -> u16
+pub fn core::sync::atomic::AtomicU16::fetch_xor(&self, u16, core::sync::atomic::Ordering) -> u16
+pub unsafe fn core::sync::atomic::AtomicU16::from_ptr<'a>(*mut u16) -> &'a Self
+pub fn core::sync::atomic::AtomicU16::get_mut(&mut self) -> &mut u16
+pub fn core::sync::atomic::AtomicU16::into_inner(self) -> u16
+pub fn core::sync::atomic::AtomicU16::load(&self, core::sync::atomic::Ordering) -> u16
+pub fn core::sync::atomic::AtomicU16::new(u16) -> Self
+pub fn core::sync::atomic::AtomicU16::store(&self, u16, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicU16::swap(&self, u16, core::sync::atomic::Ordering) -> u16
+pub fn core::sync::atomic::AtomicU16::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(u16) -> core::option::Option<u16>) -> core::result::Result<u16, u16>
+pub fn core::sync::atomic::AtomicU16::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(u16) -> u16) -> u16
+impl worldports::AtomicWord<u32> for core::sync::atomic::AtomicU32
+pub fn core::sync::atomic::AtomicU32::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicU32::compare_exchange(&self, u32, u32, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<u32, u32>
+pub fn core::sync::atomic::AtomicU32::compare_exchange_weak(&self, u32, u32, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<u32, u32>
+pub fn core::sync::atomic::AtomicU32::fetch_add(&self, u32, core::sync::atomic::Ordering) -> u32
+pub fn core::sync::atomic::AtomicU32::fetch_and(&self, u32, core::sync::atomic::Ordering) -> u32
+pub fn core::sync::atomic::AtomicU32::fetch_max(&self, u32, core::sync::atomic::Ordering) -> u32
+pub fn core::sync::atomic::AtomicU32::fetch_min(&self, u32, core::sync::atomic::Ordering) -> u32
+pub fn core::sync::atomic::AtomicU32::fetch_nand(&self, u32, core::sync::atomic::Ordering) -> u32
+pub fn core::sync::atomic::AtomicU32::fetch_or(&self, u32, core::sync::atomic::Ordering) -> u32
+pub fn core::sync::atomic::AtomicU32::fetch_sub(&self, u32, core::sync::atomic::Ordering) -> u32
+pub fn core::sync::atomic::AtomicU32::fetch_xor(&self, u32, core::sync::atomic::Ordering) -> u32
+pub unsafe fn core::sync::atomic::AtomicU32::from_ptr<'a>(*mut u32) -> &'a Self
+pub fn core::sync::atomic::AtomicU32::get_mut(&mut self) -> &mut u32
+pub fn core::sync::atomic::AtomicU32::into_inner(self) -> u32
+pub fn core::sync::atomic::AtomicU32::load(&self, core::sync::atomic::Ordering) -> u32
+pub fn core::sync::atomic::AtomicU32::new(u32) -> Self
+pub fn core::sync::atomic::AtomicU32::store(&self, u32, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicU32::swap(&self, u32, core::sync::atomic::Ordering) -> u32
+pub fn core::sync::atomic::AtomicU32::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(u32) -> core::option::Option<u32>) -> core::result::Result<u32, u32>
+pub fn core::sync::atomic::AtomicU32::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(u32) -> u32) -> u32
+impl worldports::AtomicWord<u64> for core::sync::atomic::AtomicU64
+pub fn core::sync::atomic::AtomicU64::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicU64::compare_exchange(&self, u64, u64, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<u64, u64>
+pub fn core::sync::atomic::AtomicU64::compare_exchange_weak(&self, u64, u64, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<u64, u64>
+pub fn core::sync::atomic::AtomicU64::fetch_add(&self, u64, core::sync::atomic::Ordering) -> u64
+pub fn core::sync::atomic::AtomicU64::fetch_and(&self, u64, core::sync::atomic::Ordering) -> u64
+pub fn core::sync::atomic::AtomicU64::fetch_max(&self, u64, core::sync::atomic::Ordering) -> u64
+pub fn core::sync::atomic::AtomicU64::fetch_min(&self, u64, core::sync::atomic::Ordering) -> u64
+pub fn core::sync::atomic::AtomicU64::fetch_nand(&self, u64, core::sync::atomic::Ordering) -> u64
+pub fn core::sync::atomic::AtomicU64::fetch_or(&self, u64, core::sync::atomic::Ordering) -> u64
+pub fn core::sync::atomic::AtomicU64::fetch_sub(&self, u64, core::sync::atomic::Ordering) -> u64
+pub fn core::sync::atomic::AtomicU64::fetch_xor(&self, u64, core::sync::atomic::Ordering) -> u64
+pub unsafe fn core::sync::atomic::AtomicU64::from_ptr<'a>(*mut u64) -> &'a Self
+pub fn core::sync::atomic::AtomicU64::get_mut(&mut self) -> &mut u64
+pub fn core::sync::atomic::AtomicU64::into_inner(self) -> u64
+pub fn core::sync::atomic::AtomicU64::load(&self, core::sync::atomic::Ordering) -> u64
+pub fn core::sync::atomic::AtomicU64::new(u64) -> Self
+pub fn core::sync::atomic::AtomicU64::store(&self, u64, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicU64::swap(&self, u64, core::sync::atomic::Ordering) -> u64
+pub fn core::sync::atomic::AtomicU64::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(u64) -> core::option::Option<u64>) -> core::result::Result<u64, u64>
+pub fn core::sync::atomic::AtomicU64::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(u64) -> u64) -> u64
+impl worldports::AtomicWord<u8> for core::sync::atomic::AtomicU8
+pub fn core::sync::atomic::AtomicU8::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicU8::compare_exchange(&self, u8, u8, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<u8, u8>
+pub fn core::sync::atomic::AtomicU8::compare_exchange_weak(&self, u8, u8, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<u8, u8>
+pub fn core::sync::atomic::AtomicU8::fetch_add(&self, u8, core::sync::atomic::Ordering) -> u8
+pub fn core::sync::atomic::AtomicU8::fetch_and(&self, u8, core::sync::atomic::Ordering) -> u8
+pub fn core::sync::atomic::AtomicU8::fetch_max(&self, u8, core::sync::atomic::Ordering) -> u8
+pub fn core::sync::atomic::AtomicU8::fetch_min(&self, u8, core::sync::atomic::Ordering) -> u8
+pub fn core::sync::atomic::AtomicU8::fetch_nand(&self, u8, core::sync::atomic::Ordering) -> u8
+pub fn core::sync::atomic::AtomicU8::fetch_or(&self, u8, core::sync::atomic::Ordering) -> u8
+pub fn core::sync::atomic::AtomicU8::fetch_sub(&self, u8, core::sync::atomic::Ordering) -> u8
+pub fn core::sync::atomic::AtomicU8::fetch_xor(&self, u8, core::sync::atomic::Ordering) -> u8
+pub unsafe fn core::sync::atomic::AtomicU8::from_ptr<'a>(*mut u8) -> &'a Self
+pub fn core::sync::atomic::AtomicU8::get_mut(&mut self) -> &mut u8
+pub fn core::sync::atomic::AtomicU8::into_inner(self) -> u8
+pub fn core::sync::atomic::AtomicU8::load(&self, core::sync::atomic::Ordering) -> u8
+pub fn core::sync::atomic::AtomicU8::new(u8) -> Self
+pub fn core::sync::atomic::AtomicU8::store(&self, u8, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicU8::swap(&self, u8, core::sync::atomic::Ordering) -> u8
+pub fn core::sync::atomic::AtomicU8::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(u8) -> core::option::Option<u8>) -> core::result::Result<u8, u8>
+pub fn core::sync::atomic::AtomicU8::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(u8) -> u8) -> u8
+impl worldports::AtomicWord<usize> for core::sync::atomic::AtomicUsize
+pub fn core::sync::atomic::AtomicUsize::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicUsize::compare_exchange(&self, usize, usize, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<usize, usize>
+pub fn core::sync::atomic::AtomicUsize::compare_exchange_weak(&self, usize, usize, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<usize, usize>
+pub fn core::sync::atomic::AtomicUsize::fetch_add(&self, usize, core::sync::atomic::Ordering) -> usize
+pub fn core::sync::atomic::AtomicUsize::fetch_and(&self, usize, core::sync::atomic::Ordering) -> usize
+pub fn core::sync::atomic::AtomicUsize::fetch_max(&self, usize, core::sync::atomic::Ordering) -> usize
+pub fn core::sync::atomic::AtomicUsize::fetch_min(&self, usize, core::sync::atomic::Ordering) -> usize
+pub fn core::sync::atomic::AtomicUsize::fetch_nand(&self, usize, core::sync::atomic::Ordering) -> usize
+pub fn core::sync::atomic::AtomicUsize::fetch_or(&self, usize, core::sync::atomic::Ordering) -> usize
+pub fn core::sync::atomic::AtomicUsize::fetch_sub(&self, usize, core::sync::atomic::Ordering) -> usize
+pub fn core::sync::atomic::AtomicUsize::fetch_xor(&self, usize, core::sync::atomic::Ordering) -> usize
+pub unsafe fn core::sync::atomic::AtomicUsize::from_ptr<'a>(*mut usize) -> &'a Self
+pub fn core::sync::atomic::AtomicUsize::get_mut(&mut self) -> &mut usize
+pub fn core::sync::atomic::AtomicUsize::into_inner(self) -> usize
+pub fn core::sync::atomic::AtomicUsize::load(&self, core::sync::atomic::Ordering) -> usize
+pub fn core::sync::atomic::AtomicUsize::new(usize) -> Self
+pub fn core::sync::atomic::AtomicUsize::store(&self, usize, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicUsize::swap(&self, usize, core::sync::atomic::Ordering) -> usize
+pub fn core::sync::atomic::AtomicUsize::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(usize) -> core::option::Option<usize>) -> core::result::Result<usize, usize>
+pub fn core::sync::atomic::AtomicUsize::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(usize) -> usize) -> usize
 pub trait worldports::prelude::Clock: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
 pub fn worldports::prelude::Clock::now(&self) -> worldports::Timestamp
 pub fn worldports::prelude::Clock::sleep_by(&self, worldports::Timestamp)
@@ -57,10 +350,21 @@ pub fn worldports::prelude::Env::temp_dir(&self) -> std::path::PathBuf
 pub fn worldports::prelude::Env::var(&self, &str) -> core::option::Option<alloc::string::String>
 pub fn worldports::prelude::Env::var_os(&self, &str) -> core::option::Option<std::ffi::os_str::OsString>
 pub fn worldports::prelude::Env::vars(&self) -> alloc::vec::Vec<(std::ffi::os_str::OsString, std::ffi::os_str::OsString)>
+impl worldports::Env for worldports::NoEnv
+pub fn worldports::NoEnv::args_os(&self) -> alloc::vec::Vec<std::ffi::os_str::OsString>
+pub fn worldports::NoEnv::current_dir(&self) -> core::io::error::Result<std::path::PathBuf>
+pub fn worldports::NoEnv::temp_dir(&self) -> std::path::PathBuf
+pub fn worldports::NoEnv::var(&self, &str) -> core::option::Option<alloc::string::String>
+pub fn worldports::NoEnv::var_os(&self, &str) -> core::option::Option<std::ffi::os_str::OsString>
+pub fn worldports::NoEnv::vars(&self) -> alloc::vec::Vec<(std::ffi::os_str::OsString, std::ffi::os_str::OsString)>
 pub trait worldports::prelude::ForkGuard: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
 pub fn worldports::prelude::ForkGuard::assert(&self)
 pub fn worldports::prelude::ForkGuard::check(&self) -> core::result::Result<(), worldports::Forked>
 pub fn worldports::prelude::ForkGuard::is_forked(&self) -> bool
+impl worldports::ForkGuard for worldports::NoOs
+pub fn worldports::NoOs::assert(&self)
+pub fn worldports::NoOs::check(&self) -> core::result::Result<(), worldports::Forked>
+pub fn worldports::NoOs::is_forked(&self) -> bool
 pub trait worldports::prelude::Fs: core::clone::Clone + core::marker::Send + core::marker::Sync + core::marker::Sized + worldports::Descriptors
 pub type worldports::prelude::Fs::Dir: core::marker::Send + core::marker::Sync + worldports::Leak + worldports::AsDescriptor<Self>
 pub type worldports::prelude::Fs::File: core::marker::Send + core::marker::Sync + worldports::Leak + worldports::AsDescriptor<Self>
@@ -101,6 +405,46 @@ pub fn worldports::prelude::Fs::write_at(&self, &Self::File, &[u8], u64) -> core
 pub fn worldports::prelude::Fs::writer<'a>(&'a self, &'a Self::File) -> worldports::FileWriter<'a, Self>
 pub fn worldports::prelude::Fs::xattr_get(&self, &impl worldports::AsDescriptor<Self>, &core::ffi::c_str::CStr, &mut [u8]) -> core::io::error::Result<usize>
 pub fn worldports::prelude::Fs::xattr_set(&self, &impl worldports::AsDescriptor<Self>, &core::ffi::c_str::CStr, &[u8], worldports::XattrFlags) -> core::io::error::Result<()>
+impl worldports::Fs for worldports::NoFs
+pub type worldports::NoFs::Dir = worldports::Never
+pub type worldports::NoFs::File = worldports::Never
+pub fn worldports::NoFs::create_dir_all(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::fallocate(&self, &impl worldports::AsDescriptor<Self>, worldports::FallocateFlags, u64, u64) -> core::io::error::Result<()>
+pub fn worldports::NoFs::flock(&self, &impl worldports::AsDescriptor<Self>, worldports::FlockOp) -> core::io::error::Result<()>
+pub fn worldports::NoFs::fstat(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::NoFs::fstatfs(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<worldports::StatFs>
+pub fn worldports::NoFs::hard_link(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::link_at(&self, &impl worldports::AsDescriptor<Self>, &Self::Dir, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::metadata(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::NoFs::ofd_lock(&self, &impl worldports::AsDescriptor<Self>, &worldports::OfdLock) -> core::io::error::Result<()>
+pub fn worldports::NoFs::ofd_query(&self, &impl worldports::AsDescriptor<Self>, &worldports::OfdLock) -> core::io::error::Result<worldports::OfdLock>
+pub fn worldports::NoFs::open(&self, impl core::convert::AsRef<std::path::Path>, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
+pub fn worldports::NoFs::open_at(&self, &Self::Dir, impl core::convert::AsRef<std::path::Path>, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
+pub fn worldports::NoFs::open_by_handle_at(&self, &impl worldports::AsDescriptor<Self>, &worldports::FileHandle, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
+pub fn worldports::NoFs::open_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self::Dir>
+pub fn worldports::NoFs::read(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<u8>>
+pub fn worldports::NoFs::read_at(&self, &Self::File, &mut [u8], u64) -> core::io::error::Result<usize>
+pub fn worldports::NoFs::read_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<worldports::DirEntry>>
+pub fn worldports::NoFs::read_link(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<std::path::PathBuf>
+pub fn worldports::NoFs::read_to_string(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::string::String>
+pub fn worldports::NoFs::reader<'a>(&'a self, &'a Self::File) -> worldports::FileReader<'a, Self>
+pub fn worldports::NoFs::real_path(&self, impl core::convert::AsRef<std::path::Path>) -> core::option::Option<std::path::PathBuf>
+pub fn worldports::NoFs::remove_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::remove_file(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::rename(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::set_len(&self, &impl worldports::AsDescriptor<Self>, u64) -> core::io::error::Result<()>
+pub fn worldports::NoFs::stat_at(&self, &Self::Dir, impl core::convert::AsRef<std::path::Path>, worldports::StatFlags) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::NoFs::statfs(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::StatFs>
+pub fn worldports::NoFs::statx(&self, &impl worldports::AsDescriptor<Self>, worldports::StatxMask) -> core::io::error::Result<worldports::Statx>
+pub fn worldports::NoFs::symlink_metadata(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::NoFs::sync_all(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::sync_data(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::unlink_at(&self, &Self::Dir, impl core::convert::AsRef<std::path::Path>, worldports::UnlinkFlags) -> core::io::error::Result<()>
+pub fn worldports::NoFs::write(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<[u8]>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::write_at(&self, &Self::File, &[u8], u64) -> core::io::error::Result<usize>
+pub fn worldports::NoFs::writer<'a>(&'a self, &'a Self::File) -> worldports::FileWriter<'a, Self>
+pub fn worldports::NoFs::xattr_get(&self, &impl worldports::AsDescriptor<Self>, &core::ffi::c_str::CStr, &mut [u8]) -> core::io::error::Result<usize>
+pub fn worldports::NoFs::xattr_set(&self, &impl worldports::AsDescriptor<Self>, &core::ffi::c_str::CStr, &[u8], worldports::XattrFlags) -> core::io::error::Result<()>
 pub unsafe trait worldports::prelude::Loader: core::marker::Send + core::marker::Sync + core::marker::Sized + core::clone::Clone
 pub fn worldports::prelude::Loader::file_of(&self, worldports::LoadedObject) -> core::option::Option<std::path::PathBuf>
 pub fn worldports::prelude::Loader::global_symbol(&self, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
@@ -117,11 +461,32 @@ pub unsafe fn worldports::prelude::Loader::open(&self, &core::ffi::c_str::CStr, 
 pub fn worldports::prelude::Loader::symbol(&self, worldports::Library, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
 pub fn worldports::prelude::Loader::symbol_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<alloc::ffi::c_str::CString>
 pub fn worldports::prelude::Loader::versioned_symbol(&self, worldports::Library, &core::ffi::c_str::CStr, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+impl worldports::Loader for worldports::NoLoader
+pub fn worldports::NoLoader::file_of(&self, worldports::LoadedObject) -> core::option::Option<std::path::PathBuf>
+pub fn worldports::NoLoader::global_symbol(&self, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+pub fn worldports::NoLoader::global_versioned_symbol(&self, &core::ffi::c_str::CStr, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+pub fn worldports::NoLoader::in_process(&self, &core::ffi::c_str::CStr) -> core::option::Option<worldports::Library>
+pub fn worldports::NoLoader::is_undefined_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> bool
+pub fn worldports::NoLoader::issuer(&self) -> worldports::Issuer
+pub fn worldports::NoLoader::link_map(&self) -> alloc::vec::Vec<worldports::LoadedObject>
+pub fn worldports::NoLoader::main_program(&self) -> worldports::Library
+pub fn worldports::NoLoader::mapped_file_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<std::path::PathBuf>
+pub fn worldports::NoLoader::object_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<worldports::LoadedObject>
+pub fn worldports::NoLoader::object_of(&self, worldports::Library) -> worldports::LoadedObject
+pub unsafe fn worldports::NoLoader::open(&self, &core::ffi::c_str::CStr, worldports::LoadFlags) -> core::result::Result<worldports::Library, worldports::LoadFailure>
+pub fn worldports::NoLoader::symbol(&self, worldports::Library, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+pub fn worldports::NoLoader::symbol_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<alloc::ffi::c_str::CString>
+pub fn worldports::NoLoader::versioned_symbol(&self, worldports::Library, &core::ffi::c_str::CStr, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
 pub trait worldports::prelude::Mapping: core::fmt::Debug + core::marker::Send + core::marker::Sync + worldports::Leak
 pub fn worldports::prelude::Mapping::as_ptr(&self) -> *mut u8
 pub fn worldports::prelude::Mapping::is_empty(&self) -> bool
 pub fn worldports::prelude::Mapping::len(&self) -> usize
 pub unsafe fn worldports::prelude::Mapping::zero(&self, core::ops::range::Range<usize>)
+impl worldports::Mapping for worldports::Never
+pub fn worldports::Never::as_ptr(&self) -> *mut u8
+pub fn worldports::Never::is_empty(&self) -> bool
+pub fn worldports::Never::len(&self) -> usize
+pub unsafe fn worldports::Never::zero(&self, core::ops::range::Range<usize>)
 pub trait worldports::prelude::Os: core::marker::Send + core::marker::Sync + core::marker::Sized + core::clone::Clone + worldports::Descriptors
 pub type worldports::prelude::Os::Fd: worldports::Fd + worldports::AsDescriptor<Self>
 pub type worldports::prelude::Os::ForkGuard: worldports::ForkGuard
@@ -233,35 +598,218 @@ pub fn worldports::prelude::Os::unix_connect(&self, &std::path::Path) -> core::i
 pub fn worldports::prelude::Os::unix_pair(&self) -> core::io::error::Result<(Self::UnixSocket, Self::UnixSocket)>
 pub fn worldports::prelude::Os::waitpid_wall(&self, worldports::Pid) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
 pub fn worldports::prelude::Os::waitpid_wall_by(&self, worldports::Pid, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
+impl worldports::Os for worldports::NoOs
+pub type worldports::NoOs::Fd = worldports::Never
+pub type worldports::NoOs::ForkGuard = worldports::NoOs
+pub type worldports::NoOs::Mapping = worldports::Never
+pub type worldports::NoOs::Pidfd = worldports::Never
+pub type worldports::NoOs::UnixSocket = worldports::Never
+pub type worldports::NoOs::Worker = worldports::Never
+pub fn worldports::NoOs::add_seals(&self, &impl worldports::AsDescriptor<Self>, worldports::Seals) -> core::io::error::Result<()>
+pub fn worldports::NoOs::capget(&self) -> core::io::error::Result<worldports::CapSet>
+pub fn worldports::NoOs::clock_gettime(&self, worldports::WallClockId) -> worldports::WallTime
+pub unsafe fn worldports::NoOs::clone_vm(&self, fn(*mut core::ffi::c_void) -> core::ffi::primitives::c_int, *mut core::ffi::c_void, &Self::Mapping, worldports::CloneVm) -> core::io::error::Result<worldports::Pid>
+pub fn worldports::NoOs::cpu_features(&self) -> worldports::CpuFeatures
+pub unsafe fn worldports::NoOs::dfl_port_dma_map(&self, &impl worldports::AsDescriptor<Self>, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<u64>
+pub unsafe fn worldports::NoOs::dfl_port_dma_unmap(&self, &impl worldports::AsDescriptor<Self>, u64) -> core::io::error::Result<()>
+pub fn worldports::NoOs::dup(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<Self::Fd>
+pub fn worldports::NoOs::dup_cloexec(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<Self::Fd>
+pub fn worldports::NoOs::ethtool_drvinfo(&self, &str) -> core::io::error::Result<worldports::DrvInfo>
+pub fn worldports::NoOs::eventfd(&self, u32, worldports::EventfdFlags) -> core::io::error::Result<Self::Fd>
+pub fn worldports::NoOs::eventfd_read(&self, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroU64>>
+pub fn worldports::NoOs::eventfd_read_by(&self, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, worldports::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroU64>>
+pub fn worldports::NoOs::eventfd_write(&self, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, u64) -> core::io::error::Result<core::option::Option<()>>
+pub fn worldports::NoOs::eventfd_write_by(&self, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, u64, worldports::Timestamp) -> core::io::error::Result<core::option::Option<()>>
+pub fn worldports::NoOs::fcntl_getfd(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<i32>
+pub fn worldports::NoOs::fcntl_getfl(&self, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::StatusFlags>
+pub fn worldports::NoOs::fcntl_setfl(&self, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, worldports::StatusFlag, bool) -> core::io::error::Result<()>
+pub fn worldports::NoOs::fork_guard(&self) -> Self
+pub fn worldports::NoOs::fork_worker<M: worldports::WorkerMain<Self>>(&self, &[u8], &[&dyn worldports::AsDescriptor<Self>]) -> core::result::Result<Self::Worker, worldports::WorkerError>
+pub fn worldports::NoOs::futex_wait_by(&self, &core::sync::atomic::AtomicU32, u32, worldports::Timestamp) -> core::option::Option<worldports::WaitEnd>
+pub fn worldports::NoOs::futex_wake(&self, &core::sync::atomic::AtomicU32, u32) -> u32
+pub fn worldports::NoOs::get_mempolicy(&self) -> core::io::error::Result<worldports::ThreadMemPolicy>
+pub fn worldports::NoOs::get_seals(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<worldports::Seals>
+pub fn worldports::NoOs::geteuid(&self) -> u32
+pub fn worldports::NoOs::getpgid(&self, worldports::Pid) -> core::io::error::Result<worldports::Pgid>
+pub fn worldports::NoOs::getpgrp(&self) -> worldports::Pgid
+pub fn worldports::NoOs::getpid(&self) -> worldports::Pid
+pub fn worldports::NoOs::getppid(&self) -> worldports::Pid
+pub fn worldports::NoOs::getrlimit(&self, worldports::RlimitResource) -> core::io::error::Result<worldports::Rlimit>
+pub fn worldports::NoOs::gettid(&self) -> worldports::Tid
+pub fn worldports::NoOs::getuid(&self) -> u32
+pub unsafe fn worldports::NoOs::iommufd_iova_ranges(&self, &impl worldports::AsDescriptor<Self>, u32) -> core::io::error::Result<worldports::IovaRanges>
+pub unsafe fn worldports::NoOs::iommufd_map(&self, &impl worldports::AsDescriptor<Self>, u32, &Self::Mapping, core::ops::range::Range<usize>, u64, worldports::IoasMapFlags) -> core::io::error::Result<u64>
+pub unsafe fn worldports::NoOs::iommufd_option(&self, &impl worldports::AsDescriptor<Self>, worldports::IommuOption, u32, core::option::Option<u64>) -> core::io::error::Result<u64>
+pub unsafe fn worldports::NoOs::iommufd_unmap(&self, &impl worldports::AsDescriptor<Self>, u32, u64, u64) -> core::io::error::Result<u64>
+pub fn worldports::NoOs::kcmp_file(&self, &impl worldports::AsDescriptor<Self>, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<core::cmp::Ordering>
+pub fn worldports::NoOs::kill(&self, worldports::Pid, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::NoOs::madvise(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::Advice) -> core::io::error::Result<()>
+pub fn worldports::NoOs::madvise_collapse(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::madvise_guard_install(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::madvise_hugepage(&self, &Self::Mapping, core::ops::range::Range<usize>, bool) -> core::io::error::Result<()>
+pub fn worldports::NoOs::madvise_populate(&self, &Self::Mapping, core::ops::range::Range<usize>, bool) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mbind(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::MemPolicy, &worldports::NodeMask, worldports::MbindFlags) -> core::io::error::Result<()>
+pub fn worldports::NoOs::memfd_create(&self, &core::ffi::c_str::CStr, worldports::MemfdFlags) -> core::io::error::Result<Self::Fd>
+pub fn worldports::NoOs::memfd_secret(&self) -> core::io::error::Result<Self::Fd>
+pub fn worldports::NoOs::mincore(&self, &Self::Mapping, core::ops::range::Range<usize>, &mut [u8]) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mincore_stack(&self, &worldports::ThreadStack, core::ops::range::Range<usize>, &mut [u8]) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mlock(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mlock2(&self, &Self::Mapping, core::ops::range::Range<usize>, bool) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mlock_stack(&self, &worldports::ThreadStack, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mlockall(&self, worldports::MlockAllFlags) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mmap_anon(&self, usize, worldports::Prot, worldports::MapFlags) -> core::io::error::Result<Self::Mapping>
+pub fn worldports::NoOs::mmap_anon_at(&self, usize, usize, worldports::Prot, worldports::MapFlags) -> core::io::error::Result<Self::Mapping>
+pub fn worldports::NoOs::mmap_file(&self, &impl worldports::AsDescriptor<Self>, u64, usize, worldports::Prot, worldports::MapFlags) -> core::io::error::Result<Self::Mapping>
+pub fn worldports::NoOs::mmap_fixed(&self, Self::Mapping, core::ops::range::Range<usize>, &impl worldports::AsDescriptor<Self>, u64, worldports::Prot, worldports::MapFlags) -> core::result::Result<Self::Mapping, worldports::HandBackError<alloc::vec::Vec<Self::Mapping>>>
+pub fn worldports::NoOs::move_pages(&self, core::option::Option<worldports::Pid>, &[usize], core::option::Option<&[i32]>, &mut [i32], worldports::MoveFlags) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mprotect(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::Prot) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mseal(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::msync(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::MsyncFlags) -> core::io::error::Result<()>
+pub fn worldports::NoOs::munlock(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::munlock_stack(&self, &worldports::ThreadStack, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::munlockall(&self) -> core::io::error::Result<()>
+pub fn worldports::NoOs::munmap(&self, Self::Mapping, core::ops::range::Range<usize>) -> core::result::Result<worldports::Unmapped<Self::Mapping>, worldports::HandBackError<Self::Mapping>>
+pub fn worldports::NoOs::munmap_adjacent(&self, alloc::vec::Vec<Self::Mapping>) -> core::result::Result<(), worldports::HandBackError<alloc::vec::Vec<Self::Mapping>>>
+pub fn worldports::NoOs::page_size(&self) -> core::num::nonzero::NonZeroUsize
+pub fn worldports::NoOs::pagemap_scan(&self, &Self::Mapping, core::ops::range::Range<usize>, &worldports::PageScan) -> core::io::error::Result<worldports::PageScanReport>
+pub fn worldports::NoOs::pagemap_scan_addresses(&self, core::ops::range::Range<usize>, &worldports::PageScan) -> core::io::error::Result<worldports::PageScanReport>
+pub fn worldports::NoOs::pidfd_open(&self, worldports::Pid) -> core::io::error::Result<Self::Pidfd>
+pub fn worldports::NoOs::poll(&self, &mut [worldports::PollEntry<'_, Self>]) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
+pub fn worldports::NoOs::poll_by(&self, &mut [worldports::PollEntry<'_, Self>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
+pub fn worldports::NoOs::prctl_get_memory_merge(&self) -> core::io::error::Result<bool>
+pub fn worldports::NoOs::prctl_get_thp_disable(&self) -> core::io::error::Result<bool>
+pub fn worldports::NoOs::prctl_set_memory_merge(&self, bool) -> core::io::error::Result<()>
+pub fn worldports::NoOs::prctl_set_name(&self, &core::ffi::c_str::CStr) -> core::io::error::Result<()>
+pub fn worldports::NoOs::prctl_set_pdeathsig(&self, core::option::Option<worldports::Signal>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::prctl_set_thp_disable(&self, bool) -> core::io::error::Result<()>
+pub fn worldports::NoOs::process_exists(&self, worldports::Pid) -> core::io::error::Result<bool>
+pub fn worldports::NoOs::process_madvise(&self, &impl worldports::AsDescriptor<Self>, &[(usize, usize)], worldports::ProcessAdvice) -> core::io::error::Result<usize>
+pub unsafe fn worldports::NoOs::process_madvise_discard(&self, &impl worldports::AsDescriptor<Self>, &[(usize, usize)], worldports::DiscardAdvice) -> core::io::error::Result<usize>
+pub fn worldports::NoOs::pthread_getattr_np(&self) -> core::io::error::Result<worldports::ThreadStack>
+pub fn worldports::NoOs::pthread_self(&self) -> worldports::Pthread
+pub fn worldports::NoOs::recv_fds(&self, &Self::UnixSocket, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<Self::Fd>)>
+pub fn worldports::NoOs::sched_getaffinity(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::CpuSet>
+pub fn worldports::NoOs::sched_getcpu(&self) -> core::io::error::Result<u32>
+pub fn worldports::NoOs::sched_getscheduler(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::SchedPolicy>
+pub fn worldports::NoOs::sched_setaffinity(&self, core::option::Option<worldports::Pid>, &worldports::CpuSet) -> core::io::error::Result<()>
+pub fn worldports::NoOs::sched_setscheduler(&self, core::option::Option<worldports::Pid>, worldports::SchedPolicy, i32) -> core::io::error::Result<()>
+pub fn worldports::NoOs::send_fds(&self, &Self::UnixSocket, &[&dyn worldports::AsDescriptor<Self>], &[u8]) -> core::io::error::Result<usize>
+pub fn worldports::NoOs::set_mempolicy(&self, worldports::MemPolicy, worldports::MemPolicyFlags, &worldports::NodeMask) -> core::io::error::Result<()>
+pub fn worldports::NoOs::setpgid(&self, worldports::Pid, worldports::Pgid) -> core::io::error::Result<()>
+pub fn worldports::NoOs::setpriority(&self, core::option::Option<worldports::Pid>, i32) -> core::io::error::Result<()>
+pub fn worldports::NoOs::setrlimit(&self, worldports::RlimitResource, worldports::Rlimit) -> core::io::error::Result<()>
+pub fn worldports::NoOs::spin_until_by<T>(&self, &[worldports::Watched<'_>], worldports::Timestamp, impl core::ops::function::FnMut() -> core::option::Option<T>) -> core::option::Option<T>
+pub fn worldports::NoOs::spin_wait64_by(&self, &core::sync::atomic::AtomicU64, u64, worldports::Timestamp) -> core::option::Option<u64>
+pub fn worldports::NoOs::spin_wait_by(&self, &core::sync::atomic::AtomicU32, u32, worldports::Timestamp) -> core::option::Option<u32>
+pub fn worldports::NoOs::umask(&self) -> core::io::error::Result<u32>
+pub fn worldports::NoOs::uname(&self) -> core::io::error::Result<worldports::Uname>
+pub fn worldports::NoOs::unix_accept(&self, &Self::UnixSocket) -> core::io::error::Result<Self::UnixSocket>
+pub fn worldports::NoOs::unix_bind(&self, &std::path::Path) -> core::io::error::Result<Self::UnixSocket>
+pub fn worldports::NoOs::unix_connect(&self, &std::path::Path) -> core::io::error::Result<Self::UnixSocket>
+pub fn worldports::NoOs::unix_pair(&self) -> core::io::error::Result<(Self::UnixSocket, Self::UnixSocket)>
+pub fn worldports::NoOs::waitpid_wall(&self, worldports::Pid) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
+pub fn worldports::NoOs::waitpid_wall_by(&self, worldports::Pid, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
 pub trait worldports::prelude::Random: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
 pub fn worldports::prelude::Random::fill(&self, &mut [u8]) -> core::io::error::Result<()>
 pub fn worldports::prelude::Random::next_u64(&self) -> core::io::error::Result<u64>
 pub fn worldports::prelude::Random::stream(&self, u64) -> core::io::error::Result<worldports::RandomStream>
+impl worldports::Random for worldports::NoRandom
+pub fn worldports::NoRandom::fill(&self, &mut [u8]) -> core::io::error::Result<()>
+pub fn worldports::NoRandom::next_u64(&self) -> core::io::error::Result<u64>
+pub fn worldports::NoRandom::stream(&self, u64) -> core::io::error::Result<worldports::RandomStream>
 pub trait worldports::prelude::Shm: core::marker::Send + core::marker::Sync + core::marker::Sized + core::clone::Clone + worldports::Descriptors
 pub type worldports::prelude::Shm::Region: worldports::ShmRegion + worldports::AsDescriptor<Self>
 pub fn worldports::prelude::Shm::create(&self, &str, usize, worldports::PageSize) -> core::io::error::Result<Self::Region>
 pub fn worldports::prelude::Shm::open(&self, &str) -> core::io::error::Result<Self::Region>
 pub fn worldports::prelude::Shm::unlink(&self, &str) -> core::io::error::Result<()>
+impl worldports::Shm for worldports::NoShm
+pub type worldports::NoShm::Region = worldports::Never
+pub fn worldports::NoShm::create(&self, &str, usize, worldports::PageSize) -> core::io::error::Result<Self::Region>
+pub fn worldports::NoShm::open(&self, &str) -> core::io::error::Result<Self::Region>
+pub fn worldports::NoShm::unlink(&self, &str) -> core::io::error::Result<()>
 pub trait worldports::prelude::ShmRegion: core::fmt::Debug + core::marker::Send + core::marker::Sync + core::marker::Sized + worldports::Leak
 pub fn worldports::prelude::ShmRegion::as_ptr(&self) -> *mut u8
 pub fn worldports::prelude::ShmRegion::is_empty(&self) -> bool
 pub fn worldports::prelude::ShmRegion::len(&self) -> usize
-pub trait worldports::prelude::Spawn: worldports::Clock
-pub fn worldports::prelude::Spawn::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
+impl worldports::ShmRegion for worldports::Never
+pub fn worldports::Never::as_ptr(&self) -> *mut u8
+pub fn worldports::Never::is_empty(&self) -> bool
+pub fn worldports::Never::len(&self) -> usize
+pub trait worldports::prelude::Threads: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::prelude::Threads::Atomic<V: worldports::Word>: worldports::AtomicWord<V>
+pub type worldports::prelude::Threads::AtomicBool: worldports::AtomicFlag
+pub type worldports::prelude::Threads::AtomicPtr<T: 'static>: worldports::AtomicPointer<T>
+pub type worldports::prelude::Threads::Barrier: core::marker::Send + core::marker::Sync + core::fmt::Debug + 'static
+pub type worldports::prelude::Threads::Condvar: core::marker::Send + core::marker::Sync + core::fmt::Debug + 'static
+pub type worldports::prelude::Threads::JoinHandle<R: core::marker::Send + 'static>: core::marker::Send + core::marker::Sync + worldports::Leak + core::fmt::Debug + 'static
+pub type worldports::prelude::Threads::Mutex<T: core::marker::Send>: core::marker::Send + core::marker::Sync + core::fmt::Debug
+pub type worldports::prelude::Threads::MutexGuard<'a, T: core::marker::Send + 'a>: core::ops::deref::Deref<Target = T> + core::ops::deref::DerefMut
+pub type worldports::prelude::Threads::Thread: core::clone::Clone + core::marker::Send + core::marker::Sync + core::fmt::Debug + 'static
+pub fn worldports::prelude::Threads::barrier(&self, core::num::nonzero::NonZeroUsize) -> Self::Barrier
+pub fn worldports::prelude::Threads::barrier_wait_by(&self, &Self::Barrier, worldports::Timestamp) -> core::option::Option<bool>
+pub fn worldports::prelude::Threads::condvar(&self) -> Self::Condvar
+pub fn worldports::prelude::Threads::condvar_notify_all(&self, &Self::Condvar)
+pub fn worldports::prelude::Threads::condvar_notify_one(&self, &Self::Condvar)
+pub fn worldports::prelude::Threads::condvar_wait_by<'a, T: core::marker::Send + 'a>(&self, &Self::Condvar, Self::MutexGuard, worldports::Timestamp) -> core::option::Option<Self::MutexGuard>
+pub fn worldports::prelude::Threads::current(&self) -> Self::Thread
+pub fn worldports::prelude::Threads::join<R: core::marker::Send + 'static>(&self, &mut Self::JoinHandle) -> core::io::error::Result<core::option::Option<std::thread::Result<R>>>
+pub fn worldports::prelude::Threads::join_by<R: core::marker::Send + 'static>(&self, &mut Self::JoinHandle, worldports::Timestamp) -> core::io::error::Result<core::option::Option<std::thread::Result<R>>>
+pub fn worldports::prelude::Threads::lock<'a, T: core::marker::Send + 'a>(&self, &'a Self::Mutex) -> core::option::Option<Self::MutexGuard>
+pub fn worldports::prelude::Threads::lock_by<'a, T: core::marker::Send + 'a>(&self, &'a Self::Mutex, worldports::Timestamp) -> core::option::Option<Self::MutexGuard>
+pub fn worldports::prelude::Threads::mutex<T: core::marker::Send>(&self, T) -> Self::Mutex
+pub fn worldports::prelude::Threads::park_by(&self, worldports::Timestamp) -> core::option::Option<()>
+pub fn worldports::prelude::Threads::spawn<F, R>(&self, &str, F) -> core::io::error::Result<Self::JoinHandle> where F: core::ops::function::FnOnce() -> R + core::marker::Send + 'static, R: core::marker::Send + 'static
+pub fn worldports::prelude::Threads::spin_hint(&self)
+pub fn worldports::prelude::Threads::thread_of<R: core::marker::Send + 'static>(&self, &Self::JoinHandle) -> Self::Thread
+pub fn worldports::prelude::Threads::unpark(&self, &Self::Thread)
+pub fn worldports::prelude::Threads::yield_now(&self)
+impl worldports::Threads for worldports::NoThreads
+pub type worldports::NoThreads::Atomic<V: worldports::Word> = <V as worldports::Word>::Std
+pub type worldports::NoThreads::AtomicBool = core::sync::atomic::Atomic<bool>
+pub type worldports::NoThreads::AtomicPtr<T: 'static> = core::sync::atomic::Atomic<*mut T>
+pub type worldports::NoThreads::Barrier = worldports::NoBarrier
+pub type worldports::NoThreads::Condvar = worldports::NoCondvar
+pub type worldports::NoThreads::JoinHandle<R: core::marker::Send + 'static> = worldports::NoJoinHandle<R>
+pub type worldports::NoThreads::Mutex<T: core::marker::Send> = worldports::NoMutex<T>
+pub type worldports::NoThreads::MutexGuard<'a, T: core::marker::Send + 'a> = std::sync::poison::mutex::MutexGuard<'a, T>
+pub type worldports::NoThreads::Thread = worldports::NoThread
+pub fn worldports::NoThreads::barrier(&self, core::num::nonzero::NonZeroUsize) -> worldports::NoBarrier
+pub fn worldports::NoThreads::barrier_wait_by(&self, &worldports::NoBarrier, worldports::Timestamp) -> core::option::Option<bool>
+pub fn worldports::NoThreads::condvar(&self) -> worldports::NoCondvar
+pub fn worldports::NoThreads::condvar_notify_all(&self, &worldports::NoCondvar)
+pub fn worldports::NoThreads::condvar_notify_one(&self, &worldports::NoCondvar)
+pub fn worldports::NoThreads::condvar_wait_by<'a, T: core::marker::Send + 'a>(&self, &worldports::NoCondvar, std::sync::poison::mutex::MutexGuard<'a, T>, worldports::Timestamp) -> core::option::Option<std::sync::poison::mutex::MutexGuard<'a, T>>
+pub fn worldports::NoThreads::current(&self) -> worldports::NoThread
+pub fn worldports::NoThreads::join<R: core::marker::Send + 'static>(&self, &mut worldports::NoJoinHandle<R>) -> core::io::error::Result<core::option::Option<std::thread::Result<R>>>
+pub fn worldports::NoThreads::join_by<R: core::marker::Send + 'static>(&self, &mut worldports::NoJoinHandle<R>, worldports::Timestamp) -> core::io::error::Result<core::option::Option<std::thread::Result<R>>>
+pub fn worldports::NoThreads::lock<'a, T: core::marker::Send + 'a>(&self, &'a worldports::NoMutex<T>) -> core::option::Option<std::sync::poison::mutex::MutexGuard<'a, T>>
+pub fn worldports::NoThreads::lock_by<'a, T: core::marker::Send + 'a>(&self, &'a worldports::NoMutex<T>, worldports::Timestamp) -> core::option::Option<std::sync::poison::mutex::MutexGuard<'a, T>>
+pub fn worldports::NoThreads::mutex<T: core::marker::Send>(&self, T) -> worldports::NoMutex<T>
+pub fn worldports::NoThreads::park_by(&self, worldports::Timestamp) -> core::option::Option<()>
+pub fn worldports::NoThreads::spawn<F, R>(&self, &str, F) -> core::io::error::Result<worldports::NoJoinHandle<R>> where F: core::ops::function::FnOnce() -> R + core::marker::Send + 'static, R: core::marker::Send + 'static
+pub fn worldports::NoThreads::spin_hint(&self)
+pub fn worldports::NoThreads::thread_of<R: core::marker::Send + 'static>(&self, &worldports::NoJoinHandle<R>) -> worldports::NoThread
+pub fn worldports::NoThreads::unpark(&self, &worldports::NoThread)
+pub fn worldports::NoThreads::yield_now(&self)
 pub trait worldports::prelude::Worker: core::marker::Send + core::marker::Sync
 pub fn worldports::prelude::Worker::output(&self) -> impl alloc::io::read::Read + use<'_, Self>
 pub fn worldports::prelude::Worker::pid(&self) -> worldports::Pid
 pub fn worldports::prelude::Worker::wait(&self, core::option::Option<worldports::Timestamp>) -> core::io::error::Result<core::option::Option<worldports::WorkerExit>>
+impl worldports::Worker for worldports::Never
+pub fn worldports::Never::output(&self) -> impl alloc::io::read::Read + use<'_>
+pub fn worldports::Never::pid(&self) -> worldports::Pid
+pub fn worldports::Never::wait(&self, core::option::Option<worldports::Timestamp>) -> core::io::error::Result<core::option::Option<worldports::WorkerExit>>
 pub trait worldports::prelude::World: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
-pub type worldports::prelude::World::Clock: worldports::Clock + worldports::Spawn
+pub type worldports::prelude::World::Clock: worldports::Clock + worldports::Scheduled<Self::Threads>
 pub type worldports::prelude::World::Endpoint<P: worldports::Port>: worldports::Endpoint<P>
-pub type worldports::prelude::World::Env: worldports::Env
-pub type worldports::prelude::World::Fs: worldports::Fs<Fileworldports::AsDescriptor<Self::Os>, Dirworldports::AsDescriptor<Self::Os>>
-pub type worldports::prelude::World::Loader: worldports::Loader
-pub type worldports::prelude::World::Os: worldports::Os<Fdworldports::AsDescriptor<Self::Fs>, Pidfdworldports::AsDescriptor<Self::Fs>, UnixSocketworldports::AsDescriptor<Self::Fs>>
-pub type worldports::prelude::World::Random: worldports::Random
-pub type worldports::prelude::World::Shm: worldports::Shm<Regionworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Fs>>
+pub type worldports::prelude::World::Env: worldports::Env + worldports::Scheduled<Self::Threads>
+pub type worldports::prelude::World::Fs: worldports::Fs<Fileworldports::AsDescriptor<Self::Os>, Dirworldports::AsDescriptor<Self::Os>> + worldports::Scheduled<Self::Threads>
+pub type worldports::prelude::World::Loader: worldports::Loader + worldports::Scheduled<Self::Threads>
+pub type worldports::prelude::World::Os: worldports::Os<Fdworldports::AsDescriptor<Self::Fs>, Pidfdworldports::AsDescriptor<Self::Fs>, UnixSocketworldports::AsDescriptor<Self::Fs>> + worldports::Scheduled<Self::Threads>
+pub type worldports::prelude::World::Random: worldports::Random + worldports::Scheduled<Self::Threads>
+pub type worldports::prelude::World::Shm: worldports::Shm<Regionworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Fs>> + worldports::Scheduled<Self::Threads>
 pub type worldports::prelude::World::Store<T: worldports::Table>: worldports::Store<T>
+pub type worldports::prelude::World::Threads: worldports::Threads + worldports::Scheduled<Self::Threads>
 pub fn worldports::prelude::World::at<C: worldports::Call>(&self, worldports::Site<C>) -> worldports::At<'_, Self, C>
 pub fn worldports::prelude::World::cached<T: core::marker::Send + core::marker::Sync + 'static>(&self, &'static std::sync::once_lock::OnceLock<T>, impl core::ops::function::FnOnce() -> T) -> &'static T
 pub fn worldports::prelude::World::check_kernel(&self) -> core::result::Result<(), worldports::KernelTooOld>
@@ -277,6 +825,7 @@ pub fn worldports::prelude::World::random(&self) -> &Self::Random
 pub fn worldports::prelude::World::reach_point(&self, &'static str, core::option::Option<&mut dyn core::any::Any>)
 pub fn worldports::prelude::World::shm(&self) -> &Self::Shm
 pub fn worldports::prelude::World::store<T: worldports::Table>(&self, T, &str) -> Self::Store
+pub fn worldports::prelude::World::threads(&self) -> &Self::Threads
 pub macro worldports::sites!
 pub enum worldports::AccessMode
 pub worldports::AccessMode::Path
@@ -1101,6 +1650,30 @@ impl<W: worldports::World<Shm = P>, P: worldports::Shm> worldports::At<'_, W, sh
 pub fn worldports::At<'_, W, shm::Open>::open(self, &str) -> core::io::error::Result<<P as worldports::Shm>::Region>
 impl<W: worldports::World<Shm = P>, P: worldports::Shm> worldports::At<'_, W, shm::Unlink>
 pub fn worldports::At<'_, W, shm::Unlink>::unlink(self, &str) -> core::io::error::Result<()>
+impl<W: worldports::World<Threads = P>, P: worldports::Threads> worldports::At<'_, W, threads::BarrierWaitBy>
+pub fn worldports::At<'_, W, threads::BarrierWaitBy>::barrier_wait_by(self, &<P as worldports::Threads>::Barrier, worldports::Timestamp) -> core::option::Option<bool>
+impl<W: worldports::World<Threads = P>, P: worldports::Threads> worldports::At<'_, W, threads::CondvarNotifyAll>
+pub fn worldports::At<'_, W, threads::CondvarNotifyAll>::condvar_notify_all(self, &<P as worldports::Threads>::Condvar)
+impl<W: worldports::World<Threads = P>, P: worldports::Threads> worldports::At<'_, W, threads::CondvarNotifyOne>
+pub fn worldports::At<'_, W, threads::CondvarNotifyOne>::condvar_notify_one(self, &<P as worldports::Threads>::Condvar)
+impl<W: worldports::World<Threads = P>, P: worldports::Threads> worldports::At<'_, W, threads::CondvarWaitBy>
+pub fn worldports::At<'_, W, threads::CondvarWaitBy>::condvar_wait_by<'a, T: core::marker::Send + 'a>(self, &<P as worldports::Threads>::Condvar, <P as worldports::Threads>::MutexGuard, worldports::Timestamp) -> core::option::Option<<P as worldports::Threads>::MutexGuard>
+impl<W: worldports::World<Threads = P>, P: worldports::Threads> worldports::At<'_, W, threads::Join>
+pub fn worldports::At<'_, W, threads::Join>::join<R: core::marker::Send + 'static>(self, &mut <P as worldports::Threads>::JoinHandle) -> core::io::error::Result<core::option::Option<std::thread::Result<R>>>
+impl<W: worldports::World<Threads = P>, P: worldports::Threads> worldports::At<'_, W, threads::JoinBy>
+pub fn worldports::At<'_, W, threads::JoinBy>::join_by<R: core::marker::Send + 'static>(self, &mut <P as worldports::Threads>::JoinHandle, worldports::Timestamp) -> core::io::error::Result<core::option::Option<std::thread::Result<R>>>
+impl<W: worldports::World<Threads = P>, P: worldports::Threads> worldports::At<'_, W, threads::Lock>
+pub fn worldports::At<'_, W, threads::Lock>::lock<'a, T: core::marker::Send + 'a>(self, &'a <P as worldports::Threads>::Mutex) -> core::option::Option<<P as worldports::Threads>::MutexGuard>
+impl<W: worldports::World<Threads = P>, P: worldports::Threads> worldports::At<'_, W, threads::LockBy>
+pub fn worldports::At<'_, W, threads::LockBy>::lock_by<'a, T: core::marker::Send + 'a>(self, &'a <P as worldports::Threads>::Mutex, worldports::Timestamp) -> core::option::Option<<P as worldports::Threads>::MutexGuard>
+impl<W: worldports::World<Threads = P>, P: worldports::Threads> worldports::At<'_, W, threads::ParkBy>
+pub fn worldports::At<'_, W, threads::ParkBy>::park_by(self, worldports::Timestamp) -> core::option::Option<()>
+impl<W: worldports::World<Threads = P>, P: worldports::Threads> worldports::At<'_, W, threads::Spawn>
+pub fn worldports::At<'_, W, threads::Spawn>::spawn<F: core::ops::function::FnOnce() -> R + core::marker::Send + 'static, R: core::marker::Send + 'static>(self, &str, F) -> core::io::error::Result<<P as worldports::Threads>::JoinHandle>
+impl<W: worldports::World<Threads = P>, P: worldports::Threads> worldports::At<'_, W, threads::Unpark>
+pub fn worldports::At<'_, W, threads::Unpark>::unpark(self, &<P as worldports::Threads>::Thread)
+impl<W: worldports::World<Threads = P>, P: worldports::Threads> worldports::At<'_, W, threads::YieldNow>
+pub fn worldports::At<'_, W, threads::YieldNow>::yield_now(self)
 impl<W: worldports::World> worldports::At<'_, W, worldports::Point>
 pub fn worldports::At<'_, W, worldports::Point>::reach(self)
 pub struct worldports::CapSet(_)
@@ -1135,13 +1708,6 @@ impl<T, G: worldports::ForkGuard> core::ops::drop::Drop for worldports::ChildSaf
 pub fn worldports::ChildSafe<T, G>::drop(&mut self)
 impl<T: core::fmt::Debug, G: worldports::ForkGuard> core::fmt::Debug for worldports::ChildSafe<T, G>
 pub fn worldports::ChildSafe<T, G>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct worldports::ClockJoin<T>
-impl<T> worldports::ClockJoin<T>
-pub fn worldports::ClockJoin<T>::join(self) -> T
-pub const fn worldports::ClockJoin<T>::new(std::thread::join_handle::JoinHandle<T>) -> Self
-pub fn worldports::ClockJoin<T>::with_join(impl core::ops::function::FnOnce() -> std::thread::Result<T> + core::marker::Send + 'static) -> Self
-impl<T> core::fmt::Debug for worldports::ClockJoin<T>
-pub fn worldports::ClockJoin<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[repr(transparent)] pub struct worldports::CloneVm(_)
 impl worldports::CloneVm
 pub const worldports::CloneVm::ALLOWED: u64
@@ -1866,6 +2432,399 @@ impl core::marker::StructuralPartialEq for worldports::MsyncFlags
 impl core::ops::bit::BitOr for worldports::MsyncFlags
 pub type worldports::MsyncFlags::Output = worldports::MsyncFlags
 pub fn worldports::MsyncFlags::bitor(self, Self) -> Self
+pub struct worldports::Never(_)
+impl core::clone::Clone for worldports::Never
+pub fn worldports::Never::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Never
+impl core::cmp::PartialEq for worldports::Never
+pub fn worldports::Never::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::Never
+pub fn worldports::Never::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::Never
+pub fn worldports::Never::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::Never
+impl core::marker::StructuralPartialEq for worldports::Never
+impl worldports::Fd for worldports::Never
+impl worldports::Leak for worldports::Never
+pub fn worldports::Never::leak(self)
+impl worldports::Mapping for worldports::Never
+pub fn worldports::Never::as_ptr(&self) -> *mut u8
+pub fn worldports::Never::is_empty(&self) -> bool
+pub fn worldports::Never::len(&self) -> usize
+pub unsafe fn worldports::Never::zero(&self, core::ops::range::Range<usize>)
+impl worldports::ShmRegion for worldports::Never
+pub fn worldports::Never::as_ptr(&self) -> *mut u8
+pub fn worldports::Never::is_empty(&self) -> bool
+pub fn worldports::Never::len(&self) -> usize
+impl worldports::UnixSocket for worldports::Never
+impl worldports::Worker for worldports::Never
+pub fn worldports::Never::output(&self) -> impl alloc::io::read::Read + use<'_>
+pub fn worldports::Never::pid(&self) -> worldports::Pid
+pub fn worldports::Never::wait(&self, core::option::Option<worldports::Timestamp>) -> core::io::error::Result<core::option::Option<worldports::WorkerExit>>
+impl<P: worldports::Descriptors + ?core::marker::Sized> worldports::AsDescriptor<P> for worldports::Never
+pub fn worldports::Never::as_descriptor(&self) -> <P as worldports::Descriptors>::Descriptor
+pub struct worldports::NoBarrier(_)
+impl core::clone::Clone for worldports::NoBarrier
+pub fn worldports::NoBarrier::clone(&self) -> Self
+impl core::fmt::Debug for worldports::NoBarrier
+pub fn worldports::NoBarrier::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports::NoBarrier
+pub struct worldports::NoCondvar
+impl core::clone::Clone for worldports::NoCondvar
+pub fn worldports::NoCondvar::clone(&self) -> Self
+impl core::default::Default for worldports::NoCondvar
+pub fn worldports::NoCondvar::default() -> Self
+impl core::fmt::Debug for worldports::NoCondvar
+pub fn worldports::NoCondvar::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports::NoCondvar
+pub struct worldports::NoEnv
+impl core::clone::Clone for worldports::NoEnv
+pub fn worldports::NoEnv::clone(&self) -> Self
+impl core::cmp::Eq for worldports::NoEnv
+impl core::cmp::PartialEq for worldports::NoEnv
+pub fn worldports::NoEnv::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::NoEnv
+pub fn worldports::NoEnv::default() -> Self
+impl core::fmt::Debug for worldports::NoEnv
+pub fn worldports::NoEnv::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::NoEnv
+pub fn worldports::NoEnv::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::NoEnv
+impl core::marker::StructuralPartialEq for worldports::NoEnv
+impl worldports::Env for worldports::NoEnv
+pub fn worldports::NoEnv::args_os(&self) -> alloc::vec::Vec<std::ffi::os_str::OsString>
+pub fn worldports::NoEnv::current_dir(&self) -> core::io::error::Result<std::path::PathBuf>
+pub fn worldports::NoEnv::temp_dir(&self) -> std::path::PathBuf
+pub fn worldports::NoEnv::var(&self, &str) -> core::option::Option<alloc::string::String>
+pub fn worldports::NoEnv::var_os(&self, &str) -> core::option::Option<std::ffi::os_str::OsString>
+pub fn worldports::NoEnv::vars(&self) -> alloc::vec::Vec<(std::ffi::os_str::OsString, std::ffi::os_str::OsString)>
+impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoEnv
+pub struct worldports::NoFs
+impl core::clone::Clone for worldports::NoFs
+pub fn worldports::NoFs::clone(&self) -> Self
+impl core::cmp::Eq for worldports::NoFs
+impl core::cmp::PartialEq for worldports::NoFs
+pub fn worldports::NoFs::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::NoFs
+pub fn worldports::NoFs::default() -> Self
+impl core::fmt::Debug for worldports::NoFs
+pub fn worldports::NoFs::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::NoFs
+pub fn worldports::NoFs::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::NoFs
+impl core::marker::StructuralPartialEq for worldports::NoFs
+impl worldports::Descriptors for worldports::NoFs
+pub type worldports::NoFs::Descriptor<'a> = ()
+impl worldports::Fs for worldports::NoFs
+pub type worldports::NoFs::Dir = worldports::Never
+pub type worldports::NoFs::File = worldports::Never
+pub fn worldports::NoFs::create_dir_all(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::fallocate(&self, &impl worldports::AsDescriptor<Self>, worldports::FallocateFlags, u64, u64) -> core::io::error::Result<()>
+pub fn worldports::NoFs::flock(&self, &impl worldports::AsDescriptor<Self>, worldports::FlockOp) -> core::io::error::Result<()>
+pub fn worldports::NoFs::fstat(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::NoFs::fstatfs(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<worldports::StatFs>
+pub fn worldports::NoFs::hard_link(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::link_at(&self, &impl worldports::AsDescriptor<Self>, &Self::Dir, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::metadata(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::NoFs::ofd_lock(&self, &impl worldports::AsDescriptor<Self>, &worldports::OfdLock) -> core::io::error::Result<()>
+pub fn worldports::NoFs::ofd_query(&self, &impl worldports::AsDescriptor<Self>, &worldports::OfdLock) -> core::io::error::Result<worldports::OfdLock>
+pub fn worldports::NoFs::open(&self, impl core::convert::AsRef<std::path::Path>, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
+pub fn worldports::NoFs::open_at(&self, &Self::Dir, impl core::convert::AsRef<std::path::Path>, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
+pub fn worldports::NoFs::open_by_handle_at(&self, &impl worldports::AsDescriptor<Self>, &worldports::FileHandle, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
+pub fn worldports::NoFs::open_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self::Dir>
+pub fn worldports::NoFs::read(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<u8>>
+pub fn worldports::NoFs::read_at(&self, &Self::File, &mut [u8], u64) -> core::io::error::Result<usize>
+pub fn worldports::NoFs::read_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<worldports::DirEntry>>
+pub fn worldports::NoFs::read_link(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<std::path::PathBuf>
+pub fn worldports::NoFs::read_to_string(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::string::String>
+pub fn worldports::NoFs::reader<'a>(&'a self, &'a Self::File) -> worldports::FileReader<'a, Self>
+pub fn worldports::NoFs::real_path(&self, impl core::convert::AsRef<std::path::Path>) -> core::option::Option<std::path::PathBuf>
+pub fn worldports::NoFs::remove_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::remove_file(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::rename(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::set_len(&self, &impl worldports::AsDescriptor<Self>, u64) -> core::io::error::Result<()>
+pub fn worldports::NoFs::stat_at(&self, &Self::Dir, impl core::convert::AsRef<std::path::Path>, worldports::StatFlags) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::NoFs::statfs(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::StatFs>
+pub fn worldports::NoFs::statx(&self, &impl worldports::AsDescriptor<Self>, worldports::StatxMask) -> core::io::error::Result<worldports::Statx>
+pub fn worldports::NoFs::symlink_metadata(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::NoFs::sync_all(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::sync_data(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::unlink_at(&self, &Self::Dir, impl core::convert::AsRef<std::path::Path>, worldports::UnlinkFlags) -> core::io::error::Result<()>
+pub fn worldports::NoFs::write(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<[u8]>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::write_at(&self, &Self::File, &[u8], u64) -> core::io::error::Result<usize>
+pub fn worldports::NoFs::writer<'a>(&'a self, &'a Self::File) -> worldports::FileWriter<'a, Self>
+pub fn worldports::NoFs::xattr_get(&self, &impl worldports::AsDescriptor<Self>, &core::ffi::c_str::CStr, &mut [u8]) -> core::io::error::Result<usize>
+pub fn worldports::NoFs::xattr_set(&self, &impl worldports::AsDescriptor<Self>, &core::ffi::c_str::CStr, &[u8], worldports::XattrFlags) -> core::io::error::Result<()>
+impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoFs
+pub struct worldports::NoJoinHandle<R>(_, _)
+impl<R> core::fmt::Debug for worldports::NoJoinHandle<R>
+pub fn worldports::NoJoinHandle<R>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<R> worldports::Leak for worldports::NoJoinHandle<R>
+pub fn worldports::NoJoinHandle<R>::leak(self)
+pub struct worldports::NoLoader
+impl core::clone::Clone for worldports::NoLoader
+pub fn worldports::NoLoader::clone(&self) -> Self
+impl core::cmp::Eq for worldports::NoLoader
+impl core::cmp::PartialEq for worldports::NoLoader
+pub fn worldports::NoLoader::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::NoLoader
+pub fn worldports::NoLoader::default() -> Self
+impl core::fmt::Debug for worldports::NoLoader
+pub fn worldports::NoLoader::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::NoLoader
+pub fn worldports::NoLoader::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::NoLoader
+impl core::marker::StructuralPartialEq for worldports::NoLoader
+impl worldports::Loader for worldports::NoLoader
+pub fn worldports::NoLoader::file_of(&self, worldports::LoadedObject) -> core::option::Option<std::path::PathBuf>
+pub fn worldports::NoLoader::global_symbol(&self, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+pub fn worldports::NoLoader::global_versioned_symbol(&self, &core::ffi::c_str::CStr, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+pub fn worldports::NoLoader::in_process(&self, &core::ffi::c_str::CStr) -> core::option::Option<worldports::Library>
+pub fn worldports::NoLoader::is_undefined_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> bool
+pub fn worldports::NoLoader::issuer(&self) -> worldports::Issuer
+pub fn worldports::NoLoader::link_map(&self) -> alloc::vec::Vec<worldports::LoadedObject>
+pub fn worldports::NoLoader::main_program(&self) -> worldports::Library
+pub fn worldports::NoLoader::mapped_file_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<std::path::PathBuf>
+pub fn worldports::NoLoader::object_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<worldports::LoadedObject>
+pub fn worldports::NoLoader::object_of(&self, worldports::Library) -> worldports::LoadedObject
+pub unsafe fn worldports::NoLoader::open(&self, &core::ffi::c_str::CStr, worldports::LoadFlags) -> core::result::Result<worldports::Library, worldports::LoadFailure>
+pub fn worldports::NoLoader::symbol(&self, worldports::Library, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+pub fn worldports::NoLoader::symbol_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<alloc::ffi::c_str::CString>
+pub fn worldports::NoLoader::versioned_symbol(&self, worldports::Library, &core::ffi::c_str::CStr, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoLoader
+pub struct worldports::NoMutex<T>(_)
+impl<T> core::fmt::Debug for worldports::NoMutex<T>
+pub fn worldports::NoMutex<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct worldports::NoOs
+impl core::clone::Clone for worldports::NoOs
+pub fn worldports::NoOs::clone(&self) -> Self
+impl core::cmp::Eq for worldports::NoOs
+impl core::cmp::PartialEq for worldports::NoOs
+pub fn worldports::NoOs::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::NoOs
+pub fn worldports::NoOs::default() -> Self
+impl core::fmt::Debug for worldports::NoOs
+pub fn worldports::NoOs::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::NoOs
+pub fn worldports::NoOs::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::NoOs
+impl core::marker::StructuralPartialEq for worldports::NoOs
+impl worldports::Descriptors for worldports::NoOs
+pub type worldports::NoOs::Descriptor<'a> = ()
+impl worldports::ForkGuard for worldports::NoOs
+pub fn worldports::NoOs::assert(&self)
+pub fn worldports::NoOs::check(&self) -> core::result::Result<(), worldports::Forked>
+pub fn worldports::NoOs::is_forked(&self) -> bool
+impl worldports::Os for worldports::NoOs
+pub type worldports::NoOs::Fd = worldports::Never
+pub type worldports::NoOs::ForkGuard = worldports::NoOs
+pub type worldports::NoOs::Mapping = worldports::Never
+pub type worldports::NoOs::Pidfd = worldports::Never
+pub type worldports::NoOs::UnixSocket = worldports::Never
+pub type worldports::NoOs::Worker = worldports::Never
+pub fn worldports::NoOs::add_seals(&self, &impl worldports::AsDescriptor<Self>, worldports::Seals) -> core::io::error::Result<()>
+pub fn worldports::NoOs::capget(&self) -> core::io::error::Result<worldports::CapSet>
+pub fn worldports::NoOs::clock_gettime(&self, worldports::WallClockId) -> worldports::WallTime
+pub unsafe fn worldports::NoOs::clone_vm(&self, fn(*mut core::ffi::c_void) -> core::ffi::primitives::c_int, *mut core::ffi::c_void, &Self::Mapping, worldports::CloneVm) -> core::io::error::Result<worldports::Pid>
+pub fn worldports::NoOs::cpu_features(&self) -> worldports::CpuFeatures
+pub unsafe fn worldports::NoOs::dfl_port_dma_map(&self, &impl worldports::AsDescriptor<Self>, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<u64>
+pub unsafe fn worldports::NoOs::dfl_port_dma_unmap(&self, &impl worldports::AsDescriptor<Self>, u64) -> core::io::error::Result<()>
+pub fn worldports::NoOs::dup(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<Self::Fd>
+pub fn worldports::NoOs::dup_cloexec(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<Self::Fd>
+pub fn worldports::NoOs::ethtool_drvinfo(&self, &str) -> core::io::error::Result<worldports::DrvInfo>
+pub fn worldports::NoOs::eventfd(&self, u32, worldports::EventfdFlags) -> core::io::error::Result<Self::Fd>
+pub fn worldports::NoOs::eventfd_read(&self, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroU64>>
+pub fn worldports::NoOs::eventfd_read_by(&self, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, worldports::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroU64>>
+pub fn worldports::NoOs::eventfd_write(&self, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, u64) -> core::io::error::Result<core::option::Option<()>>
+pub fn worldports::NoOs::eventfd_write_by(&self, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, u64, worldports::Timestamp) -> core::io::error::Result<core::option::Option<()>>
+pub fn worldports::NoOs::fcntl_getfd(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<i32>
+pub fn worldports::NoOs::fcntl_getfl(&self, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::StatusFlags>
+pub fn worldports::NoOs::fcntl_setfl(&self, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, worldports::StatusFlag, bool) -> core::io::error::Result<()>
+pub fn worldports::NoOs::fork_guard(&self) -> Self
+pub fn worldports::NoOs::fork_worker<M: worldports::WorkerMain<Self>>(&self, &[u8], &[&dyn worldports::AsDescriptor<Self>]) -> core::result::Result<Self::Worker, worldports::WorkerError>
+pub fn worldports::NoOs::futex_wait_by(&self, &core::sync::atomic::AtomicU32, u32, worldports::Timestamp) -> core::option::Option<worldports::WaitEnd>
+pub fn worldports::NoOs::futex_wake(&self, &core::sync::atomic::AtomicU32, u32) -> u32
+pub fn worldports::NoOs::get_mempolicy(&self) -> core::io::error::Result<worldports::ThreadMemPolicy>
+pub fn worldports::NoOs::get_seals(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<worldports::Seals>
+pub fn worldports::NoOs::geteuid(&self) -> u32
+pub fn worldports::NoOs::getpgid(&self, worldports::Pid) -> core::io::error::Result<worldports::Pgid>
+pub fn worldports::NoOs::getpgrp(&self) -> worldports::Pgid
+pub fn worldports::NoOs::getpid(&self) -> worldports::Pid
+pub fn worldports::NoOs::getppid(&self) -> worldports::Pid
+pub fn worldports::NoOs::getrlimit(&self, worldports::RlimitResource) -> core::io::error::Result<worldports::Rlimit>
+pub fn worldports::NoOs::gettid(&self) -> worldports::Tid
+pub fn worldports::NoOs::getuid(&self) -> u32
+pub unsafe fn worldports::NoOs::iommufd_iova_ranges(&self, &impl worldports::AsDescriptor<Self>, u32) -> core::io::error::Result<worldports::IovaRanges>
+pub unsafe fn worldports::NoOs::iommufd_map(&self, &impl worldports::AsDescriptor<Self>, u32, &Self::Mapping, core::ops::range::Range<usize>, u64, worldports::IoasMapFlags) -> core::io::error::Result<u64>
+pub unsafe fn worldports::NoOs::iommufd_option(&self, &impl worldports::AsDescriptor<Self>, worldports::IommuOption, u32, core::option::Option<u64>) -> core::io::error::Result<u64>
+pub unsafe fn worldports::NoOs::iommufd_unmap(&self, &impl worldports::AsDescriptor<Self>, u32, u64, u64) -> core::io::error::Result<u64>
+pub fn worldports::NoOs::kcmp_file(&self, &impl worldports::AsDescriptor<Self>, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<core::cmp::Ordering>
+pub fn worldports::NoOs::kill(&self, worldports::Pid, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::NoOs::madvise(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::Advice) -> core::io::error::Result<()>
+pub fn worldports::NoOs::madvise_collapse(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::madvise_guard_install(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::madvise_hugepage(&self, &Self::Mapping, core::ops::range::Range<usize>, bool) -> core::io::error::Result<()>
+pub fn worldports::NoOs::madvise_populate(&self, &Self::Mapping, core::ops::range::Range<usize>, bool) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mbind(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::MemPolicy, &worldports::NodeMask, worldports::MbindFlags) -> core::io::error::Result<()>
+pub fn worldports::NoOs::memfd_create(&self, &core::ffi::c_str::CStr, worldports::MemfdFlags) -> core::io::error::Result<Self::Fd>
+pub fn worldports::NoOs::memfd_secret(&self) -> core::io::error::Result<Self::Fd>
+pub fn worldports::NoOs::mincore(&self, &Self::Mapping, core::ops::range::Range<usize>, &mut [u8]) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mincore_stack(&self, &worldports::ThreadStack, core::ops::range::Range<usize>, &mut [u8]) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mlock(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mlock2(&self, &Self::Mapping, core::ops::range::Range<usize>, bool) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mlock_stack(&self, &worldports::ThreadStack, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mlockall(&self, worldports::MlockAllFlags) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mmap_anon(&self, usize, worldports::Prot, worldports::MapFlags) -> core::io::error::Result<Self::Mapping>
+pub fn worldports::NoOs::mmap_anon_at(&self, usize, usize, worldports::Prot, worldports::MapFlags) -> core::io::error::Result<Self::Mapping>
+pub fn worldports::NoOs::mmap_file(&self, &impl worldports::AsDescriptor<Self>, u64, usize, worldports::Prot, worldports::MapFlags) -> core::io::error::Result<Self::Mapping>
+pub fn worldports::NoOs::mmap_fixed(&self, Self::Mapping, core::ops::range::Range<usize>, &impl worldports::AsDescriptor<Self>, u64, worldports::Prot, worldports::MapFlags) -> core::result::Result<Self::Mapping, worldports::HandBackError<alloc::vec::Vec<Self::Mapping>>>
+pub fn worldports::NoOs::move_pages(&self, core::option::Option<worldports::Pid>, &[usize], core::option::Option<&[i32]>, &mut [i32], worldports::MoveFlags) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mprotect(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::Prot) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mseal(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::msync(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::MsyncFlags) -> core::io::error::Result<()>
+pub fn worldports::NoOs::munlock(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::munlock_stack(&self, &worldports::ThreadStack, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::munlockall(&self) -> core::io::error::Result<()>
+pub fn worldports::NoOs::munmap(&self, Self::Mapping, core::ops::range::Range<usize>) -> core::result::Result<worldports::Unmapped<Self::Mapping>, worldports::HandBackError<Self::Mapping>>
+pub fn worldports::NoOs::munmap_adjacent(&self, alloc::vec::Vec<Self::Mapping>) -> core::result::Result<(), worldports::HandBackError<alloc::vec::Vec<Self::Mapping>>>
+pub fn worldports::NoOs::page_size(&self) -> core::num::nonzero::NonZeroUsize
+pub fn worldports::NoOs::pagemap_scan(&self, &Self::Mapping, core::ops::range::Range<usize>, &worldports::PageScan) -> core::io::error::Result<worldports::PageScanReport>
+pub fn worldports::NoOs::pagemap_scan_addresses(&self, core::ops::range::Range<usize>, &worldports::PageScan) -> core::io::error::Result<worldports::PageScanReport>
+pub fn worldports::NoOs::pidfd_open(&self, worldports::Pid) -> core::io::error::Result<Self::Pidfd>
+pub fn worldports::NoOs::poll(&self, &mut [worldports::PollEntry<'_, Self>]) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
+pub fn worldports::NoOs::poll_by(&self, &mut [worldports::PollEntry<'_, Self>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
+pub fn worldports::NoOs::prctl_get_memory_merge(&self) -> core::io::error::Result<bool>
+pub fn worldports::NoOs::prctl_get_thp_disable(&self) -> core::io::error::Result<bool>
+pub fn worldports::NoOs::prctl_set_memory_merge(&self, bool) -> core::io::error::Result<()>
+pub fn worldports::NoOs::prctl_set_name(&self, &core::ffi::c_str::CStr) -> core::io::error::Result<()>
+pub fn worldports::NoOs::prctl_set_pdeathsig(&self, core::option::Option<worldports::Signal>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::prctl_set_thp_disable(&self, bool) -> core::io::error::Result<()>
+pub fn worldports::NoOs::process_exists(&self, worldports::Pid) -> core::io::error::Result<bool>
+pub fn worldports::NoOs::process_madvise(&self, &impl worldports::AsDescriptor<Self>, &[(usize, usize)], worldports::ProcessAdvice) -> core::io::error::Result<usize>
+pub unsafe fn worldports::NoOs::process_madvise_discard(&self, &impl worldports::AsDescriptor<Self>, &[(usize, usize)], worldports::DiscardAdvice) -> core::io::error::Result<usize>
+pub fn worldports::NoOs::pthread_getattr_np(&self) -> core::io::error::Result<worldports::ThreadStack>
+pub fn worldports::NoOs::pthread_self(&self) -> worldports::Pthread
+pub fn worldports::NoOs::recv_fds(&self, &Self::UnixSocket, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<Self::Fd>)>
+pub fn worldports::NoOs::sched_getaffinity(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::CpuSet>
+pub fn worldports::NoOs::sched_getcpu(&self) -> core::io::error::Result<u32>
+pub fn worldports::NoOs::sched_getscheduler(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::SchedPolicy>
+pub fn worldports::NoOs::sched_setaffinity(&self, core::option::Option<worldports::Pid>, &worldports::CpuSet) -> core::io::error::Result<()>
+pub fn worldports::NoOs::sched_setscheduler(&self, core::option::Option<worldports::Pid>, worldports::SchedPolicy, i32) -> core::io::error::Result<()>
+pub fn worldports::NoOs::send_fds(&self, &Self::UnixSocket, &[&dyn worldports::AsDescriptor<Self>], &[u8]) -> core::io::error::Result<usize>
+pub fn worldports::NoOs::set_mempolicy(&self, worldports::MemPolicy, worldports::MemPolicyFlags, &worldports::NodeMask) -> core::io::error::Result<()>
+pub fn worldports::NoOs::setpgid(&self, worldports::Pid, worldports::Pgid) -> core::io::error::Result<()>
+pub fn worldports::NoOs::setpriority(&self, core::option::Option<worldports::Pid>, i32) -> core::io::error::Result<()>
+pub fn worldports::NoOs::setrlimit(&self, worldports::RlimitResource, worldports::Rlimit) -> core::io::error::Result<()>
+pub fn worldports::NoOs::spin_until_by<T>(&self, &[worldports::Watched<'_>], worldports::Timestamp, impl core::ops::function::FnMut() -> core::option::Option<T>) -> core::option::Option<T>
+pub fn worldports::NoOs::spin_wait64_by(&self, &core::sync::atomic::AtomicU64, u64, worldports::Timestamp) -> core::option::Option<u64>
+pub fn worldports::NoOs::spin_wait_by(&self, &core::sync::atomic::AtomicU32, u32, worldports::Timestamp) -> core::option::Option<u32>
+pub fn worldports::NoOs::umask(&self) -> core::io::error::Result<u32>
+pub fn worldports::NoOs::uname(&self) -> core::io::error::Result<worldports::Uname>
+pub fn worldports::NoOs::unix_accept(&self, &Self::UnixSocket) -> core::io::error::Result<Self::UnixSocket>
+pub fn worldports::NoOs::unix_bind(&self, &std::path::Path) -> core::io::error::Result<Self::UnixSocket>
+pub fn worldports::NoOs::unix_connect(&self, &std::path::Path) -> core::io::error::Result<Self::UnixSocket>
+pub fn worldports::NoOs::unix_pair(&self) -> core::io::error::Result<(Self::UnixSocket, Self::UnixSocket)>
+pub fn worldports::NoOs::waitpid_wall(&self, worldports::Pid) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
+pub fn worldports::NoOs::waitpid_wall_by(&self, worldports::Pid, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
+impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoOs
+pub struct worldports::NoRandom
+impl core::clone::Clone for worldports::NoRandom
+pub fn worldports::NoRandom::clone(&self) -> Self
+impl core::cmp::Eq for worldports::NoRandom
+impl core::cmp::PartialEq for worldports::NoRandom
+pub fn worldports::NoRandom::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::NoRandom
+pub fn worldports::NoRandom::default() -> Self
+impl core::fmt::Debug for worldports::NoRandom
+pub fn worldports::NoRandom::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::NoRandom
+pub fn worldports::NoRandom::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::NoRandom
+impl core::marker::StructuralPartialEq for worldports::NoRandom
+impl worldports::Random for worldports::NoRandom
+pub fn worldports::NoRandom::fill(&self, &mut [u8]) -> core::io::error::Result<()>
+pub fn worldports::NoRandom::next_u64(&self) -> core::io::error::Result<u64>
+pub fn worldports::NoRandom::stream(&self, u64) -> core::io::error::Result<worldports::RandomStream>
+impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoRandom
+pub struct worldports::NoShm
+impl core::clone::Clone for worldports::NoShm
+pub fn worldports::NoShm::clone(&self) -> Self
+impl core::cmp::Eq for worldports::NoShm
+impl core::cmp::PartialEq for worldports::NoShm
+pub fn worldports::NoShm::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::NoShm
+pub fn worldports::NoShm::default() -> Self
+impl core::fmt::Debug for worldports::NoShm
+pub fn worldports::NoShm::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::NoShm
+pub fn worldports::NoShm::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::NoShm
+impl core::marker::StructuralPartialEq for worldports::NoShm
+impl worldports::Descriptors for worldports::NoShm
+pub type worldports::NoShm::Descriptor<'a> = ()
+impl worldports::Shm for worldports::NoShm
+pub type worldports::NoShm::Region = worldports::Never
+pub fn worldports::NoShm::create(&self, &str, usize, worldports::PageSize) -> core::io::error::Result<Self::Region>
+pub fn worldports::NoShm::open(&self, &str) -> core::io::error::Result<Self::Region>
+pub fn worldports::NoShm::unlink(&self, &str) -> core::io::error::Result<()>
+impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoShm
+pub struct worldports::NoThread
+impl core::clone::Clone for worldports::NoThread
+pub fn worldports::NoThread::clone(&self) -> Self
+impl core::cmp::Eq for worldports::NoThread
+impl core::cmp::PartialEq for worldports::NoThread
+pub fn worldports::NoThread::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::NoThread
+pub fn worldports::NoThread::default() -> Self
+impl core::fmt::Debug for worldports::NoThread
+pub fn worldports::NoThread::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::NoThread
+pub fn worldports::NoThread::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::NoThread
+impl core::marker::StructuralPartialEq for worldports::NoThread
+pub struct worldports::NoThreads
+impl core::clone::Clone for worldports::NoThreads
+pub fn worldports::NoThreads::clone(&self) -> Self
+impl core::cmp::Eq for worldports::NoThreads
+impl core::cmp::PartialEq for worldports::NoThreads
+pub fn worldports::NoThreads::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::NoThreads
+pub fn worldports::NoThreads::default() -> Self
+impl core::fmt::Debug for worldports::NoThreads
+pub fn worldports::NoThreads::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::NoThreads
+pub fn worldports::NoThreads::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::NoThreads
+impl core::marker::StructuralPartialEq for worldports::NoThreads
+impl worldports::Scheduled<worldports::NoThreads> for worldports::NoThreads
+impl worldports::Threads for worldports::NoThreads
+pub type worldports::NoThreads::Atomic<V: worldports::Word> = <V as worldports::Word>::Std
+pub type worldports::NoThreads::AtomicBool = core::sync::atomic::Atomic<bool>
+pub type worldports::NoThreads::AtomicPtr<T: 'static> = core::sync::atomic::Atomic<*mut T>
+pub type worldports::NoThreads::Barrier = worldports::NoBarrier
+pub type worldports::NoThreads::Condvar = worldports::NoCondvar
+pub type worldports::NoThreads::JoinHandle<R: core::marker::Send + 'static> = worldports::NoJoinHandle<R>
+pub type worldports::NoThreads::Mutex<T: core::marker::Send> = worldports::NoMutex<T>
+pub type worldports::NoThreads::MutexGuard<'a, T: core::marker::Send + 'a> = std::sync::poison::mutex::MutexGuard<'a, T>
+pub type worldports::NoThreads::Thread = worldports::NoThread
+pub fn worldports::NoThreads::barrier(&self, core::num::nonzero::NonZeroUsize) -> worldports::NoBarrier
+pub fn worldports::NoThreads::barrier_wait_by(&self, &worldports::NoBarrier, worldports::Timestamp) -> core::option::Option<bool>
+pub fn worldports::NoThreads::condvar(&self) -> worldports::NoCondvar
+pub fn worldports::NoThreads::condvar_notify_all(&self, &worldports::NoCondvar)
+pub fn worldports::NoThreads::condvar_notify_one(&self, &worldports::NoCondvar)
+pub fn worldports::NoThreads::condvar_wait_by<'a, T: core::marker::Send + 'a>(&self, &worldports::NoCondvar, std::sync::poison::mutex::MutexGuard<'a, T>, worldports::Timestamp) -> core::option::Option<std::sync::poison::mutex::MutexGuard<'a, T>>
+pub fn worldports::NoThreads::current(&self) -> worldports::NoThread
+pub fn worldports::NoThreads::join<R: core::marker::Send + 'static>(&self, &mut worldports::NoJoinHandle<R>) -> core::io::error::Result<core::option::Option<std::thread::Result<R>>>
+pub fn worldports::NoThreads::join_by<R: core::marker::Send + 'static>(&self, &mut worldports::NoJoinHandle<R>, worldports::Timestamp) -> core::io::error::Result<core::option::Option<std::thread::Result<R>>>
+pub fn worldports::NoThreads::lock<'a, T: core::marker::Send + 'a>(&self, &'a worldports::NoMutex<T>) -> core::option::Option<std::sync::poison::mutex::MutexGuard<'a, T>>
+pub fn worldports::NoThreads::lock_by<'a, T: core::marker::Send + 'a>(&self, &'a worldports::NoMutex<T>, worldports::Timestamp) -> core::option::Option<std::sync::poison::mutex::MutexGuard<'a, T>>
+pub fn worldports::NoThreads::mutex<T: core::marker::Send>(&self, T) -> worldports::NoMutex<T>
+pub fn worldports::NoThreads::park_by(&self, worldports::Timestamp) -> core::option::Option<()>
+pub fn worldports::NoThreads::spawn<F, R>(&self, &str, F) -> core::io::error::Result<worldports::NoJoinHandle<R>> where F: core::ops::function::FnOnce() -> R + core::marker::Send + 'static, R: core::marker::Send + 'static
+pub fn worldports::NoThreads::spin_hint(&self)
+pub fn worldports::NoThreads::thread_of<R: core::marker::Send + 'static>(&self, &worldports::NoJoinHandle<R>) -> worldports::NoThread
+pub fn worldports::NoThreads::unpark(&self, &worldports::NoThread)
+pub fn worldports::NoThreads::yield_now(&self)
 pub struct worldports::NodeMask(_)
 impl worldports::NodeMask
 pub fn worldports::NodeMask::contains(&self, u32) -> bool
@@ -2645,6 +3604,301 @@ pub trait worldports::AsDescriptor<P: worldports::Descriptors + ?core::marker::S
 pub fn worldports::AsDescriptor::as_descriptor(&self) -> <P as worldports::Descriptors>::Descriptor
 impl<P: worldports::Descriptors + ?core::marker::Sized, R: worldports::AsDescriptor<P> + ?core::marker::Sized> worldports::AsDescriptor<P> for &R
 pub fn &R::as_descriptor(&self) -> <P as worldports::Descriptors>::Descriptor
+impl<P: worldports::Descriptors + ?core::marker::Sized> worldports::AsDescriptor<P> for worldports::Never
+pub fn worldports::Never::as_descriptor(&self) -> <P as worldports::Descriptors>::Descriptor
+pub trait worldports::AtomicFlag: core::marker::Send + core::marker::Sync + core::default::Default + core::fmt::Debug + 'static
+pub fn worldports::AtomicFlag::as_std(&self) -> &core::sync::atomic::AtomicBool
+pub fn worldports::AtomicFlag::compare_exchange(&self, bool, bool, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<bool, bool>
+pub fn worldports::AtomicFlag::compare_exchange_weak(&self, bool, bool, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<bool, bool>
+pub fn worldports::AtomicFlag::fetch_and(&self, bool, core::sync::atomic::Ordering) -> bool
+pub fn worldports::AtomicFlag::fetch_nand(&self, bool, core::sync::atomic::Ordering) -> bool
+pub fn worldports::AtomicFlag::fetch_not(&self, core::sync::atomic::Ordering) -> bool
+pub fn worldports::AtomicFlag::fetch_or(&self, bool, core::sync::atomic::Ordering) -> bool
+pub fn worldports::AtomicFlag::fetch_xor(&self, bool, core::sync::atomic::Ordering) -> bool
+pub unsafe fn worldports::AtomicFlag::from_ptr<'a>(*mut bool) -> &'a Self
+pub fn worldports::AtomicFlag::get_mut(&mut self) -> &mut bool
+pub fn worldports::AtomicFlag::into_inner(self) -> bool
+pub fn worldports::AtomicFlag::load(&self, core::sync::atomic::Ordering) -> bool
+pub fn worldports::AtomicFlag::new(bool) -> Self
+pub fn worldports::AtomicFlag::store(&self, bool, core::sync::atomic::Ordering)
+pub fn worldports::AtomicFlag::swap(&self, bool, core::sync::atomic::Ordering) -> bool
+pub fn worldports::AtomicFlag::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(bool) -> core::option::Option<bool>) -> core::result::Result<bool, bool>
+pub fn worldports::AtomicFlag::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(bool) -> bool) -> bool
+impl worldports::AtomicFlag for core::sync::atomic::AtomicBool
+pub fn core::sync::atomic::AtomicBool::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicBool::compare_exchange(&self, bool, bool, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<bool, bool>
+pub fn core::sync::atomic::AtomicBool::compare_exchange_weak(&self, bool, bool, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<bool, bool>
+pub fn core::sync::atomic::AtomicBool::fetch_and(&self, bool, core::sync::atomic::Ordering) -> bool
+pub fn core::sync::atomic::AtomicBool::fetch_nand(&self, bool, core::sync::atomic::Ordering) -> bool
+pub fn core::sync::atomic::AtomicBool::fetch_not(&self, core::sync::atomic::Ordering) -> bool
+pub fn core::sync::atomic::AtomicBool::fetch_or(&self, bool, core::sync::atomic::Ordering) -> bool
+pub fn core::sync::atomic::AtomicBool::fetch_xor(&self, bool, core::sync::atomic::Ordering) -> bool
+pub unsafe fn core::sync::atomic::AtomicBool::from_ptr<'a>(*mut bool) -> &'a Self
+pub fn core::sync::atomic::AtomicBool::get_mut(&mut self) -> &mut bool
+pub fn core::sync::atomic::AtomicBool::into_inner(self) -> bool
+pub fn core::sync::atomic::AtomicBool::load(&self, core::sync::atomic::Ordering) -> bool
+pub fn core::sync::atomic::AtomicBool::new(bool) -> Self
+pub fn core::sync::atomic::AtomicBool::store(&self, bool, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicBool::swap(&self, bool, core::sync::atomic::Ordering) -> bool
+pub fn core::sync::atomic::AtomicBool::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(bool) -> core::option::Option<bool>) -> core::result::Result<bool, bool>
+pub fn core::sync::atomic::AtomicBool::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(bool) -> bool) -> bool
+pub trait worldports::AtomicPointer<T: 'static>: core::marker::Send + core::marker::Sync + core::default::Default + core::fmt::Debug + 'static
+pub fn worldports::AtomicPointer::as_std(&self) -> &core::sync::atomic::AtomicPtr<T>
+pub fn worldports::AtomicPointer::compare_exchange(&self, *mut T, *mut T, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<*mut T, *mut T>
+pub fn worldports::AtomicPointer::compare_exchange_weak(&self, *mut T, *mut T, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<*mut T, *mut T>
+pub unsafe fn worldports::AtomicPointer::from_ptr<'a>(*mut *mut T) -> &'a Self
+pub fn worldports::AtomicPointer::get_mut(&mut self) -> &mut *mut T
+pub fn worldports::AtomicPointer::into_inner(self) -> *mut T
+pub fn worldports::AtomicPointer::load(&self, core::sync::atomic::Ordering) -> *mut T
+pub fn worldports::AtomicPointer::new(*mut T) -> Self
+pub fn worldports::AtomicPointer::store(&self, *mut T, core::sync::atomic::Ordering)
+pub fn worldports::AtomicPointer::swap(&self, *mut T, core::sync::atomic::Ordering) -> *mut T
+pub fn worldports::AtomicPointer::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(*mut T) -> core::option::Option<*mut T>) -> core::result::Result<*mut T, *mut T>
+pub fn worldports::AtomicPointer::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(*mut T) -> *mut T) -> *mut T
+impl<T: 'static> worldports::AtomicPointer<T> for core::sync::atomic::AtomicPtr<T>
+pub fn core::sync::atomic::AtomicPtr<T>::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicPtr<T>::compare_exchange(&self, *mut T, *mut T, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<*mut T, *mut T>
+pub fn core::sync::atomic::AtomicPtr<T>::compare_exchange_weak(&self, *mut T, *mut T, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<*mut T, *mut T>
+pub unsafe fn core::sync::atomic::AtomicPtr<T>::from_ptr<'a>(*mut *mut T) -> &'a Self
+pub fn core::sync::atomic::AtomicPtr<T>::get_mut(&mut self) -> &mut *mut T
+pub fn core::sync::atomic::AtomicPtr<T>::into_inner(self) -> *mut T
+pub fn core::sync::atomic::AtomicPtr<T>::load(&self, core::sync::atomic::Ordering) -> *mut T
+pub fn core::sync::atomic::AtomicPtr<T>::new(*mut T) -> Self
+pub fn core::sync::atomic::AtomicPtr<T>::store(&self, *mut T, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicPtr<T>::swap(&self, *mut T, core::sync::atomic::Ordering) -> *mut T
+pub fn core::sync::atomic::AtomicPtr<T>::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(*mut T) -> core::option::Option<*mut T>) -> core::result::Result<*mut T, *mut T>
+pub fn core::sync::atomic::AtomicPtr<T>::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(*mut T) -> *mut T) -> *mut T
+pub trait worldports::AtomicWord<V: worldports::Word>: core::marker::Send + core::marker::Sync + core::default::Default + core::fmt::Debug + 'static
+pub fn worldports::AtomicWord::as_std(&self) -> &<V as worldports::Word>::Std
+pub fn worldports::AtomicWord::compare_exchange(&self, V, V, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<V, V>
+pub fn worldports::AtomicWord::compare_exchange_weak(&self, V, V, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<V, V>
+pub fn worldports::AtomicWord::fetch_add(&self, V, core::sync::atomic::Ordering) -> V
+pub fn worldports::AtomicWord::fetch_and(&self, V, core::sync::atomic::Ordering) -> V
+pub fn worldports::AtomicWord::fetch_max(&self, V, core::sync::atomic::Ordering) -> V
+pub fn worldports::AtomicWord::fetch_min(&self, V, core::sync::atomic::Ordering) -> V
+pub fn worldports::AtomicWord::fetch_nand(&self, V, core::sync::atomic::Ordering) -> V
+pub fn worldports::AtomicWord::fetch_or(&self, V, core::sync::atomic::Ordering) -> V
+pub fn worldports::AtomicWord::fetch_sub(&self, V, core::sync::atomic::Ordering) -> V
+pub fn worldports::AtomicWord::fetch_xor(&self, V, core::sync::atomic::Ordering) -> V
+pub unsafe fn worldports::AtomicWord::from_ptr<'a>(*mut V) -> &'a Self
+pub fn worldports::AtomicWord::get_mut(&mut self) -> &mut V
+pub fn worldports::AtomicWord::into_inner(self) -> V
+pub fn worldports::AtomicWord::load(&self, core::sync::atomic::Ordering) -> V
+pub fn worldports::AtomicWord::new(V) -> Self
+pub fn worldports::AtomicWord::store(&self, V, core::sync::atomic::Ordering)
+pub fn worldports::AtomicWord::swap(&self, V, core::sync::atomic::Ordering) -> V
+pub fn worldports::AtomicWord::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(V) -> core::option::Option<V>) -> core::result::Result<V, V>
+pub fn worldports::AtomicWord::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(V) -> V) -> V
+impl worldports::AtomicWord<i16> for core::sync::atomic::AtomicI16
+pub fn core::sync::atomic::AtomicI16::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicI16::compare_exchange(&self, i16, i16, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<i16, i16>
+pub fn core::sync::atomic::AtomicI16::compare_exchange_weak(&self, i16, i16, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<i16, i16>
+pub fn core::sync::atomic::AtomicI16::fetch_add(&self, i16, core::sync::atomic::Ordering) -> i16
+pub fn core::sync::atomic::AtomicI16::fetch_and(&self, i16, core::sync::atomic::Ordering) -> i16
+pub fn core::sync::atomic::AtomicI16::fetch_max(&self, i16, core::sync::atomic::Ordering) -> i16
+pub fn core::sync::atomic::AtomicI16::fetch_min(&self, i16, core::sync::atomic::Ordering) -> i16
+pub fn core::sync::atomic::AtomicI16::fetch_nand(&self, i16, core::sync::atomic::Ordering) -> i16
+pub fn core::sync::atomic::AtomicI16::fetch_or(&self, i16, core::sync::atomic::Ordering) -> i16
+pub fn core::sync::atomic::AtomicI16::fetch_sub(&self, i16, core::sync::atomic::Ordering) -> i16
+pub fn core::sync::atomic::AtomicI16::fetch_xor(&self, i16, core::sync::atomic::Ordering) -> i16
+pub unsafe fn core::sync::atomic::AtomicI16::from_ptr<'a>(*mut i16) -> &'a Self
+pub fn core::sync::atomic::AtomicI16::get_mut(&mut self) -> &mut i16
+pub fn core::sync::atomic::AtomicI16::into_inner(self) -> i16
+pub fn core::sync::atomic::AtomicI16::load(&self, core::sync::atomic::Ordering) -> i16
+pub fn core::sync::atomic::AtomicI16::new(i16) -> Self
+pub fn core::sync::atomic::AtomicI16::store(&self, i16, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicI16::swap(&self, i16, core::sync::atomic::Ordering) -> i16
+pub fn core::sync::atomic::AtomicI16::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(i16) -> core::option::Option<i16>) -> core::result::Result<i16, i16>
+pub fn core::sync::atomic::AtomicI16::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(i16) -> i16) -> i16
+impl worldports::AtomicWord<i32> for core::sync::atomic::AtomicI32
+pub fn core::sync::atomic::AtomicI32::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicI32::compare_exchange(&self, i32, i32, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<i32, i32>
+pub fn core::sync::atomic::AtomicI32::compare_exchange_weak(&self, i32, i32, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<i32, i32>
+pub fn core::sync::atomic::AtomicI32::fetch_add(&self, i32, core::sync::atomic::Ordering) -> i32
+pub fn core::sync::atomic::AtomicI32::fetch_and(&self, i32, core::sync::atomic::Ordering) -> i32
+pub fn core::sync::atomic::AtomicI32::fetch_max(&self, i32, core::sync::atomic::Ordering) -> i32
+pub fn core::sync::atomic::AtomicI32::fetch_min(&self, i32, core::sync::atomic::Ordering) -> i32
+pub fn core::sync::atomic::AtomicI32::fetch_nand(&self, i32, core::sync::atomic::Ordering) -> i32
+pub fn core::sync::atomic::AtomicI32::fetch_or(&self, i32, core::sync::atomic::Ordering) -> i32
+pub fn core::sync::atomic::AtomicI32::fetch_sub(&self, i32, core::sync::atomic::Ordering) -> i32
+pub fn core::sync::atomic::AtomicI32::fetch_xor(&self, i32, core::sync::atomic::Ordering) -> i32
+pub unsafe fn core::sync::atomic::AtomicI32::from_ptr<'a>(*mut i32) -> &'a Self
+pub fn core::sync::atomic::AtomicI32::get_mut(&mut self) -> &mut i32
+pub fn core::sync::atomic::AtomicI32::into_inner(self) -> i32
+pub fn core::sync::atomic::AtomicI32::load(&self, core::sync::atomic::Ordering) -> i32
+pub fn core::sync::atomic::AtomicI32::new(i32) -> Self
+pub fn core::sync::atomic::AtomicI32::store(&self, i32, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicI32::swap(&self, i32, core::sync::atomic::Ordering) -> i32
+pub fn core::sync::atomic::AtomicI32::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(i32) -> core::option::Option<i32>) -> core::result::Result<i32, i32>
+pub fn core::sync::atomic::AtomicI32::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(i32) -> i32) -> i32
+impl worldports::AtomicWord<i64> for core::sync::atomic::AtomicI64
+pub fn core::sync::atomic::AtomicI64::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicI64::compare_exchange(&self, i64, i64, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<i64, i64>
+pub fn core::sync::atomic::AtomicI64::compare_exchange_weak(&self, i64, i64, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<i64, i64>
+pub fn core::sync::atomic::AtomicI64::fetch_add(&self, i64, core::sync::atomic::Ordering) -> i64
+pub fn core::sync::atomic::AtomicI64::fetch_and(&self, i64, core::sync::atomic::Ordering) -> i64
+pub fn core::sync::atomic::AtomicI64::fetch_max(&self, i64, core::sync::atomic::Ordering) -> i64
+pub fn core::sync::atomic::AtomicI64::fetch_min(&self, i64, core::sync::atomic::Ordering) -> i64
+pub fn core::sync::atomic::AtomicI64::fetch_nand(&self, i64, core::sync::atomic::Ordering) -> i64
+pub fn core::sync::atomic::AtomicI64::fetch_or(&self, i64, core::sync::atomic::Ordering) -> i64
+pub fn core::sync::atomic::AtomicI64::fetch_sub(&self, i64, core::sync::atomic::Ordering) -> i64
+pub fn core::sync::atomic::AtomicI64::fetch_xor(&self, i64, core::sync::atomic::Ordering) -> i64
+pub unsafe fn core::sync::atomic::AtomicI64::from_ptr<'a>(*mut i64) -> &'a Self
+pub fn core::sync::atomic::AtomicI64::get_mut(&mut self) -> &mut i64
+pub fn core::sync::atomic::AtomicI64::into_inner(self) -> i64
+pub fn core::sync::atomic::AtomicI64::load(&self, core::sync::atomic::Ordering) -> i64
+pub fn core::sync::atomic::AtomicI64::new(i64) -> Self
+pub fn core::sync::atomic::AtomicI64::store(&self, i64, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicI64::swap(&self, i64, core::sync::atomic::Ordering) -> i64
+pub fn core::sync::atomic::AtomicI64::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(i64) -> core::option::Option<i64>) -> core::result::Result<i64, i64>
+pub fn core::sync::atomic::AtomicI64::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(i64) -> i64) -> i64
+impl worldports::AtomicWord<i8> for core::sync::atomic::AtomicI8
+pub fn core::sync::atomic::AtomicI8::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicI8::compare_exchange(&self, i8, i8, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<i8, i8>
+pub fn core::sync::atomic::AtomicI8::compare_exchange_weak(&self, i8, i8, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<i8, i8>
+pub fn core::sync::atomic::AtomicI8::fetch_add(&self, i8, core::sync::atomic::Ordering) -> i8
+pub fn core::sync::atomic::AtomicI8::fetch_and(&self, i8, core::sync::atomic::Ordering) -> i8
+pub fn core::sync::atomic::AtomicI8::fetch_max(&self, i8, core::sync::atomic::Ordering) -> i8
+pub fn core::sync::atomic::AtomicI8::fetch_min(&self, i8, core::sync::atomic::Ordering) -> i8
+pub fn core::sync::atomic::AtomicI8::fetch_nand(&self, i8, core::sync::atomic::Ordering) -> i8
+pub fn core::sync::atomic::AtomicI8::fetch_or(&self, i8, core::sync::atomic::Ordering) -> i8
+pub fn core::sync::atomic::AtomicI8::fetch_sub(&self, i8, core::sync::atomic::Ordering) -> i8
+pub fn core::sync::atomic::AtomicI8::fetch_xor(&self, i8, core::sync::atomic::Ordering) -> i8
+pub unsafe fn core::sync::atomic::AtomicI8::from_ptr<'a>(*mut i8) -> &'a Self
+pub fn core::sync::atomic::AtomicI8::get_mut(&mut self) -> &mut i8
+pub fn core::sync::atomic::AtomicI8::into_inner(self) -> i8
+pub fn core::sync::atomic::AtomicI8::load(&self, core::sync::atomic::Ordering) -> i8
+pub fn core::sync::atomic::AtomicI8::new(i8) -> Self
+pub fn core::sync::atomic::AtomicI8::store(&self, i8, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicI8::swap(&self, i8, core::sync::atomic::Ordering) -> i8
+pub fn core::sync::atomic::AtomicI8::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(i8) -> core::option::Option<i8>) -> core::result::Result<i8, i8>
+pub fn core::sync::atomic::AtomicI8::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(i8) -> i8) -> i8
+impl worldports::AtomicWord<isize> for core::sync::atomic::AtomicIsize
+pub fn core::sync::atomic::AtomicIsize::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicIsize::compare_exchange(&self, isize, isize, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<isize, isize>
+pub fn core::sync::atomic::AtomicIsize::compare_exchange_weak(&self, isize, isize, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<isize, isize>
+pub fn core::sync::atomic::AtomicIsize::fetch_add(&self, isize, core::sync::atomic::Ordering) -> isize
+pub fn core::sync::atomic::AtomicIsize::fetch_and(&self, isize, core::sync::atomic::Ordering) -> isize
+pub fn core::sync::atomic::AtomicIsize::fetch_max(&self, isize, core::sync::atomic::Ordering) -> isize
+pub fn core::sync::atomic::AtomicIsize::fetch_min(&self, isize, core::sync::atomic::Ordering) -> isize
+pub fn core::sync::atomic::AtomicIsize::fetch_nand(&self, isize, core::sync::atomic::Ordering) -> isize
+pub fn core::sync::atomic::AtomicIsize::fetch_or(&self, isize, core::sync::atomic::Ordering) -> isize
+pub fn core::sync::atomic::AtomicIsize::fetch_sub(&self, isize, core::sync::atomic::Ordering) -> isize
+pub fn core::sync::atomic::AtomicIsize::fetch_xor(&self, isize, core::sync::atomic::Ordering) -> isize
+pub unsafe fn core::sync::atomic::AtomicIsize::from_ptr<'a>(*mut isize) -> &'a Self
+pub fn core::sync::atomic::AtomicIsize::get_mut(&mut self) -> &mut isize
+pub fn core::sync::atomic::AtomicIsize::into_inner(self) -> isize
+pub fn core::sync::atomic::AtomicIsize::load(&self, core::sync::atomic::Ordering) -> isize
+pub fn core::sync::atomic::AtomicIsize::new(isize) -> Self
+pub fn core::sync::atomic::AtomicIsize::store(&self, isize, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicIsize::swap(&self, isize, core::sync::atomic::Ordering) -> isize
+pub fn core::sync::atomic::AtomicIsize::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(isize) -> core::option::Option<isize>) -> core::result::Result<isize, isize>
+pub fn core::sync::atomic::AtomicIsize::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(isize) -> isize) -> isize
+impl worldports::AtomicWord<u16> for core::sync::atomic::AtomicU16
+pub fn core::sync::atomic::AtomicU16::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicU16::compare_exchange(&self, u16, u16, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<u16, u16>
+pub fn core::sync::atomic::AtomicU16::compare_exchange_weak(&self, u16, u16, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<u16, u16>
+pub fn core::sync::atomic::AtomicU16::fetch_add(&self, u16, core::sync::atomic::Ordering) -> u16
+pub fn core::sync::atomic::AtomicU16::fetch_and(&self, u16, core::sync::atomic::Ordering) -> u16
+pub fn core::sync::atomic::AtomicU16::fetch_max(&self, u16, core::sync::atomic::Ordering) -> u16
+pub fn core::sync::atomic::AtomicU16::fetch_min(&self, u16, core::sync::atomic::Ordering) -> u16
+pub fn core::sync::atomic::AtomicU16::fetch_nand(&self, u16, core::sync::atomic::Ordering) -> u16
+pub fn core::sync::atomic::AtomicU16::fetch_or(&self, u16, core::sync::atomic::Ordering) -> u16
+pub fn core::sync::atomic::AtomicU16::fetch_sub(&self, u16, core::sync::atomic::Ordering) -> u16
+pub fn core::sync::atomic::AtomicU16::fetch_xor(&self, u16, core::sync::atomic::Ordering) -> u16
+pub unsafe fn core::sync::atomic::AtomicU16::from_ptr<'a>(*mut u16) -> &'a Self
+pub fn core::sync::atomic::AtomicU16::get_mut(&mut self) -> &mut u16
+pub fn core::sync::atomic::AtomicU16::into_inner(self) -> u16
+pub fn core::sync::atomic::AtomicU16::load(&self, core::sync::atomic::Ordering) -> u16
+pub fn core::sync::atomic::AtomicU16::new(u16) -> Self
+pub fn core::sync::atomic::AtomicU16::store(&self, u16, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicU16::swap(&self, u16, core::sync::atomic::Ordering) -> u16
+pub fn core::sync::atomic::AtomicU16::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(u16) -> core::option::Option<u16>) -> core::result::Result<u16, u16>
+pub fn core::sync::atomic::AtomicU16::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(u16) -> u16) -> u16
+impl worldports::AtomicWord<u32> for core::sync::atomic::AtomicU32
+pub fn core::sync::atomic::AtomicU32::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicU32::compare_exchange(&self, u32, u32, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<u32, u32>
+pub fn core::sync::atomic::AtomicU32::compare_exchange_weak(&self, u32, u32, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<u32, u32>
+pub fn core::sync::atomic::AtomicU32::fetch_add(&self, u32, core::sync::atomic::Ordering) -> u32
+pub fn core::sync::atomic::AtomicU32::fetch_and(&self, u32, core::sync::atomic::Ordering) -> u32
+pub fn core::sync::atomic::AtomicU32::fetch_max(&self, u32, core::sync::atomic::Ordering) -> u32
+pub fn core::sync::atomic::AtomicU32::fetch_min(&self, u32, core::sync::atomic::Ordering) -> u32
+pub fn core::sync::atomic::AtomicU32::fetch_nand(&self, u32, core::sync::atomic::Ordering) -> u32
+pub fn core::sync::atomic::AtomicU32::fetch_or(&self, u32, core::sync::atomic::Ordering) -> u32
+pub fn core::sync::atomic::AtomicU32::fetch_sub(&self, u32, core::sync::atomic::Ordering) -> u32
+pub fn core::sync::atomic::AtomicU32::fetch_xor(&self, u32, core::sync::atomic::Ordering) -> u32
+pub unsafe fn core::sync::atomic::AtomicU32::from_ptr<'a>(*mut u32) -> &'a Self
+pub fn core::sync::atomic::AtomicU32::get_mut(&mut self) -> &mut u32
+pub fn core::sync::atomic::AtomicU32::into_inner(self) -> u32
+pub fn core::sync::atomic::AtomicU32::load(&self, core::sync::atomic::Ordering) -> u32
+pub fn core::sync::atomic::AtomicU32::new(u32) -> Self
+pub fn core::sync::atomic::AtomicU32::store(&self, u32, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicU32::swap(&self, u32, core::sync::atomic::Ordering) -> u32
+pub fn core::sync::atomic::AtomicU32::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(u32) -> core::option::Option<u32>) -> core::result::Result<u32, u32>
+pub fn core::sync::atomic::AtomicU32::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(u32) -> u32) -> u32
+impl worldports::AtomicWord<u64> for core::sync::atomic::AtomicU64
+pub fn core::sync::atomic::AtomicU64::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicU64::compare_exchange(&self, u64, u64, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<u64, u64>
+pub fn core::sync::atomic::AtomicU64::compare_exchange_weak(&self, u64, u64, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<u64, u64>
+pub fn core::sync::atomic::AtomicU64::fetch_add(&self, u64, core::sync::atomic::Ordering) -> u64
+pub fn core::sync::atomic::AtomicU64::fetch_and(&self, u64, core::sync::atomic::Ordering) -> u64
+pub fn core::sync::atomic::AtomicU64::fetch_max(&self, u64, core::sync::atomic::Ordering) -> u64
+pub fn core::sync::atomic::AtomicU64::fetch_min(&self, u64, core::sync::atomic::Ordering) -> u64
+pub fn core::sync::atomic::AtomicU64::fetch_nand(&self, u64, core::sync::atomic::Ordering) -> u64
+pub fn core::sync::atomic::AtomicU64::fetch_or(&self, u64, core::sync::atomic::Ordering) -> u64
+pub fn core::sync::atomic::AtomicU64::fetch_sub(&self, u64, core::sync::atomic::Ordering) -> u64
+pub fn core::sync::atomic::AtomicU64::fetch_xor(&self, u64, core::sync::atomic::Ordering) -> u64
+pub unsafe fn core::sync::atomic::AtomicU64::from_ptr<'a>(*mut u64) -> &'a Self
+pub fn core::sync::atomic::AtomicU64::get_mut(&mut self) -> &mut u64
+pub fn core::sync::atomic::AtomicU64::into_inner(self) -> u64
+pub fn core::sync::atomic::AtomicU64::load(&self, core::sync::atomic::Ordering) -> u64
+pub fn core::sync::atomic::AtomicU64::new(u64) -> Self
+pub fn core::sync::atomic::AtomicU64::store(&self, u64, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicU64::swap(&self, u64, core::sync::atomic::Ordering) -> u64
+pub fn core::sync::atomic::AtomicU64::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(u64) -> core::option::Option<u64>) -> core::result::Result<u64, u64>
+pub fn core::sync::atomic::AtomicU64::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(u64) -> u64) -> u64
+impl worldports::AtomicWord<u8> for core::sync::atomic::AtomicU8
+pub fn core::sync::atomic::AtomicU8::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicU8::compare_exchange(&self, u8, u8, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<u8, u8>
+pub fn core::sync::atomic::AtomicU8::compare_exchange_weak(&self, u8, u8, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<u8, u8>
+pub fn core::sync::atomic::AtomicU8::fetch_add(&self, u8, core::sync::atomic::Ordering) -> u8
+pub fn core::sync::atomic::AtomicU8::fetch_and(&self, u8, core::sync::atomic::Ordering) -> u8
+pub fn core::sync::atomic::AtomicU8::fetch_max(&self, u8, core::sync::atomic::Ordering) -> u8
+pub fn core::sync::atomic::AtomicU8::fetch_min(&self, u8, core::sync::atomic::Ordering) -> u8
+pub fn core::sync::atomic::AtomicU8::fetch_nand(&self, u8, core::sync::atomic::Ordering) -> u8
+pub fn core::sync::atomic::AtomicU8::fetch_or(&self, u8, core::sync::atomic::Ordering) -> u8
+pub fn core::sync::atomic::AtomicU8::fetch_sub(&self, u8, core::sync::atomic::Ordering) -> u8
+pub fn core::sync::atomic::AtomicU8::fetch_xor(&self, u8, core::sync::atomic::Ordering) -> u8
+pub unsafe fn core::sync::atomic::AtomicU8::from_ptr<'a>(*mut u8) -> &'a Self
+pub fn core::sync::atomic::AtomicU8::get_mut(&mut self) -> &mut u8
+pub fn core::sync::atomic::AtomicU8::into_inner(self) -> u8
+pub fn core::sync::atomic::AtomicU8::load(&self, core::sync::atomic::Ordering) -> u8
+pub fn core::sync::atomic::AtomicU8::new(u8) -> Self
+pub fn core::sync::atomic::AtomicU8::store(&self, u8, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicU8::swap(&self, u8, core::sync::atomic::Ordering) -> u8
+pub fn core::sync::atomic::AtomicU8::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(u8) -> core::option::Option<u8>) -> core::result::Result<u8, u8>
+pub fn core::sync::atomic::AtomicU8::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(u8) -> u8) -> u8
+impl worldports::AtomicWord<usize> for core::sync::atomic::AtomicUsize
+pub fn core::sync::atomic::AtomicUsize::as_std(&self) -> &Self
+pub fn core::sync::atomic::AtomicUsize::compare_exchange(&self, usize, usize, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<usize, usize>
+pub fn core::sync::atomic::AtomicUsize::compare_exchange_weak(&self, usize, usize, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<usize, usize>
+pub fn core::sync::atomic::AtomicUsize::fetch_add(&self, usize, core::sync::atomic::Ordering) -> usize
+pub fn core::sync::atomic::AtomicUsize::fetch_and(&self, usize, core::sync::atomic::Ordering) -> usize
+pub fn core::sync::atomic::AtomicUsize::fetch_max(&self, usize, core::sync::atomic::Ordering) -> usize
+pub fn core::sync::atomic::AtomicUsize::fetch_min(&self, usize, core::sync::atomic::Ordering) -> usize
+pub fn core::sync::atomic::AtomicUsize::fetch_nand(&self, usize, core::sync::atomic::Ordering) -> usize
+pub fn core::sync::atomic::AtomicUsize::fetch_or(&self, usize, core::sync::atomic::Ordering) -> usize
+pub fn core::sync::atomic::AtomicUsize::fetch_sub(&self, usize, core::sync::atomic::Ordering) -> usize
+pub fn core::sync::atomic::AtomicUsize::fetch_xor(&self, usize, core::sync::atomic::Ordering) -> usize
+pub unsafe fn core::sync::atomic::AtomicUsize::from_ptr<'a>(*mut usize) -> &'a Self
+pub fn core::sync::atomic::AtomicUsize::get_mut(&mut self) -> &mut usize
+pub fn core::sync::atomic::AtomicUsize::into_inner(self) -> usize
+pub fn core::sync::atomic::AtomicUsize::load(&self, core::sync::atomic::Ordering) -> usize
+pub fn core::sync::atomic::AtomicUsize::new(usize) -> Self
+pub fn core::sync::atomic::AtomicUsize::store(&self, usize, core::sync::atomic::Ordering)
+pub fn core::sync::atomic::AtomicUsize::swap(&self, usize, core::sync::atomic::Ordering) -> usize
+pub fn core::sync::atomic::AtomicUsize::try_update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(usize) -> core::option::Option<usize>) -> core::result::Result<usize, usize>
+pub fn core::sync::atomic::AtomicUsize::update(&self, core::sync::atomic::Ordering, core::sync::atomic::Ordering, impl core::ops::function::FnMut(usize) -> usize) -> usize
 pub trait worldports::Call
 pub const worldports::Call::ENTRY: &'static str
 impl<T: 'static> worldports::Call for worldports::Point<T>
@@ -2658,6 +3912,12 @@ pub fn worldports::Clock::ticks(&self) -> worldports::Ticks
 pub fn worldports::Clock::ticks_ordered(&self) -> worldports::Ticks
 pub trait worldports::Descriptors
 pub type worldports::Descriptors::Descriptor<'a> where Self: 'a
+impl worldports::Descriptors for worldports::NoFs
+pub type worldports::NoFs::Descriptor<'a> = ()
+impl worldports::Descriptors for worldports::NoOs
+pub type worldports::NoOs::Descriptor<'a> = ()
+impl worldports::Descriptors for worldports::NoShm
+pub type worldports::NoShm::Descriptor<'a> = ()
 pub trait worldports::Discard: worldports::world::hand_back::sealed::Sealed
 pub trait worldports::Endpoint<P: worldports::Port>: core::marker::Send + core::marker::Sync
 pub fn worldports::Endpoint::call(&self, <P as worldports::Port>::Req) -> impl core::future::future::Future<Output = core::result::Result<<P as worldports::Port>::Resp, worldports::CallError>> + core::marker::Send
@@ -2668,11 +3928,23 @@ pub fn worldports::Env::temp_dir(&self) -> std::path::PathBuf
 pub fn worldports::Env::var(&self, &str) -> core::option::Option<alloc::string::String>
 pub fn worldports::Env::var_os(&self, &str) -> core::option::Option<std::ffi::os_str::OsString>
 pub fn worldports::Env::vars(&self) -> alloc::vec::Vec<(std::ffi::os_str::OsString, std::ffi::os_str::OsString)>
+impl worldports::Env for worldports::NoEnv
+pub fn worldports::NoEnv::args_os(&self) -> alloc::vec::Vec<std::ffi::os_str::OsString>
+pub fn worldports::NoEnv::current_dir(&self) -> core::io::error::Result<std::path::PathBuf>
+pub fn worldports::NoEnv::temp_dir(&self) -> std::path::PathBuf
+pub fn worldports::NoEnv::var(&self, &str) -> core::option::Option<alloc::string::String>
+pub fn worldports::NoEnv::var_os(&self, &str) -> core::option::Option<std::ffi::os_str::OsString>
+pub fn worldports::NoEnv::vars(&self) -> alloc::vec::Vec<(std::ffi::os_str::OsString, std::ffi::os_str::OsString)>
 pub trait worldports::Fd: core::fmt::Debug + core::marker::Send + core::marker::Sync + worldports::Leak + 'static
+impl worldports::Fd for worldports::Never
 pub trait worldports::ForkGuard: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
 pub fn worldports::ForkGuard::assert(&self)
 pub fn worldports::ForkGuard::check(&self) -> core::result::Result<(), worldports::Forked>
 pub fn worldports::ForkGuard::is_forked(&self) -> bool
+impl worldports::ForkGuard for worldports::NoOs
+pub fn worldports::NoOs::assert(&self)
+pub fn worldports::NoOs::check(&self) -> core::result::Result<(), worldports::Forked>
+pub fn worldports::NoOs::is_forked(&self) -> bool
 pub trait worldports::Fs: core::clone::Clone + core::marker::Send + core::marker::Sync + core::marker::Sized + worldports::Descriptors
 pub type worldports::Fs::Dir: core::marker::Send + core::marker::Sync + worldports::Leak + worldports::AsDescriptor<Self>
 pub type worldports::Fs::File: core::marker::Send + core::marker::Sync + worldports::Leak + worldports::AsDescriptor<Self>
@@ -2713,10 +3985,54 @@ pub fn worldports::Fs::write_at(&self, &Self::File, &[u8], u64) -> core::io::err
 pub fn worldports::Fs::writer<'a>(&'a self, &'a Self::File) -> worldports::FileWriter<'a, Self>
 pub fn worldports::Fs::xattr_get(&self, &impl worldports::AsDescriptor<Self>, &core::ffi::c_str::CStr, &mut [u8]) -> core::io::error::Result<usize>
 pub fn worldports::Fs::xattr_set(&self, &impl worldports::AsDescriptor<Self>, &core::ffi::c_str::CStr, &[u8], worldports::XattrFlags) -> core::io::error::Result<()>
+impl worldports::Fs for worldports::NoFs
+pub type worldports::NoFs::Dir = worldports::Never
+pub type worldports::NoFs::File = worldports::Never
+pub fn worldports::NoFs::create_dir_all(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::fallocate(&self, &impl worldports::AsDescriptor<Self>, worldports::FallocateFlags, u64, u64) -> core::io::error::Result<()>
+pub fn worldports::NoFs::flock(&self, &impl worldports::AsDescriptor<Self>, worldports::FlockOp) -> core::io::error::Result<()>
+pub fn worldports::NoFs::fstat(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::NoFs::fstatfs(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<worldports::StatFs>
+pub fn worldports::NoFs::hard_link(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::link_at(&self, &impl worldports::AsDescriptor<Self>, &Self::Dir, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::metadata(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::NoFs::ofd_lock(&self, &impl worldports::AsDescriptor<Self>, &worldports::OfdLock) -> core::io::error::Result<()>
+pub fn worldports::NoFs::ofd_query(&self, &impl worldports::AsDescriptor<Self>, &worldports::OfdLock) -> core::io::error::Result<worldports::OfdLock>
+pub fn worldports::NoFs::open(&self, impl core::convert::AsRef<std::path::Path>, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
+pub fn worldports::NoFs::open_at(&self, &Self::Dir, impl core::convert::AsRef<std::path::Path>, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
+pub fn worldports::NoFs::open_by_handle_at(&self, &impl worldports::AsDescriptor<Self>, &worldports::FileHandle, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
+pub fn worldports::NoFs::open_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self::Dir>
+pub fn worldports::NoFs::read(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<u8>>
+pub fn worldports::NoFs::read_at(&self, &Self::File, &mut [u8], u64) -> core::io::error::Result<usize>
+pub fn worldports::NoFs::read_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<worldports::DirEntry>>
+pub fn worldports::NoFs::read_link(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<std::path::PathBuf>
+pub fn worldports::NoFs::read_to_string(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::string::String>
+pub fn worldports::NoFs::reader<'a>(&'a self, &'a Self::File) -> worldports::FileReader<'a, Self>
+pub fn worldports::NoFs::real_path(&self, impl core::convert::AsRef<std::path::Path>) -> core::option::Option<std::path::PathBuf>
+pub fn worldports::NoFs::remove_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::remove_file(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::rename(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::set_len(&self, &impl worldports::AsDescriptor<Self>, u64) -> core::io::error::Result<()>
+pub fn worldports::NoFs::stat_at(&self, &Self::Dir, impl core::convert::AsRef<std::path::Path>, worldports::StatFlags) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::NoFs::statfs(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::StatFs>
+pub fn worldports::NoFs::statx(&self, &impl worldports::AsDescriptor<Self>, worldports::StatxMask) -> core::io::error::Result<worldports::Statx>
+pub fn worldports::NoFs::symlink_metadata(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::NoFs::sync_all(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::sync_data(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::unlink_at(&self, &Self::Dir, impl core::convert::AsRef<std::path::Path>, worldports::UnlinkFlags) -> core::io::error::Result<()>
+pub fn worldports::NoFs::write(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<[u8]>) -> core::io::error::Result<()>
+pub fn worldports::NoFs::write_at(&self, &Self::File, &[u8], u64) -> core::io::error::Result<usize>
+pub fn worldports::NoFs::writer<'a>(&'a self, &'a Self::File) -> worldports::FileWriter<'a, Self>
+pub fn worldports::NoFs::xattr_get(&self, &impl worldports::AsDescriptor<Self>, &core::ffi::c_str::CStr, &mut [u8]) -> core::io::error::Result<usize>
+pub fn worldports::NoFs::xattr_set(&self, &impl worldports::AsDescriptor<Self>, &core::ffi::c_str::CStr, &[u8], worldports::XattrFlags) -> core::io::error::Result<()>
 pub trait worldports::Leak: core::marker::Sized
 pub fn worldports::Leak::leak(self)
 impl worldports::Leak for std::fs::File
 pub fn std::fs::File::leak(self)
+impl worldports::Leak for worldports::Never
+pub fn worldports::Never::leak(self)
+impl<R> worldports::Leak for worldports::NoJoinHandle<R>
+pub fn worldports::NoJoinHandle<R>::leak(self)
 pub trait worldports::LiveEndpoint<P: worldports::Port>: core::marker::Send + core::marker::Sync
 pub fn worldports::LiveEndpoint::call(&self, <P as worldports::Port>::Req) -> impl core::future::future::Future<Output = core::result::Result<<P as worldports::Port>::Resp, worldports::CallError>> + core::marker::Send
 pub trait worldports::LiveStore<T: worldports::Table>: core::marker::Send + core::marker::Sync
@@ -2740,11 +4056,32 @@ pub unsafe fn worldports::Loader::open(&self, &core::ffi::c_str::CStr, worldport
 pub fn worldports::Loader::symbol(&self, worldports::Library, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
 pub fn worldports::Loader::symbol_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<alloc::ffi::c_str::CString>
 pub fn worldports::Loader::versioned_symbol(&self, worldports::Library, &core::ffi::c_str::CStr, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+impl worldports::Loader for worldports::NoLoader
+pub fn worldports::NoLoader::file_of(&self, worldports::LoadedObject) -> core::option::Option<std::path::PathBuf>
+pub fn worldports::NoLoader::global_symbol(&self, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+pub fn worldports::NoLoader::global_versioned_symbol(&self, &core::ffi::c_str::CStr, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+pub fn worldports::NoLoader::in_process(&self, &core::ffi::c_str::CStr) -> core::option::Option<worldports::Library>
+pub fn worldports::NoLoader::is_undefined_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> bool
+pub fn worldports::NoLoader::issuer(&self) -> worldports::Issuer
+pub fn worldports::NoLoader::link_map(&self) -> alloc::vec::Vec<worldports::LoadedObject>
+pub fn worldports::NoLoader::main_program(&self) -> worldports::Library
+pub fn worldports::NoLoader::mapped_file_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<std::path::PathBuf>
+pub fn worldports::NoLoader::object_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<worldports::LoadedObject>
+pub fn worldports::NoLoader::object_of(&self, worldports::Library) -> worldports::LoadedObject
+pub unsafe fn worldports::NoLoader::open(&self, &core::ffi::c_str::CStr, worldports::LoadFlags) -> core::result::Result<worldports::Library, worldports::LoadFailure>
+pub fn worldports::NoLoader::symbol(&self, worldports::Library, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+pub fn worldports::NoLoader::symbol_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<alloc::ffi::c_str::CString>
+pub fn worldports::NoLoader::versioned_symbol(&self, worldports::Library, &core::ffi::c_str::CStr, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
 pub trait worldports::Mapping: core::fmt::Debug + core::marker::Send + core::marker::Sync + worldports::Leak
 pub fn worldports::Mapping::as_ptr(&self) -> *mut u8
 pub fn worldports::Mapping::is_empty(&self) -> bool
 pub fn worldports::Mapping::len(&self) -> usize
 pub unsafe fn worldports::Mapping::zero(&self, core::ops::range::Range<usize>)
+impl worldports::Mapping for worldports::Never
+pub fn worldports::Never::as_ptr(&self) -> *mut u8
+pub fn worldports::Never::is_empty(&self) -> bool
+pub fn worldports::Never::len(&self) -> usize
+pub unsafe fn worldports::Never::zero(&self, core::ops::range::Range<usize>)
 pub trait worldports::Os: core::marker::Send + core::marker::Sync + core::marker::Sized + core::clone::Clone + worldports::Descriptors
 pub type worldports::Os::Fd: worldports::Fd + worldports::AsDescriptor<Self>
 pub type worldports::Os::ForkGuard: worldports::ForkGuard
@@ -2856,6 +4193,117 @@ pub fn worldports::Os::unix_connect(&self, &std::path::Path) -> core::io::error:
 pub fn worldports::Os::unix_pair(&self) -> core::io::error::Result<(Self::UnixSocket, Self::UnixSocket)>
 pub fn worldports::Os::waitpid_wall(&self, worldports::Pid) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
 pub fn worldports::Os::waitpid_wall_by(&self, worldports::Pid, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
+impl worldports::Os for worldports::NoOs
+pub type worldports::NoOs::Fd = worldports::Never
+pub type worldports::NoOs::ForkGuard = worldports::NoOs
+pub type worldports::NoOs::Mapping = worldports::Never
+pub type worldports::NoOs::Pidfd = worldports::Never
+pub type worldports::NoOs::UnixSocket = worldports::Never
+pub type worldports::NoOs::Worker = worldports::Never
+pub fn worldports::NoOs::add_seals(&self, &impl worldports::AsDescriptor<Self>, worldports::Seals) -> core::io::error::Result<()>
+pub fn worldports::NoOs::capget(&self) -> core::io::error::Result<worldports::CapSet>
+pub fn worldports::NoOs::clock_gettime(&self, worldports::WallClockId) -> worldports::WallTime
+pub unsafe fn worldports::NoOs::clone_vm(&self, fn(*mut core::ffi::c_void) -> core::ffi::primitives::c_int, *mut core::ffi::c_void, &Self::Mapping, worldports::CloneVm) -> core::io::error::Result<worldports::Pid>
+pub fn worldports::NoOs::cpu_features(&self) -> worldports::CpuFeatures
+pub unsafe fn worldports::NoOs::dfl_port_dma_map(&self, &impl worldports::AsDescriptor<Self>, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<u64>
+pub unsafe fn worldports::NoOs::dfl_port_dma_unmap(&self, &impl worldports::AsDescriptor<Self>, u64) -> core::io::error::Result<()>
+pub fn worldports::NoOs::dup(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<Self::Fd>
+pub fn worldports::NoOs::dup_cloexec(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<Self::Fd>
+pub fn worldports::NoOs::ethtool_drvinfo(&self, &str) -> core::io::error::Result<worldports::DrvInfo>
+pub fn worldports::NoOs::eventfd(&self, u32, worldports::EventfdFlags) -> core::io::error::Result<Self::Fd>
+pub fn worldports::NoOs::eventfd_read(&self, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroU64>>
+pub fn worldports::NoOs::eventfd_read_by(&self, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, worldports::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroU64>>
+pub fn worldports::NoOs::eventfd_write(&self, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, u64) -> core::io::error::Result<core::option::Option<()>>
+pub fn worldports::NoOs::eventfd_write_by(&self, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, u64, worldports::Timestamp) -> core::io::error::Result<core::option::Option<()>>
+pub fn worldports::NoOs::fcntl_getfd(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<i32>
+pub fn worldports::NoOs::fcntl_getfl(&self, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::StatusFlags>
+pub fn worldports::NoOs::fcntl_setfl(&self, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, worldports::StatusFlag, bool) -> core::io::error::Result<()>
+pub fn worldports::NoOs::fork_guard(&self) -> Self
+pub fn worldports::NoOs::fork_worker<M: worldports::WorkerMain<Self>>(&self, &[u8], &[&dyn worldports::AsDescriptor<Self>]) -> core::result::Result<Self::Worker, worldports::WorkerError>
+pub fn worldports::NoOs::futex_wait_by(&self, &core::sync::atomic::AtomicU32, u32, worldports::Timestamp) -> core::option::Option<worldports::WaitEnd>
+pub fn worldports::NoOs::futex_wake(&self, &core::sync::atomic::AtomicU32, u32) -> u32
+pub fn worldports::NoOs::get_mempolicy(&self) -> core::io::error::Result<worldports::ThreadMemPolicy>
+pub fn worldports::NoOs::get_seals(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<worldports::Seals>
+pub fn worldports::NoOs::geteuid(&self) -> u32
+pub fn worldports::NoOs::getpgid(&self, worldports::Pid) -> core::io::error::Result<worldports::Pgid>
+pub fn worldports::NoOs::getpgrp(&self) -> worldports::Pgid
+pub fn worldports::NoOs::getpid(&self) -> worldports::Pid
+pub fn worldports::NoOs::getppid(&self) -> worldports::Pid
+pub fn worldports::NoOs::getrlimit(&self, worldports::RlimitResource) -> core::io::error::Result<worldports::Rlimit>
+pub fn worldports::NoOs::gettid(&self) -> worldports::Tid
+pub fn worldports::NoOs::getuid(&self) -> u32
+pub unsafe fn worldports::NoOs::iommufd_iova_ranges(&self, &impl worldports::AsDescriptor<Self>, u32) -> core::io::error::Result<worldports::IovaRanges>
+pub unsafe fn worldports::NoOs::iommufd_map(&self, &impl worldports::AsDescriptor<Self>, u32, &Self::Mapping, core::ops::range::Range<usize>, u64, worldports::IoasMapFlags) -> core::io::error::Result<u64>
+pub unsafe fn worldports::NoOs::iommufd_option(&self, &impl worldports::AsDescriptor<Self>, worldports::IommuOption, u32, core::option::Option<u64>) -> core::io::error::Result<u64>
+pub unsafe fn worldports::NoOs::iommufd_unmap(&self, &impl worldports::AsDescriptor<Self>, u32, u64, u64) -> core::io::error::Result<u64>
+pub fn worldports::NoOs::kcmp_file(&self, &impl worldports::AsDescriptor<Self>, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<core::cmp::Ordering>
+pub fn worldports::NoOs::kill(&self, worldports::Pid, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::NoOs::madvise(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::Advice) -> core::io::error::Result<()>
+pub fn worldports::NoOs::madvise_collapse(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::madvise_guard_install(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::madvise_hugepage(&self, &Self::Mapping, core::ops::range::Range<usize>, bool) -> core::io::error::Result<()>
+pub fn worldports::NoOs::madvise_populate(&self, &Self::Mapping, core::ops::range::Range<usize>, bool) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mbind(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::MemPolicy, &worldports::NodeMask, worldports::MbindFlags) -> core::io::error::Result<()>
+pub fn worldports::NoOs::memfd_create(&self, &core::ffi::c_str::CStr, worldports::MemfdFlags) -> core::io::error::Result<Self::Fd>
+pub fn worldports::NoOs::memfd_secret(&self) -> core::io::error::Result<Self::Fd>
+pub fn worldports::NoOs::mincore(&self, &Self::Mapping, core::ops::range::Range<usize>, &mut [u8]) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mincore_stack(&self, &worldports::ThreadStack, core::ops::range::Range<usize>, &mut [u8]) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mlock(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mlock2(&self, &Self::Mapping, core::ops::range::Range<usize>, bool) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mlock_stack(&self, &worldports::ThreadStack, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mlockall(&self, worldports::MlockAllFlags) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mmap_anon(&self, usize, worldports::Prot, worldports::MapFlags) -> core::io::error::Result<Self::Mapping>
+pub fn worldports::NoOs::mmap_anon_at(&self, usize, usize, worldports::Prot, worldports::MapFlags) -> core::io::error::Result<Self::Mapping>
+pub fn worldports::NoOs::mmap_file(&self, &impl worldports::AsDescriptor<Self>, u64, usize, worldports::Prot, worldports::MapFlags) -> core::io::error::Result<Self::Mapping>
+pub fn worldports::NoOs::mmap_fixed(&self, Self::Mapping, core::ops::range::Range<usize>, &impl worldports::AsDescriptor<Self>, u64, worldports::Prot, worldports::MapFlags) -> core::result::Result<Self::Mapping, worldports::HandBackError<alloc::vec::Vec<Self::Mapping>>>
+pub fn worldports::NoOs::move_pages(&self, core::option::Option<worldports::Pid>, &[usize], core::option::Option<&[i32]>, &mut [i32], worldports::MoveFlags) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mprotect(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::Prot) -> core::io::error::Result<()>
+pub fn worldports::NoOs::mseal(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::msync(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::MsyncFlags) -> core::io::error::Result<()>
+pub fn worldports::NoOs::munlock(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::munlock_stack(&self, &worldports::ThreadStack, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::munlockall(&self) -> core::io::error::Result<()>
+pub fn worldports::NoOs::munmap(&self, Self::Mapping, core::ops::range::Range<usize>) -> core::result::Result<worldports::Unmapped<Self::Mapping>, worldports::HandBackError<Self::Mapping>>
+pub fn worldports::NoOs::munmap_adjacent(&self, alloc::vec::Vec<Self::Mapping>) -> core::result::Result<(), worldports::HandBackError<alloc::vec::Vec<Self::Mapping>>>
+pub fn worldports::NoOs::page_size(&self) -> core::num::nonzero::NonZeroUsize
+pub fn worldports::NoOs::pagemap_scan(&self, &Self::Mapping, core::ops::range::Range<usize>, &worldports::PageScan) -> core::io::error::Result<worldports::PageScanReport>
+pub fn worldports::NoOs::pagemap_scan_addresses(&self, core::ops::range::Range<usize>, &worldports::PageScan) -> core::io::error::Result<worldports::PageScanReport>
+pub fn worldports::NoOs::pidfd_open(&self, worldports::Pid) -> core::io::error::Result<Self::Pidfd>
+pub fn worldports::NoOs::poll(&self, &mut [worldports::PollEntry<'_, Self>]) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
+pub fn worldports::NoOs::poll_by(&self, &mut [worldports::PollEntry<'_, Self>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
+pub fn worldports::NoOs::prctl_get_memory_merge(&self) -> core::io::error::Result<bool>
+pub fn worldports::NoOs::prctl_get_thp_disable(&self) -> core::io::error::Result<bool>
+pub fn worldports::NoOs::prctl_set_memory_merge(&self, bool) -> core::io::error::Result<()>
+pub fn worldports::NoOs::prctl_set_name(&self, &core::ffi::c_str::CStr) -> core::io::error::Result<()>
+pub fn worldports::NoOs::prctl_set_pdeathsig(&self, core::option::Option<worldports::Signal>) -> core::io::error::Result<()>
+pub fn worldports::NoOs::prctl_set_thp_disable(&self, bool) -> core::io::error::Result<()>
+pub fn worldports::NoOs::process_exists(&self, worldports::Pid) -> core::io::error::Result<bool>
+pub fn worldports::NoOs::process_madvise(&self, &impl worldports::AsDescriptor<Self>, &[(usize, usize)], worldports::ProcessAdvice) -> core::io::error::Result<usize>
+pub unsafe fn worldports::NoOs::process_madvise_discard(&self, &impl worldports::AsDescriptor<Self>, &[(usize, usize)], worldports::DiscardAdvice) -> core::io::error::Result<usize>
+pub fn worldports::NoOs::pthread_getattr_np(&self) -> core::io::error::Result<worldports::ThreadStack>
+pub fn worldports::NoOs::pthread_self(&self) -> worldports::Pthread
+pub fn worldports::NoOs::recv_fds(&self, &Self::UnixSocket, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<Self::Fd>)>
+pub fn worldports::NoOs::sched_getaffinity(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::CpuSet>
+pub fn worldports::NoOs::sched_getcpu(&self) -> core::io::error::Result<u32>
+pub fn worldports::NoOs::sched_getscheduler(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::SchedPolicy>
+pub fn worldports::NoOs::sched_setaffinity(&self, core::option::Option<worldports::Pid>, &worldports::CpuSet) -> core::io::error::Result<()>
+pub fn worldports::NoOs::sched_setscheduler(&self, core::option::Option<worldports::Pid>, worldports::SchedPolicy, i32) -> core::io::error::Result<()>
+pub fn worldports::NoOs::send_fds(&self, &Self::UnixSocket, &[&dyn worldports::AsDescriptor<Self>], &[u8]) -> core::io::error::Result<usize>
+pub fn worldports::NoOs::set_mempolicy(&self, worldports::MemPolicy, worldports::MemPolicyFlags, &worldports::NodeMask) -> core::io::error::Result<()>
+pub fn worldports::NoOs::setpgid(&self, worldports::Pid, worldports::Pgid) -> core::io::error::Result<()>
+pub fn worldports::NoOs::setpriority(&self, core::option::Option<worldports::Pid>, i32) -> core::io::error::Result<()>
+pub fn worldports::NoOs::setrlimit(&self, worldports::RlimitResource, worldports::Rlimit) -> core::io::error::Result<()>
+pub fn worldports::NoOs::spin_until_by<T>(&self, &[worldports::Watched<'_>], worldports::Timestamp, impl core::ops::function::FnMut() -> core::option::Option<T>) -> core::option::Option<T>
+pub fn worldports::NoOs::spin_wait64_by(&self, &core::sync::atomic::AtomicU64, u64, worldports::Timestamp) -> core::option::Option<u64>
+pub fn worldports::NoOs::spin_wait_by(&self, &core::sync::atomic::AtomicU32, u32, worldports::Timestamp) -> core::option::Option<u32>
+pub fn worldports::NoOs::umask(&self) -> core::io::error::Result<u32>
+pub fn worldports::NoOs::uname(&self) -> core::io::error::Result<worldports::Uname>
+pub fn worldports::NoOs::unix_accept(&self, &Self::UnixSocket) -> core::io::error::Result<Self::UnixSocket>
+pub fn worldports::NoOs::unix_bind(&self, &std::path::Path) -> core::io::error::Result<Self::UnixSocket>
+pub fn worldports::NoOs::unix_connect(&self, &std::path::Path) -> core::io::error::Result<Self::UnixSocket>
+pub fn worldports::NoOs::unix_pair(&self) -> core::io::error::Result<(Self::UnixSocket, Self::UnixSocket)>
+pub fn worldports::NoOs::waitpid_wall(&self, worldports::Pid) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
+pub fn worldports::NoOs::waitpid_wall_by(&self, worldports::Pid, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
 pub trait worldports::Port: core::marker::Sized + 'static
 pub type worldports::Port::Live<W: worldports::World>: worldports::LiveEndpoint<Self>
 pub type worldports::Port::Req: core::fmt::Debug + core::marker::Send + 'static
@@ -2866,17 +4314,36 @@ pub trait worldports::Random: core::clone::Clone + core::marker::Send + core::ma
 pub fn worldports::Random::fill(&self, &mut [u8]) -> core::io::error::Result<()>
 pub fn worldports::Random::next_u64(&self) -> core::io::error::Result<u64>
 pub fn worldports::Random::stream(&self, u64) -> core::io::error::Result<worldports::RandomStream>
+impl worldports::Random for worldports::NoRandom
+pub fn worldports::NoRandom::fill(&self, &mut [u8]) -> core::io::error::Result<()>
+pub fn worldports::NoRandom::next_u64(&self) -> core::io::error::Result<u64>
+pub fn worldports::NoRandom::stream(&self, u64) -> core::io::error::Result<worldports::RandomStream>
+pub trait worldports::Scheduled<T: worldports::Threads>
+impl worldports::Scheduled<worldports::NoThreads> for worldports::NoThreads
+impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoEnv
+impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoFs
+impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoLoader
+impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoOs
+impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoRandom
+impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoShm
 pub trait worldports::Shm: core::marker::Send + core::marker::Sync + core::marker::Sized + core::clone::Clone + worldports::Descriptors
 pub type worldports::Shm::Region: worldports::ShmRegion + worldports::AsDescriptor<Self>
 pub fn worldports::Shm::create(&self, &str, usize, worldports::PageSize) -> core::io::error::Result<Self::Region>
 pub fn worldports::Shm::open(&self, &str) -> core::io::error::Result<Self::Region>
 pub fn worldports::Shm::unlink(&self, &str) -> core::io::error::Result<()>
+impl worldports::Shm for worldports::NoShm
+pub type worldports::NoShm::Region = worldports::Never
+pub fn worldports::NoShm::create(&self, &str, usize, worldports::PageSize) -> core::io::error::Result<Self::Region>
+pub fn worldports::NoShm::open(&self, &str) -> core::io::error::Result<Self::Region>
+pub fn worldports::NoShm::unlink(&self, &str) -> core::io::error::Result<()>
 pub trait worldports::ShmRegion: core::fmt::Debug + core::marker::Send + core::marker::Sync + core::marker::Sized + worldports::Leak
 pub fn worldports::ShmRegion::as_ptr(&self) -> *mut u8
 pub fn worldports::ShmRegion::is_empty(&self) -> bool
 pub fn worldports::ShmRegion::len(&self) -> usize
-pub trait worldports::Spawn: worldports::Clock
-pub fn worldports::Spawn::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
+impl worldports::ShmRegion for worldports::Never
+pub fn worldports::Never::as_ptr(&self) -> *mut u8
+pub fn worldports::Never::is_empty(&self) -> bool
+pub fn worldports::Never::len(&self) -> usize
 pub trait worldports::Store<T: worldports::Table>: core::marker::Send + core::marker::Sync
 pub fn worldports::Store::delete(&self, &<T as worldports::Table>::Key) -> impl core::future::future::Future<Output = core::result::Result<(), worldports::StoreError>> + core::marker::Send
 pub fn worldports::Store::get(&self, &<T as worldports::Table>::Key) -> impl core::future::future::Future<Output = core::result::Result<core::option::Option<<T as worldports::Table>::Row>, worldports::StoreError>> + core::marker::Send
@@ -2888,23 +4355,107 @@ pub type worldports::Table::Live<W: worldports::World>: worldports::LiveStore<Se
 pub type worldports::Table::Row: core::fmt::Debug + core::marker::Send + 'static
 pub const worldports::Table::NAME: &'static str
 pub fn worldports::Table::connect<W: worldports::World>(&W, &str) -> Self::Live
+pub trait worldports::Threads: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::Threads::Atomic<V: worldports::Word>: worldports::AtomicWord<V>
+pub type worldports::Threads::AtomicBool: worldports::AtomicFlag
+pub type worldports::Threads::AtomicPtr<T: 'static>: worldports::AtomicPointer<T>
+pub type worldports::Threads::Barrier: core::marker::Send + core::marker::Sync + core::fmt::Debug + 'static
+pub type worldports::Threads::Condvar: core::marker::Send + core::marker::Sync + core::fmt::Debug + 'static
+pub type worldports::Threads::JoinHandle<R: core::marker::Send + 'static>: core::marker::Send + core::marker::Sync + worldports::Leak + core::fmt::Debug + 'static
+pub type worldports::Threads::Mutex<T: core::marker::Send>: core::marker::Send + core::marker::Sync + core::fmt::Debug
+pub type worldports::Threads::MutexGuard<'a, T: core::marker::Send + 'a>: core::ops::deref::Deref<Target = T> + core::ops::deref::DerefMut
+pub type worldports::Threads::Thread: core::clone::Clone + core::marker::Send + core::marker::Sync + core::fmt::Debug + 'static
+pub fn worldports::Threads::barrier(&self, core::num::nonzero::NonZeroUsize) -> Self::Barrier
+pub fn worldports::Threads::barrier_wait_by(&self, &Self::Barrier, worldports::Timestamp) -> core::option::Option<bool>
+pub fn worldports::Threads::condvar(&self) -> Self::Condvar
+pub fn worldports::Threads::condvar_notify_all(&self, &Self::Condvar)
+pub fn worldports::Threads::condvar_notify_one(&self, &Self::Condvar)
+pub fn worldports::Threads::condvar_wait_by<'a, T: core::marker::Send + 'a>(&self, &Self::Condvar, Self::MutexGuard, worldports::Timestamp) -> core::option::Option<Self::MutexGuard>
+pub fn worldports::Threads::current(&self) -> Self::Thread
+pub fn worldports::Threads::join<R: core::marker::Send + 'static>(&self, &mut Self::JoinHandle) -> core::io::error::Result<core::option::Option<std::thread::Result<R>>>
+pub fn worldports::Threads::join_by<R: core::marker::Send + 'static>(&self, &mut Self::JoinHandle, worldports::Timestamp) -> core::io::error::Result<core::option::Option<std::thread::Result<R>>>
+pub fn worldports::Threads::lock<'a, T: core::marker::Send + 'a>(&self, &'a Self::Mutex) -> core::option::Option<Self::MutexGuard>
+pub fn worldports::Threads::lock_by<'a, T: core::marker::Send + 'a>(&self, &'a Self::Mutex, worldports::Timestamp) -> core::option::Option<Self::MutexGuard>
+pub fn worldports::Threads::mutex<T: core::marker::Send>(&self, T) -> Self::Mutex
+pub fn worldports::Threads::park_by(&self, worldports::Timestamp) -> core::option::Option<()>
+pub fn worldports::Threads::spawn<F, R>(&self, &str, F) -> core::io::error::Result<Self::JoinHandle> where F: core::ops::function::FnOnce() -> R + core::marker::Send + 'static, R: core::marker::Send + 'static
+pub fn worldports::Threads::spin_hint(&self)
+pub fn worldports::Threads::thread_of<R: core::marker::Send + 'static>(&self, &Self::JoinHandle) -> Self::Thread
+pub fn worldports::Threads::unpark(&self, &Self::Thread)
+pub fn worldports::Threads::yield_now(&self)
+impl worldports::Threads for worldports::NoThreads
+pub type worldports::NoThreads::Atomic<V: worldports::Word> = <V as worldports::Word>::Std
+pub type worldports::NoThreads::AtomicBool = core::sync::atomic::Atomic<bool>
+pub type worldports::NoThreads::AtomicPtr<T: 'static> = core::sync::atomic::Atomic<*mut T>
+pub type worldports::NoThreads::Barrier = worldports::NoBarrier
+pub type worldports::NoThreads::Condvar = worldports::NoCondvar
+pub type worldports::NoThreads::JoinHandle<R: core::marker::Send + 'static> = worldports::NoJoinHandle<R>
+pub type worldports::NoThreads::Mutex<T: core::marker::Send> = worldports::NoMutex<T>
+pub type worldports::NoThreads::MutexGuard<'a, T: core::marker::Send + 'a> = std::sync::poison::mutex::MutexGuard<'a, T>
+pub type worldports::NoThreads::Thread = worldports::NoThread
+pub fn worldports::NoThreads::barrier(&self, core::num::nonzero::NonZeroUsize) -> worldports::NoBarrier
+pub fn worldports::NoThreads::barrier_wait_by(&self, &worldports::NoBarrier, worldports::Timestamp) -> core::option::Option<bool>
+pub fn worldports::NoThreads::condvar(&self) -> worldports::NoCondvar
+pub fn worldports::NoThreads::condvar_notify_all(&self, &worldports::NoCondvar)
+pub fn worldports::NoThreads::condvar_notify_one(&self, &worldports::NoCondvar)
+pub fn worldports::NoThreads::condvar_wait_by<'a, T: core::marker::Send + 'a>(&self, &worldports::NoCondvar, std::sync::poison::mutex::MutexGuard<'a, T>, worldports::Timestamp) -> core::option::Option<std::sync::poison::mutex::MutexGuard<'a, T>>
+pub fn worldports::NoThreads::current(&self) -> worldports::NoThread
+pub fn worldports::NoThreads::join<R: core::marker::Send + 'static>(&self, &mut worldports::NoJoinHandle<R>) -> core::io::error::Result<core::option::Option<std::thread::Result<R>>>
+pub fn worldports::NoThreads::join_by<R: core::marker::Send + 'static>(&self, &mut worldports::NoJoinHandle<R>, worldports::Timestamp) -> core::io::error::Result<core::option::Option<std::thread::Result<R>>>
+pub fn worldports::NoThreads::lock<'a, T: core::marker::Send + 'a>(&self, &'a worldports::NoMutex<T>) -> core::option::Option<std::sync::poison::mutex::MutexGuard<'a, T>>
+pub fn worldports::NoThreads::lock_by<'a, T: core::marker::Send + 'a>(&self, &'a worldports::NoMutex<T>, worldports::Timestamp) -> core::option::Option<std::sync::poison::mutex::MutexGuard<'a, T>>
+pub fn worldports::NoThreads::mutex<T: core::marker::Send>(&self, T) -> worldports::NoMutex<T>
+pub fn worldports::NoThreads::park_by(&self, worldports::Timestamp) -> core::option::Option<()>
+pub fn worldports::NoThreads::spawn<F, R>(&self, &str, F) -> core::io::error::Result<worldports::NoJoinHandle<R>> where F: core::ops::function::FnOnce() -> R + core::marker::Send + 'static, R: core::marker::Send + 'static
+pub fn worldports::NoThreads::spin_hint(&self)
+pub fn worldports::NoThreads::thread_of<R: core::marker::Send + 'static>(&self, &worldports::NoJoinHandle<R>) -> worldports::NoThread
+pub fn worldports::NoThreads::unpark(&self, &worldports::NoThread)
+pub fn worldports::NoThreads::yield_now(&self)
 pub trait worldports::UnixSocket: core::fmt::Debug + core::marker::Send + core::marker::Sync + worldports::Leak
+impl worldports::UnixSocket for worldports::Never
+pub trait worldports::Word: worldports::world::threads::atomic::sealed::Sealed + core::marker::Copy + core::cmp::Eq + core::fmt::Debug + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::Word::Std: worldports::AtomicWord<Self>
+impl worldports::Word for i16
+pub type i16::Std = core::sync::atomic::Atomic<i16>
+impl worldports::Word for i32
+pub type i32::Std = core::sync::atomic::Atomic<i32>
+impl worldports::Word for i64
+pub type i64::Std = core::sync::atomic::Atomic<i64>
+impl worldports::Word for i8
+pub type i8::Std = core::sync::atomic::Atomic<i8>
+impl worldports::Word for isize
+pub type isize::Std = core::sync::atomic::Atomic<isize>
+impl worldports::Word for u16
+pub type u16::Std = core::sync::atomic::Atomic<u16>
+impl worldports::Word for u32
+pub type u32::Std = core::sync::atomic::Atomic<u32>
+impl worldports::Word for u64
+pub type u64::Std = core::sync::atomic::Atomic<u64>
+impl worldports::Word for u8
+pub type u8::Std = core::sync::atomic::Atomic<u8>
+impl worldports::Word for usize
+pub type usize::Std = core::sync::atomic::Atomic<usize>
 pub trait worldports::Worker: core::marker::Send + core::marker::Sync
 pub fn worldports::Worker::output(&self) -> impl alloc::io::read::Read + use<'_, Self>
 pub fn worldports::Worker::pid(&self) -> worldports::Pid
 pub fn worldports::Worker::wait(&self, core::option::Option<worldports::Timestamp>) -> core::io::error::Result<core::option::Option<worldports::WorkerExit>>
+impl worldports::Worker for worldports::Never
+pub fn worldports::Never::output(&self) -> impl alloc::io::read::Read + use<'_>
+pub fn worldports::Never::pid(&self) -> worldports::Pid
+pub fn worldports::Never::wait(&self, core::option::Option<worldports::Timestamp>) -> core::io::error::Result<core::option::Option<worldports::WorkerExit>>
 pub trait worldports::WorkerMain<O: worldports::Os>
 pub fn worldports::WorkerMain::main(worldports::WorkerStart<O>)
 pub trait worldports::World: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
-pub type worldports::World::Clock: worldports::Clock + worldports::Spawn
+pub type worldports::World::Clock: worldports::Clock + worldports::Scheduled<Self::Threads>
 pub type worldports::World::Endpoint<P: worldports::Port>: worldports::Endpoint<P>
-pub type worldports::World::Env: worldports::Env
-pub type worldports::World::Fs: worldports::Fs<Fileworldports::AsDescriptor<Self::Os>, Dirworldports::AsDescriptor<Self::Os>>
-pub type worldports::World::Loader: worldports::Loader
-pub type worldports::World::Os: worldports::Os<Fdworldports::AsDescriptor<Self::Fs>, Pidfdworldports::AsDescriptor<Self::Fs>, UnixSocketworldports::AsDescriptor<Self::Fs>>
-pub type worldports::World::Random: worldports::Random
-pub type worldports::World::Shm: worldports::Shm<Regionworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Fs>>
+pub type worldports::World::Env: worldports::Env + worldports::Scheduled<Self::Threads>
+pub type worldports::World::Fs: worldports::Fs<Fileworldports::AsDescriptor<Self::Os>, Dirworldports::AsDescriptor<Self::Os>> + worldports::Scheduled<Self::Threads>
+pub type worldports::World::Loader: worldports::Loader + worldports::Scheduled<Self::Threads>
+pub type worldports::World::Os: worldports::Os<Fdworldports::AsDescriptor<Self::Fs>, Pidfdworldports::AsDescriptor<Self::Fs>, UnixSocketworldports::AsDescriptor<Self::Fs>> + worldports::Scheduled<Self::Threads>
+pub type worldports::World::Random: worldports::Random + worldports::Scheduled<Self::Threads>
+pub type worldports::World::Shm: worldports::Shm<Regionworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Fs>> + worldports::Scheduled<Self::Threads>
 pub type worldports::World::Store<T: worldports::Table>: worldports::Store<T>
+pub type worldports::World::Threads: worldports::Threads + worldports::Scheduled<Self::Threads>
 pub fn worldports::World::at<C: worldports::Call>(&self, worldports::Site<C>) -> worldports::At<'_, Self, C>
 pub fn worldports::World::cached<T: core::marker::Send + core::marker::Sync + 'static>(&self, &'static std::sync::once_lock::OnceLock<T>, impl core::ops::function::FnOnce() -> T) -> &'static T
 pub fn worldports::World::check_kernel(&self) -> core::result::Result<(), worldports::KernelTooOld>
@@ -2920,12 +4471,22 @@ pub fn worldports::World::random(&self) -> &Self::Random
 pub fn worldports::World::reach_point(&self, &'static str, core::option::Option<&mut dyn core::any::Any>)
 pub fn worldports::World::shm(&self) -> &Self::Shm
 pub fn worldports::World::store<T: worldports::Table>(&self, T, &str) -> Self::Store
+pub fn worldports::World::threads(&self) -> &Self::Threads
 pub fn worldports::makedev(u32, u32) -> u64
+pub type worldports::AtomicBoolOf<W> = <<W as worldports::World>::Threads as worldports::Threads>::AtomicBool
+pub type worldports::AtomicOf<W, V> = <<W as worldports::World>::Threads as worldports::Threads>::Atomic
+pub type worldports::AtomicPtrOf<W, T> = <<W as worldports::World>::Threads as worldports::Threads>::AtomicPtr
+pub type worldports::BarrierOf<W> = <<W as worldports::World>::Threads as worldports::Threads>::Barrier
+pub type worldports::CondvarOf<W> = <<W as worldports::World>::Threads as worldports::Threads>::Condvar
 pub type worldports::DirOf<W> = <<W as worldports::World>::Fs as worldports::Fs>::Dir
 pub type worldports::FdOf<W> = <<W as worldports::World>::Os as worldports::Os>::Fd
 pub type worldports::FileOf<W> = <<W as worldports::World>::Fs as worldports::Fs>::File
 pub type worldports::ForkGuardOf<W> = <<W as worldports::World>::Os as worldports::Os>::ForkGuard
+pub type worldports::JoinHandleOf<W, R> = <<W as worldports::World>::Threads as worldports::Threads>::JoinHandle
 pub type worldports::MappingOf<W> = <<W as worldports::World>::Os as worldports::Os>::Mapping
+pub type worldports::MutexGuardOf<'a, W, T> = <<W as worldports::World>::Threads as worldports::Threads>::MutexGuard
+pub type worldports::MutexOf<W, T> = <<W as worldports::World>::Threads as worldports::Threads>::Mutex
 pub type worldports::PidfdOf<W> = <<W as worldports::World>::Os as worldports::Os>::Pidfd
 pub type worldports::RegionOf<W> = <<W as worldports::World>::Shm as worldports::Shm>::Region
+pub type worldports::ThreadOf<W> = <<W as worldports::World>::Threads as worldports::Threads>::Thread
 pub type worldports::WorkerOf<W> = <<W as worldports::World>::Os as worldports::Os>::Worker

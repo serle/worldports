@@ -5,13 +5,20 @@ error[E0277]: `{integer}` is not an environment part: it does not implement `Env
   |                            ^^ an environment part implements `args_os`, `var_os` and `vars`
   |
   = help: the trait `Env` is not implemented for `{integer}`
-help: the trait `Env` is implemented for `StdEnv`
- --> $WORKSPACE/crates/worldports-host/src/env.rs
+help: the following other types implement trait `Env`
+ --> $WORKSPACE/crates/worldports/src/world/stand_in.rs
+  |
+  | impl Env for NoEnv {
+  | ^^^^^^^^^^^^^^^^^^ `NoEnv`
+  |
+ ::: $WORKSPACE/crates/worldports-host/src/env.rs
   |
   | impl Env for StdEnv {
-  | ^^^^^^^^^^^^^^^^^^^
+  | ^^^^^^^^^^^^^^^^^^^ `StdEnv`
 note: required by a bound in `Parts`
  --> $WORKSPACE/crates/worldports-host/src/parts.rs
   |
-  | pub struct Parts<C: Clock + Spawn = SystemClock, F: Fs = StdFs, E: Env = StdEnv, O: Os = LibcOs<C>, S: Shm = PosixShm, L: Loader = D...
-  |                                                                    ^^^ required by this bound in `Parts`
+  | pub struct Parts<
+...
+  |     E: Env = StdEnv,
+  |        ^^^ required by this bound in `Parts`

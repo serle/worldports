@@ -157,7 +157,7 @@ impl<W: World> QuoteReader<W> {
 mod tests {
     use std::{ffi::OsString, path::PathBuf, time::Duration};
 
-    use worldports::{WallClockId, prelude::*};
+    use worldports::{Scheduled, WallClockId, prelude::*};
     use worldports_host::{Host, parts};
 
     use super::QuoteReader;
@@ -174,6 +174,9 @@ mod tests {
     /// The test's environment: one variable.
     #[derive(Clone)]
     struct FeedDir(PathBuf);
+
+    /// Its reads never block, so any `Threads` schedules it.
+    impl<T: Threads> Scheduled<T> for FeedDir {}
 
     impl Env for FeedDir {
         fn args_os(&self) -> Vec<OsString> {
@@ -224,12 +227,14 @@ and only the program's `main` (through the default) names the real one.
 
 | Part | Trait | What it covers |
 |---|---|---|
-| `clock()` | `Clock` + `Spawn` | the time, sleeps and deadlines, and the threads a program starts |
+| `clock()` | `Clock` | the time, sleeps and deadlines, and the cycle counter |
 | `fs()` | `Fs` | whole files, file handles, directory descriptors, durability, locks, extended attributes |
 | `env()` | `Env` | environment variables, read only |
 | `os()` | `Os` | mappings and huge pages, memory policy, memfds and seals, descriptors, processes, limits, scheduling, futex waits and polls, Unix sockets, devices, fork detection and worker processes |
 | `shm()` | `Shm` | named shared-memory regions |
 | `loader()` | `Loader` | `dlopen`, symbols, and what an address belongs to |
+| `random()` | `Random` | the kernel's randomness, and reproducible streams drawn from a seed |
+| `threads()` | `Threads` | starting and joining threads, parking, the atomics, and a mutex, condition variable and barrier whose every wait has a deadline |
 | `endpoint(port, addr)`, `store(table, url)` | `Endpoint`, `Store` | the program's own network services and data stores, described by its `Port` and `Table` types |
 
 A part's resources (a `File`, a memfd, a mapping) belong to the part that made them, and cross to
@@ -383,6 +388,13 @@ part; a deterministic simulator implements the whole world and answers every cal
 
 - **A part** implements its trait and is `Clone + Send + Sync`: it is its own handle, so a part
   that keeps state shares it behind an `Arc`.
+- **A part is `Scheduled` by the world's `Threads`.** Each of `World`'s associated types carries
+  `+ Scheduled<Self::Threads>`, so a part that blocks a thread in the kernel never sits beside a
+  simulated `Threads`, nor a simulated part beside real threads. A part that never blocks is
+  scheduled by every `Threads`: `impl<T: Threads> Scheduled<T> for MapEnv {}`.
+- **A stand-in** for each part a world does not have: `NoFs`, `NoEnv`, `NoOs`, `NoShm`,
+  `NoLoader`, `NoRandom` and `NoThreads`, each refusing every call that can fail with
+  `Unsupported` and answering empty where a call cannot fail; their resources are `Never`.
 - **Every call that can fail has a default** that answers `ErrorKind::Unsupported`, so a double
   implements only the calls its tests reach. The calls that cannot fail are required: process
   identity, futex waits and wakes, and the fork guard.
@@ -422,11 +434,14 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use worldports::Env;
+use worldports::{Env, Scheduled, Threads};
 
 /// An environment a test fills: its variables, shared by every clone.
 #[derive(Clone, Default)]
 struct MapEnv(Arc<Mutex<BTreeMap<String, String>>>);
+
+/// Its reads never block, so any `Threads` schedules it.
+impl<T: Threads> Scheduled<T> for MapEnv {}
 
 impl Env for MapEnv {
     fn args_os(&self) -> Vec<OsString> {
@@ -447,7 +462,7 @@ assert_eq!(env.temp_dir(), std::path::PathBuf::from("/tmp"));
 ```
 
 A whole world built the same way, from the contract alone, is the repository's `outside`
-fixture: a hand-moved clock that runs a started task when it is joined, files, memfds and
+fixture: a hand-moved clock, one thread (`NoThreads`), seeded randomness, files, memfds and
 shared memory in memory, anonymous memory on the heap, no network, and a journal of the labelled
 calls. It answers alike with `Host` on the clock, the whole-file calls, the environment, a file
 made durable with its directory, a memfd sized through the files part, anonymous memory,

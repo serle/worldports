@@ -612,6 +612,7 @@ dependencies = [
  "childsafe",
  "forkserver",
  "libc",
+ "loom",
  "thiserror",
  "tokio",
  "worldports",

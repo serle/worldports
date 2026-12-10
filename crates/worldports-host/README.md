@@ -67,7 +67,7 @@ impl<W: World> QuoteReader<W> {
 mod tests {
     use std::{ffi::OsString, path::PathBuf, time::Duration};
 
-    use worldports::{WallClockId, prelude::*};
+    use worldports::{Scheduled, WallClockId, prelude::*};
     use worldports_host::{Host, parts};
 
     use super::QuoteReader;
@@ -84,6 +84,9 @@ mod tests {
     /// The test's environment: one variable.
     #[derive(Clone)]
     struct FeedDir(PathBuf);
+
+    /// Its reads never block, so any `Threads` schedules it.
+    impl<T: Threads> Scheduled<T> for FeedDir {}
 
     impl Env for FeedDir {
         fn args_os(&self) -> Vec<OsString> {
@@ -124,19 +127,20 @@ Production writes `QuoteReader::new()` and never names a world: `QuoteReader` me
 **Use this when:** you write a program's `main`.
 
 ```rust
-use worldports::KernelTooOld;
-use worldports_host::Host;
+use worldports_host::{Host, StartupError};
 
-fn main() -> Result<(), KernelTooOld> {
-    let host = Host::checked()?; // refuses a kernel older than Linux 7.0
+fn main() -> Result<(), StartupError> {
+    let host = Host::checked()?; // refuses a kernel older than Linux 7.0, or an unseeded one
     // build the program's root in `host`: `QuoteReader::in_world(host)`
     let _ = host;
     Ok(())
 }
 ```
 
-`KernelTooOld` names the running kernel's release and the version required. The constant `Host`
-does not check. A program that skips the check runs its calls directly; in debug builds, the
+`StartupError` says which check refused: `KernelTooOld` names the running kernel's release and
+the version required; `RandomUnseeded` says the kernel's random generator is not yet seeded, so
+every `random().fill` would fail until it is. The constant `Host` does not check.
+A program that skips the check runs its calls directly; in debug builds, the
 first use of `Host`'s files, system calls, shared memory or loader on an older kernel panics,
 naming the skipped check.
 
@@ -149,12 +153,14 @@ naming the skipped check.
 
 | Key | Value | When left out |
 |---|---|---|
-| `clock` | a `Clock` that is also `Spawn` (starts threads) | `SystemClock`, the real clock |
+| `clock` | a `Clock` | `SystemClock`, the real clock |
 | `fs` | an `Fs` | `StdFs`: `std::fs` and the file system calls |
 | `env` | an `Env` | `StdEnv`: `std::env` |
 | `os` | an `Os` | `LibcOs`: the system calls |
 | `shm` | a `Shm` | `PosixShm`: `shm_open` and memfds |
 | `loader` | a `Loader` | `DlLoader`: `dlopen` and `dladdr` |
+| `random` | a `Random` | `LibcRandom`: `getrandom` |
+| `threads` | a `Threads`, which schedules every other part | `LibcThreads`: std's threads, with a futex mutex, condition variable and barrier, reading the world's clock |
 | `sites` | a `SiteObserver`, told the program's labelled sites | `()`, which observes nothing |
 | `cache` | a `Cache`, where `World::cached` keeps its values | `Cache::new()`: the world's own |
 
@@ -288,9 +294,10 @@ timeline. It does not track threads: if a test advances while a worker has not y
 next wait, the worker sees the new time when it gets there. A test that needs "advance, then wait
 until every thread has parked" needs a clock that counts threads, which a simulator provides.
 
-A thread a program starts goes through its clock, `w.clock().spawn(..)`, so a clock that counts
-threads can see it start. On the real clock it is `std::thread::spawn`, and joining it returns the
-thread's value or resumes its panic.
+A thread a program starts goes through its world, `w.threads().spawn(name, f)`, and is joined
+with a deadline, `w.threads().join_by(&mut h, deadline)`, answering `Ok(None)` at it. On `Host`
+the thread is std's; its locks (`lock_by`, `condvar_wait_by`, `barrier_wait_by`) wait on a futex
+word with a deadline read on the world's clock, and never poison.
 
 With the `tokio` feature, `Host<TokioClock>` sleeps on tokio's timer, so tokio's paused time
 moves it.
@@ -357,8 +364,10 @@ Most of `Host`'s calls are the `std` call or the system call itself. These diffe
   where `std` uses extension traits; it opens what `std::fs::OpenOptions` opens.
 - **`var`** returns `None` for a value that is not UTF-8, where `std::env::var` returns an error;
   `var_os` returns the value.
-- **`spawn(..).join()`** returns the thread's value and resumes its panic, where
-  `JoinHandle::join` returns a `Result`.
+- **`threads().join_by`** waits with a deadline: on the done word the thread sets after its Rust
+  thread-locals drop, then on the thread's pidfd, so std's `join` never blocks past it. A
+  `JoinHandle` dropped while its thread runs detaches it and tells the kernel
+  (`Leaked::Detached`). A thread name is at most 15 bytes, as the kernel keeps it.
 - **A resource another world made** reads as `HostDescriptor::FOREIGN`, and a call given one
   answers `EBADF`; in `poll` its entry is marked `NVAL` and the call does not wait, as Linux
   answers a descriptor it does not know.

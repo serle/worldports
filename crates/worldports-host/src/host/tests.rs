@@ -4,13 +4,15 @@
 use core::{mem::size_of_val, time::Duration};
 use std::ffi::OsString;
 
-use worldports::{Clock, Env, World};
+use worldports::{Clock, Env, Scheduled, Threads, World};
 
 use super::without_paths;
 use crate::{Cache, Host, ManualClock, Parts, StdEnv, StdFs, SystemClock, parts};
 
 #[derive(Clone)]
 struct OneVar;
+
+impl<T: Threads> Scheduled<T> for OneVar {}
 
 impl Env for OneVar {
     fn args_os(&self) -> Vec<OsString> {

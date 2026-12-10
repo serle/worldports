@@ -21,6 +21,7 @@ mod os;
 mod parts;
 mod random;
 mod shm;
+mod threads;
 mod worker;
 
 pub use cache::Cache;
@@ -32,13 +33,14 @@ pub use env::StdEnv;
 pub use fork::HostForkGuard;
 pub use fs::{StdDir, StdFs};
 pub use host::Host;
-pub use kernel::{Fcntl, Kernel, Leaked, Linux, OfdCommand, Prctl, RAW_CALLS, RawCall, RawCalls, RefusedCall, SiteObserver, TypedCall, running_kernel};
+pub use kernel::{Fcntl, Kernel, Leaked, Linux, OfdCommand, Prctl, RAW_CALLS, RawCall, RawCalls, RefusedCall, SiteObserver, StartupError, TypedCall, running_kernel};
 pub use loader::DlLoader;
 pub use net::Live;
 pub use os::{IntoOwnedFd, IntoOwnedFdError, LibcFd, LibcMapping, LibcOs, LibcSocket};
 pub use parts::Parts;
 pub use random::LibcRandom;
 pub use shm::{PosixRegion, PosixShm};
+pub use threads::{LibcBarrier, LibcCondvar, LibcJoinHandle, LibcMutex, LibcMutexGuard, LibcThread, LibcThreads};
 pub use worker::HostWorker;
 
 #[doc(hidden)]

@@ -7,9 +7,9 @@ use core::{
 
 use std::net::SocketAddr;
 
-use worldports::{KernelTooOld, Port, Table, World};
+use worldports::{KernelTooOld, Port, Scheduled, Table, World};
 
-use crate::{DlLoader, Kernel, LibcOs, LibcRandom, Linux, Live, PosixShm, ProcessClock, StdEnv, StdFs, SystemClock, kernel};
+use crate::{DlLoader, Kernel, LibcOs, LibcRandom, LibcThreads, Linux, Live, PosixShm, ProcessClock, StartupError, StdEnv, StdFs, SystemClock, kernel};
 
 /// The production world: the real clock, files and environment. Zero-sized.
 ///
@@ -22,7 +22,7 @@ use crate::{DlLoader, Kernel, LibcOs, LibcRandom, Linux, Live, PosixShm, Process
 ///   fails on the first entry it cannot read;
 /// - `metadata` returns worldports' [`Metadata`](worldports::Metadata), not `std::fs::Metadata`;
 /// - `env().var` returns `None` for a value that is not UTF-8;
-/// - `clock().spawn(..).join()` resumes the thread's panic instead of returning a `Result`;
+/// - `threads()` locks never poison, and every wait of theirs has a deadline;
 /// - [`SystemClock`]'s async `sleep_by_async` is served by a timer thread of worldports' own;
 /// - in debug builds, the first `fs()` checks the kernel (below).
 ///
@@ -36,19 +36,18 @@ use crate::{DlLoader, Kernel, LibcOs, LibcRandom, Linux, Live, PosixShm, Process
 /// `Host::<C>::default()`; over another kernel, [`Host::with_kernel`], and then each labelled
 /// site and point of the program is told to the kernel (its [`SiteObserver`](crate::SiteObserver) methods).
 ///
-/// **The kernel floor.** [`Host::checked`] refuses a kernel older than Linux 7.0 once, at
-/// startup, with a typed [`KernelTooOld`]; the constant `Host` and `Host::default()` do not
-/// check.
+/// **The startup check.** [`Host::checked`] refuses, once, at startup, a kernel older than
+/// Linux 7.0 and a random generator not yet seeded, with a typed [`StartupError`]; the constant
+/// `Host` and `Host::default()` do not check.
 /// A program that skips the check runs its calls directly, and a call that needs a newer kernel
 /// fails as that kernel fails it. In debug builds, `fs()` also panics at its first use on an
 /// older kernel, naming the skipped check; release builds carry no check on any call.
 ///
 /// ```
-/// use worldports::KernelTooOld;
-/// use worldports_host::Host;
+/// use worldports_host::{Host, StartupError};
 ///
-/// fn main() -> Result<(), KernelTooOld> {
-///     let host = Host::checked()?; // refuses a kernel older than Linux 7.0
+/// fn main() -> Result<(), StartupError> {
+///     let host = Host::checked()?; // refuses a kernel older than Linux 7.0, or an unseeded one
 ///     // build the program's root in `host`: `QuoteReader::in_world(host)`
 ///     # let _ = host;
 ///     Ok(())
@@ -77,13 +76,17 @@ const _: () = assert!(size_of::<Host>() == 0, "`Host` is zero-sized");
 
 impl Host {
     /// Returns the production world after checking, once per process, that the kernel is
-    /// Linux 7.0 or later.
+    /// Linux 7.0 or later and that its random generator is seeded.
     ///
     /// # Errors
     ///
-    /// [`KernelTooOld`] when the running kernel is older than Linux 7.0, or names no version.
-    pub fn checked() -> Result<Self, KernelTooOld> {
-        kernel::running_kernel().map(|_| Host)
+    /// [`StartupError::KernelTooOld`] when the running kernel is older than Linux 7.0, or names
+    /// no version; [`StartupError::RandomUnseeded`] when `getrandom(GRND_NONBLOCK)` answers
+    /// `EAGAIN`.
+    pub fn checked() -> Result<Self, StartupError> {
+        kernel::running_kernel()?;
+        kernel::seeded_on(&Linux)?;
+        Ok(Host)
     }
 }
 
@@ -99,15 +102,18 @@ impl<K: Kernel> Host<SystemClock, K> {
     }
 
     /// Returns the world over `kernel` after checking that the kernel it answers for (its
-    /// `uname`) is Linux 7.0 or later: [`Host::checked`] over another kernel. Over [`Linux`] the
-    /// check is the process's one, cached; over any other kernel it asks `kernel` each time.
+    /// `uname`) is Linux 7.0 or later and its random generator seeded: [`Host::checked`] over
+    /// another kernel. Over [`Linux`] the checks are the process's, cached; over any other kernel
+    /// they ask `kernel` each time.
     ///
     /// # Errors
     ///
-    /// [`KernelTooOld`] when the kernel's release is older than Linux 7.0, or names no version.
+    /// As [`Host::checked`].
     #[track_caller]
-    pub fn checked_with(kernel: K) -> Result<Self, KernelTooOld> {
-        kernel::checked_on(&kernel).map(|_| Self::over(kernel))
+    pub fn checked_with(kernel: K) -> Result<Self, StartupError> {
+        kernel::checked_on(&kernel)?;
+        kernel::seeded_on(&kernel)?;
+        Ok(Self::over(kernel))
     }
 }
 
@@ -191,7 +197,7 @@ pub(crate) fn without_paths(name: &str) -> String {
     out
 }
 
-impl<C: ProcessClock, K: Kernel> World for Host<C, K> {
+impl<C: ProcessClock + Scheduled<LibcThreads<C, K>>, K: Kernel> World for Host<C, K> {
     type Clock = C;
     type Fs = StdFs;
     type Env = StdEnv;
@@ -199,6 +205,7 @@ impl<C: ProcessClock, K: Kernel> World for Host<C, K> {
     type Shm = PosixShm<K>;
     type Loader = DlLoader;
     type Random = LibcRandom<K>;
+    type Threads = LibcThreads<C, K>;
     type Endpoint<P: Port> = Live<P::Live<Self>>;
     type Store<T: Table> = Live<T::Live<Self>>;
 
@@ -238,6 +245,13 @@ impl<C: ProcessClock, K: Kernel> World for Host<C, K> {
     fn random(&self) -> &LibcRandom<K> {
         kernel::backstop();
         LibcRandom::lend(self.os.kernel())
+    }
+
+    #[inline]
+    #[track_caller]
+    fn threads(&self) -> &LibcThreads<C, K> {
+        kernel::backstop();
+        LibcThreads::lend(&self.os)
     }
 
     #[inline]

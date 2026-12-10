@@ -1,0 +1,328 @@
+//! `Host`'s threads, `LibcThreads`: std's threads with a deadline on every wait, std's atomics,
+//! and a futex mutex, condition variable and barrier.
+
+mod join;
+mod lock;
+#[cfg(all(test, worldports_loom))]
+mod loom_models;
+#[cfg(test)]
+mod tests;
+mod word;
+
+use core::{
+    fmt, hint,
+    num::NonZeroUsize,
+    ptr,
+    sync::atomic::{self, AtomicU32, Ordering::Acquire},
+};
+use std::{io, os::fd::BorrowedFd, thread};
+
+use self::join::Pidfd;
+pub use self::join::{LibcJoinHandle, LibcThread};
+pub use self::lock::{LibcBarrier, LibcCondvar, LibcMutex, LibcMutexGuard};
+use self::lock::{Until, Wake};
+#[cfg(feature = "tokio")]
+use crate::TokioClock;
+use crate::{
+    DlLoader, Kernel, LibcOs, LibcRandom, Linux, ManualClock, PosixShm, StdEnv, StdFs, SystemClock, TypedCall,
+    kernel::{RawCall, refused},
+    linux::os as raw,
+};
+use worldports::{Call, Clock, NoThreads, Scheduled, Threads, Timestamp, Word, threads_calls};
+
+/// [`Host`](struct@crate::Host)'s threads: std's threads, std's atomics, and a mutex, condition
+/// variable and barrier whose every wait has a deadline, over kernel `K` ([`Linux`] by default)
+/// with the world's clock `C`.
+///
+/// It is the system calls part, [`LibcOs`], seen as threads: its deadlines are read on that
+/// part's clock and its kernel calls go through that part's kernel. Zero-sized over
+/// [`SystemClock`] and [`Linux`]. The lock and atomic types do not depend on `C` or `K`.
+///
+/// ```
+/// use std::{sync::Arc, time::Duration};
+///
+/// use worldports::prelude::*;
+/// use worldports_host::Host;
+///
+/// let threads = Host.threads();
+/// let book = Arc::new(threads.mutex(Vec::<f64>::new()));
+/// let deadline = Host.clock().now() + Duration::from_secs(5);
+/// let (t, theirs) = (threads.clone(), Arc::clone(&book));
+/// let mut h = threads.spawn("spx-quotes", move || {
+///     t.lock_by(&theirs, deadline).expect("the lock in time").push(5912.25);
+/// })?;
+/// threads.join_by(&mut h, deadline)?.expect("joined in time").expect("no panic");
+/// assert_eq!(*threads.lock(&book).expect("free"), [5912.25]);
+/// # Ok::<(), std::io::Error>(())
+/// ```
+#[derive(Clone, Copy, Default)]
+#[repr(transparent)]
+pub struct LibcThreads<C: Clock = SystemClock, K: Kernel = Linux> {
+    os: LibcOs<C, K>,
+}
+
+/// [`LibcThreads`](struct@LibcThreads) over [`SystemClock`] and [`Linux`], as a value:
+/// `threads: LibcThreads`.
+#[expect(non_upper_case_globals, reason = "the value reads as the type it is: `threads: LibcThreads`")]
+pub const LibcThreads: LibcThreads = LibcThreads {
+    os: LibcOs::with_kernel(SystemClock, Linux),
+};
+
+const _: () = assert!(size_of::<LibcThreads>() == 0, "`LibcThreads` is zero-sized over the system clock and Linux");
+
+impl<C: Clock> LibcThreads<C> {
+    /// Returns the threads on [`Linux`] reading deadlines on `clock`: what `parts!` builds from
+    /// the world's clock.
+    #[inline]
+    #[must_use]
+    pub const fn reading(clock: C) -> Self {
+        Self { os: LibcOs::reading(clock) }
+    }
+}
+
+impl<C: Clock, K: Kernel> LibcThreads<C, K> {
+    /// Returns the threads over `kernel`, reading deadlines on `clock`.
+    #[inline]
+    #[must_use]
+    pub const fn with_kernel(clock: C, kernel: K) -> Self {
+        Self {
+            os: LibcOs::with_kernel(clock, kernel),
+        }
+    }
+
+    /// Returns the kernel this part calls.
+    #[inline]
+    #[must_use]
+    pub const fn kernel(&self) -> &K {
+        self.os.kernel()
+    }
+
+    /// Lends the system calls part `os` as the threads over its clock and kernel, for as long as
+    /// it lives.
+    #[inline]
+    pub(crate) const fn lend(os: &LibcOs<C, K>) -> &Self {
+        // SAFETY: `LibcThreads<C, K>` is `#[repr(transparent)]` over its one field, a
+        // `LibcOs<C, K>`, so a valid, aligned reference to one is a reference to the other, for
+        // the same lifetime.
+        unsafe { &*ptr::from_ref(os).cast::<Self>() }
+    }
+
+    /// The futex with `deadline` on this part's clock.
+    const fn until(&self, deadline: Timestamp) -> Until<'_, C, K> {
+        Until { os: &self.os, deadline }
+    }
+
+    /// Makes typed call `C2` (`threads.spawn`): tells the kernel it starts, runs `body`, tells
+    /// the kernel how it ended.
+    #[inline]
+    fn typed<C2: Call, T>(&self, detail: &dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result, body: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+        let info = TypedCall::new(C2::ENTRY, detail);
+        self.kernel().enter(&info)?;
+        let answer = body();
+        self.kernel().leave(&info, answer.as_ref().map(drop));
+        answer
+    }
+
+    /// `join`'s and `join_by`'s end once the done word is set: waits (`deadline`) or looks
+    /// (`None`) for the thread pidfd, then joins.
+    fn join_done<R>(&self, h: &mut LibcJoinHandle<R, K>, deadline: Option<Timestamp>) -> io::Result<Option<thread::Result<R>>> {
+        match h.pidfd() {
+            Pidfd::Refused => return Err(refused(RawCall::PidfdOpenThread)),
+            Pidfd::Open(fd) => {
+                // SAFETY: the handle keeps the pidfd open until `finish` takes it out of its slot,
+                // after this borrow ends.
+                let fd = unsafe { BorrowedFd::borrow_raw(fd) };
+                let ready = match deadline {
+                    Some(d) => self.os.wait_ready(fd, libc::POLLIN, d)?,
+                    None => self.os.wait_ready(fd, libc::POLLIN, Timestamp::ZERO)?,
+                };
+                if !ready {
+                    return Ok(None);
+                }
+            }
+            Pidfd::None => {}
+        }
+        Ok(Some(h.finish()))
+    }
+}
+
+impl<C: Clock, K: Kernel> fmt::Debug for LibcThreads<C, K> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("LibcThreads")
+    }
+}
+
+/// The longest thread name the kernel keeps, in bytes, without its NUL.
+const NAME_MAX: usize = 15;
+
+impl<C: Clock, K: Kernel> Threads for LibcThreads<C, K> {
+    type JoinHandle<R: Send + 'static> = LibcJoinHandle<R, K>;
+    type Thread = LibcThread;
+    type Atomic<V: Word> = V::Std;
+    type AtomicBool = atomic::AtomicBool;
+    type AtomicPtr<T: 'static> = atomic::AtomicPtr<T>;
+    type Mutex<T: Send> = LibcMutex<T>;
+    type MutexGuard<'a, T: Send + 'a> = LibcMutexGuard<'a, T>;
+    type Condvar = LibcCondvar;
+    type Barrier = LibcBarrier;
+
+    fn spawn<F, R>(&self, name: &str, f: F) -> io::Result<LibcJoinHandle<R, K>>
+    where
+        F: FnOnce() -> R + Send + 'static,
+        R: Send + 'static,
+    {
+        self.typed::<threads_calls::Spawn, _>(&|out| write!(out, "{name:?}"), || {
+            if name.len() > NAME_MAX || name.contains('\0') {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, "a thread name is at most 15 bytes, with no NUL"));
+            }
+            if !self.kernel().admits_real(RawCall::Clone3) {
+                return Err(refused(RawCall::Clone3));
+            }
+            join::start(self.kernel(), name, f)
+        })
+    }
+
+    #[inline]
+    fn thread_of<R: Send + 'static>(&self, h: &LibcJoinHandle<R, K>) -> LibcThread {
+        h.thread.clone()
+    }
+
+    #[inline]
+    fn current(&self) -> LibcThread {
+        LibcThread::current()
+    }
+
+    fn join<R: Send + 'static>(&self, h: &mut LibcJoinHandle<R, K>) -> io::Result<Option<thread::Result<R>>> {
+        let t = h.thread.clone();
+        self.typed::<threads_calls::Join, _>(&|out| write!(out, "{t:?}"), || {
+            h.check()?;
+            if !h.done() {
+                return Ok(None);
+            }
+            self.join_done(h, None)
+        })
+    }
+
+    fn join_by<R: Send + 'static>(&self, h: &mut LibcJoinHandle<R, K>, deadline: Timestamp) -> io::Result<Option<thread::Result<R>>> {
+        let t = h.thread.clone();
+        self.typed::<threads_calls::JoinBy, _>(&|out| write!(out, "{t:?} by {deadline}"), || {
+            h.check()?;
+            while !h.done() {
+                if self.os.passed(deadline) {
+                    return Ok(None);
+                }
+                self.os.admit_wait(RawCall::FutexWait)?;
+                self.os.futex_until(h.done_word(), 0, deadline);
+            }
+            self.join_done(h, Some(deadline))
+        })
+    }
+
+    #[track_caller]
+    fn park_by(&self, deadline: Timestamp) -> Option<()> {
+        let me = LibcThread::current();
+        let permit = &me.0.permit;
+        loop {
+            if permit.swap(0, Acquire) == 1 {
+                return Some(());
+            }
+            if self.os.passed(deadline) {
+                return None;
+            }
+            self.os.futex_until(permit, 0, deadline);
+        }
+    }
+
+    #[inline]
+    fn unpark(&self, t: &LibcThread) {
+        if t.0.permit.swap(1, atomic::Ordering::Release) == 0 {
+            raw::futex_wake(&t.0.permit, 1);
+        }
+    }
+
+    fn yield_now(&self) {
+        let info = TypedCall::new(<threads_calls::YieldNow as Call>::ENTRY, &|_| Ok(()));
+        if let Err(e) = self.kernel().enter(&info) {
+            panic!("`threads.yield_now` cannot fail, and the kernel refused it: {e}");
+        }
+        self.kernel().sched_yield();
+        self.kernel().leave(&info, Ok(()));
+    }
+
+    #[inline]
+    fn spin_hint(&self) {
+        hint::spin_loop();
+    }
+
+    #[inline]
+    fn mutex<T: Send>(&self, value: T) -> LibcMutex<T> {
+        LibcMutex::new(value)
+    }
+
+    #[inline]
+    fn lock<'a, T: Send + 'a>(&self, m: &'a LibcMutex<T>) -> Option<LibcMutexGuard<'a, T>> {
+        m.try_lock()
+    }
+
+    #[inline]
+    #[track_caller]
+    fn lock_by<'a, T: Send + 'a>(&self, m: &'a LibcMutex<T>, deadline: Timestamp) -> Option<LibcMutexGuard<'a, T>> {
+        m.lock_with(&self.until(deadline))
+    }
+
+    #[inline]
+    fn condvar(&self) -> LibcCondvar {
+        LibcCondvar::default()
+    }
+
+    #[track_caller]
+    fn condvar_wait_by<'a, T: Send + 'a>(&self, cv: &LibcCondvar, guard: LibcMutexGuard<'a, T>, deadline: Timestamp) -> Option<LibcMutexGuard<'a, T>> {
+        let mutex = guard.mutex();
+        let word = guard.into_word();
+        word::condvar_wait(&self.until(deadline), &cv.seq, word).then(|| LibcMutexGuard::taken(mutex))
+    }
+
+    #[inline]
+    fn condvar_notify_one(&self, cv: &LibcCondvar) {
+        word::notify(&Wake, &cv.seq, 1);
+    }
+
+    #[inline]
+    fn condvar_notify_all(&self, cv: &LibcCondvar) {
+        word::notify(&Wake, &cv.seq, u32::MAX);
+    }
+
+    fn barrier(&self, n: NonZeroUsize) -> LibcBarrier {
+        let n = u32::try_from(n.get()).ok().filter(|&n| n <= word::BARRIER_MAX);
+        let n = n.unwrap_or_else(|| panic!("a barrier counts at most {} threads", word::BARRIER_MAX));
+        LibcBarrier { word: AtomicU32::new(0), n }
+    }
+
+    #[track_caller]
+    fn barrier_wait_by(&self, b: &LibcBarrier, deadline: Timestamp) -> Option<bool> {
+        word::barrier_wait(&self.until(deadline), &b.word, b.n)
+    }
+}
+
+/// Every `Host` part is scheduled by real threads over any clock and kernel, and by `NoThreads`.
+macro_rules! scheduled_by_real_threads {
+    ($( [$($g:tt)*] $part:ty ),* $(,)?) => {$(
+        impl<$($g)* C2: Clock, K2: Kernel> Scheduled<LibcThreads<C2, K2>> for $part {}
+        impl<$($g)*> Scheduled<NoThreads> for $part {}
+    )*};
+}
+
+scheduled_by_real_threads! {
+    [] SystemClock,
+    [] ManualClock,
+    [] StdFs,
+    [] StdEnv,
+    [] DlLoader,
+    [C: Clock, K: Kernel,] LibcOs<C, K>,
+    [K: Kernel,] PosixShm<K>,
+    [K: Kernel,] LibcRandom<K>,
+    [C: Clock, K: Kernel,] LibcThreads<C, K>,
+}
+
+#[cfg(feature = "tokio")]
+scheduled_by_real_threads! { [] TokioClock }

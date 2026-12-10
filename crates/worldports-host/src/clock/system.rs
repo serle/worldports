@@ -18,7 +18,7 @@ use std::{
     time::Instant,
 };
 
-use worldports::{Clock, ClockJoin, Spawn, TickRate, TickRateError, Ticks, Timestamp};
+use worldports::{Clock, TickRate, TickRateError, Ticks, Timestamp};
 
 use super::{ProcessClock, counter};
 
@@ -106,18 +106,6 @@ impl Clock for SystemClock {
     #[inline]
     fn tick_rate(&self) -> Result<TickRate, TickRateError> {
         counter::tick_rate()
-    }
-}
-
-impl Spawn for SystemClock {
-    /// Starts a thread with `std::thread::spawn`.
-    ///
-    /// # Panics
-    ///
-    /// When the system cannot start a thread, as `std::thread::spawn` does.
-    #[inline]
-    fn spawn<T: Send + 'static>(&self, f: impl FnOnce() -> T + Send + 'static) -> ClockJoin<T> {
-        ClockJoin::new(thread::spawn(f))
     }
 }
 

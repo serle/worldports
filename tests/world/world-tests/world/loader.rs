@@ -10,7 +10,7 @@ use std::{
 };
 
 use worldports::{
-    Issuer, Library, LoadedObject, Loader, World,
+    Issuer, Library, LoadedObject, Loader, Scheduled, Threads, World,
     conformance::{LoaderProbe, loader_coherence},
 };
 use worldports_host::{Host, parts};
@@ -133,6 +133,8 @@ fn the_contracts_defaults_refuse_a_token_of_another_world() {
 #[derive(Clone)]
 struct OpensOneLibrary(Issuer);
 
+impl<T: Threads> Scheduled<T> for OpensOneLibrary {}
+
 // SAFETY: it answers no address: every lookup keeps the contract's default, `None`.
 unsafe impl Loader for OpensOneLibrary {
     fn main_program(&self) -> Library {
@@ -192,6 +194,8 @@ struct TwoIssuers {
     tokens: Issuer,
     claimed: Issuer,
 }
+
+impl<T: Threads> Scheduled<T> for TwoIssuers {}
 
 // SAFETY: it answers no address: every lookup keeps the contract's default, `None`.
 unsafe impl Loader for TwoIssuers {

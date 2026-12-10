@@ -6,7 +6,8 @@ use std::{format, io, sync::OnceLock};
 
 use super::{Kernel, Linux};
 use crate::linux;
-use worldports::{KernelTooOld, KernelVersion};
+use thiserror::Error;
+use worldports::{GetrandomFlags, KernelTooOld, KernelVersion};
 
 /// Returns the running kernel's version, read with `uname(2)` once per process and cached.
 ///
@@ -49,6 +50,37 @@ pub(crate) fn running_cached() -> &'static Result<KernelVersion, KernelTooOld> {
             Err(e) => KernelVersion::check_release(&format!("(no release: uname(2) failed: {e})")),
         }
     })
+}
+
+/// Why `Host` refuses the machine at startup: [`Host::checked`](crate::Host::checked) and
+/// [`Host::checked_with`](crate::Host::checked_with).
+#[derive(Clone, Debug, PartialEq, Eq, Error)]
+#[non_exhaustive]
+pub enum StartupError {
+    /// The kernel is older than Linux 7.0, or names no version.
+    #[error(transparent)]
+    KernelTooOld(#[from] KernelTooOld),
+    /// The kernel's random generator is not yet seeded: `getrandom(GRND_NONBLOCK)` answers
+    /// `EAGAIN`, so every `random.fill` would fail until it is.
+    #[error("the kernel's random generator is not yet seeded (getrandom with GRND_NONBLOCK answered EAGAIN)")]
+    RandomUnseeded,
+}
+
+/// Checks that `kernel`'s random generator is seeded: over [`Linux`], once per process, cached;
+/// over another, each time. A kernel that refuses the call (a test's) is not refused for it.
+pub(crate) fn seeded_on<K: Kernel>(kernel: &K) -> Result<(), StartupError> {
+    let ask = || match kernel.getrandom(&mut [], GetrandomFlags::NONBLOCK) {
+        Err(e) if e.raw_os_error() == Some(libc::EAGAIN) => Err(StartupError::RandomUnseeded),
+        _ => Ok(()),
+    };
+    if cfg!(miri) {
+        return Ok(());
+    }
+    if TypeId::of::<K>() == TypeId::of::<Linux>() {
+        static SEEDED: OnceLock<Result<(), StartupError>> = OnceLock::new();
+        return SEEDED.get_or_init(ask).clone();
+    }
+    ask()
 }
 
 /// Panics when the running kernel is older than Linux 7.0, in debug builds only: the backstop for

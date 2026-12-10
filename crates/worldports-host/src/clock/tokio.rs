@@ -5,16 +5,9 @@ use std::{sync::OnceLock, thread};
 
 use tokio::time::{self, Instant};
 
-use worldports::{Clock, ClockJoin, Spawn, Timestamp};
+use worldports::{Clock, Timestamp};
 
 use super::{ProcessClock, SystemClock};
-
-impl Spawn for TokioClock {
-    /// A plain thread: on it, this clock's `sleep_by` sleeps the thread.
-    fn spawn<T: Send + 'static>(&self, f: impl FnOnce() -> T + Send + 'static) -> ClockJoin<T> {
-        ClockJoin::new(thread::spawn(f))
-    }
-}
 
 impl ProcessClock for TokioClock {
     /// tokio's clock as the process first read it (`TokioClock::new()`, inside the runtime).

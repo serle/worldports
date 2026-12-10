@@ -4,8 +4,8 @@ use std::{cell::RefCell, ffi::OsString, sync::OnceLock, time::Duration};
 
 use crate::mixed::MixFs;
 use outside::{MapEnv, MemLoader};
-use worldports::{Clock, Env, Fs, Issuer, Library, Loader, World};
-use worldports_host::{Cache, DlLoader, Host, LibcOs, LibcRandom, ManualClock, Parts, PosixShm, StdEnv, StdFs, SystemClock, parts};
+use worldports::{Clock, Env, Fs, Issuer, Library, Loader, Scheduled, Threads, World};
+use worldports_host::{Cache, DlLoader, Host, LibcOs, LibcRandom, LibcThreads, ManualClock, Parts, PosixShm, StdEnv, StdFs, SystemClock, parts};
 
 #[test]
 fn each_key_replaces_one_part_and_leaves_the_others_as_hosts() {
@@ -40,10 +40,11 @@ fn the_macro_writes_the_full_literal() {
         clock: clock.clone(),
         fs: StdFs,
         env: StdEnv,
-        os: LibcOs::reading(clock),
+        os: LibcOs::reading(clock.clone()),
         shm: PosixShm,
         loader: DlLoader,
         random: LibcRandom,
+        threads: LibcThreads::reading(clock),
         sites: (),
         cache: Cache::new(),
     };
@@ -64,6 +65,8 @@ fn the_clock_is_evaluated_before_the_other_parts() {
 /// An environment that is a unit type: a double with nothing to hold.
 #[derive(Clone, Copy)]
 struct Empty;
+
+impl<T: Threads> Scheduled<T> for Empty {}
 
 impl Env for Empty {
     fn args_os(&self) -> Vec<OsString> {

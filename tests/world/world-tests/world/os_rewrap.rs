@@ -10,8 +10,8 @@ use std::{
 };
 
 use worldports::{
-    AsDescriptor, CpuFeatures, Descriptors, Fd, FdsTruncated, HandBackError, Leak, MapFlags, MemfdFlags, Os, Pgid, Pid, Prot, Pthread, Tid, Timestamp, UnixSocket, Unmapped, WaitEnd, WallClockId,
-    WallTime, Watched, Worker, WorkerExit,
+    AsDescriptor, CpuFeatures, Descriptors, Fd, FdsTruncated, HandBackError, Leak, MapFlags, MemfdFlags, Os, Pgid, Pid, Prot, Pthread, Scheduled, Threads, Tid, Timestamp, UnixSocket, Unmapped,
+    WaitEnd, WallClockId, WallTime, Watched, Worker, WorkerExit,
     conformance::{CutIncoherence, fds_truncation},
     prelude::*,
 };
@@ -102,6 +102,8 @@ impl<O: Os, const R: bool> AsDescriptor<O> for Inner<'_, O, R> {
         self.0.as_descriptor()
     }
 }
+
+impl<O: Os + Scheduled<T>, T: Threads, const REWRAPS: bool> Scheduled<T> for Wrapping<O, REWRAPS> {}
 
 impl<O: Os + 'static, const REWRAPS: bool> Os for Wrapping<O, REWRAPS> {
     type Mapping = O::Mapping;

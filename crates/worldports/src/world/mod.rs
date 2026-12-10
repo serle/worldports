@@ -19,7 +19,9 @@ mod os;
 mod random;
 mod shm;
 mod site;
+mod stand_in;
 mod tables;
+mod threads;
 mod worker;
 
 use core::any::Any;
@@ -44,12 +46,14 @@ pub use self::{
         PollEntry, ProcessAdvice, Prot, Pthread, Readiness, Rlimit, RlimitResource, SchedPolicy, Seals, Signal, StatusFlag, StatusFlags, ThreadMemPolicy, ThreadStack, Tid, Uname, UnixSocket,
         Unmapped, WaitEnd, Watched,
     },
-    random::{Random, RandomStream},
+    random::{NoRandom, Random, RandomStream},
     shm::{PageSize, Shm, ShmRegion},
-    site::{At, Call, Point, Site, Sites, env as env_calls, fs as fs_calls, loader as loader_calls, os as os_calls, random as random_calls, shm as shm_calls},
+    site::{At, Call, Point, Site, Sites, env as env_calls, fs as fs_calls, loader as loader_calls, os as os_calls, random as random_calls, shm as shm_calls, threads as threads_calls},
+    stand_in::{Never, NoEnv, NoFs, NoLoader, NoOs, NoShm},
+    threads::{AtomicFlag, AtomicPointer, AtomicWord, NoBarrier, NoCondvar, NoJoinHandle, NoMutex, NoThread, NoThreads, Scheduled, Threads, Word},
     worker::{Worker, WorkerError, WorkerExit, WorkerMain, WorkerStart},
 };
-use crate::{Clock, KernelTooOld, Spawn};
+use crate::{Clock, KernelTooOld};
 
 /// A resource a part returns (a mapping, a region, a file, a directory, a descriptor) that its
 /// owner may keep for the rest of the process on purpose: `resource.leak()`.
@@ -83,13 +87,31 @@ pub type RegionOf<W> = <<W as World>::Shm as Shm>::Region;
 pub type PidfdOf<W> = <<W as World>::Os as Os>::Pidfd;
 /// A world's fork guard: what a long-lived object keeps to know it is in a forked child.
 pub type ForkGuardOf<W> = <<W as World>::Os as Os>::ForkGuard;
+/// A world's atomic integer: `AtomicOf<W, u64>` (on `Host`, `AtomicU64`).
+pub type AtomicOf<W, V> = <<W as World>::Threads as Threads>::Atomic<V>;
+/// A world's atomic `bool`.
+pub type AtomicBoolOf<W> = <<W as World>::Threads as Threads>::AtomicBool;
+/// A world's atomic pointer.
+pub type AtomicPtrOf<W, T> = <<W as World>::Threads as Threads>::AtomicPtr<T>;
+/// A world's mutex.
+pub type MutexOf<W, T> = <<W as World>::Threads as Threads>::Mutex<T>;
+/// A world's held mutex.
+pub type MutexGuardOf<'a, W, T> = <<W as World>::Threads as Threads>::MutexGuard<'a, T>;
+/// A world's condition variable.
+pub type CondvarOf<W> = <<W as World>::Threads as Threads>::Condvar;
+/// A world's barrier.
+pub type BarrierOf<W> = <<W as World>::Threads as Threads>::Barrier;
+/// A world's started thread, to join.
+pub type JoinHandleOf<W, R> = <<W as World>::Threads as Threads>::JoinHandle<R>;
+/// A world's thread, to unpark.
+pub type ThreadOf<W> = <<W as World>::Threads as Threads>::Thread;
 /// A world's worker type: a process started by `Os::fork_worker`.
 pub type WorkerOf<W> = <<W as World>::Os as Os>::Worker;
 
 /// Everything outside a program's own memory that it touches, as one value.
 ///
 /// The clock, the files, the environment, the system calls, shared memory, the dynamic loader,
-/// and the program's own network services and data stores.
+/// randomness, threads, and the program's own network services and data stores.
 ///
 /// A program stores one `w: W` at its root, with a production world as the default, and reaches
 /// the outside only through it: `w.clock().now()`, `w.fs().read(path)`, `w.env().var(key)`.
@@ -121,23 +143,27 @@ pub type WorkerOf<W> = <<W as World>::Os as Os>::Worker;
 /// ```
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a world: it does not implement `World`",
-    label = "a world names its clock, files, environment, system calls, shared memory and loader"
+    label = "a world names its clock, files, environment, system calls, shared memory, loader, randomness and threads"
 )]
 pub trait World: Clone + Send + Sync + 'static {
-    /// The clock: reading time, sleeping, starting threads.
-    type Clock: Clock + Spawn;
+    /// The clock: reading time and sleeping.
+    type Clock: Clock + Scheduled<Self::Threads>;
     /// The files: everything named by a path, open files and directories, durability, locks.
-    type Fs: Fs<File: AsDescriptor<Self::Os>, Dir: AsDescriptor<Self::Os>>;
+    type Fs: Fs<File: AsDescriptor<Self::Os>, Dir: AsDescriptor<Self::Os>> + Scheduled<Self::Threads>;
     /// The environment variables.
-    type Env: Env;
+    type Env: Env + Scheduled<Self::Threads>;
     /// The system calls: kernel objects other than file contents.
-    type Os: Os<Fd: AsDescriptor<Self::Fs>, Pidfd: AsDescriptor<Self::Fs>, UnixSocket: AsDescriptor<Self::Fs>>;
+    type Os: Os<Fd: AsDescriptor<Self::Fs>, Pidfd: AsDescriptor<Self::Fs>, UnixSocket: AsDescriptor<Self::Fs>> + Scheduled<Self::Threads>;
     /// Named shared-memory regions.
-    type Shm: Shm<Region: AsDescriptor<Self::Os> + AsDescriptor<Self::Fs>>;
+    type Shm: Shm<Region: AsDescriptor<Self::Os> + AsDescriptor<Self::Fs>> + Scheduled<Self::Threads>;
     /// The dynamic linker: `dlopen`, `dlsym`, the link map.
-    type Loader: Loader;
+    type Loader: Loader + Scheduled<Self::Threads>;
     /// The randomness: `getrandom`, and the reproducible streams drawn from it.
-    type Random: Random;
+    type Random: Random + Scheduled<Self::Threads>;
+    /// The threads: starting, joining and parking them, the atomics and the locks. Every other
+    /// part is `Scheduled` by it, so a part that blocks in the kernel never sits beside a
+    /// simulated `Threads`.
+    type Threads: Threads + Scheduled<Self::Threads>;
     /// The world's client for one network service the program declares.
     type Endpoint<P: Port>: Endpoint<P>;
     /// The world's client for one data store the program declares.
@@ -164,6 +190,9 @@ pub trait World: Clone + Send + Sync + 'static {
 
     /// Returns the randomness.
     fn random(&self) -> &Self::Random;
+
+    /// Returns the threads.
+    fn threads(&self) -> &Self::Threads;
 
     /// Returns a client for service `port` at `addr`, the address the program's configuration
     /// holds: `w.endpoint(Pricing, addr)`.

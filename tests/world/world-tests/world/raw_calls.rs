@@ -14,7 +14,7 @@ use crate::{
 };
 
 /// The call methods that answer an `io::Result`, which [`Tracing`] can refuse.
-const FAILABLE: [RawCall; 66] = [
+const FAILABLE: [RawCall; 67] = [
     RawCall::Mmap,
     RawCall::Munmap,
     RawCall::Mprotect,
@@ -48,6 +48,7 @@ const FAILABLE: [RawCall; 66] = [
     RawCall::Getpgid,
     RawCall::Setpgid,
     RawCall::PidfdOpen,
+    RawCall::PidfdOpenThread,
     RawCall::Kill,
     RawCall::Prctl,
     RawCall::PthreadGetattrNp,
@@ -83,8 +84,8 @@ const FAILABLE: [RawCall; 66] = [
     RawCall::Fstatfs,
 ];
 
-/// The waits a kernel admits or refuses: no method of `Kernel` makes them.
-const WAITS: [RawCall; 3] = [RawCall::Ppoll, RawCall::FutexWait, RawCall::Spin];
+/// The waits a kernel admits or refuses, and the thread start: no method of `Kernel` makes them.
+const WAITS: [RawCall; 4] = [RawCall::Ppoll, RawCall::FutexWait, RawCall::Spin, RawCall::Clone3];
 
 /// The raw calls of a row that no test makes on this machine: a huge-page mapping's page size
 /// for `mmap_anon_at`, and the huge-page memfd of `shm.create`.

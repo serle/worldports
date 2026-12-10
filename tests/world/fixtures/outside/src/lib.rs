@@ -29,7 +29,7 @@ pub use self::{
     random::SeededRandom,
     shm::{HeapRegion, MemShm},
 };
-use worldports::{KernelTooOld, KernelVersion, Port, Table, Timestamp, World};
+use worldports::{KernelTooOld, KernelVersion, NoThreads, Port, Scheduled, Table, Threads, Timestamp, World};
 
 /// A whole world of its own, built from the contract alone.
 ///
@@ -96,6 +96,16 @@ impl Default for Bench {
     }
 }
 
+/// The bench's parts never block a thread the world would need to schedule: each is scheduled
+/// by every `Threads`.
+macro_rules! scheduled_by_any {
+    ($($part:ty),*) => {$(
+        impl<T: Threads> Scheduled<T> for $part {}
+    )*};
+}
+
+scheduled_by_any!(BenchClock, MemFs, MapEnv, MemOs, MemShm, MemLoader, SeededRandom);
+
 impl World for Bench {
     type Clock = BenchClock;
     type Fs = MemFs;
@@ -104,6 +114,7 @@ impl World for Bench {
     type Shm = MemShm;
     type Loader = MemLoader;
     type Random = SeededRandom;
+    type Threads = NoThreads;
     type Endpoint<P: Port> = Offline<P>;
     type Store<T: Table> = Offline<T>;
 
@@ -133,6 +144,10 @@ impl World for Bench {
 
     fn random(&self) -> &SeededRandom {
         &self.random
+    }
+
+    fn threads(&self) -> &NoThreads {
+        &NoThreads
     }
 
     fn endpoint<P: Port>(&self, _port: P, _addr: SocketAddr) -> Offline<P> {

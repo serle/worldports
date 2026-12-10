@@ -39,8 +39,11 @@ impl RawCalls {
 /// reaches the real kernel, unless its [`admits_real`](crate::Kernel::admits_real) refuses it:
 /// `RAW_CALLS` lets its tests check it overrides each. A release has no `enter`: a resource's drop
 /// calls `munmap` or `close` directly. The pure waits (`poll`, `poll_by`, `futex_wait_by`, the
-/// spins), the fork guard and `fork_worker` are not here: they reach no `Kernel` method, and each
-/// wait asks `admits_real` before it waits.
+/// spins, and the threads' locks, park and barrier), the fork guard and `fork_worker` are not
+/// here: they reach no `Kernel` method, and each wait asks `admits_real` before it waits.
+/// `threads.spawn` makes no kernel call itself: the thread it starts opens its own pidfd
+/// (`gettid`, `pidfd_open_thread`, and `close` when its handle is already gone), outside any
+/// typed call, and its row is `LibcThreads::spawn thread`, listed with the releases.
 ///
 /// ```
 /// use worldports::os_calls::{MmapFile, Poll};
@@ -148,8 +151,14 @@ pub const RAW_CALLS: &[RawCalls] = &[
     RawCalls::new("shm.create", &[RawCall::Close, RawCall::Ftruncate, RawCall::MemfdCreate, RawCall::Mmap, RawCall::ShmOpen]),
     RawCalls::new("shm.open", &[RawCall::Close, RawCall::Fstat, RawCall::Mmap, RawCall::ShmOpen]),
     RawCalls::new("shm.unlink", &[RawCall::ShmUnlink]),
+    RawCalls::new("threads.join", &[RawCall::Close]),
+    RawCalls::new("threads.join_by", &[RawCall::Close]),
+    RawCalls::new("threads.spawn", &[]),
+    RawCalls::new("threads.yield_now", &[RawCall::SchedYield]),
     RawCalls::new("LibcMapping::drop", &[RawCall::Munmap]),
     RawCalls::new("LibcFd::drop", &[RawCall::Close]),
     RawCalls::new("LibcSocket::drop", &[RawCall::Close]),
     RawCalls::new("PosixRegion::drop", &[RawCall::Close, RawCall::Munmap]),
+    RawCalls::new("LibcJoinHandle::drop", &[RawCall::Close]),
+    RawCalls::new("LibcThreads::spawn thread", &[RawCall::Close, RawCall::Gettid, RawCall::PidfdOpenThread]),
 ];
