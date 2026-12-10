@@ -290,3 +290,11 @@ fn a_full_backlog_is_nothing_yet() {
     assert!(net.unix_stream_connect_by(&path, &[], deadline).expect("connect_by").is_some());
     drop(accepter.join().expect("the accepter"));
 }
+
+/// A Unix socket path with a NUL byte is refused, not cut short at the NUL.
+#[test]
+#[cfg_attr(miri, ignore = "real sockets")]
+fn a_unix_path_with_a_nul_is_refused() {
+    let e = Host.net().unix_stream_connect(Path::new("spx\0close"), &[]).expect_err("refused");
+    assert_eq!(e.kind(), io::ErrorKind::InvalidInput);
+}

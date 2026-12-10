@@ -105,6 +105,10 @@ impl<const REWRAPS: bool> Net for Wrapping<REWRAPS> {
     type ReceivedSocket = LibcReceivedSocket;
     type Phc = Own;
 
+    fn now(&self) -> Timestamp {
+        self.0.now()
+    }
+
     fn unix_seqpacket_pair(&self) -> io::Result<(LibcUnixSeqpacket, LibcUnixSeqpacket)> {
         self.0.unix_seqpacket_pair()
     }

@@ -177,6 +177,10 @@ impl<C: Clock, K: Kernel> Net for LibcNet<C, K> {
         }
     }
 
+    fn now(&self) -> Timestamp {
+        self.os.now()
+    }
+
     #[track_caller]
     fn interfaces(&self) -> io::Result<Vec<Interface>> {
         self.typed::<net_calls::Interfaces, _>(&|_| Ok(()), || self.kernel().getifaddrs())
@@ -240,8 +244,8 @@ impl<C: Clock, K: Kernel> Net for LibcNet<C, K> {
     #[track_caller]
     fn phc_offset(&self, phc: &LibcPhc<K>, samples: u8) -> io::Result<PhcOffset> {
         self.typed::<net_calls::PhcOffset, _>(&|f| write!(f, "{phc:?} {samples}"), || {
-            // SAFETY: only `phc_open` makes a `LibcPhc`, from the `/dev/ptp<index>` the interface's
-            // driver names as its clock.
+            // SAFETY: only `phc_open` makes a `LibcPhc`, and its descriptor names a PTP hardware
+            // clock (the `Kernel`'s **A clock** promise).
             unsafe { self.kernel().phc_offset(phc.as_fd(), samples) }
         })
     }

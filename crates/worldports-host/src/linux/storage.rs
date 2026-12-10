@@ -1,7 +1,7 @@
 //! The storage calls `StdFs` makes through its kernel: positional I/O, `renameat2`, the inode
 //! and encryption `ioctl` reads, `futimens` and `sync_file_range`.
 
-use core::ffi::c_int;
+use core::ffi::{c_int, c_long};
 use std::{
     io::{self, IoSlice, IoSliceMut},
     os::fd::{AsRawFd, BorrowedFd},
@@ -76,10 +76,13 @@ pub(crate) fn renameat2(from_dir: BorrowedFd<'_>, from: &Path, to_dir: BorrowedF
 
 /// `ioctl(FS_IOC_GETFLAGS)`: the inode flags.
 pub(crate) fn get_flags(fd: BorrowedFd<'_>) -> io::Result<u32> {
-    let mut flags: c_int = 0;
-    // SAFETY: `fd` is open; the kernel writes one `int` through the pointer, which is live.
+    // The request's encoded size is a `long`; file systems write an `int` into it, but a `long`
+    // of room is what the number promises.
+    let mut flags: c_long = 0;
+    // SAFETY: `fd` is open; the kernel writes at most one `long` through the pointer, which is
+    // live.
     check(unsafe { libc::ioctl(fd.as_raw_fd(), libc::FS_IOC_GETFLAGS, &raw mut flags) })?;
-    Ok(flags.cast_unsigned())
+    Ok(u32::try_from(flags & 0xffff_ffff).expect("invariant: masked to 32 bits"))
 }
 
 /// `fscrypt_get_policy_ex_arg`, with room for the larger (version 2) policy.

@@ -382,9 +382,11 @@ Most of `Host`'s calls are the `std` call or the system call itself. These diffe
   by a deadline waits for the socket to be writable, then reads `SO_ERROR`.
 - **`send_batch` and `recv_batch`** carry at most 32 messages a call, on the stack; the count
   they answer says how many went.
-- **`resolve_by`** is glibc's `getaddrinfo_a`, waited for with `gai_suspend` until the deadline,
-  then cancelled. A lookup glibc has already started finishes in its own thread, and glibc's
-  completion notification (one thread per lookup) frees it. In a child forked from a process that
+- **`resolve_by`** is glibc's `getaddrinfo_a` with no notification, waited for with
+  `gai_suspend` until the deadline; the lookup's own status decides, never the wait's answer. At
+  the deadline the lookup is cancelled; one glibc has already started finishes in its resolver
+  thread, and a later `resolve_by` or `stats` frees it once its status says it has ended. No
+  glibc thread runs this crate's code. In a child forked from a process that
   has looked a name up, `resolve_by` answers `Forked` rather than risk glibc's resolver lock.
 - **The interface reads** (`rtnl_getlink`, `ethtool_*`, `dcb_get`) take the kernel's network
   configuration lock (RTNL), which a slow driver can hold for long: read them at startup, not on

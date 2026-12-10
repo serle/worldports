@@ -5,10 +5,15 @@
 //! `fs.file_flags`, `fs.encryption_policy`, `fs.encryption_key_status`, `fs.set_times`,
 //! `fs.sync_file_range`, `fs.statx`, `fs.fallocate`, `fs.reader`.
 
+use core::mem;
 use std::{
+    ffi::CString,
     fs as std_fs,
     io::{ErrorKind, IoSlice, IoSliceMut, Read},
-    os::fd::{AsRawFd, BorrowedFd},
+    os::{
+        fd::{AsRawFd, BorrowedFd},
+        unix::ffi::OsStrExt,
+    },
     path::{Path, PathBuf},
     process,
     sync::{
@@ -111,6 +116,35 @@ fn uncached(path: &Path) {
     assert_eq!(r, 0, "posix_fadvise");
 }
 
+/// Whether `path` is on tmpfs, whose files have no non-blocking reads.
+fn on_tmpfs(path: &Path) -> bool {
+    const TMPFS_MAGIC: i64 = 0x0102_1994;
+    let c = CString::new(path.as_os_str().as_bytes()).expect("a path with no NUL");
+    // SAFETY: an all-zero `statfs` is valid: integers.
+    let mut st: libc::statfs = unsafe { mem::zeroed() };
+    // SAFETY: `c` is NUL-terminated; `st` is writable and live.
+    assert_eq!(unsafe { libc::statfs(c.as_ptr(), &raw mut st) }, 0, "statfs");
+    st.f_type == TMPFS_MAGIC
+}
+
+/// A positional write refuses `NOWAIT` and `RWF_APPEND`; a read refuses all but `NOWAIT`.
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn positional_calls_refuse_the_flags_they_do_not_take() {
+    let dir = OnDisk::new("rwflags");
+    let path = dir.0.join("spx");
+    let fs = Host.fs();
+    let f = fs.open(&path, OpenOptions::new().read(true).write(true).create(true)).expect("open");
+    for flags in [RwFlags::NOWAIT, RwFlags::from_bits_retain(0x10), RwFlags::from_bits_retain(0x100)] {
+        let e = fs.write_at_with(&f, &[IoSlice::new(b"SPX")], 0, flags).expect_err("refused");
+        assert_eq!(e.kind(), ErrorKind::InvalidInput, "{flags:?}");
+    }
+    let mut buf = [0; 4];
+    let e = fs.read_at_with(&f, &mut [IoSliceMut::new(&mut buf)], 0, RwFlags::DSYNC).expect_err("refused");
+    assert_eq!(e.kind(), ErrorKind::InvalidInput);
+    assert_eq!(fs.write_at_with(&f, &[IoSlice::new(b"SPX")], 0, RwFlags::DSYNC).expect("a durable write"), 3);
+}
+
 #[test]
 #[cfg_attr(miri, ignore = "real system calls")]
 fn a_nowait_read_of_an_uncached_range_answers_none() {
@@ -121,8 +155,12 @@ fn a_nowait_read_of_an_uncached_range_answers_none() {
     let fs = Host.fs();
     let f = fs.open(&path, OpenOptions::new().read(true)).expect("open");
     let mut buf = [0; 4096];
-    let cold = fs.read_at_with(&f, &mut [IoSliceMut::new(&mut buf)], 32768, RwFlags::NOWAIT).expect("read_at_with");
-    assert_eq!(cold, None, "the range is not in the page cache");
+    let cold = fs.read_at_with(&f, &mut [IoSliceMut::new(&mut buf)], 32768, RwFlags::NOWAIT);
+    if on_tmpfs(&path) {
+        assert_eq!(cold.map_err(|e| e.kind()), Err(ErrorKind::Unsupported), "tmpfs has no non-blocking reads");
+        return;
+    }
+    assert_eq!(cold.expect("read_at_with"), None, "the range is not in the page cache");
     assert_eq!(fs.read_at(&f, &mut buf, 32768).expect("read_at"), 4096);
     let warm = fs.read_at_with(&f, &mut [IoSliceMut::new(&mut buf)], 32768, RwFlags::NOWAIT).expect("read_at_with");
     assert_eq!(warm, Some(4096), "read once, the range is cached");
@@ -143,6 +181,42 @@ fn statx_reports_the_direct_io_alignment_or_says_it_does_not() {
     }
     assert!(s.mask.contains(StatxMask::MTIME), "{s:?}");
     assert!(s.mtime > WallTime::EPOCH, "a fresh file's modification time is after 1970");
+}
+
+/// Sets `f`'s modification time to `sec` and `nsec` past 1970, through `futimens(2)` itself:
+/// `false` when the file system cannot hold it.
+fn set_raw_mtime(f: &std_fs::File, sec: i64, nsec: i64) -> bool {
+    let times = [libc::timespec { tv_sec: 0, tv_nsec: libc::UTIME_OMIT }, libc::timespec { tv_sec: sec, tv_nsec: nsec }];
+    // SAFETY: the descriptor is open; `times` is two live timespecs.
+    unsafe { libc::futimens(f.as_raw_fd(), times.as_ptr()) == 0 }
+}
+
+/// A time that fits `WallTime` (`i64` nanoseconds) reads back exactly; one nanosecond more
+/// clears its mask bit and reads as the epoch.
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn a_statx_time_past_2262_clears_its_mask_bit() {
+    let dir = OnDisk::new("y2262");
+    let path = dir.0.join("spx");
+    let raw = std_fs::OpenOptions::new().write(true).create(true).truncate(true).open(&path).expect("create");
+    let fs = Host.fs();
+    let f = fs.open(&path, OpenOptions::new().read(true)).expect("open");
+    if !set_raw_mtime(&raw, 9_223_372_036, 854_775_807) {
+        return;
+    }
+    let s = fs.statx(&f, StatxMask::MTIME).expect("statx");
+    if s.mtime != WallTime::from_unix_nanos(i64::MAX) {
+        // A file system whose times end before 2262 clamped it.
+        return;
+    }
+    assert!(s.mask.contains(StatxMask::MTIME), "{s:?}");
+    assert!(set_raw_mtime(&raw, 9_223_372_036, 854_775_808), "one nanosecond more");
+    let s = fs.statx(&f, StatxMask::MTIME).expect("statx");
+    assert!(!s.mask.contains(StatxMask::MTIME), "{s:?}");
+    assert_eq!(s.mtime, WallTime::EPOCH);
+    assert!(set_raw_mtime(&raw, 10_000_000_000, 900_000_000), "well past");
+    let s = fs.statx(&f, StatxMask::MTIME).expect("statx");
+    assert!(!s.mask.contains(StatxMask::MTIME) && s.mtime == WallTime::EPOCH, "{s:?}");
 }
 
 #[test]

@@ -1,73 +1,62 @@
 //! `LibcNet::resolve_by`: one lookup through glibc's asynchronous resolver, waited for until the
 //! deadline, refused in a child forked from a process that has started one.
 
-use core::ptr::NonNull;
-use std::{io, net::SocketAddr, sync::OnceLock, vec::Vec};
+use std::{io, net::SocketAddr, vec::Vec};
 
 use super::LibcNet;
 use crate::{
-    HostForkGuard, Kernel,
-    linux::net::{NameLookup, let_go, release},
+    Kernel,
+    linux::net::{NameLookup, free, let_go, may_start},
 };
-use worldports::{Clock, ForkGuard, Forked, Timestamp};
-
-/// The fork guard of the process that started the first lookup: in a child forked from it, glibc's
-/// resolver lock may be held for good, so no lookup is started.
-static RESOLVER: OnceLock<HostForkGuard> = OnceLock::new();
+use worldports::{Clock, Timestamp};
 
 impl<C: Clock, K: Kernel> LibcNet<C, K> {
     /// Looks `host` up, its answers each with `port`: `None` at `deadline`.
     pub(super) fn resolved(&self, host: &str, port: u16, deadline: Timestamp) -> io::Result<Option<Vec<SocketAddr>>> {
-        if RESOLVER.get().is_some_and(ForkGuard::is_forked) {
-            return Err(io::Error::other(Forked));
-        }
+        may_start()?;
         let block = NameLookup::new(host, port)?;
-        RESOLVER.get_or_init(HostForkGuard::new);
-        // SAFETY: `block` is the lookup just made; both its shares are this call's until glibc
-        // takes the notification's.
-        let lookup = unsafe { block.as_ref() };
-        if let Err(e) = self.kernel().getaddrinfo_a(lookup) {
-            // SAFETY: glibc did not take the lookup, so no notification will come: this call
-            // holds both shares and drops them.
-            unsafe { drop_both(block) };
-            return Err(e);
-        }
-        let answer = match self.awaited(lookup, deadline) {
-            Ok(true) => lookup.answers().map(Some),
-            Ok(false) => Ok(None),
-            Err(e) => Err(e),
+        let answer = {
+            // SAFETY: `block` is the lookup just made, owned by this call until it is freed or let
+            // go below, after this borrow ends.
+            let lookup = unsafe { block.as_ref() };
+            let answer = self
+                .kernel()
+                .getaddrinfo_a(lookup)
+                .and_then(|()| self.awaited(lookup, deadline))
+                .and_then(|done| if done { lookup.answers().map(Some) } else { Ok(None) });
+            // A cancelled lookup's status stays running: glibc dropped it, and only
+            // `gai_cancel`'s answer says so.
+            let held = lookup.running() && !matches!(self.kernel().gai_cancel(lookup), Ok(true));
+            (answer, held)
         };
-        if !matches!(answer, Ok(Some(_))) && matches!(self.kernel().gai_cancel(lookup), Ok(true)) {
-            // SAFETY: glibc cancelled the lookup, so no notification will come: this call holds
-            // both shares and drops them.
-            unsafe { drop_both(block) };
-        } else {
-            // SAFETY: the notification holds its own share; this call drops its one.
-            unsafe { let_go(block) };
+        match answer {
+            (answer, false) => {
+                // SAFETY: glibc no longer runs the lookup (its own status) or holds it (the
+                // Lookups promise: `gai_cancel` answered that it cancelled it), and this call is
+                // the block's only owner, its borrow ended.
+                unsafe { free(block) };
+                answer
+            }
+            (answer, true) => {
+                // SAFETY: as above, but glibc may still run it: the let-go list frees it once
+                // its status says it no longer does.
+                unsafe { let_go(block) };
+                answer
+            }
         }
-        answer
     }
 
-    /// Waits for `lookup` until `deadline`: `true` once it is done.
+    /// Waits for `lookup` until `deadline`: `true` once glibc reports it no longer running,
+    /// `false` at the deadline. The status decides, never `gai_suspend`'s answer.
     fn awaited(&self, lookup: &NameLookup, deadline: Timestamp) -> io::Result<bool> {
         loop {
+            if !lookup.running() {
+                return Ok(true);
+            }
             if self.os.passed(deadline) {
                 return Ok(false);
             }
-            if self.kernel().gai_suspend(lookup, self.os.left(deadline))? {
-                return Ok(true);
-            }
+            self.kernel().gai_suspend(lookup, self.os.left(deadline))?;
         }
     }
-}
-
-/// Drops both shares of a lookup glibc will never notify.
-///
-/// # Safety
-/// `block` is live, and the caller holds both its shares.
-unsafe fn drop_both(block: NonNull<NameLookup>) {
-    // SAFETY: the caller holds both shares; the first drop leaves the second.
-    unsafe { release(block) };
-    // SAFETY: as above: the last share.
-    unsafe { release(block) };
 }

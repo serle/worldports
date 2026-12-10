@@ -312,6 +312,7 @@ pub enum SocketDomain {
 /// Counts a `Net` keeps for the whole process.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct NetStats {
-    /// Finished name lookups whose C library notification has not run.
+    /// Name lookups abandoned at their deadline that the C library still runs. Each is freed
+    /// once it ends; one that never ends (a kernel that did not start it) is counted for good.
     pub resolve_leaks: u64,
 }

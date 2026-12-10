@@ -1,7 +1,7 @@
 //! Conformance of the interface and device facts: the loopback every machine has, an interface no
 //! machine has, and the RDMA subsystem where the kernel has one.
 
-use std::{fs, io, net::Ipv4Addr};
+use std::{io, net::Ipv4Addr};
 
 use worldports::{OperState, TimestampFlags, World, prelude::*};
 use worldports_host::{Host, parts};
@@ -117,6 +117,8 @@ fn the_loopback_reads_as_itself() {
 #[test]
 #[cfg_attr(miri, ignore = "real sockets")]
 fn rdma_devices_read_with_their_ports() {
+    use std::fs;
+
     let Ok(listed) = fs::read_dir("/sys/class/infiniband") else {
         return;
     };

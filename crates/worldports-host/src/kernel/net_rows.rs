@@ -111,23 +111,26 @@ macro_rules! net_rows {
             admit!(self, RecvErrqueue);
             raw_net::recv_errqueue(fd)
         }
-        /// `getaddrinfo_a(3)` of `lookup`, `GAI_NOWAIT`: hands it to glibc's resolver, which
-        /// notifies the lookup's second owner when it is done. A C library call, not a system call.
+        /// `getaddrinfo_a(3)` of `lookup`, `GAI_NOWAIT`, with no notification: hands it to glibc's
+        /// resolver. A C library call, not a system call. Its answer is not trusted with the
+        /// lookup's memory: glibc's own status for it is.
         #[inline]
         #[track_caller]
         fn getaddrinfo_a(&self, lookup: &NameLookup) -> io::Result<()> {
             admit!(self, GetaddrinfoA);
             lookup.start()
         }
-        /// `gai_suspend(3)`: waits up to `timeout` for `lookup`, `true` once it is done. The one
-        /// row that waits.
+        /// `gai_suspend(3)`: waits up to `timeout` for `lookup` to end. The one row that waits; the
+        /// caller reads the lookup's status after it, whatever it answered.
         #[inline]
         #[track_caller]
-        fn gai_suspend(&self, lookup: &NameLookup, timeout: Duration) -> io::Result<bool> {
+        fn gai_suspend(&self, lookup: &NameLookup, timeout: Duration) -> io::Result<()> {
             admit!(self, GaiSuspend);
-            lookup.suspend(timeout)
+            lookup.suspend(timeout);
+            Ok(())
         }
-        /// `gai_cancel(3)` of `lookup`: `true` when it was cancelled, so no notification will come.
+        /// `gai_cancel(3)` of `lookup`: `true` when it was cancelled, so glibc holds no pointer
+        /// into it. Trusted: the **Lookups** promise.
         #[inline]
         #[track_caller]
         fn gai_cancel(&self, lookup: &NameLookup) -> io::Result<bool> {

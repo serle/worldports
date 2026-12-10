@@ -304,7 +304,7 @@ pub fn worldports_host::DeviceLinux::fstat(&self, std::os::fd::owned::BorrowedFd
 pub fn worldports_host::DeviceLinux::fstatfs(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::StatFs>
 pub fn worldports_host::DeviceLinux::ftruncate(&self, std::os::fd::owned::BorrowedFd<'_>, u64) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::gai_cancel(&self, &worldports_host::NameLookup) -> core::io::error::Result<bool>
-pub fn worldports_host::DeviceLinux::gai_suspend(&self, &worldports_host::NameLookup, core::time::Duration) -> core::io::error::Result<bool>
+pub fn worldports_host::DeviceLinux::gai_suspend(&self, &worldports_host::NameLookup, core::time::Duration) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::get_mempolicy(&self) -> core::io::error::Result<worldports::world::os::types::ThreadMemPolicy>
 pub fn worldports_host::DeviceLinux::getaddrinfo_a(&self, &worldports_host::NameLookup) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::geteuid(&self) -> u32
@@ -683,6 +683,7 @@ pub fn worldports_host::LibcNet<C, K>::ethtool_ts_info(&self, &str) -> core::io:
 pub fn worldports_host::LibcNet<C, K>::if_nametoindex(&self, &str) -> core::io::error::Result<u32>
 pub fn worldports_host::LibcNet<C, K>::interfaces(&self) -> core::io::error::Result<alloc::vec::Vec<worldports::world::net::facts::Interface>>
 pub fn worldports_host::LibcNet<C, K>::local_addr(&self, &impl worldports::world::descriptor::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::world::net::values::NetAddr>
+pub fn worldports_host::LibcNet<C, K>::now(&self) -> worldports::clock::timestamp::Timestamp
 pub fn worldports_host::LibcNet<C, K>::peer_addr(&self, &impl worldports::world::descriptor::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::world::net::values::NetAddr>
 pub fn worldports_host::LibcNet<C, K>::phc_gettime(&self, &worldports_host::LibcPhc<K>) -> core::io::error::Result<worldports::world::net::values::PhcTime>
 pub fn worldports_host::LibcNet<C, K>::phc_offset(&self, &worldports_host::LibcPhc<K>, u8) -> core::io::error::Result<worldports::world::net::facts::PhcOffset>
@@ -1275,7 +1276,7 @@ pub fn worldports_host::Linux::fstat(&self, std::os::fd::owned::BorrowedFd<'_>) 
 pub fn worldports_host::Linux::fstatfs(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::StatFs>
 pub fn worldports_host::Linux::ftruncate(&self, std::os::fd::owned::BorrowedFd<'_>, u64) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::gai_cancel(&self, &worldports_host::NameLookup) -> core::io::error::Result<bool>
-pub fn worldports_host::Linux::gai_suspend(&self, &worldports_host::NameLookup, core::time::Duration) -> core::io::error::Result<bool>
+pub fn worldports_host::Linux::gai_suspend(&self, &worldports_host::NameLookup, core::time::Duration) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::get_mempolicy(&self) -> core::io::error::Result<worldports::world::os::types::ThreadMemPolicy>
 pub fn worldports_host::Linux::getaddrinfo_a(&self, &worldports_host::NameLookup) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::geteuid(&self) -> u32
@@ -1845,7 +1846,7 @@ pub fn worldports_host::Kernel::fstat(&self, std::os::fd::owned::BorrowedFd<'_>)
 pub fn worldports_host::Kernel::fstatfs(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::StatFs>
 pub fn worldports_host::Kernel::ftruncate(&self, std::os::fd::owned::BorrowedFd<'_>, u64) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::gai_cancel(&self, &worldports_host::NameLookup) -> core::io::error::Result<bool>
-pub fn worldports_host::Kernel::gai_suspend(&self, &worldports_host::NameLookup, core::time::Duration) -> core::io::error::Result<bool>
+pub fn worldports_host::Kernel::gai_suspend(&self, &worldports_host::NameLookup, core::time::Duration) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::get_mempolicy(&self) -> core::io::error::Result<worldports::world::os::types::ThreadMemPolicy>
 pub fn worldports_host::Kernel::getaddrinfo_a(&self, &worldports_host::NameLookup) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::geteuid(&self) -> u32
@@ -1974,7 +1975,7 @@ pub fn worldports_host::DeviceLinux::fstat(&self, std::os::fd::owned::BorrowedFd
 pub fn worldports_host::DeviceLinux::fstatfs(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::StatFs>
 pub fn worldports_host::DeviceLinux::ftruncate(&self, std::os::fd::owned::BorrowedFd<'_>, u64) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::gai_cancel(&self, &worldports_host::NameLookup) -> core::io::error::Result<bool>
-pub fn worldports_host::DeviceLinux::gai_suspend(&self, &worldports_host::NameLookup, core::time::Duration) -> core::io::error::Result<bool>
+pub fn worldports_host::DeviceLinux::gai_suspend(&self, &worldports_host::NameLookup, core::time::Duration) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::get_mempolicy(&self) -> core::io::error::Result<worldports::world::os::types::ThreadMemPolicy>
 pub fn worldports_host::DeviceLinux::getaddrinfo_a(&self, &worldports_host::NameLookup) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::geteuid(&self) -> u32
@@ -2103,7 +2104,7 @@ pub fn worldports_host::Linux::fstat(&self, std::os::fd::owned::BorrowedFd<'_>) 
 pub fn worldports_host::Linux::fstatfs(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::StatFs>
 pub fn worldports_host::Linux::ftruncate(&self, std::os::fd::owned::BorrowedFd<'_>, u64) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::gai_cancel(&self, &worldports_host::NameLookup) -> core::io::error::Result<bool>
-pub fn worldports_host::Linux::gai_suspend(&self, &worldports_host::NameLookup, core::time::Duration) -> core::io::error::Result<bool>
+pub fn worldports_host::Linux::gai_suspend(&self, &worldports_host::NameLookup, core::time::Duration) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::get_mempolicy(&self) -> core::io::error::Result<worldports::world::os::types::ThreadMemPolicy>
 pub fn worldports_host::Linux::getaddrinfo_a(&self, &worldports_host::NameLookup) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::geteuid(&self) -> u32

@@ -157,6 +157,11 @@ impl Net for NoNet {
     type ReceivedFd = Never;
     type ReceivedSocket = Never;
     type Phc = Never;
+
+    /// The anchor: no socket of this part exists, so no wait reads it.
+    fn now(&self) -> Timestamp {
+        Timestamp::ZERO
+    }
 }
 
 /// std's files, sockets and pipes are descriptors of the network stand-in, so a world of real parts

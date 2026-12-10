@@ -378,7 +378,8 @@ pub trait Fs: Clone + Send + Sync + Sized + Descriptors + 'static {
     /// data is not in the page cache.
     ///
     /// # Errors
-    /// As `preadv2(2)`.
+    /// As `preadv2(2)`; `InvalidInput` for any flag but `RwFlags::NOWAIT`; `Unsupported` for a
+    /// `NOWAIT` read of a file on a file system with no non-blocking reads (tmpfs).
     fn read_at_with(&self, file: &Self::File, bufs: &mut [IoSliceMut<'_>], at: u64, flags: RwFlags) -> io::Result<Option<usize>> {
         let _ = (file, bufs, at, flags);
         Err(unsupported())
@@ -388,7 +389,7 @@ pub trait Fs: Clone + Send + Sync + Sized + Descriptors + 'static {
     ///
     /// # Errors
     /// As `pwritev2(2)`; `InvalidInput` for an `RwFlags::ATOMIC` write outside the file's untorn
-    /// write unit.
+    /// write unit, and for any flag but `RwFlags::DSYNC` and `RwFlags::ATOMIC`.
     fn write_at_with(&self, file: &Self::File, bufs: &[IoSlice<'_>], at: u64, flags: RwFlags) -> io::Result<usize> {
         let _ = (file, bufs, at, flags);
         Err(unsupported())

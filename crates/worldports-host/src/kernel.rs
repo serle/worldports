@@ -167,12 +167,18 @@ fn wraps(addr: NonNull<u8>, len: usize) -> io::Result<()> {
 ///   `Err`, as Linux's do over several mappings or a hole; the typed parts rely on no answer of
 ///   theirs, so a fault model may apply part of one and then fail it.
 /// - **Own descriptors:** every `OwnedFd` answered (`memfd_create`, `memfd_secret`, `dup`,
-///   `dup_cloexec`, `pidfd_open`, `socket`, `socketpair`, `accept4`, `recv_fds`, `shm_open`) is a descriptor
-///   nothing else owns, and `close` closes only the descriptor it is given.
+///   `dup_cloexec`, `pidfd_open`, `socket`, `socketpair`, `accept4`, `recv_fds`, `shm_open`,
+///   `phc_open`) is a descriptor nothing else owns, and `close` closes only the descriptor it is
+///   given.
 /// - **True facts:** `fstat` and `fstatfs` describe the descriptor they are given (a region is
 ///   mapped at `fstat`'s size; a hugetlbfs file's page is `fstatfs`'s block size), `ftruncate`
 ///   sets the size it is given, and `default_huge_page` is the size a `MAP_HUGETLB` mapping is
 ///   made in.
+/// - **Lookups:** `gai_cancel` answering `Ok(true)` cancelled the lookup, so glibc holds no
+///   pointer into it. No other answer of the resolver rows is trusted: a lookup is freed once
+///   glibc's own status says it has ended, whatever `getaddrinfo_a` or `gai_suspend` answered.
+/// - **A clock:** `phc_open` answering `Ok` names a PTP hardware clock, whose `PTP_SYS_OFFSET`
+///   requests write only the structure they are given.
 /// - **As Linux:** `clone_vm` and `waitpid_wall` behave as Linux's.
 ///
 /// An implementation that forwards each call to [`Linux`] (or to the method's default), and

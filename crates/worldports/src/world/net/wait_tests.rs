@@ -1,0 +1,67 @@
+//! The provided `_by` forms end at their deadline on a socket that stays ready while its look
+//! finds nothing: they read the deadline themselves, never trusting `poll_by` alone.
+
+use core::{
+    sync::atomic::{AtomicU64, Ordering},
+    time::Duration,
+};
+use std::{io, sync::Arc};
+
+use super::{Interest, Net, Readiness};
+use crate::{AsDescriptor, AsSocket, Descriptors, LibraryFd, Never, Timestamp};
+
+/// A network whose every socket is always readable and never has a message, and whose clock
+/// moves 1 ms each time it is read.
+#[derive(Clone, Debug, Default)]
+struct StaysReady {
+    now: Arc<AtomicU64>,
+    polls: Arc<AtomicU64>,
+}
+
+/// The one socket of [`StaysReady`].
+struct Sock;
+
+impl Descriptors for StaysReady {
+    type Descriptor<'a> = ();
+    fn library_descriptor(_: &LibraryFd<'_>) {}
+}
+
+impl AsDescriptor<StaysReady> for Sock {
+    fn as_descriptor(&self) {}
+}
+
+impl AsSocket<StaysReady> for Sock {}
+
+impl Net for StaysReady {
+    type TcpStream = Never;
+    type TcpListener = Never;
+    type UdpSocket = Never;
+    type UnixStream = Never;
+    type UnixStreamListener = Never;
+    type UnixSeqpacket = Never;
+    type UnixSeqpacketListener = Never;
+    type ReceivedFd = Never;
+    type ReceivedSocket = Never;
+    type Phc = Never;
+
+    fn now(&self) -> Timestamp {
+        Timestamp::from_nanos(self.now.fetch_add(1_000_000, Ordering::Relaxed))
+    }
+
+    fn recv(&self, _: &(impl AsSocket<Self> + ?Sized), _: &mut [u8]) -> io::Result<Option<usize>> {
+        Ok(None)
+    }
+
+    fn poll_by(&self, _: &(impl AsSocket<Self> + ?Sized), interest: Interest, _: Timestamp) -> io::Result<Option<Readiness>> {
+        assert!(self.polls.fetch_add(1, Ordering::Relaxed) < 10_000, "the loop never read its deadline");
+        Ok(Some(Readiness::from_bits_truncate(interest.bits())))
+    }
+}
+
+#[test]
+fn a_wait_on_a_socket_that_stays_ready_ends_at_its_deadline() {
+    let net = StaysReady::default();
+    let deadline = Timestamp::ZERO + Duration::from_millis(10);
+    assert_eq!(net.recv_by(&Sock, &mut [0; 8], deadline).expect("no error"), None);
+    assert!(net.polls.load(Ordering::Relaxed) <= 10, "one look per clock reading before the deadline");
+}

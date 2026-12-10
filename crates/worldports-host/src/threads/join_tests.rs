@@ -2,7 +2,7 @@
 //! during the wait, the pidfd of a detached thread, the leak reports, a kernel out of
 //! descriptors, and a forked child.
 
-use core::{ffi::c_void, ptr, time::Duration};
+use core::{ffi::c_void, mem, ptr, time::Duration};
 use std::{
     format, fs, io,
     os::fd::OwnedFd,
@@ -67,7 +67,7 @@ extern "C" fn on_signal(_: libc::c_int) {}
 #[cfg_attr(miri, ignore = "real threads, pidfds and signals")]
 fn a_signal_during_join_by_waits_on_to_the_same_deadline() {
     // SAFETY: an all-zero `sigaction` is a valid value of the C struct.
-    let mut sa: libc::sigaction = unsafe { core::mem::zeroed() };
+    let mut sa: libc::sigaction = unsafe { mem::zeroed() };
     sa.sa_sigaction = on_signal as *const () as usize;
     sa.sa_flags = libc::SA_RESTART;
     // SAFETY: `sa` is live for the call; its handler is an `extern "C" fn` that does nothing.
@@ -198,7 +198,7 @@ fn a_forked_child_cannot_join_its_parents_thread() {
             Err(e) if e.get_ref().is_some_and(|inner| inner.is::<Forked>()) => 0,
             _ => 1,
         };
-        core::mem::forget(h);
+        mem::forget(h);
         // SAFETY: ends the child without running the parent's exit handlers.
         unsafe { libc::_exit(code) };
     }

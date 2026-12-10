@@ -130,7 +130,7 @@ fn names_resolve_and_free_their_lookups() {
     assert_eq!(unknown, Err(io::ErrorKind::NotFound));
     let started = Instant::now();
     while Host.net().stats().resolve_leaks != 0 {
-        assert!(started.elapsed() < Duration::from_secs(2), "a lookup's notification never ran");
+        assert!(started.elapsed() < Duration::from_secs(2), "an ended lookup was never freed");
         thread::yield_now();
     }
 }

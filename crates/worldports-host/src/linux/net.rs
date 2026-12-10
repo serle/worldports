@@ -34,7 +34,7 @@ pub(crate) use self::opts::{SO_DOMAIN, setsockopt};
 pub(crate) use self::phc::{phc_gettime, phc_offset, phc_open};
 pub(crate) use self::rdma::{rdma_dev_get, rdma_sys_get};
 pub use self::resolve::NameLookup;
-pub(crate) use self::resolve::{leaks as resolve_leaks, let_go, release};
+pub(crate) use self::resolve::{free, leaks as resolve_leaks, let_go, may_start};
 use super::os::{check, owned};
 use worldports::{NetAddr, Shutdown, SocketDomain, SocketKind};
 
@@ -194,7 +194,8 @@ impl RawAddr {
 }
 
 /// A Unix address of `bytes` and its length: a path, or with `hidden` a name in the abstract
-/// namespace (after a NUL).
+/// namespace (after a NUL). A path with a NUL byte is refused: the kernel would read it as the
+/// path before the NUL.
 fn unix(bytes: &[u8], hidden: bool) -> io::Result<(libc::sockaddr_un, usize)> {
     // SAFETY: an all-zero `sockaddr_un` is valid: plain integers.
     let mut sun: libc::sockaddr_un = unsafe { mem::zeroed() };
@@ -202,6 +203,9 @@ fn unix(bytes: &[u8], hidden: bool) -> io::Result<(libc::sockaddr_un, usize)> {
     // A path keeps a NUL after it; an abstract name has one before it.
     if start + bytes.len() + usize::from(!hidden) > sun.sun_path.len() {
         return Err(io::Error::from_raw_os_error(libc::ENAMETOOLONG));
+    }
+    if !hidden && bytes.contains(&0) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "a Unix socket path with a NUL byte"));
     }
     sun.sun_family = family(libc::AF_UNIX);
     for (d, s) in sun.sun_path[start..].iter_mut().zip(bytes) {

@@ -6,6 +6,7 @@
 use std::{
     env, fs as std_fs,
     io::{self, ErrorKind, IoSlice},
+    os::fd::OwnedFd,
     process,
     sync::{
         Arc,
@@ -15,9 +16,9 @@ use std::{
 };
 
 use worldports::{
-    BelowFloor, Clock, Descriptors, DeviceFloor, FallocateFlags, Fs, KernelFeature, KernelVersion, LibraryFd, Never, OpenOptions, Reach, RwFlags, Scheduled, Threads, World, reaches_real_device,
+    BelowFloor, Clock, Descriptors, DeviceFloor, FallocateFlags, Fs, KernelFeature, KernelVersion, LibraryFd, Never, OpenOptions, Reach, RwFlags, Scheduled, Threads, Tid, World, reaches_real_device,
 };
-use worldports_host::{DeviceLinux, Host, Kernel, RawCall, SiteObserver, SystemClock, foreign_part, parts};
+use worldports_host::{DeviceLinux, Host, Kernel, Linux, RawCall, SiteObserver, SystemClock, foreign_part, parts};
 
 use crate::mixed::MixFs;
 
@@ -48,6 +49,42 @@ unsafe impl Kernel for Copying {
     fn admits_real(&self, _: RawCall) -> bool {
         true
     }
+}
+
+/// The calls for a thread's pidfd a [`FloorCounting`] kernel saw.
+static THREAD_PIDFDS: AtomicU32 = AtomicU32::new(0);
+
+/// The BlueField floor's kernel, counting its calls for a thread's pidfd: the floor has none, so
+/// a spawn makes none.
+#[derive(Clone, Copy, Debug, Default)]
+struct FloorCounting;
+
+impl SiteObserver for FloorCounting {}
+
+// SAFETY: every call is the real one; only the floor differs, and a pidfd call is counted first.
+unsafe impl Kernel for FloorCounting {
+    const REACH: Reach = Reach::REAL;
+    fn admits_real(&self, _: RawCall) -> bool {
+        true
+    }
+    fn floor(&self) -> KernelVersion {
+        DeviceFloor::BLUEFIELD.version
+    }
+    fn pidfd_open_thread(&self, tid: Tid) -> io::Result<OwnedFd> {
+        THREAD_PIDFDS.fetch_add(1, Ordering::Relaxed);
+        Linux.pidfd_open_thread(tid)
+    }
+}
+
+/// On a floor without thread pidfds, a spawn asks for none and its join takes the no-pidfd path.
+#[test]
+#[cfg_attr(miri, ignore = "real threads")]
+fn a_spawn_below_the_thread_pidfd_floor_opens_no_pidfd() {
+    let w = Host::with_kernel(FloorCounting);
+    let mut h = w.threads().spawn("spx-floor", || {}).expect("spawn");
+    let joined = w.threads().join_by(&mut h, SystemClock.now() + Duration::from_secs(5)).expect("no error").expect("in time");
+    assert!(joined.is_ok());
+    assert_eq!(THREAD_PIDFDS.load(Ordering::Relaxed), 0, "no thread pidfd below the floor");
 }
 
 /// A files part that returns another part's claim in safe code.

@@ -6,10 +6,10 @@ use core::{array, ffi::c_int, iter, mem, ptr};
 use std::{
     io::{self, IoSlice, IoSliceMut},
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
-    os::fd::{AsRawFd, BorrowedFd},
+    os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
 };
 
-use super::{Plain, RawAddr, count, opts::is_v6};
+use super::{Plain, RawAddr, count, getsockopt, opts::is_v6};
 use worldports::{Ecn, NetAddr, PhcTime, RecvMeta, RecvMsg, SendMsg, TxStamp, WallTime};
 
 /// The most messages one batch call carries; the count it answers says how many went.
@@ -264,10 +264,26 @@ impl Incoming {
                     meta.software_stamp = wall(software);
                     meta.hardware_stamp = phc(hardware);
                 }
+                (libc::SOL_SOCKET, libc::SCM_RIGHTS) => close_rights(data),
                 _ => {}
             }
         }
         meta
+    }
+}
+
+/// Closes the descriptors a peer attached to a message that has no place for them: the kernel
+/// installed them in this process on receipt, close-on-exec (`MSG_CMSG_CLOEXEC`), and nothing
+/// else owns them.
+fn close_rights(data: &[u8]) {
+    let (numbers, _) = data.as_chunks::<{ size_of::<c_int>() }>();
+    for number in numbers {
+        let fd = c_int::from_ne_bytes(*number);
+        if fd >= 0 {
+            // SAFETY: an `SCM_RIGHTS` entry is a descriptor the kernel just installed for this
+            // receive, owned by no one else.
+            drop(unsafe { OwnedFd::from_raw_fd(fd) });
+        }
     }
 }
 
@@ -294,7 +310,7 @@ pub(crate) fn recvmsg(fd: BorrowedFd<'_>, msg: &mut RecvMsg<'_>) -> io::Result<u
     let mut h = room.header(&mut iov);
     // SAFETY: `h` names live, writable buffers (`iov` over `msg.buf`, `room`'s address and
     // control) of the lengths it states.
-    let n = count(unsafe { libc::recvmsg(fd.as_raw_fd(), &raw mut h, libc::MSG_DONTWAIT) })?;
+    let n = count(unsafe { libc::recvmsg(fd.as_raw_fd(), &raw mut h, libc::MSG_DONTWAIT | libc::MSG_CMSG_CLOEXEC) })?;
     msg.meta = room.meta(&h, n);
     Ok(n)
 }
@@ -339,7 +355,7 @@ pub(crate) fn recvmmsg(fd: BorrowedFd<'_>, msgs: &mut [RecvMsg<'_>]) -> io::Resu
     let n = u32::try_from(used).expect("invariant: at most `BATCH` messages");
     // SAFETY: the first `n` headers name live, writable buffers of the lengths they state; no
     // timeout pointer.
-    let got = unsafe { libc::recvmmsg(fd.as_raw_fd(), hs.as_mut_ptr(), n, libc::MSG_DONTWAIT, ptr::null_mut()) };
+    let got = unsafe { libc::recvmmsg(fd.as_raw_fd(), hs.as_mut_ptr(), n, libc::MSG_DONTWAIT | libc::MSG_CMSG_CLOEXEC, ptr::null_mut()) };
     let got = usize::try_from(got).map_err(|_| io::Error::last_os_error())?.min(used);
     for (i, msg) in msgs.iter_mut().take(got).enumerate() {
         let len = usize::try_from(hs[i].msg_len).unwrap_or(usize::MAX);
@@ -350,13 +366,28 @@ pub(crate) fn recvmmsg(fd: BorrowedFd<'_>, msgs: &mut [RecvMsg<'_>]) -> io::Resu
 
 /// `recvmsg(2)` with `MSG_ERRQUEUE` on `fd`: the next transmit stamp, its send's number with
 /// `OPT_ID`.
+///
+/// An entry that is not a stamp (an ICMP error, with `IP_RECVERR` on) answers its error, and a
+/// socket of a family with no error queue (a Unix socket) `InvalidInput`. With the queue empty, a pending socket error answers that error, read and cleared as `SO_ERROR`
+/// reads it, so a wait for a stamp ends on a socket whose error would keep it ready.
 pub(crate) fn recv_errqueue(fd: BorrowedFd<'_>) -> io::Result<TxStamp> {
+    // A family with no error queue reads `MSG_ERRQUEUE` as an ordinary receive, and would take
+    // the next datagram.
+    let mut domain = [0u8; size_of::<c_int>()];
+    getsockopt(fd, libc::SOL_SOCKET, libc::SO_DOMAIN, &mut domain)?;
+    if !matches!(c_int::from_ne_bytes(domain), libc::AF_INET | libc::AF_INET6 | libc::AF_PACKET) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "only an IP or packet socket has an error queue"));
+    }
     let mut room = Incoming::new();
     let mut packet = [0u8; 64];
     let mut iov = IoSliceMut::new(&mut packet);
     let mut h = room.header(&mut iov);
     // SAFETY: `h` names live, writable buffers of the lengths it states.
-    count(unsafe { libc::recvmsg(fd.as_raw_fd(), &raw mut h, libc::MSG_ERRQUEUE | libc::MSG_DONTWAIT) })?;
+    match count(unsafe { libc::recvmsg(fd.as_raw_fd(), &raw mut h, libc::MSG_ERRQUEUE | libc::MSG_DONTWAIT | libc::MSG_CMSG_CLOEXEC) }) {
+        Ok(_) => {}
+        Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Err(socket_error(fd)?.unwrap_or(e)),
+        Err(e) => return Err(e),
+    }
     let mut stamp = TxStamp::default();
     for (level, kind, data) in messages(&room.control, h.msg_controllen) {
         match (level, kind) {
@@ -367,14 +398,28 @@ pub(crate) fn recv_errqueue(fd: BorrowedFd<'_>) -> io::Result<TxStamp> {
             }
             (libc::IPPROTO_IP, IP_RECVERR) | (libc::IPPROTO_IPV6, IPV6_RECVERR) => {
                 let err: libc::sock_extended_err = read(data);
-                if err.ee_origin == libc::SO_EE_ORIGIN_TIMESTAMPING {
-                    stamp.id = Some(err.ee_data);
+                if err.ee_origin != libc::SO_EE_ORIGIN_TIMESTAMPING {
+                    let errno = c_int::try_from(err.ee_errno).unwrap_or(libc::EIO);
+                    return Err(io::Error::from_raw_os_error(errno));
                 }
+                stamp.id = Some(err.ee_data);
             }
+            (libc::SOL_SOCKET, libc::SCM_RIGHTS) => close_rights(data),
             _ => {}
         }
     }
     Ok(stamp)
+}
+
+/// `getsockopt(SO_ERROR)`, which reads and clears the socket's pending error: `None` when there
+/// is none.
+fn socket_error(fd: BorrowedFd<'_>) -> io::Result<Option<io::Error>> {
+    let mut value = [0u8; size_of::<c_int>()];
+    getsockopt(fd, libc::SOL_SOCKET, libc::SO_ERROR, &mut value)?;
+    Ok(match c_int::from_ne_bytes(value) {
+        0 => None,
+        errno => Some(io::Error::from_raw_os_error(errno)),
+    })
 }
 
 #[cfg(test)]

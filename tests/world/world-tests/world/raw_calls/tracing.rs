@@ -506,7 +506,7 @@ unsafe impl Kernel for Tracing {
         self.fault(RawCall::GetaddrinfoA)?;
         Linux.getaddrinfo_a(lookup)
     }
-    fn gai_suspend(&self, lookup: &NameLookup, timeout: Duration) -> io::Result<bool> {
+    fn gai_suspend(&self, lookup: &NameLookup, timeout: Duration) -> io::Result<()> {
         self.saw(RawCall::GaiSuspend);
         self.fault(RawCall::GaiSuspend)?;
         Linux.gai_suspend(lookup, timeout)

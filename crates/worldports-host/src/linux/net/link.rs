@@ -1,7 +1,7 @@
 //! The interface reads: `getifaddrs(3)`, `if_nametoindex(3)`, and `RTM_GETLINK` with the link's
 //! speed.
 
-use core::{ffi::CStr, ptr};
+use core::{ffi::CStr, mem::offset_of, ptr, slice};
 use std::{
     ffi::CString,
     io,
@@ -17,6 +17,8 @@ use worldports::{Interface, InterfaceAddr, Link, OperState};
 
 /// `RTM_GETLINK`.
 const RTM_GETLINK: u16 = 18;
+/// The bytes of link address glibc's `getifaddrs` keeps (its `sockaddr_ll_max`).
+const SLL_ADDR_MAX: usize = 24;
 /// `IFLA_ADDRESS`.
 const IFLA_ADDRESS: u16 = 1;
 /// `IFLA_IFNAME`.
@@ -94,7 +96,13 @@ pub(crate) fn getifaddrs() -> io::Result<Vec<Interface>> {
                 // SAFETY: as above.
                 let ll = unsafe { ptr::read_unaligned(entry.ifa_addr.cast::<libc::sockaddr_ll>()) };
                 interface.index = u32::try_from(ll.sll_ifindex).unwrap_or_default();
-                interface.hw_addr = ll.sll_addr[..usize::from(ll.sll_halen).min(8)].to_vec();
+                let len = usize::from(ll.sll_halen).min(SLL_ADDR_MAX);
+                // SAFETY: glibc allocates each link address as its `sockaddr_ll_max`, whose
+                // address field, at `sockaddr_ll`'s offset, holds `SLL_ADDR_MAX` bytes (past
+                // `sockaddr_ll`'s 8): the offset is within the allocation.
+                let at = unsafe { entry.ifa_addr.cast::<u8>().add(offset_of!(libc::sockaddr_ll, sll_addr)) };
+                // SAFETY: as above: `len` bytes from `at` are glibc's, live while the list is.
+                interface.hw_addr = unsafe { slice::from_raw_parts(at, len) }.to_vec();
             }
             libc::AF_INET => {
                 // SAFETY: as above.

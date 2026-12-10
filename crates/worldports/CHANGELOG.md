@@ -175,10 +175,16 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   `LibcReceivedSocket` and `LibcPhc`. Every byte call passes `MSG_DONTWAIT`, so a blocking library socket
   never waits; every send passes `MSG_NOSIGNAL`.
 - The `Kernel` rows `sendmsg`, `recvmsg`, `sendmmsg`, `recvmmsg` (32 messages a call),
-  `recv_errqueue`, and the C library's `getaddrinfo_a`, `gai_suspend` and `gai_cancel` over
-  `NameLookup`, a lookup's block that glibc's notification and the caller each own a share of.
-  `NetStats::resolve_leaks` counts the blocks whose notification glibc never ran; in a child
-  forked from a process that has looked a name up, `resolve_by` answers `Forked`.
+  `recv_errqueue`, and the C library's `getaddrinfo_a` (with no notification), `gai_suspend` and
+  `gai_cancel` over `NameLookup`, a lookup's block, freed once glibc's own status says the lookup
+  has ended or `gai_cancel` answers that it cancelled it. A lookup abandoned at its deadline is
+  freed by a later `resolve_by` or `stats` that finds it ended; `NetStats::resolve_leaks` counts
+  those still running. In a child forked from a process that has looked a name up, `resolve_by`
+  answers `Forked`. `recvmsg` and `recvmmsg` pass `MSG_CMSG_CLOEXEC`, and close the descriptors
+  a peer attached that they do not hand back. `recv_errqueue` answers an ICMP entry's error, a
+  pending socket error once the queue is empty, and `InvalidInput` on a socket with no error
+  queue. `Net::now` reads the part's clock, which every provided `_by` form checks its deadline
+  against on each pass.
 - `LibcPoller` over `epoll`, its fork guard taken when made: in a forked child its drop leaves
   the descriptor open. The `Kernel` rows `epoll_create1` and `epoll_ctl` (with `EpollCtl`); the
   waits use `epoll_pwait2` outside the trait, each asking `admits_real(RawCall::EpollWait)` first.

@@ -165,9 +165,14 @@ impl<K: Kernel> Fs for StdFs<K> {
     #[track_caller]
     fn read_at_with(&self, file: &fs::File, bufs: &mut [IoSliceMut<'_>], at: u64, flags: RwFlags) -> io::Result<Option<usize>> {
         let n = bufs.len();
-        self.typed::<fs_calls::ReadAtWith, _>(&|f| write!(f, "{n} buffers at {at}, {flags:?}"), |k| match k.preadv2(file.as_fd(), bufs, Some(at), flags) {
-            Err(e) if flags.contains(RwFlags::NOWAIT) && e.kind() == io::ErrorKind::WouldBlock => Ok(None),
-            answer => answer.map(Some),
+        self.typed::<fs_calls::ReadAtWith, _>(&|f| write!(f, "{n} buffers at {at}, {flags:?}"), |k| {
+            if !RwFlags::NOWAIT.contains(flags) {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, "a read takes only `NOWAIT`"));
+            }
+            match k.preadv2(file.as_fd(), bufs, Some(at), flags) {
+                Err(e) if flags.contains(RwFlags::NOWAIT) && e.kind() == io::ErrorKind::WouldBlock => Ok(None),
+                answer => answer.map(Some),
+            }
         })
     }
     #[inline]
@@ -175,6 +180,11 @@ impl<K: Kernel> Fs for StdFs<K> {
     fn write_at_with(&self, file: &fs::File, bufs: &[IoSlice<'_>], at: u64, flags: RwFlags) -> io::Result<usize> {
         let n = bufs.len();
         self.typed::<fs_calls::WriteAtWith, _>(&|f| write!(f, "{n} buffers at {at}, {flags:?}"), |k| {
+            // `NOWAIT` would answer a write that must wait as an error, and `RWF_APPEND` would
+            // write at the end, not at `at`.
+            if !(RwFlags::DSYNC | RwFlags::ATOMIC).contains(flags) {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, "a write takes only `DSYNC` and `ATOMIC`"));
+            }
             if flags.contains(RwFlags::ATOMIC) {
                 kernel::has(k, KernelFeature::AtomicWrite)?;
             }

@@ -6,6 +6,8 @@
 mod fact_calls;
 mod facts;
 mod values;
+#[cfg(test)]
+mod wait_tests;
 
 use core::{fmt, marker::PhantomData};
 use std::{io, net::SocketAddr, path::Path, vec::Vec};
@@ -330,7 +332,12 @@ pub trait Net: Descriptors + Clone + Send + Sync + Sized + 'static {
     /// none.
     ///
     /// # Errors
-    /// As `recvmsg(2)` with `MSG_ERRQUEUE`.
+    /// As `recvmsg(2)` with `MSG_ERRQUEUE`; `InvalidInput` for a socket with no error queue (a
+    /// Unix socket). An entry that is not a stamp (an ICMP error, with `IP_RECVERR` on) answers
+    /// its error. With the queue empty, a pending socket error (a
+    /// connected UDP socket's peer refused) answers that error and clears it, as `SO_ERROR`
+    /// does, so [`Net::recv_errqueue_by`] ends on it instead of waiting on a socket the error
+    /// keeps ready.
     fn recv_errqueue(&self, s: &(impl AsSocket<Self> + ?Sized)) -> io::Result<Option<TxStamp>> {
         let _ = s;
         Err(unsupported())
@@ -399,6 +406,11 @@ pub trait Net: Descriptors + Clone + Send + Sync + Sized + 'static {
         let _ = (s, interest);
         Err(unsupported())
     }
+
+    /// Returns the time on the clock this part reads its deadlines on. Every provided `_by` form
+    /// reads it on each pass of its loop, so a socket that stays ready while its look finds
+    /// nothing (a pending error) never holds the call past its deadline.
+    fn now(&self) -> Timestamp;
 
     /// Waits until the socket is ready for `interest`, or the deadline: `Ok(None)` at the
     /// deadline.
@@ -564,13 +576,14 @@ pub trait Net: Descriptors + Clone + Send + Sync + Sized + 'static {
 }
 
 /// Repeats `look` until it answers `Some`, waiting for `s` to be ready for `interest` between
-/// looks: `Ok(None)` once the wait reaches `deadline`.
+/// looks: `Ok(None)` once `deadline` has passed on the part's clock, read on every pass, or once
+/// the wait reaches it.
 fn wait_for<N: Net, T>(net: &N, s: &(impl AsSocket<N> + ?Sized), interest: Interest, deadline: Timestamp, mut look: impl FnMut() -> io::Result<Option<T>>) -> io::Result<Option<T>> {
     loop {
         if let Some(answer) = look()? {
             return Ok(Some(answer));
         }
-        if net.poll_by(s, interest, deadline)?.is_none() {
+        if net.now() >= deadline || net.poll_by(s, interest, deadline)?.is_none() {
             return Ok(None);
         }
     }

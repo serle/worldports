@@ -524,6 +524,7 @@ pub fn worldports::prelude::Net::ethtool_ts_info(&self, &str) -> core::io::error
 pub fn worldports::prelude::Net::if_nametoindex(&self, &str) -> core::io::error::Result<u32>
 pub fn worldports::prelude::Net::interfaces(&self) -> core::io::error::Result<alloc::vec::Vec<worldports::Interface>>
 pub fn worldports::prelude::Net::local_addr(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
+pub fn worldports::prelude::Net::now(&self) -> worldports::Timestamp
 pub fn worldports::prelude::Net::peer_addr(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
 pub fn worldports::prelude::Net::phc_gettime(&self, &Self::Phc) -> core::io::error::Result<worldports::PhcTime>
 pub fn worldports::prelude::Net::phc_offset(&self, &Self::Phc, u8) -> core::io::error::Result<worldports::PhcOffset>
@@ -602,6 +603,7 @@ pub fn worldports::NoNet::ethtool_ts_info(&self, &str) -> core::io::error::Resul
 pub fn worldports::NoNet::if_nametoindex(&self, &str) -> core::io::error::Result<u32>
 pub fn worldports::NoNet::interfaces(&self) -> core::io::error::Result<alloc::vec::Vec<worldports::Interface>>
 pub fn worldports::NoNet::local_addr(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
+pub fn worldports::NoNet::now(&self) -> worldports::Timestamp
 pub fn worldports::NoNet::peer_addr(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
 pub fn worldports::NoNet::phc_gettime(&self, &Self::Phc) -> core::io::error::Result<worldports::PhcTime>
 pub fn worldports::NoNet::phc_offset(&self, &Self::Phc, u8) -> core::io::error::Result<worldports::PhcOffset>
@@ -3682,6 +3684,7 @@ pub fn worldports::NoNet::ethtool_ts_info(&self, &str) -> core::io::error::Resul
 pub fn worldports::NoNet::if_nametoindex(&self, &str) -> core::io::error::Result<u32>
 pub fn worldports::NoNet::interfaces(&self) -> core::io::error::Result<alloc::vec::Vec<worldports::Interface>>
 pub fn worldports::NoNet::local_addr(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
+pub fn worldports::NoNet::now(&self) -> worldports::Timestamp
 pub fn worldports::NoNet::peer_addr(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
 pub fn worldports::NoNet::phc_gettime(&self, &Self::Phc) -> core::io::error::Result<worldports::PhcTime>
 pub fn worldports::NoNet::phc_offset(&self, &Self::Phc, u8) -> core::io::error::Result<worldports::PhcOffset>
@@ -5716,6 +5719,7 @@ pub fn worldports::Net::ethtool_ts_info(&self, &str) -> core::io::error::Result<
 pub fn worldports::Net::if_nametoindex(&self, &str) -> core::io::error::Result<u32>
 pub fn worldports::Net::interfaces(&self) -> core::io::error::Result<alloc::vec::Vec<worldports::Interface>>
 pub fn worldports::Net::local_addr(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
+pub fn worldports::Net::now(&self) -> worldports::Timestamp
 pub fn worldports::Net::peer_addr(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
 pub fn worldports::Net::phc_gettime(&self, &Self::Phc) -> core::io::error::Result<worldports::PhcTime>
 pub fn worldports::Net::phc_offset(&self, &Self::Phc, u8) -> core::io::error::Result<worldports::PhcOffset>
@@ -5794,6 +5798,7 @@ pub fn worldports::NoNet::ethtool_ts_info(&self, &str) -> core::io::error::Resul
 pub fn worldports::NoNet::if_nametoindex(&self, &str) -> core::io::error::Result<u32>
 pub fn worldports::NoNet::interfaces(&self) -> core::io::error::Result<alloc::vec::Vec<worldports::Interface>>
 pub fn worldports::NoNet::local_addr(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
+pub fn worldports::NoNet::now(&self) -> worldports::Timestamp
 pub fn worldports::NoNet::peer_addr(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
 pub fn worldports::NoNet::phc_gettime(&self, &Self::Phc) -> core::io::error::Result<worldports::PhcTime>
 pub fn worldports::NoNet::phc_offset(&self, &Self::Phc, u8) -> core::io::error::Result<worldports::PhcOffset>

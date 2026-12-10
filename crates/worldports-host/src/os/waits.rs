@@ -12,7 +12,7 @@ use std::{
 use super::LibcOs;
 use crate::{
     Kernel,
-    kernel::{RawCall, refused, refused_sure},
+    kernel::{RawCall, refused, refused_sure, timespec},
     linux::os as raw,
 };
 use worldports::{Clock, Interest, PollEntry, Readiness, Timestamp, WaitEnd};
@@ -64,12 +64,17 @@ fn readiness_of(revents: i16) -> Readiness {
 impl<C: Clock, K: Kernel> LibcOs<C, K> {
     /// The relative timeout to `deadline` on this part's clock: zero once it has passed.
     pub(super) fn timeout_to(&self, deadline: Timestamp) -> libc::timespec {
-        crate::kernel::timespec(deadline - self.clock.now())
+        timespec(deadline - self.clock.now())
     }
 
     /// The time left to `deadline` on this part's clock: zero once it has passed.
     pub(crate) fn left(&self, deadline: Timestamp) -> Duration {
         deadline - self.clock.now()
+    }
+
+    /// The time on this part's clock.
+    pub(crate) fn now(&self) -> Timestamp {
+        self.clock.now()
     }
 
     /// Whether `deadline` has passed on this part's clock.
@@ -174,7 +179,7 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
     pub(crate) fn pause(&self, deadline: Timestamp, step: Duration) -> io::Result<()> {
         self.admit_wait(RawCall::Ppoll)?;
         let left = deadline - self.clock.now();
-        let timeout = crate::kernel::timespec(left.min(step));
+        let timeout = timespec(left.min(step));
         match raw::poll(&mut [], Some(&timeout)) {
             Ok(_) => Ok(()),
             Err(e) if e.kind() == io::ErrorKind::Interrupted => Ok(()),
