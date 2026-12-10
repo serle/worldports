@@ -13,31 +13,32 @@ use std::{
     thread,
 };
 
-use worldports::{Clock, ClockJoin, Spawn, Timestamp};
+use worldports::{Clock, ClockJoin, Spawn, Timestamp, WallTime};
 
 /// A clock a test moves by hand, never by reading the wall: composed into a world with
 /// `parts! { clock: .. }`.
 ///
 /// `now` reads a shared instant; [`advance`](Self::advance) and
-/// [`advance_to`](Self::advance_to) move it forward and wake every `block_until` and
-/// `sleep_until` whose deadline has passed. Clones share one timeline, so the clone the program
-/// holds and the test's own agree.
+/// [`advance_to`](Self::advance_to) move it forward and wake every `sleep_by` and
+/// `sleep_by_async` whose deadline has passed. Clones share one timeline, so the clone the
+/// program holds and the test's own agree. Never advanced, it is the clock that does nothing.
 ///
 /// ```
 /// use std::time::Duration;
 ///
-/// use worldports::prelude::*;
+/// use worldports::{Timestamp, prelude::*};
 /// use worldports_host::ManualClock;
 ///
 /// let clock = ManualClock::at("2026-12-09T14:30:00Z");
 /// let program = clock.clone();
 /// clock.advance(Duration::from_secs(90));
-/// assert_eq!(program.now().to_string(), "2026-12-09T14:31:30Z");
+/// assert_eq!(program.now(), Timestamp::ZERO + Duration::from_secs(90));
+/// assert_eq!(clock.wall_anchor().to_string(), "2026-12-09T14:30:00.000000000Z");
 /// ```
 ///
 /// **It does not track threads.** An advance does not wait for a worker to reach its next
 /// wait. If a test advances by one second while a spawned worker has not yet reached its
-/// `block_until(now + 500 ms)`, the worker registers its deadline after the advance and waits
+/// `sleep_by(now + 500 ms)`, the worker registers its deadline after the advance and waits
 /// for the next one. A test that needs "advance, then wait until every thread has parked or
 /// finished" needs a clock that counts its threads, which a simulator provides by implementing
 /// [`Clock`] itself.
@@ -51,33 +52,48 @@ struct Shared {
 
 struct State {
     now: Timestamp,
+    /// The calendar time the test set the clock's anchor to.
+    wall: WallTime,
     next_id: u64,
-    /// The pending `sleep_until` futures: their deadline and latest waker, by registration id.
+    /// The pending `sleep_by_async` futures: their deadline and latest waker, by registration id.
     sleepers: BTreeMap<u64, (Timestamp, Waker)>,
 }
 
 impl ManualClock {
-    /// Returns a clock reading `rfc3339`, such as `"2026-12-09T14:30:00Z"`.
+    /// Returns a clock at its anchor, [`Timestamp::ZERO`], whose anchor is the calendar time
+    /// `rfc3339` (`"2026-12-09T14:30:00Z"`): the start a test's wall model reads from
+    /// [`wall_anchor`](Self::wall_anchor).
     ///
     /// # Panics
     ///
-    /// When the text is not an RFC 3339 instant [`Timestamp::parse_rfc3339`] reads; a test's
-    /// literal is a fixed string, so a typo is reported where it is written.
+    /// When the text is not an RFC 3339 time [`WallTime::parse_rfc3339`] reads; a test's literal
+    /// is a fixed string, so a typo is reported where it is written.
     #[must_use]
     #[track_caller]
     pub fn at(rfc3339: &str) -> Self {
-        match Timestamp::parse_rfc3339(rfc3339) {
-            Ok(t) => Self::starting(t),
+        match WallTime::parse_rfc3339(rfc3339) {
+            Ok(wall) => Self::new(Timestamp::ZERO, wall),
             Err(e) => panic!("ManualClock::at({rfc3339:?}): {e}"),
         }
     }
 
-    /// Returns a clock reading `t`.
+    /// Returns a clock reading `t`, whose anchor is the Unix epoch.
     #[must_use]
     pub fn starting(t: Timestamp) -> Self {
+        Self::new(t, WallTime::EPOCH)
+    }
+
+    /// Returns the calendar time of the clock's anchor, as [`at`](Self::at) set it.
+    #[must_use]
+    pub fn wall_anchor(&self) -> WallTime {
+        self.lock().wall
+    }
+
+    fn new(t: Timestamp, wall: WallTime) -> Self {
         Self(Arc::new(Shared {
             state: Mutex::new(State {
                 now: t,
+                wall,
                 next_id: 0,
                 sleepers: BTreeMap::new(),
             }),
@@ -89,14 +105,15 @@ impl ManualClock {
     ///
     /// # Panics
     ///
-    /// When the clock would pass the year 2554, the last instant a [`Timestamp`] holds.
+    /// When the clock would pass 584 years after its anchor, the last instant a [`Timestamp`]
+    /// holds.
     #[track_caller]
     pub fn advance(&self, d: Duration) {
         let state = self.lock();
         let to = state
             .now
             .checked_add(d)
-            .unwrap_or_else(|| panic!("ManualClock::advance({d:?}) from {} passes the year 2554", state.now));
+            .unwrap_or_else(|| panic!("ManualClock::advance({d:?}) from {} passes the last instant a Timestamp holds", state.now));
         self.move_to(state, to);
     }
 
@@ -138,14 +155,18 @@ impl Clock for ManualClock {
         self.lock().now
     }
 
-    fn sleep_until(&self, t: Timestamp) -> impl Future<Output = ()> + Send + use<> {
-        Sleep { clock: self.clone(), at: t, id: None }
+    fn sleep_by(&self, deadline: Timestamp) {
+        let mut state = self.lock();
+        while state.now < deadline {
+            state = self.0.moved.wait(state).unwrap_or_else(PoisonError::into_inner);
+        }
     }
 
-    fn block_until(&self, t: Timestamp) {
-        let mut state = self.lock();
-        while state.now < t {
-            state = self.0.moved.wait(state).unwrap_or_else(PoisonError::into_inner);
+    fn sleep_by_async(&self, deadline: Timestamp) -> impl Future<Output = ()> + Send + use<> {
+        Sleep {
+            clock: self.clone(),
+            at: deadline,
+            id: None,
         }
     }
 }

@@ -15,7 +15,7 @@ use crate::{DlLoader, Kernel, LibcOs, Linux, Live, PosixShm, ProcessClock, StdEn
 ///
 /// Most of its calls are the `std` call itself, inlined: `read`, `read_to_string`, `write`,
 /// `create_dir_all`, `remove_file`, `rename`, `var_os`, `vars`, `temp_dir`, `now` and
-/// `block_until`. For those, a program generic over `W: World` compiles on `Host` to the code it
+/// `sleep_by`. For those, a program generic over `W: World` compiles on `Host` to the code it
 /// would have been without the parameter: `w.fs().read(p)` is `std::fs::read(p)`. These differ:
 ///
 /// - `read_dir` reads the whole listing into a `Vec` up front, asks each entry for its type, and
@@ -23,7 +23,7 @@ use crate::{DlLoader, Kernel, LibcOs, Linux, Live, PosixShm, ProcessClock, StdEn
 /// - `metadata` returns worldports' [`Metadata`](worldports::Metadata), not `std::fs::Metadata`;
 /// - `env().var` returns `None` for a value that is not UTF-8;
 /// - `clock().spawn(..).join()` resumes the thread's panic instead of returning a `Result`;
-/// - [`SystemClock`]'s async `sleep_until` is served by a timer thread of worldports' own;
+/// - [`SystemClock`]'s async `sleep_by_async` is served by a timer thread of worldports' own;
 /// - in debug builds, the first `fs()` checks the kernel (below).
 ///
 /// Its value is the constant of the same name, so `QuoteReader::in_world(Host)` reads as it

@@ -13,7 +13,7 @@ use std::{
     thread,
 };
 
-use worldports::{Fd, ForkGuard, Leak, MapFlags, Mapping, MemfdFlags, Os, Pid, Prot, Pthread, Timestamp, UnixSocket, Unmapped, WaitResult, Worker, WorkerExit};
+use worldports::{Fd, ForkGuard, Leak, MapFlags, Mapping, MemfdFlags, Os, Pid, Prot, Pthread, Timestamp, UnixSocket, Unmapped, WaitResult, WallClockId, WallTime, Worker, WorkerExit};
 
 use crate::{Token, descriptor::Open};
 
@@ -148,6 +148,11 @@ impl Os for MemOs {
 
     fn memfd_create(&self, _name: &CStr, _flags: MemfdFlags) -> io::Result<MemFd> {
         Ok(MemFd(Token::open(Open::Anon(Arc::default()))))
+    }
+
+    fn clock_gettime(&self, _clock: WallClockId) -> WallTime {
+        // The bench's calendar: 2026-12-09T14:30:00Z, whatever the machine's says.
+        WallTime::from_unix_nanos(1_796_826_600_000_000_000)
     }
 
     fn getpid(&self) -> Pid {

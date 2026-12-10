@@ -26,7 +26,7 @@ use std::{
 
 use worldports::{
     DiscardAdvice, GetrandomFlags, IoasMapFlags, IommuOption, Leak, MapFlags, Mapping, MemfdFlags, MlockAllFlags, Os, PageSize, Point, ProcessAdvice, Prot, Rlimit, RlimitResource, Shm, ShmRegion,
-    Site, Uname, WorkerError, WorkerMain, WorkerStart, World, os_calls,
+    Site, Uname, WallClockId, WorkerError, WorkerMain, WorkerStart, World, os_calls,
 };
 use worldports_host::{Cache, Host, IntoOwnedFd, Kernel, Leaked, LibcOs, Linux, ManualClock, PosixShm, SiteObserver, SystemClock, TypedCall, parts};
 
@@ -164,6 +164,7 @@ where
     if let Ok(at) = os.mmap_anon_at(0x7e00_0000_0000, PAGE, Prot::READ_WRITE, MapFlags::PRIVATE) {
         drop(at);
     }
+    let _ = os.clock_gettime(WallClockId::Realtime);
     let me = os.pidfd_open(os.getpid()).expect("pidfd_open");
     // SAFETY: `m` is this test's own page, which no reference points into; dropped, it reads as
     // zeros.

@@ -1,6 +1,6 @@
 //! Conformance of the clocks: reading, blocking, sleeping and starting threads.
 //!
-//! Doors: `clock.now`, `clock.block_until`, `clock.sleep_until`, `clock.spawn`, and the deadlines
+//! Doors: `clock.now`, `clock.sleep_by`, `clock.sleep_by_async`, `clock.spawn`, and the deadlines
 //! `os.futex_wait` and `os.poll` read on it.
 
 use std::{
@@ -13,7 +13,7 @@ use std::{
 };
 
 use outside::Bench;
-use worldports::{Clock, ClockJoin, Os, PollFd, PollFlags, Spawn, Timestamp, WaitResult, World};
+use worldports::{Clock, ClockJoin, Os, PollFd, PollFlags, Spawn, Timestamp, WaitResult, WallClockId, WallTime, World};
 use worldports_host::{Host, ManualClock, Parts, ProcessClock, SystemClock, parts};
 
 use crate::on_every_world;
@@ -43,8 +43,8 @@ fn time_moves_forward_and_threads_join<W: World>(w: &W, world: &str) {
     let first = clock.now();
     // On a wall clock this holds only while nobody steps the system's time between the reads.
     assert!(clock.now() >= first, "{world}: the clock does not run backwards");
-    clock.block_until(first);
-    block_on(clock.sleep_until(first));
+    clock.sleep_by(first);
+    block_on(clock.sleep_by_async(first));
     let worker = clock.clone();
     assert!(clock.spawn(move || worker.now() >= first).join(), "{world}: a clone shares the timeline");
 }
@@ -58,8 +58,8 @@ fn time_moves_forward_and_a_started_thread_joins() {
 fn the_system_clock_sleeps_for_real_on_any_executor() {
     let clock = SystemClock;
     let start = clock.now();
-    block_on(clock.sleep_until(start + Duration::from_millis(20)));
-    clock.block_until(clock.now() + Duration::from_millis(5));
+    block_on(clock.sleep_by_async(start + Duration::from_millis(20)));
+    clock.sleep_by(clock.now() + Duration::from_millis(5));
     assert!(clock.now().saturating_since(start) >= Duration::from_millis(25));
 }
 
@@ -71,7 +71,7 @@ fn many_system_sleeps_end_in_deadline_order() {
         .map(|i| {
             let deadline = start + Duration::from_millis(5 * (8 - i));
             thread::spawn(move || {
-                block_on(clock.sleep_until(deadline));
+                block_on(clock.sleep_by_async(deadline));
                 clock.now() >= deadline
             })
         })
@@ -85,7 +85,7 @@ fn a_task_sleeping_on_a_manual_clock_ends_when_the_test_advances() {
     let deadline = bench.clock().now() + Duration::from_secs(30);
     let program = bench.clock();
     let sleeper = thread::spawn(move || {
-        block_on(program.sleep_until(deadline));
+        block_on(program.sleep_by_async(deadline));
         program.now()
     });
     bench.clock.advance(Duration::from_secs(30));
@@ -97,7 +97,20 @@ fn a_composed_manual_clock_is_the_worlds_clock() {
     let clock = ManualClock::at("2026-12-09T14:30:00Z");
     let w = parts! { clock: clock.clone() };
     clock.advance(Duration::from_secs(90));
-    assert_eq!(w.clock().now().to_string(), "2026-12-09T14:31:30Z");
+    assert_eq!(w.clock().now(), Timestamp::ZERO + Duration::from_secs(90));
+    assert_eq!(w.clock().now().to_string(), "t+90s");
+}
+
+/// Doors: `os.clock_gettime`.
+#[test]
+fn the_wall_clock_is_the_systems_calendar() {
+    let wall = Host.os().clock_gettime(WallClockId::Realtime);
+    let system = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("after 1970");
+    let system = WallTime::from_unix_nanos(i64::try_from(system.as_nanos()).expect("before 2262"));
+    assert!(wall.saturating_since(system).max(system.saturating_since(wall)) < Duration::from_millis(1), "{wall} against {system}");
+    let tai = Host.os().clock_gettime(WallClockId::Tai);
+    assert!(tai >= wall, "TAI is UTC plus the leap seconds the kernel was given");
+    assert!(parts! {}.os().clock_gettime(WallClockId::Realtime).saturating_since(wall) < Duration::from_secs(1));
 }
 
 /// A process clock defined outside the host crate: the system clock, under its own name, so
@@ -110,12 +123,12 @@ impl Clock for WallClock {
         SystemClock.now()
     }
 
-    fn sleep_until(&self, t: Timestamp) -> impl Future<Output = ()> + Send + use<> {
-        SystemClock.sleep_until(t)
+    fn sleep_by_async(&self, t: Timestamp) -> impl Future<Output = ()> + Send + use<> {
+        SystemClock.sleep_by_async(t)
     }
 
-    fn block_until(&self, t: Timestamp) {
-        SystemClock.block_until(t);
+    fn sleep_by(&self, t: Timestamp) {
+        SystemClock.sleep_by(t);
     }
 }
 

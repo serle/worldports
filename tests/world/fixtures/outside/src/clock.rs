@@ -28,14 +28,9 @@ struct State {
 }
 
 impl BenchClock {
-    /// Returns a clock reading `rfc3339`.
-    ///
-    /// # Panics
-    ///
-    /// When `rfc3339` is not an RFC 3339 instant in UTC: a test's constant.
+    /// Returns a clock reading `now`.
     #[must_use]
-    pub fn at(rfc3339: &str) -> Self {
-        let now = Timestamp::parse_rfc3339(rfc3339).unwrap_or_else(|e| panic!("BenchClock::at({rfc3339:?}): {e}"));
+    pub fn starting(now: Timestamp) -> Self {
         Self(Arc::new(Shared {
             state: Mutex::new(State { now, sleepers: Vec::new() }),
             moved: Condvar::new(),
@@ -64,11 +59,11 @@ impl Clock for BenchClock {
         self.state().now
     }
 
-    fn sleep_until(&self, t: Timestamp) -> impl Future<Output = ()> + Send + use<> {
+    fn sleep_by_async(&self, t: Timestamp) -> impl Future<Output = ()> + Send + use<> {
         Sleep { clock: self.clone(), until: t }
     }
 
-    fn block_until(&self, t: Timestamp) {
+    fn sleep_by(&self, t: Timestamp) {
         let mut state = self.state();
         while state.now < t {
             state = self.0.moved.wait(state).unwrap_or_else(PoisonError::into_inner);

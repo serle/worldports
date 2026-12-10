@@ -4,7 +4,7 @@
 use std::{ffi::CStr, fmt, io, ops::Range, sync::atomic::AtomicU32};
 
 use worldports::{
-    AsDescriptor, Descriptors, Fd, FdsTruncated, Leak, MapFlags, MemfdFlags, Os, Pid, Prot, Pthread, Timestamp, UnixSocket, Unmapped, WaitResult, Worker, WorkerExit,
+    AsDescriptor, Descriptors, Fd, FdsTruncated, Leak, MapFlags, MemfdFlags, Os, Pid, Prot, Pthread, Timestamp, UnixSocket, Unmapped, WaitResult, WallClockId, WallTime, Worker, WorkerExit,
     conformance::{CutIncoherence, fds_truncation},
     prelude::*,
 };
@@ -113,6 +113,10 @@ impl<O: Os + 'static, const REWRAPS: bool> Os for Wrapping<O, REWRAPS> {
 
     fn memfd_create(&self, name: &CStr, flags: MemfdFlags) -> io::Result<Own<O>> {
         self.0.memfd_create(name, flags).map(Own)
+    }
+
+    fn clock_gettime(&self, clock: WallClockId) -> WallTime {
+        self.0.clock_gettime(clock)
     }
 
     fn getpid(&self) -> Pid {

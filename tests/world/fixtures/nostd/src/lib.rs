@@ -21,13 +21,13 @@ impl Clock for TickClock {
         Timestamp::from_nanos(u64::from(self.0.fetch_add(1, Ordering::Relaxed)) * 1_000_000)
     }
 
-    fn sleep_until(&self, t: Timestamp) -> impl Future<Output = ()> + Send + use<> {
-        self.block_until(t);
-        future::ready(())
+    fn sleep_by(&self, deadline: Timestamp) {
+        while self.now() < deadline {}
     }
 
-    fn block_until(&self, t: Timestamp) {
-        while self.now() < t {}
+    fn sleep_by_async(&self, deadline: Timestamp) -> impl Future<Output = ()> + Send + use<> {
+        self.sleep_by(deadline);
+        future::ready(())
     }
 }
 

@@ -24,7 +24,7 @@ mod socket;
 pub(crate) use self::clone::{clone_vm, waitpid_wall};
 pub(crate) use self::ioctl::{dfl_port_dma_map, dfl_port_dma_unmap, ethtool_drvinfo, iommufd_iova_ranges, iommufd_map, iommufd_option, iommufd_unmap, pagemap_scan};
 pub(crate) use self::socket::{recv_fds, send_fds, unix_accept, unix_bind, unix_connect, unix_pair};
-use worldports::{CapSet, CpuSet, MemPolicy, MemPolicyFlags, NodeMask, Pthread, Rlimit, RlimitResource, SchedPolicy, Seals, Signal, ThreadMemPolicy, ThreadStack, Uname};
+use worldports::{CapSet, CpuSet, MemPolicy, MemPolicyFlags, NodeMask, Pthread, Rlimit, RlimitResource, SchedPolicy, Seals, Signal, ThreadMemPolicy, ThreadStack, Uname, WallClockId, WallTime};
 
 /// A `-1` as the thread's `errno`.
 pub(crate) fn check(r: c_int) -> io::Result<c_int> {
@@ -378,6 +378,18 @@ pub(crate) fn close(fd: OwnedFd) -> io::Result<()> {
     check(unsafe { libc::close(raw) }).map(drop)
 }
 
+/// `clock_gettime(2)` of a wall clock. Linux answers every clock id it names, so the call cannot
+/// fail; a reading outside an `i64` of nanoseconds (after 2262) is clamped.
+pub(crate) fn clock_gettime(clock: WallClockId) -> WallTime {
+    let id = match clock {
+        WallClockId::Tai => libc::CLOCK_TAI,
+        _ => libc::CLOCK_REALTIME,
+    };
+    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: `clock_gettime` writes one `timespec` through its second argument.
+    unsafe { libc::clock_gettime(id, &raw mut ts) };
+    WallTime::from_unix_nanos(ts.tv_sec.saturating_mul(1_000_000_000).saturating_add(ts.tv_nsec))
+}
 /// `getpid(2)`.
 pub(crate) fn getpid() -> c_int {
     // SAFETY: no argument; always succeeds.

@@ -10,14 +10,15 @@
 //! ```
 //! use std::{io, time::Duration};
 //!
-//! use worldports::{Timestamp, prelude::*};
+//! use worldports::{WallClockId, WallTime, prelude::*};
 //!
-//! /// Returns the age of the SPX quote at `path`, written as `<stamp> <bid> <ask>`, in any world.
+//! /// Returns the age of the SPX quote at `path`, written as `<stamp> <bid> <ask>` by another
+//! /// process, by the wall clock, in any world.
 //! fn quote_age<W: World>(w: &W, path: &str) -> io::Result<Duration> {
 //!     let text = w.fs().read_to_string(path)?;
 //!     let stamp = text.split_once(' ').ok_or(io::ErrorKind::InvalidData)?.0;
-//!     let at = Timestamp::parse_rfc3339(stamp).map_err(|_| io::ErrorKind::InvalidData)?;
-//!     Ok(w.clock().now().saturating_since(at))
+//!     let at: WallTime = stamp.parse().map_err(|_| io::ErrorKind::InvalidData)?;
+//!     Ok(w.os().clock_gettime(WallClockId::Realtime).saturating_since(at))
 //! }
 //! ```
 //!
@@ -25,6 +26,8 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![deny(unsafe_code)]
+
+extern crate alloc;
 
 #[cfg(all(feature = "std", not(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))))]
 compile_error!("worldports with the `std` feature builds on Linux (x86_64, aarch64) only; without it, `Clock` and `Timestamp` build on any target");
@@ -40,7 +43,7 @@ pub mod prelude;
 #[cfg(feature = "std")]
 mod world;
 
-pub use clock::{Clock, ParseTimestampError, Timestamp};
+pub use clock::{Clock, ParseWallTimeError, TickRate, TickRateError, Ticks, Timestamp, WallClockId, WallTime};
 #[cfg(feature = "std")]
 pub use clock::{ClockJoin, Spawn};
 #[cfg(feature = "std")]

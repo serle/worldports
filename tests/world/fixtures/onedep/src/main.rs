@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-use worldports::{Timestamp, prelude::*};
+use worldports::{WallClockId, WallTime, prelude::*};
 use worldports_host::Host;
 
 worldports::sites! {
@@ -46,7 +46,7 @@ impl<W: World> QuoteReader<W> {
         PathBuf::from(dir).join("spx.last")
     }
 
-    /// Returns the last quote and its age on the world's clock.
+    /// Returns the last quote and its age by the wall clock.
     ///
     /// # Errors
     ///
@@ -54,8 +54,8 @@ impl<W: World> QuoteReader<W> {
     pub fn last(&self) -> io::Result<(String, Duration)> {
         let text = self.w.at(sites::READ).read_to_string(self.path())?;
         let (stamp, quote) = text.trim_end().split_once(' ').ok_or(io::ErrorKind::InvalidData)?;
-        let at = Timestamp::parse_rfc3339(stamp).map_err(|_| io::ErrorKind::InvalidData)?;
-        Ok((quote.to_owned(), self.w.clock().now().saturating_since(at)))
+        let at: WallTime = stamp.parse().map_err(|_| io::ErrorKind::InvalidData)?; // another process's wall time
+        Ok((quote.to_owned(), self.w.os().clock_gettime(WallClockId::Realtime).saturating_since(at)))
     }
 }
 
@@ -88,8 +88,8 @@ fn main() -> ExitCode {
 mod tests {
     use std::{ffi::OsString, path::PathBuf, time::Duration};
 
-    use worldports::prelude::*;
-    use worldports_host::{ManualClock, parts};
+    use worldports::{WallClockId, prelude::*};
+    use worldports_host::{Host, parts};
 
     use super::QuoteReader;
 
@@ -116,16 +116,16 @@ mod tests {
     }
 
     #[test]
-    fn a_quote_ages_with_the_clock() -> std::io::Result<()> {
+    fn a_quote_ages_by_the_wall_clock() -> std::io::Result<()> {
         let dir = TempDir(std::env::temp_dir().join(format!("spx-quotes-{}", std::process::id())));
         std::fs::create_dir_all(&dir.0)?;
-        std::fs::write(dir.0.join("spx.last"), "2026-12-09T14:30:00Z 6050.25 6050.50\n")?;
+        let reader = QuoteReader::in_world(parts! { env: FeedDir(dir.0.clone()) });
+        let stamp = Host.os().clock_gettime(WallClockId::Realtime) - Duration::from_secs(90);
+        std::fs::write(dir.0.join("spx.last"), format!("{stamp} 6050.25 6050.50\n"))?;
 
-        let clock = ManualClock::at("2026-12-09T14:30:00Z");
-        let reader = QuoteReader::in_world(parts! { clock: clock.clone(), env: FeedDir(dir.0.clone()) });
-
-        clock.advance(Duration::from_secs(90));
-        assert_eq!(reader.last()?, ("6050.25 6050.50".to_owned(), Duration::from_secs(90)));
+        let (quote, age) = reader.last()?;
+        assert_eq!(quote, "6050.25 6050.50");
+        assert!((Duration::from_secs(90)..Duration::from_secs(95)).contains(&age), "{age:?}");
         Ok(())
     }
 

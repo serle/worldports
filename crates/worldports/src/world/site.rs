@@ -31,7 +31,7 @@ use super::{
     NodeMask, OfdLock, OpenOptions, Os, PageScan, PageScanReport, PageSize, Pid, PollFd, ProcessAdvice, Prot, Pthread, Rlimit, RlimitResource, SchedPolicy, Seals, Shm, Signal, StatFlags, StatFs,
     Statx, StatxMask, ThreadMemPolicy, ThreadStack, Uname, UnlinkFlags, Unmapped, WaitResult, Watched, World, XattrFlags,
 };
-use crate::Timestamp;
+use crate::{Timestamp, WallClockId, WallTime};
 
 /// One call, as a type: what a [`Site`] is declared for. The contract writes one for each call of
 /// its parts (`fs_calls::SyncAll` is `fs.sync_all`).
@@ -319,6 +319,7 @@ calls! { Os = Os.os, os:
     FcntlGetfd = "os.fcntl_getfd" => fn fcntl_getfd(fd: &impl AsDescriptor<P>) -> io::Result<i32>;
     KcmpFile = "os.kcmp_file" => fn kcmp_file(a: &impl AsDescriptor<P>, b: &impl AsDescriptor<P>) -> io::Result<Ordering>;
     Close = "os.close" => fn close(fd: P::Fd) -> io::Result<()>;
+    ClockGettime = "os.clock_gettime" => fn clock_gettime(clock: WallClockId) -> WallTime;
     Getpid = "os.getpid" => fn getpid() -> Pid;
     Getppid = "os.getppid" => fn getppid() -> Pid;
     Gettid = "os.gettid" => fn gettid() -> Pid;

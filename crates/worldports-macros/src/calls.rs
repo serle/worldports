@@ -96,6 +96,7 @@ pub(crate) const CALLS: &[(&str, &[&str])] = &[
             "fcntl_getfd",
             "kcmp_file",
             "close",
+            "clock_gettime",
             "getpid",
             "getppid",
             "gettid",

@@ -24,7 +24,7 @@ dev-dependency or by a lane.
 | Module | Holds |
 |---|---|
 | `prelude` | the traits a caller needs in scope, re-exported |
-| `clock` | `Clock`, `Spawn`, `ClockJoin`, `Timestamp` |
+| `clock` | `Clock`, `Spawn`, `ClockJoin`; `Timestamp` (the deadline clock, never a date), `WallTime` and `WallClockId` (the calendar), `Ticks` and `TickRate` (the cycle counter) |
 | `world` | `World` and its aliases; `descriptor` (`Descriptors`, `AsDescriptor`), `fs`, `env`, `os`, `shm`, `loader`, `net`, `fork`, `worker`, `site` (the labelled views and call markers), `tables` (`sites!`, `Sites::linked()`), `flags` |
 | `__private` | what the macros' expansions name: the proc macro, `linkme` and the link section (hidden) |
 | `kernel` | `KernelVersion`, `KernelTooOld`, the release parser |
@@ -35,7 +35,7 @@ dev-dependency or by a lane.
 | Module | Holds |
 |---|---|
 | `host`, `parts`, `cache`, `foreign` | `Host`; `Parts` and `parts!`; `Cache`, a composed world's cached values; `foreign_part!` |
-| `clock` | `ProcessClock`, `SystemClock`, `ManualClock`, `TokioClock` |
+| `clock` | `ProcessClock`, `SystemClock` (step-free, from the process's anchor), `ManualClock`, `TokioClock`; `counter`, the cycle counter's reads and its rate, discovered once per process outside any `Kernel` |
 | `fs`, `env`, `os`, `shm`, `loader`, `net` | `StdFs`, `StdEnv`, `LibcOs` (each typed call between its kernel's `enter` and `leave`), `PosixShm`, `DlLoader`, `Live` |
 | `descriptor` | `HostDescriptor` and its `AsDescriptor` impls for every host resource and std descriptor type |
 | `fork`, `worker` | `HostForkGuard` over childsafe; `HostWorker` and `enable_workers!` over forkserver |
@@ -63,6 +63,8 @@ dev-dependency or by a lane.
 - worldports-host depends on the contract; the contract never depends on it, even as a
   dev-dependency (its README is doc-tested in world-tests).
 - forktools never depends on worldports, and the contract names no childsafe or forkserver type.
+- A `Timestamp` and a `WallTime` never convert into each other: no wait takes a `WallTime`, and
+  `Timestamp` has no calendar form.
 - `Host`, `LibcOs` and `PosixShm` over `Linux` are zero-sized (`const` assertions beside each
   type); a `Parts` world holds only its parts and its `Cache`.
 - `LibcOs` and `PosixShm` reach the kernel only through their `Kernel`, except the waits, the

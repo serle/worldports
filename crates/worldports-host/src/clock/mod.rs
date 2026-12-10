@@ -1,6 +1,7 @@
 //! The clocks `Host` and `Parts` read: `SystemClock`, `ManualClock`, `TokioClock`, and the
 //! `ProcessClock` a zero-sized `Host` lends.
 
+mod counter;
 mod manual;
 mod system;
 #[cfg(feature = "tokio")]

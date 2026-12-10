@@ -24,6 +24,7 @@ use std::{
 use worldports::{
     CapSet, CloneVm, ClonedExit, ClonedPid, CpuSet, DrvInfo, GetrandomFlags, IoasMapFlags, IommuOption, IovaRanges, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata,
     MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, PageScan, PageScanReport, Pid, Prot, Pthread, Rlimit, RlimitResource, SchedPolicy, Signal, StatFs, ThreadMemPolicy, ThreadStack, Uname,
+    WallClockId, WallTime,
 };
 
 pub use self::hooks::{Leaked, SiteObserver, TypedCall};
@@ -414,6 +415,12 @@ pub unsafe trait Kernel: SiteObserver + Clone + Send + Sync + 'static {
         raw::close(fd)
     }
 
+    /// `clock_gettime(2)` of a wall clock, through the vDSO.
+    #[inline]
+    #[track_caller]
+    fn clock_gettime(&self, clock: WallClockId) -> WallTime {
+        raw::clock_gettime(clock)
+    }
     /// `getpid(2)`.
     #[inline]
     #[track_caller]

@@ -4,6 +4,35 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/) with the 0.x rule: a minor version may break.
 
+## [Unreleased]
+
+### Changed
+
+- The clock never steps. `Clock::now` answers a `Timestamp` on a step-free line from the
+  process's anchor (`SystemClock` reads `CLOCK_MONOTONIC`), for deadlines and durations only;
+  `Timestamp` keeps its arithmetic, gains `ZERO`, `checked_sub` and `- Duration`, and shows as
+  `t+12.345678s`, never a date.
+- `Clock::block_until` is `sleep_by`, and the async `sleep_until` is `sleep_by_async`.
+- `ManualClock::at(rfc3339)` starts the clock at its anchor and keeps the calendar time as its
+  `wall_anchor()`; `TokioClock::at` is removed (`TokioClock::starting` stays).
+
+### Added
+
+- `WallTime`, the calendar time: nanoseconds since the Unix epoch in an `i64` (1677 to 2262),
+  RFC 3339 text with nine fraction digits, `FromStr`, serde's `Deserialize` (feature `serde`);
+  `ParseWallTimeError`; `WallClockId` (`Realtime`, `Tai`).
+- `Os::clock_gettime(WallClockId) -> WallTime`, the wall clock, with its `Kernel` row, call marker
+  `os.clock_gettime` and `RAW_CALLS` entry.
+- The cycle counter on `Clock`: `ticks`, `ticks_ordered`, `tick_rate`; `Ticks`, `TickRate`,
+  `TickRateError`. `SystemClock` reads `rdtsc` (`lfence; rdtsc` ordered), discovers the rate once
+  (CPUID invariance, the `tsc` clocksource, the perf page or a 10 ms bracketed paired read
+  against `CLOCK_MONOTONIC_RAW`), and checks `PR_GET_TSC` on every `tick_rate` call.
+
+### Removed
+
+- `Timestamp::EPOCH`, `Timestamp::parse_rfc3339`, its `FromStr`, RFC 3339 `Display` and serde
+  `Deserialize` (all on `WallTime` now); `ParseTimestampError` (`ParseWallTimeError`).
+
 ## [0.2.0] - 2026-12-10
 
 > **Status: experimental.** Expect breaking changes in any 0.x release until 1.0.

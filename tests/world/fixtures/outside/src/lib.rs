@@ -27,7 +27,7 @@ pub use self::{
     os::{HeapMapping, MemFd, MemOs, MemSocket, NeverForked, NoWorker},
     shm::{HeapRegion, MemShm},
 };
-use worldports::{KernelTooOld, KernelVersion, Port, Table, World};
+use worldports::{KernelTooOld, KernelVersion, Port, Table, Timestamp, World};
 
 /// A whole world of its own, built from the contract alone.
 ///
@@ -68,12 +68,12 @@ impl Bench {
 }
 
 impl Bench {
-    /// Returns a bench at `2026-12-09T14:30:00Z`, with no files, no variables, no regions and
+    /// Returns a bench at its clock's anchor (its calendar reads `2026-12-09T14:30:00Z`), with no files, no variables, no regions and
     /// kernel `7.0.0`.
     #[must_use]
     pub fn new() -> Self {
         Self {
-            clock: BenchClock::at("2026-12-09T14:30:00Z"),
+            clock: BenchClock::starting(Timestamp::ZERO),
             fs: MemFs::default(),
             env: MapEnv::default(),
             os: MemOs,

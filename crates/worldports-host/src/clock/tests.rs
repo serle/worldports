@@ -32,10 +32,10 @@ mod manual {
         let clock = ManualClock::at("2026-12-09T14:30:00Z");
         let other = clock.clone();
         clock.advance(Duration::from_secs(90));
-        assert_eq!(other.now().to_string(), "2026-12-09T14:31:30Z");
-        other.advance_to(Timestamp::EPOCH);
-        assert_eq!(clock.now().to_string(), "2026-12-09T14:31:30Z");
-        assert_eq!(format!("{clock:?}"), "ManualClock(2026-12-09T14:31:30Z)");
+        assert_eq!(other.now().to_string(), "t+90s");
+        other.advance_to(Timestamp::ZERO);
+        assert_eq!(clock.now().to_string(), "t+90s");
+        assert_eq!(format!("{clock:?}"), "ManualClock(t+90s)");
         let joined = clock.spawn(|| ());
         assert!(format!("{joined:?}").starts_with("ClockJoin { thread: ThreadId("), "{joined:?}");
         joined.join();
@@ -47,7 +47,7 @@ mod manual {
         let count = Arc::new(Count(AtomicUsize::new(0)));
         let waker = Waker::from(Arc::clone(&count));
         let mut cx = Context::from_waker(&waker);
-        let mut sleep = pin!(clock.sleep_until(clock.now() + Duration::from_secs(5)));
+        let mut sleep = pin!(clock.sleep_by_async(clock.now() + Duration::from_secs(5)));
 
         assert_eq!(sleep.as_mut().poll(&mut cx), Poll::Pending);
         assert_eq!(sleep.as_mut().poll(&mut cx), Poll::Pending, "a re-poll updates its waker in place");
@@ -64,7 +64,7 @@ mod manual {
         let count = Arc::new(Count(AtomicUsize::new(0)));
         let waker = Waker::from(Arc::clone(&count));
         {
-            let mut sleep = pin!(clock.sleep_until(clock.now() + Duration::from_secs(5)));
+            let mut sleep = pin!(clock.sleep_by_async(clock.now() + Duration::from_secs(5)));
             assert_eq!(sleep.as_mut().poll(&mut Context::from_waker(&waker)), Poll::Pending);
         }
         clock.advance(Duration::from_secs(10));
@@ -77,8 +77,8 @@ mod manual {
         let count = Arc::new(Count(AtomicUsize::new(0)));
         let waker = Waker::from(Arc::clone(&count));
         let mut cx = Context::from_waker(&waker);
-        let mut first = pin!(clock.sleep_until(clock.now() + Duration::from_secs(5)));
-        let mut second = pin!(clock.sleep_until(clock.now() + Duration::from_secs(7)));
+        let mut first = pin!(clock.sleep_by_async(clock.now() + Duration::from_secs(5)));
+        let mut second = pin!(clock.sleep_by_async(clock.now() + Duration::from_secs(7)));
 
         assert_eq!(first.as_mut().poll(&mut cx), Poll::Pending);
         assert_eq!(second.as_mut().poll(&mut cx), Poll::Pending);
@@ -89,8 +89,8 @@ mod manual {
     }
 
     // The worker blocks until the deadline and then reports the time it sees. While the clock is
-    // short of the deadline, a correct `block_until` never returns, so nothing can arrive: the
-    // check below cannot fail on correct code. A `block_until` that returns early sends at once
+    // short of the deadline, a correct `sleep_by` never returns, so nothing can arrive: the
+    // check below cannot fail on correct code. A `sleep_by` that returns early sends at once
     // (the clock reads a nanosecond short), and the check sees it unless the worker is held off
     // the CPU for the whole wait, in which case the test passes without proving anything.
     #[test]
@@ -101,7 +101,7 @@ mod manual {
         let (tx, rx) = mpsc::channel();
         let worker = clock.clone();
         let joined = clock.spawn(move || {
-            worker.block_until(deadline);
+            worker.sleep_by(deadline);
             tx.send(worker.now()).expect("the test holds the receiver");
         });
 
@@ -114,8 +114,8 @@ mod manual {
     #[test]
     fn a_deadline_already_reached_does_not_block() {
         let clock = ManualClock::at("2026-12-09T14:30:00Z");
-        clock.block_until(clock.now());
-        clock.block_until(Timestamp::EPOCH);
+        clock.sleep_by(clock.now());
+        clock.sleep_by(Timestamp::ZERO);
     }
 
     #[test]

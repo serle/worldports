@@ -27,7 +27,7 @@ disk, and says how old it is; then a test that moves the clock by hand.
 ```rust,test_harness
 use std::{io, path::PathBuf, time::Duration};
 
-use worldports::{Timestamp, prelude::*};
+use worldports::{WallClockId, WallTime, prelude::*};
 use worldports_host::Host;
 
 /// Reads the last SPX quote the feed handler wrote, `<stamp> <bid> <ask>`.
@@ -54,12 +54,12 @@ impl<W: World> QuoteReader<W> {
         PathBuf::from(dir).join("spx.last")
     }
 
-    /// Returns the last quote and its age on the world's clock.
+    /// Returns the last quote and its age by the wall clock.
     pub fn last(&self) -> io::Result<(String, Duration)> {
         let text = self.w.fs().read_to_string(self.path())?;
         let (stamp, quote) = text.trim_end().split_once(' ').ok_or(io::ErrorKind::InvalidData)?;
-        let at = Timestamp::parse_rfc3339(stamp).map_err(|_| io::ErrorKind::InvalidData)?;
-        Ok((quote.to_owned(), self.w.clock().now().saturating_since(at)))
+        let at: WallTime = stamp.parse().map_err(|_| io::ErrorKind::InvalidData)?; // another process's wall time
+        Ok((quote.to_owned(), self.w.os().clock_gettime(WallClockId::Realtime).saturating_since(at)))
     }
 }
 
@@ -67,8 +67,8 @@ impl<W: World> QuoteReader<W> {
 mod tests {
     use std::{ffi::OsString, path::PathBuf, time::Duration};
 
-    use worldports::{prelude::*};
-    use worldports_host::{ManualClock, parts};
+    use worldports::{WallClockId, prelude::*};
+    use worldports_host::{Host, parts};
 
     use super::QuoteReader;
 
@@ -95,16 +95,16 @@ mod tests {
     }
 
     #[test]
-    fn a_quote_ages_with_the_clock() -> std::io::Result<()> {
+    fn a_quote_ages_by_the_wall_clock() -> std::io::Result<()> {
         let dir = TempDir(std::env::temp_dir().join(format!("spx-quotes-{}", std::process::id())));
         std::fs::create_dir_all(&dir.0)?;
-        std::fs::write(dir.0.join("spx.last"), "2026-12-09T14:30:00Z 6050.25 6050.50\n")?;
+        let reader = QuoteReader::in_world(parts! { env: FeedDir(dir.0.clone()) });
+        let stamp = Host.os().clock_gettime(WallClockId::Realtime) - Duration::from_secs(90);
+        std::fs::write(dir.0.join("spx.last"), format!("{stamp} 6050.25 6050.50\n"))?;
 
-        let clock = ManualClock::at("2026-12-09T14:30:00Z");
-        let reader = QuoteReader::in_world(parts! { clock: clock.clone(), env: FeedDir(dir.0.clone()) });
-
-        clock.advance(Duration::from_secs(90));
-        assert_eq!(reader.last()?, ("6050.25 6050.50".to_owned(), Duration::from_secs(90)));
+        let (quote, age) = reader.last()?;
+        assert_eq!(quote, "6050.25 6050.50");
+        assert!((Duration::from_secs(90)..Duration::from_secs(95)).contains(&age), "{age:?}");
         Ok(())
     }
 }
@@ -167,13 +167,13 @@ in every part a later release adds.
 ```rust
 use std::time::Duration;
 
-use worldports::prelude::*;
+use worldports::{Timestamp, prelude::*};
 use worldports_host::{ManualClock, parts};
 
 let clock = ManualClock::at("2026-12-09T14:30:00Z");
 let w = parts! { clock: clock.clone() };
 clock.advance(Duration::from_secs(90));
-assert_eq!(w.clock().now().to_string(), "2026-12-09T14:31:30Z");
+assert_eq!(w.clock().now(), Timestamp::ZERO + Duration::from_secs(90));
 ```
 
 ### A double's part beside `Host`'s
@@ -274,7 +274,7 @@ assert_eq!(back.len(), 4096); // the page is given back, still mapped
 ## Moving time
 
 `ManualClock::at(rfc3339)` starts a clock at an instant; `advance(d)` and `advance_to(t)` move it
-forward and wake every `block_until` and `sleep_until` whose deadline has passed. Clones share one
+forward and wake every `sleep_by` and `sleep_by_async` whose deadline has passed. Clones share one
 timeline. It does not track threads: if a test advances while a worker has not yet reached its
 next wait, the worker sees the new time when it gets there. A test that needs "advance, then wait
 until every thread has parked" needs a clock that counts threads, which a simulator provides.
@@ -325,11 +325,11 @@ worker. Pass what the worker needs in the request's bytes and descriptors.
 
 Most of `Host`'s calls are the `std` call or the system call itself. These differ:
 
-- **`sleep_until` on `SystemClock`** has no `std` equivalent. The first async sleep that has to
+- **`sleep_by_async` on `SystemClock`** has no `std` equivalent. The first async sleep that has to
   wait starts one thread for the whole process, `worldports-timer` (shown as `worldports-time` by
   `ps` and `top`, which cut thread names at 15 bytes), and every sleep is woken from it, so it works
   on any executor.
-  - The thread does not survive `fork`: in a child process, a `sleep_until` that has to wait never
+  - The thread does not survive `fork`: in a child process, a `sleep_by_async` that has to wait never
     ends, and one that registers while a parent thread held the timers' lock at the fork waits
     forever.
   - It is not tokio's timer, so tokio's paused time neither moves it nor waits for it; use
@@ -365,7 +365,7 @@ Most of `Host`'s calls are the `std` call or the system call itself. These diffe
   `mapped_file_at` reads `/proc/self/maps` on each call.
 - **After a plain `fork`** of a threaded program, the child finds `Host`'s own state usable: the
   kernel calls hold no lock or static, and the loader keeps its tokens without a lock. Four
-  things are the child's to avoid: a `sleep_until` (no timer thread, and its heap's lock may be
+  things are the child's to avoid: a `sleep_by_async` (no timer thread, and its heap's lock may be
   held), reading the environment if a parent thread was setting a variable (std's environment
   lock), a loader call that walks the link map if a parent thread was walking it (glibc's
   `dl_iterate_phdr` lock), and the first use of a once-per-process value another thread was

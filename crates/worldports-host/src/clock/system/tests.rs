@@ -1,9 +1,8 @@
-//! Unit tests of `SystemClock`: `now` follows the wall clock, deadlines are fixed when they are
-//! set, and the timer heap's accounting of dropped sleeps. They use real time and threads, so
-//! they do not run under Miri.
+//! Unit tests of `SystemClock`: `now` is step-free, deadlines are monotonic instants, and the
+//! timer heap's accounting of dropped sleeps. They use real time and threads, so they do not run
+//! under Miri.
 
 use core::{
-    cell::Cell,
     future::Future,
     pin::{Pin, pin},
     task::{Context, Poll, Waker},
@@ -19,23 +18,8 @@ use std::{
     time::Instant,
 };
 
-use super::{SystemClock, timers};
-use worldports::Clock;
-
-thread_local! {
-    /// How far a test has stepped this thread's wall clock forward.
-    static STEP: Cell<Duration> = const { Cell::new(Duration::ZERO) };
-}
-
-/// The step the calling thread's wall clock has been moved by.
-pub(super) fn step() -> Duration {
-    STEP.get()
-}
-
-/// Steps the calling thread's wall clock forward by `d`, as `date -s` or an NTP step would.
-fn step_wall_clock(d: Duration) {
-    STEP.set(STEP.get() + d);
-}
+use super::{SystemClock, instant, timers};
+use worldports::{Clock, Timestamp};
 
 /// Wakes a parked thread: a minimal executor for one future.
 struct Unpark(thread::Thread);
@@ -58,36 +42,35 @@ fn block_on<F: Future>(f: F) -> F::Output {
     }
 }
 
-// A `now` computed as "the wall time at the first read plus the monotonic time since" never sees
-// a step after that first read: the second read below would be a few microseconds after the
-// first, not an hour. Reading `SystemTime::now()` on every call sees it.
+// `now` is the monotonic time since the process's anchor: it never runs backwards, and it
+// moves with real time.
 #[test]
 #[cfg_attr(miri, ignore = "reads the real clocks")]
-fn now_follows_a_step_of_the_wall_clock() {
+fn now_is_the_monotonic_time_since_the_anchor() {
     let clock = SystemClock;
     let before = clock.now();
-    step_wall_clock(Duration::from_secs(3600));
+    let real = Instant::now();
+    thread::sleep(Duration::from_millis(20));
     let after = clock.now();
-    assert!(after.saturating_since(before) >= Duration::from_secs(3600), "{before} then {after}");
+    let moved = after.saturating_since(before);
+    assert!(moved >= Duration::from_millis(20) && moved <= real.elapsed() + Duration::from_millis(1), "{before} then {after}");
+    assert_eq!(instant(before) + moved, instant(after));
 }
 
-// A deadline is turned into real time to wait when it is set. A step after that does not move
-// it: the sleep below is set 50 ms ahead, then the wall clock jumps an hour, and the sleep still
-// lasts 50 ms of real time instead of ending at once.
+// A deadline is an instant on the monotonic clock: a sleep to it lasts the time between now
+// and it, and a deadline already passed does not wait.
 #[test]
 #[cfg_attr(miri, ignore = "reads the real clocks")]
-fn a_deadline_is_fixed_in_real_time_when_it_is_set() {
+fn a_deadline_is_an_instant_on_the_monotonic_clock() {
     let clock = SystemClock;
     let start = Instant::now();
-    let sleep = clock.sleep_until(clock.now() + Duration::from_millis(50));
-    step_wall_clock(Duration::from_secs(3600));
-    block_on(sleep);
-    assert!(start.elapsed() >= Duration::from_millis(50), "the step ended the sleep early");
+    block_on(clock.sleep_by_async(clock.now() + Duration::from_millis(50)));
+    assert!(start.elapsed() >= Duration::from_millis(50));
 
-    // After the step, a deadline on the stepped clock is still a short real wait, not an hour.
     let start = Instant::now();
-    clock.block_until(clock.now() + Duration::from_millis(5));
-    block_on(clock.sleep_until(clock.now() + Duration::from_millis(5)));
+    clock.sleep_by(clock.now() + Duration::from_millis(5));
+    clock.sleep_by(Timestamp::ZERO);
+    block_on(clock.sleep_by_async(Timestamp::ZERO));
     assert!(start.elapsed() < Duration::from_secs(60));
 }
 
@@ -124,7 +107,7 @@ fn dropped_sleeps_are_counted_until_they_leave_the_heap() {
     // dropped entries are more than half the heap, and it is compacted to the 36 still live,
     // which are then dropped and stay counted.
     let far = clock.now() + Duration::from_secs(3600);
-    let sleeps: Vec<_> = (0..100).map(|_| registered(clock.sleep_until(far))).collect();
+    let sleeps: Vec<_> = (0..100).map(|_| registered(clock.sleep_by_async(far))).collect();
     drop(sleeps);
     let (len, cancelled) = heap();
     assert_eq!(cancelled, 36);
@@ -135,9 +118,9 @@ fn dropped_sleeps_are_counted_until_they_leave_the_heap() {
     // live sleep due after them ends only once the thread has popped every earlier entry. The
     // 200 ms gives the registrations time to finish before the timer reaches them.
     let soon = clock.now() + Duration::from_millis(200);
-    drop((0..10).map(|_| registered(clock.sleep_until(soon))).collect::<Vec<_>>());
+    drop((0..10).map(|_| registered(clock.sleep_by_async(soon))).collect::<Vec<_>>());
     assert_eq!(heap().1, 46);
-    block_on(clock.sleep_until(soon + Duration::from_millis(20)));
+    block_on(clock.sleep_by_async(soon + Duration::from_millis(20)));
     assert_eq!(heap().1, 36, "each popped dropped entry leaves the count");
 }
 
@@ -148,7 +131,7 @@ fn dropped_sleeps_are_counted_until_they_leave_the_heap() {
 fn a_re_poll_stays_pending_and_the_latest_waker_is_woken() {
     let clock = SystemClock;
     let (first, latest) = (Arc::new(Count(AtomicUsize::new(0))), Arc::new(Count(AtomicUsize::new(0))));
-    let mut sleep = pin!(clock.sleep_until(clock.now() + Duration::from_millis(20)));
+    let mut sleep = pin!(clock.sleep_by_async(clock.now() + Duration::from_millis(20)));
     assert_eq!(sleep.as_mut().poll(&mut Context::from_waker(&Waker::from(Arc::clone(&first)))), Poll::Pending);
     let waker = Waker::from(Arc::clone(&latest));
     assert_eq!(sleep.as_mut().poll(&mut Context::from_waker(&waker)), Poll::Pending);

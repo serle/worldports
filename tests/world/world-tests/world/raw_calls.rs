@@ -25,6 +25,7 @@ use std::{
 use worldports::{
     CapSet, CloneVm, ClonedExit, ClonedPid, CpuSet, DrvInfo, GetrandomFlags, IoasMapFlags, IommuOption, IovaRanges, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata,
     MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, PageScan, PageScanReport, Pid, Prot, Pthread, Rlimit, RlimitResource, SchedPolicy, Signal, StatFs, ThreadMemPolicy, ThreadStack, Uname,
+    WallClockId, WallTime,
 };
 use worldports_host::{Fcntl, Host, Kernel, Leaked, Linux, Prctl, RAW_CALLS, RawCalls, SiteObserver, TypedCall};
 
@@ -236,6 +237,10 @@ unsafe impl Kernel for Tracing {
         self.saw("close");
         self.fault("close")?;
         Linux.close(fd)
+    }
+    fn clock_gettime(&self, clock: WallClockId) -> WallTime {
+        self.saw("clock_gettime");
+        Linux.clock_gettime(clock)
     }
     fn getpid(&self) -> Pid {
         self.saw("getpid");
@@ -505,7 +510,7 @@ const FAILABLE: [&str; 60] = [
 ];
 
 /// Every call method of `Kernel`, each overridden by [`Tracing`].
-const TRACED: [&str; 67] = [
+const TRACED: [&str; 68] = [
     "mmap",
     "munmap",
     "mprotect",
@@ -533,6 +538,7 @@ const TRACED: [&str; 67] = [
     "dup_cloexec",
     "kcmp_file",
     "close",
+    "clock_gettime",
     "getpid",
     "getppid",
     "gettid",

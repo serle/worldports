@@ -42,6 +42,7 @@ pub const RAW_CALLS: &[RawCalls] = &[
     RawCalls::new("os.add_seals", &["fcntl"]),
     RawCalls::new("os.capget", &["capget"]),
     RawCalls::new("os.clone_vm", &["clone_vm"]),
+    RawCalls::new("os.clock_gettime", &["clock_gettime"]),
     RawCalls::new("os.close", &["close"]),
     RawCalls::new("os.dfl_port_dma_map", &["dfl_port_dma_map"]),
     RawCalls::new("os.dfl_port_dma_unmap", &["dfl_port_dma_unmap"]),

@@ -1,9 +1,11 @@
-//! `SystemClock`: the system's clock, with one timer thread for every `sleep_until` in the process.
+//! `SystemClock`: the system's monotonic clock from a process anchor, with one timer thread for
+//! every `sleep_by_async` in the process, and the processor's cycle counter.
 
 use core::{
     cmp, mem,
     pin::Pin,
     task::{Context, Poll},
+    time::Duration,
 };
 use std::{
     collections::BinaryHeap,
@@ -13,49 +15,71 @@ use std::{
     },
     task::Waker,
     thread,
-    time::{Instant, SystemTime, UNIX_EPOCH},
+    time::Instant,
 };
 
-use worldports::{Clock, ClockJoin, Spawn, Timestamp};
+use worldports::{Clock, ClockJoin, Spawn, TickRate, TickRateError, Ticks, Timestamp};
 
-use super::ProcessClock;
+use super::{ProcessClock, counter};
 
 /// The system's clock: what [`Host`](struct@crate::Host) reads by default. Zero-sized.
 ///
-/// `now` is the wall clock, `SystemTime::now()`, read on every call. It follows every step of
-/// the system's time: an operator's `date -s`, an NTP step, the jump after a suspend or a paused
-/// VM. So two reads can go backwards, and a duration between two reads is only as good as the
-/// system's time between them. An instant before 1970 reads as [`Timestamp::EPOCH`].
+/// **`now` never steps.** It is the time since the process's anchor, its first read of the
+/// clock, measured on `CLOCK_MONOTONIC`: NTP slews it, and neither an operator's `date -s` nor an
+/// NTP step moves it. So a deadline computed once (`now + 3 s`) means the same instant to every
+/// wait it is passed to. `CLOCK_MONOTONIC` stops while the machine is suspended, so a timeout set
+/// before a suspend still has its time after the resume. The calendar time is not this clock's:
+/// read it with `os.clock_gettime(WallClockId::Realtime)`.
 ///
-/// A deadline, `sleep_until(t)` or `block_until(t)`, is turned into "this much real time from
-/// now", `t - now()`, when the call is made, and waited on the monotonic clock. A later step does
-/// not move it, and time spent suspended does not count toward it, so a wait across a suspend
-/// ends later on the wall clock than `t`. `block_until` is `std::thread::sleep`.
+/// **A `Timestamp` never leaves its process.** Each process anchors its own clock, a parent and
+/// its fork-server worker included, so a deadline for another process travels as a `Duration`.
 ///
-/// **The timer thread.** The async `sleep_until` has no `std` equivalent. The first sleep that
-/// has to wait starts one thread for the whole process, `worldports-timer` (shown as
-/// `worldports-time` by `ps` and `top`, which cut thread names at 15 bytes), and every sleep is
-/// woken from it, so it works on any executor.
+/// **The cycle counter.** [`ticks`](Clock::ticks) is one `rdtsc` (`CNTVCT_EL0` on `AArch64`), and
+/// [`tick_rate`](Clock::tick_rate) discovers the machine's facts at its first call (whether the
+/// counter is invariant, whether the kernel's clocksource is `tsc`, and the rate: the perf page's
+/// conversion when the process may open a self-monitoring event, otherwise a bracketed paired read
+/// against `CLOCK_MONOTONIC_RAW` over a 10 ms window), keeps them, and checks on every call whether
+/// the counter is disabled for the calling thread.
 ///
-/// - **After `fork`,** the child has no timer thread, and a `sleep_until` in the child that has
-///   to wait never ends; `block_until` is unaffected.
+/// **The timer thread.** `sleep_by_async` has no `std` equivalent. The first sleep that has to
+/// wait starts one thread for the whole process, `worldports-timer` (shown as `worldports-time`
+/// by `ps` and `top`, which cut thread names at 15 bytes), and every sleep is woken from it, so it
+/// works on any executor.
+///
+/// - **After `fork`,** the child has no timer thread, and a `sleep_by_async` in the child that has
+///   to wait never ends; `sleep_by` is unaffected.
 /// - **It is not tokio's timer,** so tokio's paused time (`time::pause`, `start_paused`) neither
 ///   moves it nor waits for it; `TokioClock` sleeps on tokio's timer.
 ///
 /// # Panics
 ///
-/// The first `sleep_until` that has to wait panics when the process cannot start the timer thread
-/// (the system's thread limit is reached): without it no sleep could ever end.
+/// The first `sleep_by_async` that has to wait panics when the process cannot start the timer
+/// thread (the system's thread limit is reached): without it no sleep could ever end.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SystemClock;
+
+const _: () = assert!(size_of::<SystemClock>() == 0);
 
 impl Clock for SystemClock {
     #[inline]
     fn now(&self) -> Timestamp {
-        stamp(wall())
+        let since = Instant::now().saturating_duration_since(anchor());
+        Timestamp::from_nanos(u64::try_from(since.as_nanos()).unwrap_or(u64::MAX))
     }
 
-    /// Returns a future that ends after the real time from now until `t`, fixed when it is called.
+    #[inline]
+    fn sleep_by(&self, deadline: Timestamp) {
+        let at = instant(deadline);
+        loop {
+            let now = Instant::now();
+            if now >= at {
+                return;
+            }
+            thread::sleep(at - now);
+        }
+    }
+
+    /// Returns a future that ends when the monotonic clock reaches `deadline`.
     ///
     /// It is served by the process's `worldports-timer` thread, started by the first sleep that
     /// has to wait. That thread does not survive `fork`, and it is not tokio's timer, so tokio's
@@ -65,20 +89,23 @@ impl Clock for SystemClock {
     ///
     /// The first sleep that has to wait panics when the process cannot start the timer thread.
     #[inline]
-    fn sleep_until(&self, t: Timestamp) -> impl Future<Output = ()> + Send + use<> {
-        Sleep { at: deadline(t), slot: None }
+    fn sleep_by_async(&self, deadline: Timestamp) -> impl Future<Output = ()> + Send + use<> {
+        Sleep { at: instant(deadline), slot: None }
+    }
+
+    #[inline(always)]
+    fn ticks(&self) -> Ticks {
+        counter::ticks()
+    }
+
+    #[inline(always)]
+    fn ticks_ordered(&self) -> Ticks {
+        counter::ticks_ordered()
     }
 
     #[inline]
-    fn block_until(&self, t: Timestamp) {
-        let at = deadline(t);
-        loop {
-            let now = Instant::now();
-            if now >= at {
-                return;
-            }
-            thread::sleep(at - now);
-        }
+    fn tick_rate(&self) -> Result<TickRate, TickRateError> {
+        counter::tick_rate()
     }
 }
 
@@ -101,30 +128,18 @@ impl ProcessClock for SystemClock {
     }
 }
 
-/// The wall clock. A test moves it by a step to check that `now` follows it.
+/// The process's anchor: the monotonic instant of its first read of this clock.
 #[inline]
-fn wall() -> SystemTime {
-    let now = SystemTime::now();
-    #[cfg(test)]
-    let now = now + tests::step();
-    now
+fn anchor() -> Instant {
+    static ANCHOR: OnceLock<Instant> = OnceLock::new();
+    *ANCHOR.get_or_init(Instant::now)
 }
 
-/// The wall time `w` as a timestamp, clamped to the epoch and to the year 2554.
+/// The monotonic instant at which this clock reaches `t`. `Instant` counts seconds in an `i64`,
+/// so adding the at most 584 years a `Timestamp` spans cannot overflow.
 #[inline]
-fn stamp(w: SystemTime) -> Timestamp {
-    w.duration_since(UNIX_EPOCH)
-        .map_or(Timestamp::EPOCH, |d| Timestamp::from_nanos(u64::try_from(d.as_nanos()).unwrap_or(u64::MAX)))
-}
-
-/// The monotonic instant at which this clock reaches `t`, judged now: the wall time still to go,
-/// counted from the monotonic clock's present.
-fn deadline(t: Timestamp) -> Instant {
-    // The wall clock is read first, so the span is never shorter than the time still to go.
-    let left = t.saturating_since(stamp(wall()));
-    // `Instant` counts seconds in an `i64`, so adding at most the 584 years a `Timestamp` spans
-    // cannot overflow.
-    Instant::now() + left
+fn instant(t: Timestamp) -> Instant {
+    anchor() + Duration::from_nanos(t.as_nanos())
 }
 
 /// One sleep's registration: its latest waker, and whether it fired or was dropped.

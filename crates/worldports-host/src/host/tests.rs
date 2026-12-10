@@ -36,7 +36,7 @@ fn named_parts_replace_hosts_and_share_the_tests_clock() {
     let clock = ManualClock::at("2026-12-09T14:30:00Z");
     let w = parts! { env: OneVar, clock: clock.clone() };
     clock.advance(Duration::from_secs(90));
-    assert_eq!(w.clock().now().to_string(), "2026-12-09T14:31:30Z");
+    assert_eq!(w.clock().now().to_string(), "t+90s");
     assert_eq!(w.env().var("SPX_FEED_DIR").as_deref(), Some("/srv/feeds"));
     assert_eq!(w.env().temp_dir().to_str(), Some("/tmp"));
     assert_eq!(w.fs, StdFs);

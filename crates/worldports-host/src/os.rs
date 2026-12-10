@@ -31,7 +31,7 @@ use crate::{Fcntl, HostForkGuard, HostWorker, Kernel, Linux, Prctl, SystemClock,
 use worldports::{
     Advice, AsDescriptor, Call, CapSet, Clock, CloneVm, ClonedExit, ClonedPid, CpuSet, DiscardAdvice, DrvInfo, GetrandomFlags, GivenBack, IoasMapFlags, IommuOption, IovaRanges, MapFlags, Mapping,
     MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Os, PageScan, PageScanReport, Pid, PollFd, ProcessAdvice, Prot, Pthread, Rlimit, RlimitResource,
-    SchedPolicy, Seals, Signal, ThreadMemPolicy, ThreadStack, Timestamp, Uname, Unmapped, WaitResult, Watched, WorkerError, WorkerMain, os_calls,
+    SchedPolicy, Seals, Signal, ThreadMemPolicy, ThreadStack, Timestamp, Uname, Unmapped, WaitResult, WallClockId, WallTime, Watched, WorkerError, WorkerMain, os_calls,
 };
 
 pub use self::owned::{IntoOwnedFd, IntoOwnedFdError};
@@ -446,6 +446,11 @@ impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
     fn close(&self, fd: LibcFd<K>) -> io::Result<()> {
         let n = fd.as_fd().as_raw_fd();
         typed!(self, Close, ("{n}"), self.kernel.close(fd.into_parts().0))
+    }
+    #[inline]
+    #[track_caller]
+    fn clock_gettime(&self, clock: WallClockId) -> WallTime {
+        typed!(@sure self, ClockGettime, ("{clock:?}"), self.kernel.clock_gettime(clock))
     }
     #[inline]
     #[track_caller]

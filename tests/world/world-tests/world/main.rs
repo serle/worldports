@@ -20,7 +20,7 @@ mod other_parts;
 mod parts;
 mod raw_calls;
 mod sites;
-mod timestamp;
+mod wall_time;
 mod workers;
 
 use std::{

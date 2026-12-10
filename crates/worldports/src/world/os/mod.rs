@@ -34,7 +34,7 @@ pub use self::types::{
     RlimitResource, SchedPolicy, Seals, Signal, ThreadMemPolicy, ThreadStack, Uname, Unmapped, WaitResult, Watched,
 };
 use super::{AsDescriptor, Descriptors, ForkGuard, Worker, WorkerError, WorkerMain};
-use crate::Timestamp;
+use crate::{Timestamp, WallClockId, WallTime};
 
 /// Kernel objects other than file contents: mappings, memory policy, descriptors, processes'
 /// identities, limits, scheduling, waits, Unix-domain sockets and devices.
@@ -393,6 +393,12 @@ pub trait Os: Send + Sync + Sized + Clone + Descriptors {
         /// As `close(2)`; the descriptor is gone whatever the answer.
         fn close(&self, fd: Self::Fd) -> io::Result<()>;
     }
+
+    // ------------------------------------------------------------------ the wall clock
+
+    /// Returns the wall clock `clock` reads (`clock_gettime(2)`): the calendar time, stepped by an
+    /// operator or by NTP. It is never a deadline; `w.clock().now()` is the deadline clock.
+    fn clock_gettime(&self, clock: WallClockId) -> WallTime;
 
     // ------------------------------------------------------------------ processes
 

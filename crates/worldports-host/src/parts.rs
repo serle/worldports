@@ -19,7 +19,7 @@ use crate::{Cache, DlLoader, LibcOs, Live, PosixShm, SiteObserver, StdEnv, StdFs
 ///
 /// let clock = ManualClock::at("2026-12-09T14:30:00Z");
 /// let w = parts! { clock: clock.clone() }; // Host's other parts, a hand-moved clock
-/// assert_eq!(w.clock().now().to_string(), "2026-12-09T14:30:00Z");
+/// assert_eq!(w.clock().now().to_string(), "t+0s");
 /// ```
 ///
 /// The fields are public, so the full literal is the same value, its system calls reading
@@ -249,7 +249,7 @@ where
 /// let w = parts! { clock: clock.clone(), env: FeedDir("/srv/feeds".into()) };
 ///
 /// clock.advance(Duration::from_secs(90));
-/// assert_eq!(w.clock().now().to_string(), "2026-12-09T14:31:30Z");
+/// assert_eq!(w.clock().now().to_string(), "t+90s");
 /// assert_eq!(w.env().var("SPX_FEED_DIR").as_deref(), Some("/srv/feeds"));
 /// ```
 ///
