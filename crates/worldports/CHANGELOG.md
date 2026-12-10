@@ -308,6 +308,18 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   memory model.
 - A wait for a worker whose server has not reaped it ends on a clock that does not move with
   real time.
+- `ring_enter_by` waits for the program's own completions: the ring's repeated cancel of a
+  closing fixed file no longer ends the wait, and is pushed again only after another completion
+  arrives, so a chain waiting on a closing entry no longer spins.
+- A refused `subscribe` leaves the signal's action as it was: the handler is installed only
+  after the slot and its eventfd are ready.
+- `raise`, `kill`, `killpg`, `tgkill` and `pidfd_send_signal` refuse 32 and 33, the C library's
+  own signals, with `InvalidInput`, as the actions already did.
+- A received slot's length never passes the slot's end, whatever the completion says.
+- `ring_register`, `nvme_identify` and `nvme_namespace` send an NVMe `ioctl` only to a character
+  device whose major number the kernel lists as NVMe's.
+- A passed descriptor number must be below 2^20 as well as below the soft `RLIMIT_NOFILE`, which
+  bounds the start's list of closes.
 
 ## [0.2.0] - 2026-12-10
 

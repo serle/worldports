@@ -281,7 +281,7 @@ fn a_pooled_slot_is_the_kernels_until_a_completion_names_it() {
             let (got, flags) = m.reap(&mut cq);
             assert_eq!(got, ud);
             let bid = flags >> 16;
-            assert_eq!(l.picked(g, bid, 1), Some(()), "a slot the pool held");
+            assert_eq!(l.picked(g, bid, 1, 1), Some(()), "a slot the pool held");
             m.program_write(bid);
             let _ = l.release(bid);
         }

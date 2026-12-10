@@ -5,7 +5,7 @@
 use core::{
     ffi::{c_int, c_long, c_void},
     mem::{self, MaybeUninit},
-    ptr::{self, NonNull},
+    ptr,
     sync::atomic::AtomicU32,
 };
 use std::io;
@@ -188,7 +188,7 @@ pub(crate) fn wipe_on_fork_word() -> io::Result<&'static AtomicU32> {
         unsafe { libc::munmap(addr, len) };
         return Err(e);
     }
-    let word = NonNull::new(addr.cast::<AtomicU32>()).ok_or_else(|| io::Error::from_raw_os_error(libc::ENOMEM))?;
+    let word = ptr::NonNull::new(addr.cast::<AtomicU32>()).ok_or_else(|| io::Error::from_raw_os_error(libc::ENOMEM))?;
     // SAFETY: a page-aligned, zeroed, writable page, never unmapped, holds a valid `AtomicU32`
     // at its start for the rest of the process.
     Ok(unsafe { word.as_ref() })
@@ -197,7 +197,7 @@ pub(crate) fn wipe_on_fork_word() -> io::Result<&'static AtomicU32> {
 /// The word, under Miri (which has no `madvise`): a leaked heap word no fork can wipe.
 #[cfg(miri)]
 pub(crate) fn wipe_on_fork_word() -> io::Result<&'static AtomicU32> {
-    Ok(std::boxed::Box::leak(std::boxed::Box::new(AtomicU32::new(0))))
+    Ok(Box::leak(Box::new(AtomicU32::new(0))))
 }
 
 /// Adds one to the eventfd `fd` from a signal handler: one `write(2)`, async-signal-safe. A full

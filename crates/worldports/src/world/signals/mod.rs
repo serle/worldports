@@ -94,7 +94,10 @@ pub trait Signals: Descriptors + Clone + Send + Sync + Sized {
     /// `InvalidInput` for a number that names no signal, or one the C library keeps.
     fn disposition(&self, sig: Signal) -> io::Result<Disposition>;
 
-    /// Ignores `sig` from now on (`SIG_IGN`).
+    /// Ignores `sig` from now on (`SIG_IGN`). The check for a subscription and the install are
+    /// two steps: a [`subscribe`](Self::subscribe) of `sig` on another thread between them is
+    /// overwritten, and its subscription is never woken. A program sets its own actions before
+    /// it subscribes to the same signals, or from the thread that subscribes.
     ///
     /// # Errors
     ///
@@ -108,35 +111,38 @@ pub trait Signals: Descriptors + Clone + Send + Sync + Sized {
     ///
     /// # Errors
     ///
-    /// As `kill(2)`: `ESRCH` (its raw error) for no such process, `PermissionDenied`.
+    /// As `kill(2)`: `ESRCH` (its raw error) for no such process, `PermissionDenied`;
+    /// `InvalidInput` for 32 and 33, which the C library keeps.
     fn kill(&self, pid: Pid, sig: Signal) -> io::Result<()>;
 
     /// Sends `sig` to every process of group `pgid` (`killpg(3)`).
     ///
     /// # Errors
     ///
-    /// As `killpg(3)`.
+    /// As `killpg(3)`; `InvalidInput` for 32 and 33, which the C library keeps.
     fn killpg(&self, pgid: Pgid, sig: Signal) -> io::Result<()>;
 
     /// Sends `sig` to the process `target` names: a child, or a pidfd (`pidfd_send_signal(2)`).
     ///
     /// # Errors
     ///
-    /// As `pidfd_send_signal(2)`: `ESRCH` (its raw error) once the process has ended.
+    /// As `pidfd_send_signal(2)`: `ESRCH` (its raw error) once the process has ended;
+    /// `InvalidInput` for 32 and 33, which the C library keeps.
     fn pidfd_send_signal(&self, target: &(impl AsPidfd<Self> + ?Sized), sig: Signal) -> io::Result<()>;
 
     /// Sends `sig` to thread `tid` of this process (`tgkill(2)`).
     ///
     /// # Errors
     ///
-    /// As `tgkill(2)`: `ESRCH` (its raw error) for no such thread of this process.
+    /// As `tgkill(2)`: `ESRCH` (its raw error) for no such thread of this process; `InvalidInput`
+    /// for 32 and 33, which the C library keeps.
     fn tgkill(&self, tid: Tid, sig: Signal) -> io::Result<()>;
 
     /// Sends `sig` to the calling thread.
     ///
     /// # Errors
     ///
-    /// As `tgkill(2)`.
+    /// As `tgkill(2)`; `InvalidInput` for 32 and 33, which the C library keeps.
     fn raise(&self, sig: Signal) -> io::Result<()>;
 
     /// Changes the calling thread's signal mask as `how` says, and answers the mask before.
@@ -148,7 +154,8 @@ pub trait Signals: Descriptors + Clone + Send + Sync + Sized {
     fn pthread_sigmask(&self, how: MaskHow, set: SignalSet) -> io::Result<SignalSet>;
 
     /// Installs `action` for `sig`, and answers the action before: for a program that needs a
-    /// handler of its own.
+    /// handler of its own. As with [`ignore`](Self::ignore), a [`subscribe`](Self::subscribe)
+    /// of `sig` racing it on another thread can be overwritten and never woken.
     ///
     /// # Safety
     ///

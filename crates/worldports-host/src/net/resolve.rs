@@ -47,14 +47,16 @@ impl<C: Clock, K: Kernel> LibcNet<C, K> {
     }
 
     /// Waits for `lookup` until `deadline`: `true` once glibc reports it no longer running,
-    /// `false` at the deadline. The status decides, never `gai_suspend`'s answer.
+    /// `false` at the deadline. The status decides, never `gai_suspend`'s answer. The deadline
+    /// is read first, so a deadline already passed answers `false` even for a lookup glibc
+    /// finished at once from the hosts file.
     fn awaited(&self, lookup: &NameLookup, deadline: Timestamp) -> io::Result<bool> {
         loop {
-            if !lookup.running() {
-                return Ok(true);
-            }
             if self.os.passed(deadline) {
                 return Ok(false);
+            }
+            if !lookup.running() {
+                return Ok(true);
             }
             self.kernel().gai_suspend(lookup, self.os.left(deadline))?;
         }

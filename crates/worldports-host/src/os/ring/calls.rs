@@ -59,7 +59,8 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         let st = self.kernel.statx(fd, StatxMask::MODE)?;
         let rdev = (st.mode & S_IFMT == S_IFCHR).then(|| makedev(st.rdev.0, st.rdev.1));
         // A character device that answers an NVMe namespace id is a namespace device: the id is
-        // what the ring writes into an `nvme_raw` command. Any other answers `ENOTTY`.
+        // what the ring writes into an `nvme_raw` command. Any other answers `ENOTTY`, with no
+        // `ioctl` sent to a device whose major is not NVMe's.
         let nsid = if rdev.is_some() { self.kernel.nvme_ns_id(fd).ok() } else { None };
         // A socket's family picks the IPv4 or IPv6 form of a message send's control messages,
         // which the push, making no system call, cannot ask the socket for.

@@ -48,9 +48,9 @@ fn a_returned_slot_tops_up_its_own_pool_then_the_setups_then_the_send_pool() {
     let mut l = Ledger::new(1, 1, 4);
     let (setup, s0) = l.add_pool(1);
     let (noisy, n0) = l.add_pool(1);
-    l.picked(noisy, n0, 10).unwrap();
+    l.picked(noisy, n0, 10, 64).unwrap();
     assert_eq!(l.release(n0), Return::Pool(noisy), "its own pool is short");
-    l.picked(setup, s0, 10).unwrap();
+    l.picked(setup, s0, 10, 64).unwrap();
     let g = l.take(s0);
     assert_eq!(l.give_back(s0, g), Ok(Return::Pool(setup)), "a reply's slot goes home to the receive pool");
     let (i, g) = l.lend().unwrap();
@@ -58,13 +58,21 @@ fn a_returned_slot_tops_up_its_own_pool_then_the_setups_then_the_send_pool() {
 }
 
 #[test]
+fn a_picked_slots_length_stops_at_its_end() {
+    let mut l = Ledger::new(1, 1, 4);
+    let (g, s) = l.add_pool(1);
+    assert!(l.picked(g, s, 4096, 64).is_some());
+    assert_eq!(l.len(s), 64, "a length past the slot would name the next slot's bytes");
+}
+
+#[test]
 fn a_pick_from_the_wrong_pool_is_refused() {
     let mut l = Ledger::new(1, 1, 4);
     let (g0, s0) = l.add_pool(1);
     let (g1, _) = l.add_pool(1);
-    assert!(l.picked(g1, s0, 1).is_none());
-    assert!(l.picked(g0, s0, 1).is_some());
-    assert!(l.picked(g0, s0, 1).is_none(), "a slot is picked once");
+    assert!(l.picked(g1, s0, 1, 64).is_none());
+    assert!(l.picked(g0, s0, 1, 64).is_some());
+    assert!(l.picked(g0, s0, 1, 64).is_none(), "a slot is picked once");
 }
 
 #[test]

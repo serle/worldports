@@ -91,7 +91,10 @@ macro_rules! ring_calls {
             fn nvme_identify(&self, fd: &impl AsDescriptor<Self>, cns: Cns) -> io::Result<IdentifyPage>;
             /// Reads the namespace behind the NVMe character device `fd` (`/dev/ngXnY`): its
             /// device number, its id, its block size and its metadata format, which a ring's
-            /// typed NVMe operations are checked against.
+            /// typed NVMe operations are checked against. The answer is the namespace as read
+            /// now: a namespace formatted again afterwards (another block size, by an admin
+            /// Format) leaves it stale, and an operation checked against it may then name more
+            /// bytes than its slot holds. Read it again after any format.
             ///
             /// # Errors
             /// `InvalidInput` for a descriptor that is not a character device, the namespace's

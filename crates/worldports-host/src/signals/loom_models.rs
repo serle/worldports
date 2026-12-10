@@ -1,5 +1,8 @@
 //! loom models of the signal table: the properties of its TLA+ model, run over the algorithm's
-//! own code with emulated words and an eventfd as a counter. Run with
+//! own code with emulated words and an eventfd as a counter. The claim's `Release` and the
+//! bump's `Acquire` are pinned here; `arm`'s `Release` is not, as loom orders each word's stores
+//! as they are scheduled, so a handler's bump never reads a claim the reset has overwritten,
+//! which the C++ model allows: that edge rests on the TLA+ model and the argument at `arm`. Run with
 //! `RUSTFLAGS="--cfg worldports_loom" cargo test -p worldports-host --lib signals::loom_models`.
 
 use core::sync::atomic::Ordering::{self, Acquire, Release};
@@ -55,12 +58,16 @@ impl Model {
     }
 
     /// The handler's delivery of `sig`: a write adds one to the eventfd numbered as written; a
-    /// write to any other number is a write into a descriptor the table does not own.
-    fn deliver(&self, sig: i32) {
+    /// write to any other number is a write into a descriptor the table does not own. Answers
+    /// whether a claim was met.
+    fn deliver(&self, sig: i32) -> bool {
+        let mut rung = false;
         table::deliver(&self.slots, sig, |fd| {
             let efd = usize::try_from(fd).ok().and_then(|n| self.efds.get(n)).expect("the handler wrote a number the table never published");
             efd.fetch_add(1, Release);
+            rung = true;
         });
+        rung
     }
 
     /// A whole subscribe of `sig` with eventfd number `fd` made if the slot has none: reserve,
@@ -104,18 +111,24 @@ fn a_delivery_racing_a_take_is_never_stranded() {
     });
 }
 
-/// A handler that finds a claim reads the number its subscriber published, never `UNSET`
-/// (publish, then claim with `Release`; bump with `Acquire`).
+/// A handler that meets a claim reads the number its subscriber published, never `UNSET`:
+/// the claim's `Release` and the bump's `Acquire` carry the publish to the handler's load.
+/// Signals keep arriving until one meets the claim, so every delivery here races the subscribe.
 #[test]
 fn a_handler_writes_only_a_published_number() {
     loom::model(|| {
         let m = Model::new();
-        let subscriber = {
+        let handler = {
             let m = Arc::clone(&m);
-            thread::spawn(move || m.subscribe(1, 1, 1))
+            thread::spawn(move || {
+                while !m.deliver(1) {
+                    thread::yield_now();
+                }
+            })
         };
-        m.deliver(1);
-        subscriber.join().expect("the subscriber").expect("a slot");
+        let (_, fd) = m.subscribe(1, 1, 1).expect("a slot");
+        handler.join().expect("the handler");
+        assert!(m.readable(fd), "the delivery that met the claim rang no eventfd");
     });
 }
 

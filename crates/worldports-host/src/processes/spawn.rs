@@ -127,19 +127,24 @@ pub(crate) fn nonblocking<K: Kernel>(k: &K, fd: BorrowedFd<'_>) -> io::Result<()
     k.fcntl(fd, Fcntl::SetFl(flags | libc::O_NONBLOCK)).map(drop)
 }
 
+/// The highest number a passed descriptor may take, plus one: the start closes each number
+/// below the highest passed that is not passed, one action apiece where no range close exists,
+/// so this caps that list whatever the soft `RLIMIT_NOFILE` is raised to.
+pub(crate) const MAX_PASSED_NUMBER: u64 = 1 << 20;
+
 /// The numbers of `pass`, checked: each at least 3, below the soft `RLIMIT_NOFILE` (no
-/// descriptor can sit at or above it, and the start's cost grows with the highest number), and
-/// none given twice.
+/// descriptor can sit at or above it) and below [`MAX_PASSED_NUMBER`] (the start's cost grows
+/// with the highest number), and none given twice.
 ///
 /// # Errors
 ///
-/// `InvalidInput` for a number below 3, at or above the limit, or given twice; the limit's read
-/// error.
+/// `InvalidInput` for a number below 3, at or above either bound, or given twice; the limit's
+/// read error.
 pub(crate) fn passed_numbers<P: Processes, K: Kernel>(k: &K, pass: &[ChildFd<'_, P>]) -> io::Result<()> {
     if pass.is_empty() {
         return Ok(());
     }
-    let limit = k.getrlimit(RlimitResource::Nofile)?.soft.unwrap_or(u64::MAX);
+    let limit = k.getrlimit(RlimitResource::Nofile)?.soft.unwrap_or(u64::MAX).min(MAX_PASSED_NUMBER);
     let mut seen = BTreeSet::new();
     for p in pass {
         if p.number < 3 || !seen.insert(p.number) {
@@ -148,9 +153,46 @@ pub(crate) fn passed_numbers<P: Processes, K: Kernel>(k: &K, pass: &[ChildFd<'_,
         if u64::from(p.number) >= limit {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                format!("a passed descriptor's number, {}, is not below the soft RLIMIT_NOFILE, {limit}", p.number),
+                format!("a passed descriptor's number, {}, is not below {limit}, the lower of the soft RLIMIT_NOFILE and 2^20", p.number),
             ));
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{fs::File, io};
+
+    use super::{MAX_PASSED_NUMBER, passed_numbers};
+    use crate::{Kernel, LibcProcesses, RawCall, SiteObserver};
+    use worldports::{ChildFd, Reach, Rlimit, RlimitResource};
+
+    /// A kernel whose descriptor limit has no soft bound.
+    #[derive(Clone, Copy, Debug)]
+    struct Unlimited;
+
+    impl SiteObserver for Unlimited {}
+
+    // SAFETY: every call but `getrlimit` is `Linux`'s; that one answers a value and makes nothing.
+    unsafe impl Kernel for Unlimited {
+        const REACH: Reach = Reach::REAL;
+        fn admits_real(&self, _: RawCall) -> bool {
+            true
+        }
+        fn getrlimit(&self, _: RlimitResource) -> io::Result<Rlimit> {
+            Ok(Rlimit { soft: None, hard: None })
+        }
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "a real descriptor")]
+    fn a_passed_number_stops_below_two_to_the_twenty_whatever_the_limit() {
+        let null = File::open("/dev/null").expect("/dev/null");
+        let top = u32::try_from(MAX_PASSED_NUMBER).expect("2^20");
+        let at = |number| [ChildFd::<LibcProcesses> { fd: &null, number }];
+        assert!(passed_numbers(&Unlimited, &at(top - 1)).is_ok());
+        let refused = passed_numbers(&Unlimited, &at(top)).map_err(|e| e.kind());
+        assert_eq!(refused, Err(io::ErrorKind::InvalidInput), "a number past the cap would ask for a million closes");
+    }
 }

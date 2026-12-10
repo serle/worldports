@@ -142,6 +142,13 @@ impl Consumer {
         self.mask + 1
     }
 
+    /// Returns the index of the entry `n` past the next one to read; the caller checked that
+    /// [`Consumer::ready`] is above `n`.
+    #[inline]
+    pub(crate) const fn after(&self, n: u32) -> u32 {
+        self.head.wrapping_add(n) & self.mask
+    }
+
     /// Releases the entry [`Consumer::peek`] answered: stores the head with `Release`, after the
     /// entry's reads.
     #[inline]

@@ -74,6 +74,16 @@ fn named(sig: Signal) -> io::Result<()> {
     }
 }
 
+/// `InvalidInput` for the numbers the C library keeps (32 and 33, its thread cancel and set-id
+/// signals): sent to a thread they cancel it, or end the process before the library installs
+/// its handler. Every other number goes to the kernel, which judges it.
+fn sendable(sig: Signal) -> io::Result<()> {
+    match sig.raw() {
+        32 | 33 => Err(io::Error::new(io::ErrorKind::InvalidInput, "the C library keeps signals 32 and 33")),
+        _ => Ok(()),
+    }
+}
+
 /// `InvalidInput` for a signal whose action cannot change (`KILL`, `STOP`), or one [`named`]
 /// refuses.
 fn catchable(sig: Signal) -> io::Result<()> {
@@ -159,9 +169,11 @@ impl<C: Clock, K: Kernel> LibcSignals<C, K> {
         }
     }
 
-    /// Subscribes to `sig`: the handler installed before any claim, then a slot reserved, its
-    /// eventfd published if it has none, drained, and claimed. The current action is read, then
-    /// the handler installed: an action another thread installs between the two is replaced.
+    /// Subscribes to `sig`: a slot reserved, its eventfd published if it has none and drained,
+    /// then the handler installed if it is not already, and only then the slot claimed, so the
+    /// handler is in place before any claim and a refusal at any step leaves the signal's action
+    /// as it was. The current action is read, then the handler installed: an action another
+    /// thread installs between the two is replaced.
     fn subscribed(&self, sig: Signal) -> io::Result<LibcSubscription<K>> {
         catchable(sig)?;
         if [Signal::SEGV, Signal::BUS, Signal::FPE, Signal::ILL].contains(&sig) {
@@ -175,30 +187,35 @@ impl<C: Clock, K: Kernel> LibcSignals<C, K> {
         }
         handler::arm()?;
         let guard = HostForkGuard::new();
-        match self.current(sig)?.handler {
-            SigHandler::Action(f) if handler::is_ours(f) => {}
+        let install = match self.current(sig)?.handler {
+            SigHandler::Action(f) if handler::is_ours(f) => false,
             SigHandler::Handler(_) | SigHandler::Action(_) => {
                 return Err(io::Error::new(io::ErrorKind::AlreadyExists, "a handler not of this world owns the signal"));
             }
-            SigHandler::Default | SigHandler::Ignore => {
-                let ours = SigAction {
-                    handler: SigHandler::Action(handler::on_signal),
-                    mask: SignalSet::EMPTY,
-                    flags: SigActionFlags::RESTART | SigActionFlags::ONSTACK,
-                };
-                // SAFETY: `on_signal` makes only atomic operations and one `write(2)`, all
-                // async-signal-safe, saves and restores `errno`, and is a static function.
-                unsafe { k.sigaction(sig, Some(ours)) }?;
-            }
-        }
+            SigHandler::Default | SigHandler::Ignore => true,
+        };
         let slots = handler::slots();
         let i = table::reserve(slots).ok_or_else(|| io::Error::new(io::ErrorKind::QuotaExceeded, "every signal subscription slot is taken"))?;
         let slot = &slots[i];
-        let published = table::publish(slot, || k.eventfd2(0, EventfdFlags::empty()).map(IntoRawFd::into_raw_fd)).and_then(|fd| {
-            // SAFETY: the slot's published eventfd, never closed in this process.
-            self.drain(unsafe { BorrowedFd::borrow_raw(fd) }).map(|()| fd)
-        });
-        let fd = match published {
+        let ready = table::publish(slot, || k.eventfd2(0, EventfdFlags::empty()).map(IntoRawFd::into_raw_fd))
+            .and_then(|fd| {
+                // SAFETY: the slot's published eventfd, never closed in this process.
+                self.drain(unsafe { BorrowedFd::borrow_raw(fd) }).map(|()| fd)
+            })
+            .and_then(|fd| {
+                if install {
+                    let ours = SigAction {
+                        handler: SigHandler::Action(handler::on_signal),
+                        mask: SignalSet::EMPTY,
+                        flags: SigActionFlags::RESTART | SigActionFlags::ONSTACK,
+                    };
+                    // SAFETY: `on_signal` makes only atomic operations and one `write(2)`, all
+                    // async-signal-safe, saves and restores `errno`, and is a static function.
+                    unsafe { k.sigaction(sig, Some(ours)) }?;
+                }
+                Ok(fd)
+            });
+        let fd = match ready {
             Ok(fd) => fd,
             Err(e) => {
                 table::unreserve(slot);
@@ -270,23 +287,33 @@ impl<C: Clock, K: Kernel> Signals for LibcSignals<C, K> {
 
     #[track_caller]
     fn kill(&self, pid: Pid, sig: Signal) -> io::Result<()> {
-        self.typed::<signals_calls::Kill, _>(&|f| write!(f, "{pid:?} {sig}"), || self.kernel().kill(pid, sig))
+        self.typed::<signals_calls::Kill, _>(&|f| write!(f, "{pid:?} {sig}"), || {
+            sendable(sig)?;
+            self.kernel().kill(pid, sig)
+        })
     }
 
     #[track_caller]
     fn killpg(&self, pgid: Pgid, sig: Signal) -> io::Result<()> {
-        self.typed::<signals_calls::Killpg, _>(&|f| write!(f, "{pgid:?} {sig}"), || self.kernel().killpg(pgid, sig))
+        self.typed::<signals_calls::Killpg, _>(&|f| write!(f, "{pgid:?} {sig}"), || {
+            sendable(sig)?;
+            self.kernel().killpg(pgid, sig)
+        })
     }
 
     #[track_caller]
     fn pidfd_send_signal(&self, target: &(impl AsPidfd<Self> + ?Sized), sig: Signal) -> io::Result<()> {
         let fd = target.as_descriptor();
-        self.typed::<signals_calls::PidfdSendSignal, _>(&|f| write!(f, "{fd} {sig}"), || self.kernel().pidfd_send_signal(fd.fd()?, sig))
+        self.typed::<signals_calls::PidfdSendSignal, _>(&|f| write!(f, "{fd} {sig}"), || {
+            sendable(sig)?;
+            self.kernel().pidfd_send_signal(fd.fd()?, sig)
+        })
     }
 
     #[track_caller]
     fn tgkill(&self, tid: Tid, sig: Signal) -> io::Result<()> {
         self.typed::<signals_calls::Tgkill, _>(&|f| write!(f, "{tid:?} {sig}"), || {
+            sendable(sig)?;
             let k = self.kernel();
             k.tgkill(k.getpid(), tid, sig)
         })
@@ -295,6 +322,7 @@ impl<C: Clock, K: Kernel> Signals for LibcSignals<C, K> {
     #[track_caller]
     fn raise(&self, sig: Signal) -> io::Result<()> {
         self.typed::<signals_calls::Raise, _>(&|f| write!(f, "{sig}"), || {
+            sendable(sig)?;
             let k = self.kernel();
             k.tgkill(k.getpid(), k.gettid(), sig)
         })

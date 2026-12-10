@@ -23,6 +23,7 @@ mod os_memory;
 mod os_poller;
 mod os_process;
 mod os_ring;
+mod os_ring_closing;
 mod os_ring_messages;
 mod os_ring_ops;
 mod other_parts;

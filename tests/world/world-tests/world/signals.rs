@@ -2,6 +2,7 @@
 //! actions, and the refusals, on `Host` and on `parts! {}`.
 
 mod fork;
+mod refusals;
 
 use std::{
     io::{self, ErrorKind},

@@ -122,29 +122,37 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         Ok(())
     }
 
-    /// `ring_enter_by`: submits what is pushed, then waits until `wait_for` completions are
-    /// posted or `deadline` passes on the world's clock, read again on every pass.
+    /// `ring_enter_by`: submits what is pushed, then waits until `wait_for` of the program's
+    /// completions are posted or `deadline` passes on the world's clock, read again on every
+    /// pass. The ring's own completions (its cancels of a closing entry) are reaped as they
+    /// reach the head and never count.
     pub(in crate::os) fn ring_entered_by(&self, ring: &mut LibcRing<K>, wait_for: u32, deadline: Timestamp) -> io::Result<Option<u32>> {
         ring.live()?;
         self.admit_wait(RawCall::IoUringEnter)?;
         ring.pay_owed_cancels();
+        // A parked cancel goes again once per waiting enter: a link the kernel issued after the
+        // cancel missed it is reached even when nothing else is left to complete.
+        ring.unpark_cancels();
         // A wait for more than the queue holds could never be met by what it shows.
         let want = wait_for.min(ring.cq_entries());
         let mut submitted = 0_u32;
         loop {
+            let (posted, mine) = ring.ready_for_program();
             let pending = ring.sq_pending();
-            let ready = ring.cq_ready() >= want;
+            let ready = mine >= want;
             if pending == 0 && ready {
                 return Ok(Some(submitted));
             }
             if pending == 0 && self.passed(deadline) {
                 return Ok(None);
             }
-            let wait = if ready { 0 } else { want };
+            // The kernel counts every posted completion: wait for as many more as the program
+            // still needs, beyond those already posted.
+            let wait = if ready { 0 } else { posted.saturating_add(want - mine).min(ring.cq_entries()) };
             match raw::io_uring_enter(ring.as_fd(), pending, wait, Some(&timespec(self.left(deadline)))) {
                 Ok(n) => submitted = submitted.saturating_add(n),
                 Err(e) if e.raw_os_error() == Some(libc::ETIME) => {
-                    return Ok((ring.cq_ready() >= want).then_some(submitted));
+                    return Ok((ring.ready_for_program().1 >= want).then_some(submitted));
                 }
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
                 Err(e) => return Err(e),

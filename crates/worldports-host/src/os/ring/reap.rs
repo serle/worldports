@@ -34,6 +34,46 @@ pub(crate) struct Reaped {
 }
 
 impl<K: Kernel> LibcRing<K> {
+    /// Returns the `user_data` of the posted completion `n` past the next one to read: `None`
+    /// when no more than `n` are posted.
+    #[expect(clippy::cast_ptr_alignment, reason = "the completion entries start 16-aligned (`Layout::of`) and each is 16 or 32 bytes")]
+    fn posted_user_data(&self, n: u32) -> Option<u64> {
+        if self.cq_ready() <= n {
+            return None;
+        }
+        let at = self.cq.after(n) as usize;
+        let entry = self.cqes.as_ptr().wrapping_add(at * self.cqe_size);
+        // SAFETY: completion `at` is inside the completion entries (masked by the queue's size,
+        // `Layout::of`), 16-aligned, and posted: `cq_ready`, whose tail was loaded with `Acquire`,
+        // passed it, and the kernel does not write it again until the head passes it.
+        Some(unsafe { ptr::read(entry.cast::<Cqe>()) }.user_data)
+    }
+
+    /// Whether the posted completion `n` past the next one is an operation of the program's.
+    fn programs(&self, n: u32) -> bool {
+        self.posted_user_data(n)
+            .and_then(|user_data| self.ledger.op(user_data))
+            .is_some_and(|op| matches!(op.owner, Owner::Program(_)))
+    }
+
+    /// Reaps the ring's own completions at the head of the completion queue, then answers how
+    /// many completions are posted and how many of them are the program's: a wait counts only
+    /// those, so the ring's own cancels never end it.
+    pub(crate) fn ready_for_program(&mut self) -> (u32, u32) {
+        // The ring's own operations are cancels of a closing entry, which counts them: with no
+        // entry closing, every posted completion is the program's.
+        if self.ledger.counts().1 == 0 {
+            let posted = self.cq_ready();
+            return (posted, posted);
+        }
+        while self.cq_ready() > 0 && !self.programs(0) {
+            let _ = self.reap();
+        }
+        let posted = self.cq_ready();
+        let mine = (0..posted).filter(|&n| self.programs(n)).count();
+        (posted, u32::try_from(mine).unwrap_or(u32::MAX))
+    }
+
     /// Reads and releases the next completion the kernel posted, if any, and settles it in the
     /// books: the ring's own operations are finished here; the program's come back.
     #[expect(clippy::cast_ptr_alignment, reason = "the completion entries start 16-aligned (`Layout::of`) and each is 16 or 32 bytes")]
@@ -59,7 +99,7 @@ impl<K: Kernel> LibcRing<K> {
         let group = book.and_then(|op| op.group);
         let picked = (cqe.flags & CQE_F_BUFFER != 0).then(|| u32::from((cqe.flags >> 16) as u16)).and_then(|bid| {
             let len = u32::try_from(cqe.res).unwrap_or(0);
-            group.and_then(|g| self.ledger.picked(g, bid, len)).map(|()| bid)
+            group.and_then(|g| self.ledger.picked(g, bid, len, self.slot_len)).map(|()| bid)
         });
         if let Some(op) = book
             && op.tag == Tag::RecvMsg
@@ -75,6 +115,13 @@ impl<K: Kernel> LibcRing<K> {
             // is not reused before this returns.
             self.received = unsafe { MsgRoom::received(room, len) };
         }
+        // Any completion but the ring's own cancel of an entry is progress: a parked cancel may
+        // now be pushed again. A cancel repeated on its own completion alone would keep the
+        // ring busy while nothing else moves.
+        let progress = book.is_some_and(|op| op.owner != Owner::Recancel);
+        if progress {
+            self.ledger.progressed();
+        }
         let last = !more
             && self.ledger.end(user_data).is_some_and(|(op, ended)| {
                 if let (Some(i), Ended::EmptyNow) = (op.file, ended) {
@@ -87,6 +134,9 @@ impl<K: Kernel> LibcRing<K> {
             && !matches!(op.owner, Owner::Program(_))
         {
             self.settle_own(&op);
+        }
+        if progress {
+            self.unpark_cancels();
         }
         Some(Reaped {
             book,
@@ -107,14 +157,28 @@ impl<K: Kernel> LibcRing<K> {
     }
 
     /// Finishes one of the ring's own operations: a cancel of a closing entry repeats while a
-    /// watched operation naming it has not ended.
+    /// watched operation naming it has not ended, at once if another completion was reaped
+    /// since it was pushed, else (parked) once one is or the program enters to wait.
     fn settle_own(&mut self, op: &OpBook) {
         if op.owner == Owner::Recancel
             && let Some(i) = op.file
             && self.ledger.recancels(i)
-            && !self.push_recancel(i)
         {
-            self.ledger.owe_cancel(i, true);
+            if !self.ledger.progressed_since_cancel(i) {
+                self.ledger.park(i);
+            } else if !self.push_recancel(i) {
+                self.ledger.owe_cancel(i, true);
+            }
+        }
+    }
+
+    /// Pushes again each parked cancel whose entry still has a watched operation not ended,
+    /// owing it when there is no room; a parked cancel with nothing left to watch is dropped.
+    pub(crate) fn unpark_cancels(&mut self) {
+        while let Some(i) = self.ledger.unpark() {
+            if self.ledger.recancels(i) && !self.push_recancel(i) {
+                self.ledger.owe_cancel(i, true);
+            }
         }
     }
 

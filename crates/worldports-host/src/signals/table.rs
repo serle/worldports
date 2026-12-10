@@ -127,7 +127,9 @@ pub(crate) fn deliver<W: SlotWord, F: FdWord>(slots: &[Slot<W, F>], sig: i32, mu
             let bumped = (word & 0xffff_ffff) | (u64::from(count.saturating_add(1)) << 32);
             match slot.word.compare_exchange(word, bumped, AcqRel, Relaxed) {
                 Ok(_) => {
-                    ring(slot.efd.load(Acquire));
+                    // Relaxed: the bump's `Acquire` read the claim's `Release`, which follows the
+                    // publish, so the number is seen.
+                    ring(slot.efd.load(Relaxed));
                     break;
                 }
                 Err(now) => word = now,
@@ -143,13 +145,15 @@ pub(crate) fn reserve<W: SlotWord, F>(slots: &[Slot<W, F>]) -> Option<usize> {
         .position(|s| s.word.load(Relaxed) == FREE && s.word.compare_exchange(FREE, RESERVED, Acquire, Relaxed).is_ok())
 }
 
-/// The reserved slot's eventfd, made by `make` and published (`Release`) if it has none. Only
-/// the reserver publishes, so a published number is never overwritten.
+/// The reserved slot's eventfd, made by `make` and published if it has none. Only the reserver
+/// publishes, so a published number is never overwritten.
 pub(crate) fn publish<W, F: FdWord, E>(slot: &Slot<W, F>, make: impl FnOnce() -> Result<i32, E>) -> Result<i32, E> {
-    match slot.efd.load(Acquire) {
+    // Relaxed, load and store: the word carries the number. A reserver's `Acquire` reads the
+    // `Release` that freed the slot, after any earlier publish; a handler's bump reads the claim.
+    match slot.efd.load(Relaxed) {
         UNSET => {
             let fd = make()?;
-            slot.efd.store(fd, Release);
+            slot.efd.store(fd, Relaxed);
             Ok(fd)
         }
         fd => Ok(fd),
@@ -207,6 +211,8 @@ pub(crate) fn arm<W: SlotWord, F: FdWord>(guard: &impl Word32, slots: &[Slot<W, 
                 for slot in slots {
                     slot.efd.store(UNSET, Relaxed);
                 }
+                // Release: a handler that reads `ARMED` with `Acquire` sees the cleared slots, so
+                // its bump can never read an inherited claim and ring the parent's number.
                 guard.swap(ARMED, Release);
                 return;
             }

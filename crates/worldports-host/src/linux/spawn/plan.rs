@@ -167,8 +167,9 @@ impl Prepared {
             // SAFETY: `actions` is initialised; the call copies two numbers.
             spawn_check(unsafe { libc::posix_spawn_file_actions_adddup2(actions.as_mut_ptr(), source, target) })?;
         }
-        // `posix_spawn` has no action that closes a range: one close per number of each gap,
-        // bounded by the soft `RLIMIT_NOFILE` every number was checked against.
+        // `posix_spawn` has no action that closes a range below the highest passed number (the
+        // tail above it is one `closefrom`): one close per number of each gap, fewer than 2^20
+        // as every number was checked below that.
         for n in self.gaps.iter().flat_map(|&[lo, hi]| lo..=hi) {
             // SAFETY: as above; a number not open in the child is ignored there.
             spawn_check(unsafe { libc::posix_spawn_file_actions_addclose(actions.as_mut_ptr(), n) })?;

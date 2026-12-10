@@ -102,6 +102,11 @@ struct FileBook {
     cancelling: bool,
     /// The ring's own cancel is owed: the submission queue had no room.
     owed: bool,
+    /// The ring's own cancel completed with a watched link not ended and no other completion
+    /// since it was pushed: it waits for one before it is pushed again.
+    parked: bool,
+    /// The count of other completions reaped when the ring's cancel was last pushed.
+    cancel_at: u64,
     /// The character device it holds.
     rdev: Option<u64>,
     /// The NVMe namespace id of the device it holds, when it is a namespace device.
@@ -118,6 +123,8 @@ impl FileBook {
         watched: 0,
         cancelling: false,
         owed: false,
+        parked: false,
+        cancel_at: 0,
         rdev: None,
         nsid: None,
         family: None,
@@ -231,6 +238,10 @@ pub(crate) struct Ledger {
     stuck: u32,
     /// The entries whose cancel is owed.
     owed: u32,
+    /// The entries whose cancel is parked.
+    parked: u32,
+    /// The completions reaped that were not the ring's own cancels of an entry.
+    progress: u64,
 }
 
 impl fmt::Debug for Ledger {
@@ -260,6 +271,8 @@ impl Ledger {
             lent: 0,
             closing: 0,
             stuck: 0,
+            parked: 0,
+            progress: 0,
             owed: 0,
         };
         ledger.add_slots(send, Place::Send);
@@ -417,14 +430,14 @@ impl Ledger {
         self.lent += 1;
     }
 
-    /// Takes slot `i` the kernel picked from receive pool `group` for a message of `len` bytes:
-    /// done, lent to the completion. `None` when the slot was not in that pool, which a kernel
-    /// keeping its promises never answers.
-    pub(crate) fn picked(&mut self, group: u16, i: u32, len: u32) -> Option<()> {
+    /// Takes slot `i` the kernel picked from receive pool `group` for a message of `len` bytes,
+    /// at most `slot_len`: done, lent to the completion. `None` when the slot was not in that
+    /// pool, which a kernel keeping its promises never answers.
+    pub(crate) fn picked(&mut self, group: u16, i: u32, len: u32, slot_len: u32) -> Option<()> {
         let s = self.slots.get_mut(i as usize).filter(|s| s.place == Place::Pool(group))?;
         s.place = Place::Done;
         s.home = group;
-        s.len = len;
+        s.len = len.min(slot_len);
         self.pools[usize::from(group)].held -= 1;
         self.lent += 1;
         Some(())
@@ -567,6 +580,10 @@ impl Ledger {
                 self.stuck -= 1;
             }
             f.entry = Entry::Empty;
+            if f.parked {
+                f.parked = false;
+                self.parked -= 1;
+            }
             f.rdev = None;
             f.nsid = None;
             f.family = None;
@@ -603,6 +620,39 @@ impl Ledger {
         self.files.iter().position(|f| f.owed).and_then(|i| u32::try_from(i).ok())
     }
 
+    /// Records a completion reaped that was not the ring's own cancel of an entry: progress,
+    /// after which a parked cancel may be pushed again.
+    pub(crate) const fn progressed(&mut self) {
+        self.progress = self.progress.wrapping_add(1);
+    }
+
+    /// Whether another completion was reaped since the ring's cancel of entry `i` was pushed.
+    pub(crate) fn progressed_since_cancel(&self, i: u32) -> bool {
+        self.progress != self.files[i as usize].cancel_at
+    }
+
+    /// Parks the ring's cancel of entry `i`, which completed with nothing reaped since its push:
+    /// it is pushed again only after another completion is reaped.
+    pub(crate) fn park(&mut self, i: u32) {
+        let f = &mut self.files[i as usize];
+        if !f.parked {
+            f.parked = true;
+            self.parked += 1;
+        }
+    }
+
+    /// Takes an entry whose cancel is parked, if any: at once when none is.
+    #[inline]
+    pub(crate) fn unpark(&mut self) -> Option<u32> {
+        if self.parked == 0 {
+            return None;
+        }
+        let i = self.files.iter().position(|f| f.parked)?;
+        self.files[i].parked = false;
+        self.parked -= 1;
+        u32::try_from(i).ok()
+    }
+
     /// Whether the ring's cancel of entry `i` is in flight.
     pub(crate) fn cancelling(&self, i: u32) -> bool {
         self.files[i as usize].cancelling
@@ -627,6 +677,7 @@ impl Ledger {
             f.count += 1;
             if op.owner == Owner::Recancel {
                 f.cancelling = true;
+                f.cancel_at = self.progress;
             }
         }
         let generation = self.op_generations[k as usize].wrapping_add(1);

@@ -220,6 +220,8 @@ fn wraps(addr: NonNull<u8>, len: usize) -> io::Result<()> {
 ///   and `nvme_identify` writes at most the 4096-byte page it reads, and answers that namespace's
 ///   own Identify page. A ring's NVMe read or write sizes its command from the block size the
 ///   page names: an answer that named a smaller one would let the device write past a slot.
+///   The page is read when the namespace is, so a namespace formatted again afterwards is
+///   outside this promise until it is read again.
 /// - **As Linux:** `clone_vm` and `waitpid_wall` behave as Linux's, and `exit` does not return.
 /// - **Actions:** `sigaction` installs only the action it is given, and answers the action that
 ///   was installed. `Signals` installs its own handler through it, and a subscription relies on
