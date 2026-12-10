@@ -1,38 +1,15 @@
-//! Checks any world's answers against the contract's rules.
-//!
-//! A test double or a simulator runs the same checks the reference implementation does:
-//! [`loader_coherence`] for a `Loader`, and [`fds_truncation`] for a `Net`'s cut `recv_fds`.
-//!
-//! ```
-//! use worldports::{World, conformance::loader_coherence};
-//! # use worldports::{Issuer, Library, LoadedObject, Loader};
-//! # #[derive(Clone)]
-//! # struct Nothing(Issuer);
-//! # // SAFETY: it answers no address.
-//! # unsafe impl Loader for Nothing {
-//! #     fn main_program(&self) -> Library { Library::new(0, self.0) }
-//! #     #[track_caller]
-//! #     fn object_of(&self, lib: Library) -> LoadedObject {
-//! #         assert_eq!(lib.issuer(), self.0, "a token of another world");
-//! #         LoadedObject::new(0, self.0, None)
-//! #     }
-//! #     fn is_undefined_at(&self, _: core::ptr::NonNull<core::ffi::c_void>) -> bool { false }
-//! # }
-//! # let loader = Nothing(Issuer::fresh());
-//! // A loader that loads nothing: rules 5 and 8 are the ones it can break.
-//! loader_coherence(&loader, None).expect("the loader is coherent");
-//! ```
+//! `loader_coherence`: any loader against `Loader`'s coherence rules.
 
-use core::{ffi::CStr, time::Duration};
+use core::ffi::CStr;
 use std::{
-    format, io,
+    format,
     panic::{AssertUnwindSafe, catch_unwind},
     string::String,
 };
 
 use thiserror::Error;
 
-use crate::{Clock, FdsTruncated, Issuer, Library, LoadedObject, Loader, MemfdFlags, Net, Os, ReceivedFdOf, World};
+use crate::{Issuer, Library, LoadedObject, Loader};
 
 /// A library the loader holds and a symbol its own object defines: what [`loader_coherence`]
 /// looks up to check the rules that need a definition (1, 2, 3, 4, 6 and 7).
@@ -85,6 +62,28 @@ impl Incoherence {
 /// # Errors
 ///
 /// The first rule broken, as an [`Incoherence`].
+///
+/// # Examples
+///
+/// ```
+/// use worldports::{World, conformance::loader_coherence};
+/// # use worldports::{Issuer, Library, LoadedObject, Loader};
+/// # #[derive(Clone)]
+/// # struct Nothing(Issuer);
+/// # // SAFETY: it answers no address.
+/// # unsafe impl Loader for Nothing {
+/// #     fn main_program(&self) -> Library { Library::new(0, self.0) }
+/// #     #[track_caller]
+/// #     fn object_of(&self, lib: Library) -> LoadedObject {
+/// #         assert_eq!(lib.issuer(), self.0, "a token of another world");
+/// #         LoadedObject::new(0, self.0, None)
+/// #     }
+/// #     fn is_undefined_at(&self, _: core::ptr::NonNull<core::ffi::c_void>) -> bool { false }
+/// # }
+/// # let loader = Nothing(Issuer::fresh());
+/// // A loader that loads nothing: rules 5 and 8 are the ones it can break.
+/// loader_coherence(&loader, None).expect("the loader is coherent");
+/// ```
 pub fn loader_coherence<L: Loader>(loader: &L, probe: Option<LoaderProbe<'_>>) -> Result<(), Incoherence> {
     let main = loader.main_program();
     check(8, loader.issuer() == main.issuer(), || {
@@ -157,75 +156,6 @@ pub fn loader_coherence<L: Loader>(loader: &L, probe: Option<LoaderProbe<'_>>) -
     check(4, loader.versioned_symbol(probe.library, probe.defined, c"WORLDPORTS_NO_SUCH_NODE").is_none(), || {
         format!("{:?} was answered at a version node no object defines", probe.defined)
     })?;
-    Ok(())
-}
-
-/// How a `Net`'s `recv_fds` answered a message cut to fewer descriptors than were sent, when it
-/// answered other than the contract says.
-#[derive(Debug, Error)]
-#[non_exhaustive]
-pub enum CutIncoherence {
-    /// A call setting the cut up (`unix_seqpacket_pair`, `memfd_create`, `send_fds`) failed, or the
-    /// send did not go within the second.
-    #[error("setting up the cut: {0}")]
-    Setup(#[source] io::Error),
-    /// `recv_fds` answered `Ok` for two descriptors into room for one; `Ok(None)` is 0 and 0.
-    #[error("`recv_fds` answered Ok(({bytes}, {fds} descriptors)) for two descriptors into room for one, not `FdsTruncated`")]
-    NotCut {
-        /// The bytes it answered.
-        bytes: usize,
-        /// The descriptors it answered.
-        fds: usize,
-    },
-    /// The error carries no `FdsTruncated<Net::ReceivedFd>`: a part forwarding to another part's
-    /// `recv_fds` that leaves the inner part's cut unchanged answers this.
-    #[error(
-        "`recv_fds`'s error carries no `FdsTruncated` of the part's own `Net::ReceivedFd`, so a caller's downcast misses it (a part forwarding `recv_fds` makes the cut its own with `FdsTruncated::rewrap`): {0}"
-    )]
-    NotOwn(#[source] io::Error),
-    /// The cut holds other than the 3 bytes and 1 descriptor that arrived.
-    #[error("the cut holds {bytes} bytes and {fds} descriptors, not the 3 bytes and 1 descriptor that arrived")]
-    Miscounted {
-        /// The bytes the cut holds.
-        bytes: usize,
-        /// The descriptors the cut holds.
-        fds: usize,
-    },
-}
-
-/// Checks that a world's `recv_fds` answers a cut message with the part's own received
-/// descriptors.
-///
-/// It sends a memfd twice with 3 bytes over a [`unix_seqpacket_pair`](Net::unix_seqpacket_pair)
-/// and receives with room for one, waiting at most a second. The answer must be an `io::Error`
-/// carrying `FdsTruncated<Net::ReceivedFd>` with the 3 bytes and the 1 descriptor that arrived,
-/// which is what a caller downcasts to by its world's [`ReceivedFdOf`]. A
-/// part wrapping another breaks it by forwarding the inner part's error without
-/// [`FdsTruncated::rewrap`].
-///
-/// # Errors
-///
-/// What `recv_fds` answered other than the contract says, as a [`CutIncoherence`].
-pub fn fds_truncation<W: World>(w: &W) -> Result<(), CutIncoherence> {
-    let (net, deadline) = (w.net(), w.clock().now() + Duration::from_secs(1));
-    let (a, b) = net.unix_seqpacket_pair().map_err(CutIncoherence::Setup)?;
-    let fd = w.os().memfd_create(c"fds-truncation", MemfdFlags::CLOEXEC).map_err(CutIncoherence::Setup)?;
-    let sent = net.send_fds_by(&a, &[&fd, &fd], b"two", deadline).map_err(CutIncoherence::Setup)?;
-    if sent.is_none() {
-        return Err(CutIncoherence::Setup(io::ErrorKind::TimedOut.into()));
-    }
-    let mut buf = [0u8; 8];
-    let e = match net.recv_fds_by(&b, &mut buf, 1, deadline) {
-        Ok(Some((bytes, fds))) => return Err(CutIncoherence::NotCut { bytes, fds: fds.len() }),
-        Ok(None) => return Err(CutIncoherence::NotCut { bytes: 0, fds: 0 }),
-        Err(e) => e,
-    };
-    let Some(cut) = e.get_ref().and_then(|e| e.downcast_ref::<FdsTruncated<ReceivedFdOf<W>>>()) else {
-        return Err(CutIncoherence::NotOwn(e));
-    };
-    if cut.bytes != 3 || cut.fds.len() != 1 {
-        return Err(CutIncoherence::Miscounted { bytes: cut.bytes, fds: cut.fds.len() });
-    }
     Ok(())
 }
 

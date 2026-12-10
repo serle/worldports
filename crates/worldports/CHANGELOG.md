@@ -80,6 +80,26 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
 
 ### Added
 
+- The conformance suite, with `std`: one function of the contract per case, for every part,
+  which any world runs on itself and which answers `Ok(())` or the first rule broken as a
+  `Breach` (the case, the call, what the world answered). The clock (`clock_never_backwards`,
+  `sleep_by_deadline`, `wall_time_is_wall`), the files (`fs_round_trip`,
+  `fs_missing_is_not_found`, `fs_rename`, `rename_noreplace`, `positional_shared`), the
+  randomness (`random_fills`), the system calls (`os_umask`, `os_page_size`, `process_identity`,
+  `eventfd_counter`, `setfl_nonblock`, `futex_deadline`, `spin_deadline`, `poll_shape`,
+  `poller_level_and_edge`, `os_nothing_yet_is_none`, `os_deadline_is_none`), the network
+  (`connect_refused`, `accept_shape`, `orderly_close`, `empty_recv_is_made`, `loopback_stream`,
+  `unix_backlog_full`, `datagram_truncation`, `net_nothing_yet_is_none`,
+  `net_deadline_is_none`), the threads (`threads_spawn_join` to `threads_atomic_counts`), the
+  child processes (`child_status`, `processes_nothing_yet_is_none`, `wait_deadline`,
+  `missing_program`, `command_path`, `pipe_round_trip`, `pipe_broken`, `readable_on_exit`,
+  `process_group`), the signals (`subscribe_and_raise` to `subscribe_race`) and the ring
+  (`push_hands_back`, `ring_enter_deadline`, `ring_no_buffers`, `ring_registered_descriptor`,
+  `ring_index_reuse`, `ring_cancel`, `ring_foreign_claim`). Every `_by` call is checked against
+  a deadline on the world's clock, and the byte calls' non-blocking rule on a descriptor made
+  blocking first. The cases that fork (`threads_fork_guarded`, `child_after_fork`,
+  `subscription_after_fork`, `ring_forked`) take a `Forker`, the caller's way to run a check in
+  a forked child, and fail with `Breach::Child` unless the child's check passed.
 - The `Signals` part: `World::signals`, and `Signals` with `subscribe` (a `Subscription` readable
   while a delivery waits), `recv`/`recv_by` (a count, at least one), `disposition`, `ignore`,
   `kill`, `killpg`, `pidfd_send_signal` (a child or a pidfd: `AsPidfd`), `tgkill`, `raise`,

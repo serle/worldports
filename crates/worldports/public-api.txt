@@ -1,5 +1,42 @@
 pub mod worldports
 pub mod worldports::conformance
+#[non_exhaustive] pub enum worldports::conformance::Breach
+pub worldports::conformance::Breach::Answer
+pub worldports::conformance::Breach::Answer::call: &'static str
+pub worldports::conformance::Breach::Answer::case: &'static str
+pub worldports::conformance::Breach::Answer::what: alloc::string::String
+pub worldports::conformance::Breach::Child
+pub worldports::conformance::Breach::Child::case: &'static str
+pub worldports::conformance::Breach::Child::end: worldports::conformance::ChildEnd
+pub worldports::conformance::Breach::Setup
+pub worldports::conformance::Breach::Setup::call: &'static str
+pub worldports::conformance::Breach::Setup::case: &'static str
+pub worldports::conformance::Breach::Setup::source: core::io::error::Error
+impl worldports::conformance::Breach
+pub const fn worldports::conformance::Breach::call(&self) -> core::option::Option<&'static str>
+pub const fn worldports::conformance::Breach::case(&self) -> &'static str
+impl core::error::Error for worldports::conformance::Breach
+pub fn worldports::conformance::Breach::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for worldports::conformance::Breach
+pub fn worldports::conformance::Breach::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for worldports::conformance::Breach
+pub fn worldports::conformance::Breach::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum worldports::conformance::ChildEnd
+pub worldports::conformance::ChildEnd::Breached
+pub worldports::conformance::ChildEnd::Other
+pub worldports::conformance::ChildEnd::Panicked
+pub worldports::conformance::ChildEnd::Passed
+impl core::clone::Clone for worldports::conformance::ChildEnd
+pub fn worldports::conformance::ChildEnd::clone(&self) -> Self
+impl core::cmp::Eq for worldports::conformance::ChildEnd
+impl core::cmp::PartialEq for worldports::conformance::ChildEnd
+pub fn worldports::conformance::ChildEnd::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::conformance::ChildEnd
+pub fn worldports::conformance::ChildEnd::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::conformance::ChildEnd
+pub fn worldports::conformance::ChildEnd::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::conformance::ChildEnd
+impl core::marker::StructuralPartialEq for worldports::conformance::ChildEnd
 #[non_exhaustive] pub enum worldports::conformance::CutIncoherence
 pub worldports::conformance::CutIncoherence::Miscounted
 pub worldports::conformance::CutIncoherence::Miscounted::bytes: usize
@@ -40,8 +77,81 @@ pub fn worldports::conformance::LoaderProbe<'a>::clone(&self) -> Self
 impl<'a> core::fmt::Debug for worldports::conformance::LoaderProbe<'a>
 pub fn worldports::conformance::LoaderProbe<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Copy for worldports::conformance::LoaderProbe<'a>
+pub trait worldports::conformance::Forker
+pub fn worldports::conformance::Forker::run_in_child(&self, &mut dyn core::ops::function::FnMut() -> core::result::Result<(), worldports::conformance::Breach>) -> worldports::conformance::ChildEnd
+pub fn worldports::conformance::accept_shape<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::child_after_fork<W: worldports::World>(&W, &impl worldports::conformance::Forker) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::child_status<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::clock_never_backwards<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::command_path<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::connect_refused<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::datagram_truncation<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::empty_recv_is_made<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::eventfd_counter<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::every_subscription<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::fds_truncation<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::CutIncoherence>
+pub fn worldports::conformance::fs_missing_is_not_found<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::fs_rename<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::fs_round_trip<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::futex_deadline<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::loader_coherence<L: worldports::Loader>(&L, core::option::Option<worldports::conformance::LoaderProbe<'_>>) -> core::result::Result<(), worldports::conformance::Incoherence>
+pub fn worldports::conformance::loopback_stream<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::missing_program<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::net_deadline_is_none<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::net_nothing_yet_is_none<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::no_cross_delivery<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::orderly_close<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::os_deadline_is_none<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::os_nothing_yet_is_none<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::os_page_size<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::os_umask<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::pipe_broken<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::pipe_round_trip<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::poll_shape<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::poller_level_and_edge<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::positional_shared<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::process_group<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::process_identity<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::processes_nothing_yet_is_none<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::push_hands_back<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::random_fills<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::readable_on_exit<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::recv_nothing_yet<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::refused_signals<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::rename_noreplace<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::ring_cancel<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::ring_enter_deadline<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::ring_foreign_claim<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::ring_forked<W: worldports::World>(&W, &impl worldports::conformance::Forker) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::ring_index_reuse<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::ring_no_buffers<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::ring_registered_descriptor<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::setfl_nonblock<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::signal_child<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::signals_coalesce<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::signals_poller_first<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::sleep_by_deadline<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::spin_deadline<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::subscribe_and_raise<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::subscribe_race<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::subscription_after_fork<W: worldports::World>(&W, &impl worldports::conformance::Forker) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_atomic_counts<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_barrier<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_barrier_width<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_condvar<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_condvar_retake_deadline<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_fork_guarded<W: worldports::World>(&W, &impl worldports::conformance::Forker) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_join_deadline<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_join_panic<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_join_tls_destructor<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_lock_deadline<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_park_deadline<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_spawn_join<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_spawn_long_name<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_unpark_before_park<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::unix_backlog_full<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::wait_deadline<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::wall_time_is_wall<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub mod worldports::prelude
 pub trait worldports::prelude::AtomicFlag: core::marker::Send + core::marker::Sync + core::default::Default + core::fmt::Debug + 'static
 pub fn worldports::prelude::AtomicFlag::as_std(&self) -> &core::sync::atomic::AtomicBool

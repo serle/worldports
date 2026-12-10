@@ -25,7 +25,7 @@ use std::{
 };
 
 use worldports::{EncryptionKey, EncryptionPolicy, FallocateFlags, FileFlags, FileTime, FileTimes, OpenOptions, Reach, RenameFlags, RwFlags, StatxMask, SyncRangeFlags, WallTime, prelude::*};
-use worldports_host::{Host, Kernel, Linux, RawCall, SiteObserver, SystemClock, TypedCall, parts};
+use worldports_host::{Host, Kernel, Linux, RawCall, SiteObserver, SystemClock, TypedCall};
 
 /// A directory on the build's own disk (the target directory's), removed when dropped: the
 /// cases that need a real block filesystem (the page cache dropped, direct-I/O facts) run there.
@@ -77,34 +77,6 @@ pub(crate) fn storage<W: World>(w: &W) {
         key: EncryptionKey::Identifier([0; 16]),
     };
     let _ = fs.encryption_key_status(&d, &policy);
-}
-
-fn positional_shared<W: World>(w: &W, world: &str) {
-    let dir = OnDisk::new("positional");
-    let fs = w.fs();
-    let f = fs.open(dir.0.join("book"), &rw()).expect(world);
-    thread::scope(|s| {
-        for half in 0..2u8 {
-            let (fs, f) = (&fs, &f);
-            s.spawn(move || {
-                let at = u64::from(half) * 4;
-                assert_eq!(fs.write_at(f, &[b'a' + half; 4], at).expect("write_at"), 4);
-            });
-        }
-    });
-    let mut back = [0; 8];
-    assert_eq!(fs.read_at(&f, &mut back, 0).expect(world), 8, "{world}");
-    assert_eq!(&back, b"aaaabbbb", "{world}: both halves land");
-    let mut cursor = Vec::new();
-    fs.reader(&f).read_to_end(&mut cursor).expect(world);
-    assert_eq!(cursor, b"aaaabbbb", "{world}: no positional call moved the reader's cursor");
-}
-
-#[test]
-#[cfg_attr(miri, ignore = "real system calls")]
-fn positional_writes_from_two_threads_both_land() {
-    positional_shared(&Host, "Host");
-    positional_shared(&parts! {}, "parts! {}");
 }
 
 /// The page cache of `path` dropped: written back, then advised away.

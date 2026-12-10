@@ -3,10 +3,10 @@
 
 mod clock;
 mod compile;
+mod conformance;
 mod env;
 mod every_part;
 mod flags;
-mod fs;
 mod fs_descriptors;
 mod fs_storage;
 mod host;

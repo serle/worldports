@@ -1,0 +1,196 @@
+//! The system calls' waits: the futex, the spins, `poll` and the poller, each "nothing yet" at
+//! once and at its deadline, and what each answers when there is something.
+
+use core::time::Duration;
+use std::{
+    format,
+    io::ErrorKind,
+    sync::{
+        Arc,
+        atomic::{AtomicU32, AtomicU64, Ordering},
+    },
+    vec::Vec,
+};
+
+use super::{
+    Breach,
+    case::{Case, SOON, blocking, nothing_yet_rescued},
+};
+use crate::{Clock, Event, EventfdFlags, Interest, Net, Os, PollEntry, Readiness, Threads, Token, WaitEnd, Watched, World};
+
+/// Checks `futex_wait_by`: `None` at the deadline with the word unchanged, `Changed` at once on a
+/// word that differs, and `Woken` on a wake from another thread.
+///
+/// # Errors
+///
+/// The first rule broken, as a [`Breach`].
+pub fn futex_deadline<W: World>(w: &W) -> Result<(), Breach> {
+    let (case, os) = (Case::new("futex_deadline", w.clock()), w.os());
+    let word = Arc::new(AtomicU32::new(0));
+    case.nothing_by("os.futex_wait_by", |by| os.futex_wait_by(&word, 0, by))?;
+    let changed = case.at_once("os.futex_wait_by", || os.futex_wait_by(&word, 1, case.after(SOON)))?;
+    case.ensure(changed == Some(WaitEnd::Changed), "os.futex_wait_by", || {
+        format!("answered {changed:?} on a word that differs, not `Changed`")
+    })?;
+    let (theirs, waiter) = (Arc::clone(&word), w.clone());
+    let mut h = case.setup(
+        "threads.spawn",
+        w.threads().spawn("case-futex", move || waiter.os().futex_wait_by(&theirs, 0, waiter.clock().now() + SOON)),
+    )?;
+    let end = case.after(SOON);
+    while os.futex_wake(&word, 1) == 0 && w.clock().now() < end {
+        w.threads().park_by(case.after(Duration::from_millis(1)));
+    }
+    let joined = w.threads().join_by(&mut h, case.after(SOON));
+    case.ensure(matches!(joined, Ok(Some(Ok(Some(WaitEnd::Woken))))), "os.futex_wait_by", || {
+        format!("the woken waiter answered {joined:?}, not `Woken`")
+    })
+}
+
+/// Checks the spins.
+///
+/// `spin_wait_by` and `spin_wait64_by` answer `None` at the deadline with the word unchanged and
+/// the new value at once when it differs; `spin_until_by` answers `None` at the deadline while
+/// `done` answers `None`, and the value of a `done` that is `Some`.
+///
+/// # Errors
+///
+/// The first rule broken, as a [`Breach`].
+pub fn spin_deadline<W: World>(w: &W) -> Result<(), Breach> {
+    let (case, os) = (Case::new("spin_deadline", w.clock()), w.os());
+    let (word, wide) = (AtomicU32::new(0), AtomicU64::new(0));
+    case.nothing_by("os.spin_wait_by", |by| os.spin_wait_by(&word, 0, by))?;
+    case.nothing_by("os.spin_wait64_by", |by| os.spin_wait64_by(&wide, 0, by))?;
+    case.nothing_by("os.spin_until_by", |by| os.spin_until_by(&[Watched::U32(&word)], by, || None::<u32>))?;
+    word.store(3, Ordering::SeqCst);
+    let seen = case.at_once("os.spin_wait_by", || os.spin_wait_by(&word, 0, case.after(SOON)))?;
+    case.ensure(seen == Some(3), "os.spin_wait_by", || format!("answered {seen:?} on a word that holds 3"))?;
+    wide.store(1 << 40, Ordering::SeqCst);
+    let seen = case.at_once("os.spin_wait64_by", || os.spin_wait64_by(&wide, 0, case.after(SOON)))?;
+    case.ensure(seen == Some(1 << 40), "os.spin_wait64_by", || format!("answered {seen:?} on a word that holds 2^40"))?;
+    let done = case.at_once("os.spin_until_by", || os.spin_until_by(&[Watched::U32(&word)], case.after(SOON), || Some(5)))?;
+    case.ensure(done == Some(5), "os.spin_until_by", || format!("answered {done:?} for a `done` answering `Some(5)`"))
+}
+
+/// Checks `poll`'s shape: an `Interest` in, a `Readiness` out on the entry, the count of ready
+/// entries answered; `EDGE` refused with `InvalidInput` by `os.poll` and `net.poll`.
+///
+/// # Errors
+///
+/// The first rule broken, as a [`Breach`].
+pub fn poll_shape<W: World>(w: &W) -> Result<(), Breach> {
+    let (case, os) = (Case::new("poll_shape", w.clock()), w.os());
+    let fd = case.setup("os.eventfd", os.eventfd(0, EventfdFlags::empty()))?;
+    case.setup("os.eventfd_write", os.eventfd_write(&fd, 1))?;
+    let mut entries = [PollEntry::new(&fd, Interest::READABLE)];
+    let ready = os.poll_by(&mut entries, case.after(SOON));
+    case.ensure(matches!(ready, Ok(Some(n)) if n.get() == 1), "os.poll_by", || format!("answered {ready:?} for one ready entry"))?;
+    let readiness = entries[0].readiness;
+    case.ensure(readiness.contains(Readiness::READABLE), "os.poll_by", || {
+        format!("set the entry's readiness to {readiness:?}, without `READABLE`")
+    })?;
+    let mut edge = [PollEntry::new(&fd, Interest::READABLE | Interest::EDGE)];
+    let refused = os.poll(&mut edge).map_err(|e| e.kind());
+    case.ensure(matches!(refused, Err(ErrorKind::InvalidInput)), "os.poll", || {
+        format!("answered {refused:?} for `EDGE`, not `InvalidInput`")
+    })?;
+    let (a, _b) = case.setup("net.unix_stream_pair", w.net().unix_stream_pair())?;
+    let refused = w.net().poll(&a, Interest::READABLE | Interest::EDGE).map_err(|e| e.kind());
+    case.ensure(matches!(refused, Err(ErrorKind::InvalidInput)), "net.poll", || {
+        format!("answered {refused:?} for `EDGE`, not `InvalidInput`")
+    })
+}
+
+/// The tokens of a poller's answer.
+fn tokens(answer: &[Event]) -> Vec<u64> {
+    answer.iter().map(|e| e.token().0).collect()
+}
+
+/// Checks the poller: a level-triggered descriptor is reported again until drained, an
+/// edge-triggered one once per arrival, each with its token.
+///
+/// # Errors
+///
+/// The first rule broken, as a [`Breach`].
+pub fn poller_level_and_edge<W: World>(w: &W) -> Result<(), Breach> {
+    let (case, os) = (Case::new("poller_level_and_edge", w.clock()), w.os());
+    let p = case.setup("os.poller_create", os.poller_create())?;
+    let level = case.setup("os.eventfd", os.eventfd(0, EventfdFlags::empty()))?;
+    let edge = case.setup("os.eventfd", os.eventfd(0, EventfdFlags::empty()))?;
+    case.setup("os.poller_add", os.poller_add(&p, &level, Interest::READABLE, Token(1)))?;
+    case.setup("os.poller_add", os.poller_add(&p, &edge, Interest::READABLE | Interest::EDGE, Token(2)))?;
+    let mut events = [Event::EMPTY; 4];
+    case.setup("os.eventfd_write", os.eventfd_write(&level, 1))?;
+    case.setup("os.eventfd_write", os.eventfd_write(&edge, 1))?;
+    let first = os.poller_wait_by(&p, &mut events, case.after(SOON)).map(|e| e.map(tokens));
+    case.ensure(matches!(&first, Ok(Some(t)) if t.contains(&1) && t.contains(&2)), "os.poller_wait_by", || {
+        format!("answered {first:?} with both ready, not tokens 1 and 2")
+    })?;
+    let again = os.poller_wait(&p, &mut events).map(|e| e.map(tokens));
+    case.ensure(matches!(&again, Ok(Some(t)) if t == &[1]), "os.poller_wait", || {
+        format!("answered {again:?} with both undrained, not the level-triggered token 1 alone")
+    })?;
+    case.setup("os.eventfd_read", os.eventfd_read(&level))?;
+    case.nothing_yet("os.poller_wait", || os.poller_wait(&p, &mut events).map(|e| e.map(tokens)))?;
+    case.setup("os.eventfd_write", os.eventfd_write(&edge, 1))?;
+    let arrival = os.poller_wait_by(&p, &mut events, case.after(SOON)).map(|e| e.map(tokens));
+    case.ensure(matches!(&arrival, Ok(Some(t)) if t == &[2]), "os.poller_wait_by", || {
+        format!("answered {arrival:?} for a second arrival, not the edge-triggered token 2")
+    })
+}
+
+/// Checks the non-blocking rule of the system calls.
+///
+/// `poll`, `poller_wait`, an empty `eventfd_read` and an `eventfd_write` on a full count each
+/// answer `Ok(None)` at once, on an eventfd made blocking first.
+///
+/// # Errors
+///
+/// The first rule broken, as a [`Breach`].
+pub fn os_nothing_yet_is_none<W: World>(w: &W) -> Result<(), Breach> {
+    let (case, os) = (Case::new("nothing_yet_is_none", w.clock()), w.os());
+    let fd = case.setup("os.eventfd", os.eventfd(0, EventfdFlags::empty()))?;
+    blocking(w, &case, &fd)?;
+    let (late, theirs) = (w.clone(), case.setup("os.dup", os.dup(&fd))?);
+    nothing_yet_rescued(w, &case, "os.eventfd_read", || os.eventfd_read(&fd), move || drop(late.os().eventfd_write(&theirs, 1)))?;
+    let _ = os.eventfd_read(&fd);
+    nothing_yet_rescued(w, &case, "os.poll", || os.poll(&mut [PollEntry::new(&fd, Interest::READABLE)]), || {})?;
+    let p = case.setup("os.poller_create", os.poller_create())?;
+    case.setup("os.poller_add", os.poller_add(&p, &fd, Interest::READABLE, Token(1)))?;
+    let mut events = [Event::EMPTY; 2];
+    case.nothing_yet("os.poller_wait", || os.poller_wait(&p, &mut events).map(|e| e.map(<[Event]>::len)))?;
+    let full = case.setup("os.eventfd", os.eventfd(0, EventfdFlags::empty()))?;
+    case.setup("os.eventfd_write", os.eventfd_write(&full, u64::MAX - 1))?;
+    let (late, theirs) = (w.clone(), case.setup("os.dup", os.dup(&full))?);
+    nothing_yet_rescued(w, &case, "os.eventfd_write", || os.eventfd_write(&full, 1), move || drop(late.os().eventfd_read(&theirs)))
+}
+
+/// Checks that every `_by` form of the system calls answers "nothing yet" at its deadline.
+///
+/// With nothing to do, each answers no sooner than its deadline on the world's clock, and at
+/// once for a deadline already passed: `poll_by`, `poller_wait_by` and `eventfd_read_by` on an
+/// eventfd made blocking first, `eventfd_write_by` on a full count,
+/// `futex_wait_by`, `spin_wait_by`, `spin_wait64_by` and `spin_until_by`.
+///
+/// # Errors
+///
+/// The first rule broken, as a [`Breach`].
+pub fn os_deadline_is_none<W: World>(w: &W) -> Result<(), Breach> {
+    let (case, os) = (Case::new("deadline_is_none", w.clock()), w.os());
+    let fd = case.setup("os.eventfd", os.eventfd(0, EventfdFlags::empty()))?;
+    blocking(w, &case, &fd)?;
+    case.nothing_by("os.poll_by", |by| os.poll_by(&mut [PollEntry::new(&fd, Interest::READABLE)], by))?;
+    case.nothing_by("os.eventfd_read_by", |by| os.eventfd_read_by(&fd, by))?;
+    let p = case.setup("os.poller_create", os.poller_create())?;
+    case.setup("os.poller_add", os.poller_add(&p, &fd, Interest::READABLE, Token(1)))?;
+    let mut events = [Event::EMPTY; 2];
+    case.nothing_by("os.poller_wait_by", |by| os.poller_wait_by(&p, &mut events, by).map(|e| e.map(<[Event]>::len)))?;
+    let full = case.setup("os.eventfd", os.eventfd(0, EventfdFlags::empty()))?;
+    case.setup("os.eventfd_write", os.eventfd_write(&full, u64::MAX - 1))?;
+    case.nothing_by("os.eventfd_write_by", |by| os.eventfd_write_by(&full, 1, by))?;
+    let (word, wide) = (AtomicU32::new(0), AtomicU64::new(0));
+    case.nothing_by("os.futex_wait_by", |by| os.futex_wait_by(&word, 0, by))?;
+    case.nothing_by("os.spin_wait_by", |by| os.spin_wait_by(&word, 0, by))?;
+    case.nothing_by("os.spin_wait64_by", |by| os.spin_wait64_by(&wide, 0, by))?;
+    case.nothing_by("os.spin_until_by", |by| os.spin_until_by(&[Watched::U64(&wide)], by, || None::<u64>))
+}

@@ -9,7 +9,6 @@ use std::{
     any::TypeId,
     io,
     net::SocketAddr,
-    num::NonZeroUsize,
     path::Path,
     sync::{
         Arc,
@@ -85,36 +84,6 @@ fn spawns_answer_alike() {
     );
     alike(&system, &spawns(&parts! {}));
     alike(&system, &spawns(&counted()));
-}
-
-/// A condvar waiter sees its notify, a parked thread its unpark, and a barrier releases its
-/// generation with one leader.
-#[test]
-#[cfg_attr(miri, ignore = "real threads and futexes")]
-fn the_waits_are_released() {
-    let t = Host.threads();
-    let deadline = Host.clock().now() + Duration::from_secs(5);
-    let shared = Arc::new((t.mutex(false), t.condvar(), t.barrier(NonZeroUsize::new(2).expect("2"))));
-    let me = t.current();
-    let theirs = Arc::clone(&shared);
-    let mut h = t
-        .spawn("spx-signal", move || {
-            let t = Host.threads();
-            *t.lock_by(&theirs.0, deadline).expect("in time") = true;
-            t.condvar_notify_one(&theirs.1);
-            t.unpark(&me);
-            t.barrier_wait_by(&theirs.2, deadline).expect("released")
-        })
-        .expect("a thread");
-    let mut g = t.lock_by(&shared.0, deadline).expect("in time");
-    while !*g {
-        g = t.condvar_wait_by(&shared.1, g, deadline).expect("notified in time");
-    }
-    drop(g);
-    assert_eq!(t.park_by(deadline), Some(()));
-    let mine = t.barrier_wait_by(&shared.2, deadline).expect("released");
-    let theirs = t.join_by(&mut h, deadline).expect("no error").expect("in time").expect("no panic");
-    assert!(mine != theirs, "one leader");
 }
 
 /// A world of stand-ins: every call that can fail is refused, every other answers empty, and

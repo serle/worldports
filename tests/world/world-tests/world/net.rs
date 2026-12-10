@@ -236,21 +236,6 @@ fn a_borrowed_blocking_socket_never_waits() {
     );
 }
 
-/// A `_by` form at a deadline already passed answers `Ok(None)` at once; with a deadline ahead
-/// and nothing arriving, no sooner than the deadline.
-#[test]
-#[cfg_attr(miri, ignore = "real sockets")]
-fn a_deadline_answers_none() {
-    let net = Host.net();
-    let (a, _b) = net.unix_stream_pair().expect("a pair");
-    let mut buf = [0u8; 8];
-    assert_eq!(net.recv_by(&a, &mut buf, Host.clock().now()).expect("recv_by"), None);
-    let wait = Duration::from_millis(50);
-    let started = Instant::now();
-    assert_eq!(net.recv_by(&a, &mut buf, Host.clock().now() + wait).expect("recv_by"), None);
-    assert!(started.elapsed() >= wait, "answered after {:?}", started.elapsed());
-}
-
 /// A send to a closed peer answers `BrokenPipe`, never a `SIGPIPE`.
 #[test]
 #[cfg_attr(miri, ignore = "real sockets")]
@@ -259,36 +244,6 @@ fn a_send_to_a_closed_peer_is_broken_pipe() {
     let (a, b) = net.unix_stream_pair().expect("a pair");
     drop(b);
     assert_eq!(net.send(&a, b"x").map_err(|e| e.kind()), Err(io::ErrorKind::BrokenPipe));
-}
-
-/// A Unix connect to a listener whose backlog is full answers `Ok(None)`; the `_by` form
-/// connects once the listener accepts.
-#[test]
-#[cfg_attr(miri, ignore = "real sockets")]
-fn a_full_backlog_is_nothing_yet() {
-    let net = Host.net();
-    let dir = crate::scratch(&Host, "backlog");
-    fs::create_dir_all(&dir).expect("a directory for the socket");
-    let path = dir.join("full.sock");
-    let l = net.unix_stream_listen(&path, 0, &[]).expect("listen");
-    let mut held = Vec::new();
-    let full = loop {
-        match net.unix_stream_connect(&path, &[]).expect("connect") {
-            Some(c) => held.push(c),
-            None => break true,
-        }
-        assert!(held.len() < 64, "the backlog never filled");
-    };
-    assert!(full);
-    let accepter = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(20));
-        let net = Host.net();
-        while net.unix_stream_accept(&l).expect("accept").is_some() {}
-        l
-    });
-    let deadline = Host.clock().now() + Duration::from_secs(5);
-    assert!(net.unix_stream_connect_by(&path, &[], deadline).expect("connect_by").is_some());
-    drop(accepter.join().expect("the accepter"));
 }
 
 /// A Unix socket path with a NUL byte is refused, not cut short at the NUL.

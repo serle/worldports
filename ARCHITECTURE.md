@@ -28,7 +28,7 @@ dev-dependency or by a lane.
 | `world` | `World` and its aliases; `descriptor` (`Descriptors`, `AsDescriptor`), `fs`, `env`, `os`, `shm`, `loader`, `random`, `threads` (`Threads`, `Scheduled`, the atomic traits, `NoThreads`), `stand_in` (`NoFs`, `NoEnv`, `NoOs`, `NoShm`, `NoLoader`, `Never`), `net`, `processes` (`Processes`, `Command`, `Stdio`, `ChildFd`, `ChildPipes`, `WorkerMain`, `WorkerRequest`, `WorkerStart`, `NoProcesses`), `signals` (`Signals`, `SignalSet`, `SigAction`, `Disposition`, `AltStack`, `NoSignals`), `fork`, `site` (the labelled views and call markers), `tables` (`sites!`, `Sites::linked()`), `flags`; `hand_back` (`HandBackError`, `Discard`), `fs_io` (`FileReader`, `FileWriter`) |
 | `__private` | what the macros' expansions name: the proc macro, `linkme` and the link section (hidden) |
 | `kernel` | `KernelVersion`, `KernelTooOld`, the release parser |
-| `conformance` | checks of any world's answers against the contract's rules: `loader_coherence` |
+| `conformance` | checks of any world's answers against the contract's rules, one function per case and one module per part, using only the contract: `Breach` (the case, the call and the answer), `Forker` and `ChildEnd` for the cases that fork, `case` (the timing checks on the world's clock: at once, at the deadline, a blocking descriptor rescued by a world thread), and the checks with their own errors, `loader_coherence` and `fds_truncation` |
 
 ## Inside `crates/worldports-host`
 
@@ -56,6 +56,7 @@ dev-dependency or by a lane.
 - A ring push writes no entry until every claim the operation carries is checked against the
   books, and a refused push hands the operation, its slot inside, back whole; a slot is the
   kernel's only from its push to its operation's final completion.
+- A conformance case reaches the world only through the contract (no implementation, no `unsafe`), so a simulator outside the workspace runs it on its own world; a fork is the caller's `Forker`.
 - The contract never names an implementation: no item, doc or doc link in `crates/worldports`
   names worldports-host or a type of it (the `boundary` lane).
 - The contract's normal dependencies are thiserror and, optionally, serde, worldports-macros
