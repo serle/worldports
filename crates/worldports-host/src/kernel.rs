@@ -210,8 +210,12 @@ fn wraps(addr: NonNull<u8>, len: usize) -> io::Result<()> {
 ///   finally once, without `IORING_CQE_F_MORE`), and a completion carrying
 ///   `IORING_CQE_F_BUFFER` names a buffer of the receive pool its operation picked from. The
 ///   ring trusts both: it hands a slot back to the program when its operation completes. The
-///   ring's scratch, the memory an entry names for the kernel to read (a peer's address, a
-///   timeout's time), the kernel only reads, and not after the operation finally completes.
+///   ring's scratch, the memory an entry names for the kernel (a peer's address, a timeout's
+///   time, a message's header), the kernel only reads, but for a message receive's header,
+///   address and control buffer, which it writes within the lengths the header gives; it
+///   neither reads nor writes any of it after the operation finally completes. A message
+///   receive's `SCM_RIGHTS` entries are descriptors the kernel installed for that receive,
+///   which nothing else owns: the ring closes each.
 /// - **NVMe facts:** `nvme_ns_id` answers the namespace id of the namespace device it is given,
 ///   and `nvme_identify` writes at most the 4096-byte page it reads, and answers that namespace's
 ///   own Identify page. A ring's NVMe read or write sizes its command from the block size the

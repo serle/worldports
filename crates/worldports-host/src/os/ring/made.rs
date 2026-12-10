@@ -15,7 +15,7 @@ use crate::{
     HostForkGuard, Kernel, RingMemory, RingParams, RingRegister,
     os::{LibcFd, LibcMapping, LibcOs, process::page_size},
 };
-use worldports::{Clock, Group, MapFlags, Mapping, Prot, RingConfig, RingIdentity};
+use worldports::{Clock, Group, MapFlags, Mapping, Prot, RecvMeta, RingConfig, RingIdentity};
 
 /// `IORING_SETUP_SUBMIT_ALL`: a submit goes on past an entry that fails.
 const SETUP_SUBMIT_ALL: u32 = 1 << 7;
@@ -124,6 +124,7 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
             pools: Vec::new(),
             ledger: Ledger::new(0, shape.files, layout.cq_entries),
             identity: RingIdentity::new(),
+            received: RecvMeta::default(),
             drop_within: cfg.drop_within,
             big: cfg.big_entries,
             guard: HostForkGuard::new(),

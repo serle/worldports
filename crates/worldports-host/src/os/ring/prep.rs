@@ -2,8 +2,8 @@
 //! booked: every claim it carries checked before anything changes, so a refusal hands it back
 //! whole.
 
-use core::{ptr, time::Duration};
-use std::io;
+use core::{ptr, ptr::NonNull, time::Duration};
+use std::{io, net::SocketAddr};
 
 use super::{
     LibcRing,
@@ -13,14 +13,21 @@ use super::{
 };
 use crate::{
     Kernel,
-    linux::{net::RawAddr, os as raw, os::NvmePassthru},
+    linux::{
+        net::{MsgRoom, RawAddr},
+        os as raw,
+        os::NvmePassthru,
+    },
     os::waits::events_of,
 };
-use worldports::{FixedFile, NvmeNamespace, OpKind, RingOp, Shutdown, SyncKind, Timestamp};
+use worldports::{FixedFile, IpFamily, NvmeNamespace, OpKind, RingOp, SendMeta, Shutdown, SyncKind, Timestamp};
 
 /// The bytes of the ring's own memory each operation index has for what the kernel reads after
-/// the push: a peer's address, a timeout's time.
+/// the push (a peer's address, a timeout's time, a message's header) and, for a message
+/// receive, writes before the final completion.
 pub(crate) const SCRATCH: usize = 512;
+const _: () = assert!(size_of::<MsgRoom>() <= SCRATCH, "a message fits an operation's scratch");
+const _: () = assert!(align_of::<MsgRoom>() <= 8, "an operation's scratch is 8-aligned");
 
 /// The most blocks one NVMe read or write moves: its block count is a zero-based 16-bit field.
 const MAX_BLOCKS: u32 = 1 << 16;
@@ -37,6 +44,17 @@ pub(crate) enum Scratch {
     Addr(RawAddr),
     /// An absolute `CLOCK_MONOTONIC` time: the entry's `addr` points at it.
     At(libc::timespec),
+    /// A message send of `len` bytes at `bytes`: the entry's `addr` points at its header.
+    Send {
+        meta: SendMeta,
+        to: Option<SocketAddr>,
+        socket_v6: bool,
+        bytes: NonNull<u8>,
+        len: u32,
+    },
+    /// A message receive of at most `room` bytes: the entry's `addr` points at its header, which
+    /// the kernel fills.
+    Recv { room: u32 },
 }
 
 /// An operation checked and encoded, not yet booked.
@@ -127,6 +145,24 @@ impl<K: Kernel> LibcRing<K> {
         Ok(i)
     }
 
+    /// Returns the start of operation index `k`'s run of the scratch.
+    #[inline]
+    fn scratch_at(&self, k: usize) -> *mut u8 {
+        self.scratch.as_ptr().wrapping_add(k * SCRATCH)
+    }
+
+    /// Returns operation index `k`'s run of the scratch, as a message's room.
+    ///
+    /// # Safety
+    ///
+    /// `k` is an operation index: below the books' size, for which the scratch was mapped.
+    #[inline]
+    pub(crate) unsafe fn room_at(&self, k: usize) -> NonNull<MsgRoom> {
+        // SAFETY: the scratch is mapped `SCRATCH` bytes for each index below the books' size,
+        // and `k` is one (this function's contract): the run's start is inside the mapping.
+        unsafe { self.scratch.add(k * SCRATCH) }.cast()
+    }
+
     /// Returns slot `i`'s address, as the kernel reads it.
     #[inline]
     fn slot_addr(&self, i: u32) -> u64 {
@@ -162,9 +198,55 @@ impl<K: Kernel> LibcRing<K> {
                 p.book.multishot = multishot;
                 p
             }
-            OpKind::Send {
-                file, ref slot, to: None, meta: None, ..
-            } => {
+            OpKind::RecvMsg { file, group, .. } => {
+                let g = self.identity.read_group(group)?;
+                if usize::from(g) >= self.pools.len() {
+                    return Err(invalid("no receive pool of this ring has that group"));
+                }
+                let mut p = Prepared::new(
+                    Sqe {
+                        opcode: sqe::OP_RECVMSG,
+                        flags: sqe::F_BUFFER_SELECT,
+                        len: 1,
+                        // A descriptor a peer attaches is closed by the completion; until then
+                        // no `exec` may inherit it.
+                        op_flags: libc::MSG_CMSG_CLOEXEC.cast_unsigned(),
+                        buf_index: g,
+                        ..sqe::ZERO
+                    },
+                    token,
+                )
+                .on(self.entry_of(file)?)
+                .tagged(Tag::RecvMsg);
+                p.book.group = Some(g);
+                p.scratch = Scratch::Recv { room: self.slot_len };
+                p
+            }
+            OpKind::Send { file, ref slot, to, meta, .. } if to.is_some() || meta.is_some() => {
+                let f = self.entry_of(file)?;
+                let i = self.lent(slot)?;
+                let meta = meta.unwrap_or_default();
+                let mut p = Prepared::new(
+                    Sqe {
+                        opcode: sqe::OP_SENDMSG,
+                        len: 1,
+                        op_flags: libc::MSG_NOSIGNAL.cast_unsigned(),
+                        ..sqe::ZERO
+                    },
+                    token,
+                )
+                .on(f);
+                p.book.slot = Some(i);
+                p.scratch = Scratch::Send {
+                    meta,
+                    to: to.or(meta.to),
+                    socket_v6: self.ledger.family(f) == Some(IpFamily::V6),
+                    bytes: self.slot_at[i as usize],
+                    len: self.ledger.len(i),
+                };
+                p
+            }
+            OpKind::Send { file, ref slot, .. } => {
                 let i = self.lent(slot)?;
                 let mut p = Prepared::new(
                     Sqe {
@@ -365,7 +447,6 @@ impl<K: Kernel> LibcRing<K> {
                 p.book.slot = i;
                 p
             }
-            OpKind::RecvMsg { .. } | OpKind::Send { .. } => return Err(not_run("a message send or receive with its metadata")),
             _ => return Err(not_run("an operation this ring does not run")),
         })
     }
@@ -377,7 +458,7 @@ impl<K: Kernel> LibcRing<K> {
         let user_data = self.ledger.begin(book);
         #[expect(clippy::cast_possible_truncation, reason = "the low 32 bits are the operation's index")]
         let k = user_data as u32 as usize;
-        let at = self.scratch.as_ptr().wrapping_add(k * SCRATCH);
+        let at = self.scratch_at(k);
         match scratch {
             Scratch::None => {}
             Scratch::Addr(addr) => {
@@ -393,6 +474,21 @@ impl<K: Kernel> LibcRing<K> {
                 // SAFETY: as above; a `timespec` is 16 bytes, 8-aligned at the run's start.
                 unsafe { ptr::write(at.cast::<libc::timespec>(), ts) };
                 sqe.addr = at.addr() as u64;
+            }
+            Scratch::Send { meta, to, socket_v6, bytes, len } => {
+                // SAFETY: `k` is the index the books just gave the operation.
+                let room = unsafe { self.room_at(k) };
+                // SAFETY: index `k`'s run, as above, holds a `MsgRoom` (asserted to fit, and
+                // 8-aligned at the run's start); nothing reads it until the entry is published.
+                unsafe { MsgRoom::put_send(room, &meta, to, socket_v6, bytes, len) };
+                sqe.addr = room.addr().get() as u64;
+            }
+            Scratch::Recv { room: len } => {
+                // SAFETY: as above.
+                let room = unsafe { self.room_at(k) };
+                // SAFETY: as above.
+                unsafe { MsgRoom::put_recv(room, len) };
+                sqe.addr = room.addr().get() as u64;
             }
         }
         sqe.user_data = user_data;

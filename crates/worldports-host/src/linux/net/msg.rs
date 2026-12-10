@@ -2,15 +2,15 @@
 //! `recvmmsg(2)`) and a transmit stamp from the error queue, each never waiting
 //! (`MSG_DONTWAIT`), each on the stack.
 
-use core::{array, ffi::c_int, iter, mem, ptr};
+use core::{array, ffi::c_int, iter, mem, ptr, ptr::NonNull};
 use std::{
     io::{self, IoSlice, IoSliceMut},
-    net::{IpAddr, Ipv4Addr, Ipv6Addr},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
 };
 
 use super::{Plain, RawAddr, count, getsockopt, opts::is_v6};
-use worldports::{Ecn, NetAddr, PhcTime, RecvMeta, RecvMsg, SendMsg, TxStamp, WallTime};
+use worldports::{Ecn, NetAddr, PhcTime, RecvMeta, RecvMsg, SendMeta, SendMsg, TxStamp, WallTime};
 
 /// The most messages one batch call carries; the count it answers says how many went.
 pub(crate) const BATCH: usize = 32;
@@ -28,6 +28,20 @@ const IPV6_RECVERR: c_int = 25;
 #[derive(Clone, Copy)]
 #[repr(C, align(8))]
 struct Control([u8; 256]);
+
+/// The most a send's control messages take: a packet-info (the IPv6 form, the larger), a
+/// traffic class and a segment size, so a send's never overflow a [`Control`].
+#[expect(clippy::cast_possible_truncation, reason = "each value is a few bytes")]
+const SEND_CONTROL: usize = {
+    // SAFETY: computes a size; no pointer argument.
+    let pktinfo = unsafe { libc::CMSG_SPACE(size_of::<libc::in6_pktinfo>() as u32) };
+    // SAFETY: as above.
+    let class = unsafe { libc::CMSG_SPACE(size_of::<c_int>() as u32) };
+    // SAFETY: as above.
+    let segment = unsafe { libc::CMSG_SPACE(size_of::<u16>() as u32) };
+    (pktinfo + class + segment) as usize
+};
+const _: () = assert!(SEND_CONTROL <= size_of::<Control>(), "a send's control messages fit");
 
 impl Control {
     const fn new() -> Self {
@@ -128,6 +142,53 @@ fn phc(t: libc::timespec) -> Option<PhcTime> {
     })
 }
 
+/// Writes `meta`'s control messages into `control` for a message to `to`: the bytes used. An
+/// option IPv4 and IPv6 name differently follows the destination's family, or the source's, or
+/// the socket's (`socket_v6`, asked only when neither names one and an ECN codepoint needs it).
+fn control_of(meta: &SendMeta, to: Option<SocketAddr>, socket_v6: impl FnOnce() -> io::Result<bool>, control: &mut Control) -> io::Result<usize> {
+    let mut w = Writer { control, len: 0 };
+    let v6 = match (to, meta.src) {
+        (Some(to), _) => to.is_ipv6(),
+        (None, Some(src)) => src.is_ipv6(),
+        (None, None) if meta.ecn != Ecn::NotEct => socket_v6()?,
+        (None, None) => false,
+    };
+    match meta.src {
+        Some(IpAddr::V4(a)) => w.push(
+            libc::IPPROTO_IP,
+            libc::IP_PKTINFO,
+            libc::in_pktinfo {
+                ipi_ifindex: 0,
+                ipi_spec_dst: libc::in_addr {
+                    s_addr: u32::from_ne_bytes(a.octets()),
+                },
+                ipi_addr: libc::in_addr { s_addr: 0 },
+            },
+        )?,
+        Some(IpAddr::V6(a)) => w.push(
+            libc::IPPROTO_IPV6,
+            libc::IPV6_PKTINFO,
+            libc::in6_pktinfo {
+                ipi6_addr: libc::in6_addr { s6_addr: a.octets() },
+                ipi6_ifindex: 0,
+            },
+        )?,
+        None => {}
+    }
+    if meta.ecn != Ecn::NotEct {
+        let tos = c_int::from(meta.ecn.to_tos());
+        if v6 {
+            w.push(libc::IPPROTO_IPV6, libc::IPV6_TCLASS, tos)?;
+        } else {
+            w.push(libc::IPPROTO_IP, libc::IP_TOS, tos)?;
+        }
+    }
+    if let Some(size) = meta.segment {
+        w.push(libc::SOL_UDP, libc::UDP_SEGMENT, size)?;
+    }
+    Ok(w.len)
+}
+
 /// One message to send, as the kernel reads it: its destination and its control messages.
 struct Outgoing {
     name: Option<RawAddr>,
@@ -136,57 +197,16 @@ struct Outgoing {
 }
 
 impl Outgoing {
-    /// The destination and control messages of `msg` on `fd`; an option IPv4 and IPv6 name
-    /// differently follows the destination's family, or the source's, or the socket's.
+    /// The destination and control messages of `msg` on `fd`.
     fn of(fd: BorrowedFd<'_>, msg: &SendMsg<'_>) -> io::Result<Self> {
         let meta = &msg.meta;
-        let mut out = Self {
-            name: meta.to.map(|to| RawAddr::of(&NetAddr::Ip(to))).transpose()?,
-            control: Control::new(),
-            control_len: 0,
-        };
-        let mut w = Writer { control: &mut out.control, len: 0 };
-        let v6 = match (meta.to, meta.src) {
-            (Some(to), _) => to.is_ipv6(),
-            (None, Some(src)) => src.is_ipv6(),
-            (None, None) if meta.ecn != Ecn::NotEct => is_v6(fd)?,
-            (None, None) => false,
-        };
-        match meta.src {
-            Some(IpAddr::V4(a)) => w.push(
-                libc::IPPROTO_IP,
-                libc::IP_PKTINFO,
-                libc::in_pktinfo {
-                    ipi_ifindex: 0,
-                    ipi_spec_dst: libc::in_addr {
-                        s_addr: u32::from_ne_bytes(a.octets()),
-                    },
-                    ipi_addr: libc::in_addr { s_addr: 0 },
-                },
-            )?,
-            Some(IpAddr::V6(a)) => w.push(
-                libc::IPPROTO_IPV6,
-                libc::IPV6_PKTINFO,
-                libc::in6_pktinfo {
-                    ipi6_addr: libc::in6_addr { s6_addr: a.octets() },
-                    ipi6_ifindex: 0,
-                },
-            )?,
-            None => {}
-        }
-        if meta.ecn != Ecn::NotEct {
-            let tos = c_int::from(meta.ecn.to_tos());
-            if v6 {
-                w.push(libc::IPPROTO_IPV6, libc::IPV6_TCLASS, tos)?;
-            } else {
-                w.push(libc::IPPROTO_IP, libc::IP_TOS, tos)?;
-            }
-        }
-        if let Some(size) = meta.segment {
-            w.push(libc::SOL_UDP, libc::UDP_SEGMENT, size)?;
-        }
-        out.control_len = w.len;
-        Ok(out)
+        let mut control = Control::new();
+        let control_len = control_of(meta, meta.to, || is_v6(fd), &mut control)?;
+        Ok(Self {
+            name: meta.to.map(RawAddr::ip),
+            control,
+            control_len,
+        })
     }
 
     /// A `msghdr` naming `iov` and this message's destination and control messages.
@@ -236,40 +256,47 @@ impl Incoming {
 
     /// What arrived beside `len` bytes, read from the header the kernel filled.
     fn meta(&mut self, h: &libc::msghdr, len: usize) -> RecvMeta {
-        self.name.len = h.msg_namelen;
-        let mut meta = RecvMeta {
-            len,
-            from: match self.name.to_addr() {
-                NetAddr::Ip(a) => Some(a),
-                _ => None,
-            },
-            truncated: h.msg_flags & libc::MSG_TRUNC != 0,
-            ..RecvMeta::default()
-        };
-        for (level, kind, data) in messages(&self.control, h.msg_controllen) {
-            match (level, kind) {
-                (libc::IPPROTO_IP, libc::IP_PKTINFO) => {
-                    let info: libc::in_pktinfo = read(data);
-                    meta.dst = Some(IpAddr::V4(Ipv4Addr::from(info.ipi_addr.s_addr.to_ne_bytes())));
-                }
-                (libc::IPPROTO_IPV6, libc::IPV6_PKTINFO) => {
-                    let info: libc::in6_pktinfo = read(data);
-                    meta.dst = Some(IpAddr::V6(Ipv6Addr::from(info.ipi6_addr.s6_addr)));
-                }
-                (libc::IPPROTO_IP, libc::IP_TOS) => meta.ecn = Ecn::from_tos(read::<u8>(data)),
-                (libc::IPPROTO_IPV6, libc::IPV6_TCLASS) => meta.ecn = Ecn::from_tos(read::<c_int>(data).to_ne_bytes()[0]),
-                (libc::SOL_UDP, libc::UDP_GRO) => meta.stride = u16::try_from(read::<c_int>(data)).ok(),
-                (libc::SOL_SOCKET, SCM_TIMESTAMPING) => {
-                    let [software, _, hardware]: [libc::timespec; 3] = stamps(data);
-                    meta.software_stamp = wall(software);
-                    meta.hardware_stamp = phc(hardware);
-                }
-                (libc::SOL_SOCKET, libc::SCM_RIGHTS) => close_rights(data),
-                _ => {}
-            }
-        }
-        meta
+        meta_of(&mut self.name, &self.control, h, len)
     }
+}
+
+/// What arrived beside `len` bytes, read from header `h` the kernel filled and the sender's
+/// address `name` and the control messages `control` it names. Descriptors a peer attached are
+/// closed: a message's metadata has no place for them.
+fn meta_of(name: &mut RawAddr, control: &Control, h: &libc::msghdr, len: usize) -> RecvMeta {
+    name.len = h.msg_namelen;
+    let mut meta = RecvMeta {
+        len,
+        from: match name.to_addr() {
+            NetAddr::Ip(a) => Some(a),
+            _ => None,
+        },
+        truncated: h.msg_flags & libc::MSG_TRUNC != 0,
+        ..RecvMeta::default()
+    };
+    for (level, kind, data) in messages(control, h.msg_controllen) {
+        match (level, kind) {
+            (libc::IPPROTO_IP, libc::IP_PKTINFO) => {
+                let info: libc::in_pktinfo = read(data);
+                meta.dst = Some(IpAddr::V4(Ipv4Addr::from(info.ipi_addr.s_addr.to_ne_bytes())));
+            }
+            (libc::IPPROTO_IPV6, libc::IPV6_PKTINFO) => {
+                let info: libc::in6_pktinfo = read(data);
+                meta.dst = Some(IpAddr::V6(Ipv6Addr::from(info.ipi6_addr.s6_addr)));
+            }
+            (libc::IPPROTO_IP, libc::IP_TOS) => meta.ecn = Ecn::from_tos(read::<u8>(data)),
+            (libc::IPPROTO_IPV6, libc::IPV6_TCLASS) => meta.ecn = Ecn::from_tos(read::<c_int>(data).to_ne_bytes()[0]),
+            (libc::SOL_UDP, libc::UDP_GRO) => meta.stride = u16::try_from(read::<c_int>(data)).ok(),
+            (libc::SOL_SOCKET, SCM_TIMESTAMPING) => {
+                let [software, _, hardware]: [libc::timespec; 3] = stamps(data);
+                meta.software_stamp = wall(software);
+                meta.hardware_stamp = phc(hardware);
+            }
+            (libc::SOL_SOCKET, libc::SCM_RIGHTS) => close_rights(data),
+            _ => {}
+        }
+    }
+    meta
 }
 
 /// Closes the descriptors a peer attached to a message that has no place for them: the kernel
@@ -291,6 +318,95 @@ fn close_rights(data: &[u8]) {
 fn stamps(data: &[u8]) -> [libc::timespec; 3] {
     let at = |i: usize| read::<libc::timespec>(data.get(i * size_of::<libc::timespec>()..).unwrap_or_default());
     [at(0), at(1), at(2)]
+}
+
+/// A ring operation's message, laid out where the kernel reads it after the push: the header,
+/// its one buffer (a slot), the peer's address and the control messages. Its header points into
+/// itself, so it is made in place ([`put_send`](Self::put_send), [`put_recv`](Self::put_recv))
+/// and never moved after.
+#[repr(C)]
+pub(crate) struct MsgRoom {
+    header: libc::msghdr,
+    iov: libc::iovec,
+    name: RawAddr,
+    control: Control,
+}
+
+impl MsgRoom {
+    /// Makes at `at` the message of a send of the `len` bytes at `bytes`, to `to` (`None`: the
+    /// connected peer) with `meta`'s source, ECN codepoint and segment size; `socket_v6` says
+    /// the socket's family, read when neither `to` nor the source names one.
+    ///
+    /// # Safety
+    ///
+    /// `at` is valid for writes of a `MsgRoom` and aligned for one, and nothing reads or writes
+    /// it until this returns.
+    pub(crate) unsafe fn put_send(at: NonNull<Self>, meta: &SendMeta, to: Option<SocketAddr>, socket_v6: bool, bytes: NonNull<u8>, len: u32) {
+        let mut control = Control::new();
+        let control_len = control_of(meta, to, || Ok(socket_v6), &mut control).expect("invariant: a send's control messages fit (`SEND_CONTROL`)");
+        // SAFETY: `at` is valid for a `MsgRoom` and aligned, and no one else uses it (this
+        // function's contract).
+        unsafe { at.write(Self::new(bytes.as_ptr(), len as usize, to.map(RawAddr::ip), control)) };
+        // SAFETY: written just above; the `&mut` lives only for this call.
+        let room = unsafe { &mut *at.as_ptr() };
+        room.aim(to.is_some(), control_len);
+    }
+
+    /// Makes at `at` the message of a receive of at most `room` bytes into the slot the kernel
+    /// picks, with room for the sender's address and for control messages.
+    ///
+    /// # Safety
+    ///
+    /// As [`put_send`](Self::put_send).
+    pub(crate) unsafe fn put_recv(at: NonNull<Self>, room: u32) {
+        // SAFETY: as `put_send`'s.
+        unsafe { at.write(Self::new(ptr::null_mut(), room as usize, Some(RawAddr::room()), Control::new())) };
+        // SAFETY: as `put_send`'s.
+        let this = unsafe { &mut *at.as_ptr() };
+        this.aim(true, this.control.0.len());
+    }
+
+    /// Reads what arrived beside the `len` bytes a receive made at `at` wrote, closing any
+    /// descriptor a peer attached.
+    ///
+    /// # Safety
+    ///
+    /// `at` holds a receive's message made by [`put_recv`](Self::put_recv), which the kernel
+    /// writes no more, and nothing else reads or writes it until this returns.
+    pub(crate) unsafe fn received(at: NonNull<Self>, len: usize) -> RecvMeta {
+        // SAFETY: a `MsgRoom` (this function's contract), every field plain integers, pointers or
+        // bytes the kernel wrote within the lengths the header gave it.
+        let room = unsafe { &mut *at.as_ptr() };
+        let header = room.header;
+        meta_of(&mut room.name, &room.control, &header, len)
+    }
+
+    /// A message of one buffer of `len` bytes at `base`, its header not yet aimed.
+    fn new(base: *mut u8, len: usize, name: Option<RawAddr>, control: Control) -> Self {
+        Self {
+            // SAFETY: an all-zero `msghdr` is valid; `aim` sets its fields.
+            header: unsafe { mem::zeroed() },
+            iov: libc::iovec { iov_base: base.cast(), iov_len: len },
+            name: name.unwrap_or_else(RawAddr::room),
+            control,
+        }
+    }
+
+    /// Points the header at the buffer, at the address when `named`, and at the first
+    /// `control_len` bytes of the control buffer.
+    fn aim(&mut self, named: bool, control_len: usize) {
+        let h = &mut self.header;
+        h.msg_iov = &raw mut self.iov;
+        h.msg_iovlen = 1;
+        if named {
+            h.msg_name = (&raw mut self.name.storage).cast();
+            h.msg_namelen = self.name.len;
+        }
+        if control_len > 0 {
+            h.msg_control = self.control.0.as_mut_ptr().cast();
+            h.msg_controllen = control_len;
+        }
+    }
 }
 
 /// `sendmsg(2)` of `msg` on `fd`: the bytes sent.
@@ -424,7 +540,88 @@ fn socket_error(fd: BorrowedFd<'_>) -> io::Result<Option<io::Error>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Control, Writer, messages, read};
+    use core::{mem::MaybeUninit, ptr::NonNull};
+    use std::net::{IpAddr, SocketAddr};
+
+    use worldports::{Ecn, SendMeta};
+
+    use super::{Control, MsgRoom, RawAddr, Writer, messages, read};
+
+    /// A send's message, made in place, names its own address, bytes and control messages, the
+    /// traffic class picked by the socket's family when nothing else names one.
+    #[test]
+    fn a_send_message_points_into_itself() {
+        let mut room = Box::new(MaybeUninit::<MsgRoom>::uninit());
+        let at = NonNull::from(&mut *room).cast::<MsgRoom>();
+        let bytes = *b"SPX 4500P";
+        let to: SocketAddr = "127.0.0.1:5912".parse().expect("an address");
+        let meta = SendMeta {
+            ecn: Ecn::Ect1,
+            ..SendMeta::default()
+        };
+        // SAFETY: `at` is a live, aligned `MsgRoom`'s room, used by no one else.
+        unsafe { MsgRoom::put_send(at, &meta, Some(to), false, NonNull::from(&bytes).cast(), 9) };
+        // SAFETY: made just above.
+        let room = unsafe { room.assume_init_ref() };
+        let h = room.header;
+        assert_eq!(h.msg_iov.cast_const(), (&raw const room.iov).cast());
+        assert_eq!((room.iov.iov_base.cast_const(), room.iov.iov_len), (bytes.as_ptr().cast(), 9));
+        assert_eq!(h.msg_name.cast_const(), (&raw const room.name.storage).cast());
+        assert_eq!(room.name.to_addr(), worldports::NetAddr::Ip(to));
+        let sent: Vec<_> = messages(&room.control, h.msg_controllen).map(|(l, k, d)| (l, k, read::<i32>(d))).collect();
+        assert_eq!(sent, [(libc::IPPROTO_IP, libc::IP_TOS, 1)]);
+
+        let mut room = Box::new(MaybeUninit::<MsgRoom>::uninit());
+        let at = NonNull::from(&mut *room).cast::<MsgRoom>();
+        // SAFETY: as above.
+        unsafe { MsgRoom::put_send(at, &meta, None, true, NonNull::from(&bytes).cast(), 9) };
+        // SAFETY: made just above.
+        let room = unsafe { room.assume_init_ref() };
+        assert!(room.header.msg_name.is_null(), "a connected socket's send names no address");
+        let (level, kind, _) = messages(&room.control, room.header.msg_controllen).next().expect("one");
+        assert_eq!((level, kind), (libc::IPPROTO_IPV6, libc::IPV6_TCLASS));
+    }
+
+    /// A receive's message, filled as the kernel fills it (through the header's pointers and
+    /// into the header's lengths), reads back as its metadata, a control length past the buffer
+    /// clipped to it.
+    #[test]
+    fn a_received_message_reads_back_its_metadata() {
+        let mut room = Box::new(MaybeUninit::<MsgRoom>::uninit());
+        let at = NonNull::from(&mut *room).cast::<MsgRoom>();
+        // SAFETY: as above.
+        unsafe { MsgRoom::put_recv(at, 4096) };
+        // SAFETY: a place inside the room made just above; no reference is made.
+        let header = unsafe { &raw mut (*at.as_ptr()).header };
+        // SAFETY: made just above; read as the kernel reads it.
+        let h = unsafe { header.read() };
+        // SAFETY: the header's one buffer, made just above.
+        let iov = unsafe { h.msg_iov.read() };
+        assert!(iov.iov_base.is_null(), "the kernel picks the slot");
+        assert_eq!(iov.iov_len, 4096);
+        let from: SocketAddr = "127.0.0.1:6000".parse().expect("an address");
+        let sender = RawAddr::ip(from);
+        assert!(h.msg_namelen as usize >= size_of::<libc::sockaddr_in>());
+        // SAFETY: the header names the room's own address storage, room for a `sockaddr_storage`.
+        unsafe { h.msg_name.cast::<libc::sockaddr_storage>().write(sender.storage) };
+        // SAFETY: the header names the room's control buffer, `msg_controllen` bytes of it.
+        let control = unsafe { &mut *h.msg_control.cast::<Control>() };
+        let mut w = Writer { control, len: 0 };
+        w.push(libc::IPPROTO_IP, libc::IP_TOS, 3_u8).expect("room");
+        w.push(libc::SOL_SOCKET, libc::SCM_RIGHTS, [-1_i32, -1]).expect("room");
+        let back = libc::msghdr {
+            msg_namelen: sender.len,
+            msg_controllen: 4096,
+            msg_flags: libc::MSG_TRUNC,
+            ..h
+        };
+        // SAFETY: the room's header, which the kernel writes back as a `msghdr`.
+        unsafe { header.write(back) };
+        // SAFETY: a receive's message made by `put_recv`, which nothing else writes now.
+        let meta = unsafe { MsgRoom::received(at, 4096) };
+        assert_eq!((meta.len, meta.from, meta.ecn, meta.truncated), (4096, Some(from), Ecn::Ce, true));
+        assert_eq!(meta.dst, None::<IpAddr>);
+    }
 
     /// A control message written reads back with its level, type and value.
     #[test]

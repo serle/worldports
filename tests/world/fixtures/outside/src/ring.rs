@@ -1,7 +1,7 @@
 //! `MemRing`: a completion ring simulated in memory from the contract's implementor surface
 //! alone (`RingIdentity`, `RingOp::kind` and `into_parts`, `OpKind`): its slots, its fixed-file
 //! table with the deferred empty-out, and the operations the bench models, each completed at the
-//! next submit. Every other operation is refused with `Unsupported`, handed back.
+//! next submit (a send, whose files are all memory files, with `ENOTSOCK`). Every other operation is refused with `Unsupported`, handed back.
 
 use std::{
     collections::VecDeque,
@@ -21,6 +21,8 @@ const ENOENT: i32 = 2;
 const ETIME: i32 = 62;
 /// `EINVAL`.
 const EINVAL: i32 = 22;
+/// `ENOTSOCK`, as a send on a file that is not a socket answers.
+const ENOTSOCK: i32 = 88;
 
 /// Where a slot is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +84,9 @@ enum Work {
     CancelFile,
     /// Waits for bytes no peer sends: it ends only when cancelled.
     Recv,
+    /// A send, a send to an address or a message send: the bench's files are all memory files,
+    /// so each answers `ENOTSOCK`, as Linux does.
+    Send,
 }
 
 /// A completion posted.
@@ -249,7 +254,8 @@ impl MemRing {
             OpKind::Timeout { .. } => (Work::Timeout, None, None),
             OpKind::Cancel { target, .. } => (Work::Cancel { target }, None, None),
             OpKind::CancelFixedFile { file, .. } => (Work::CancelFile, Some(self.open(file)?), None),
-            OpKind::Recv { file, group, .. } => {
+            OpKind::Send { file, ref slot, .. } => (Work::Send, Some(self.open(file)?), Some(self.lent(slot)?)),
+            OpKind::Recv { file, group, .. } | OpKind::RecvMsg { file, group, .. } => {
                 self.identity.read_group(group)?;
                 (Work::Recv, Some(self.open(file)?), None)
             }
@@ -310,6 +316,7 @@ impl MemRing {
                 return;
             }
             Work::Nop | Work::Fsync => 0,
+            Work::Send => -ENOTSOCK,
             Work::Timeout => -ETIME,
             Work::Write { at } | Work::Read { at } => self.transfer(&held, at),
             Work::Cancel { target } => self.cancel(|h| h.token == target),

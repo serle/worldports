@@ -204,7 +204,7 @@ pub const RAW_CALLS: &[RawCalls] = &[
     RawCalls::new("os.ring_next", &[RawCall::IoUringRegister]),
     RawCalls::new("os.ring_push", &[]),
     RawCalls::new("os.ring_push_chain", &[]),
-    RawCalls::new("os.ring_register", &[RawCall::IoUringRegister, RawCall::NvmeNsId, RawCall::Statx]),
+    RawCalls::new("os.ring_register", &[RawCall::Getsockopt, RawCall::IoUringRegister, RawCall::NvmeNsId, RawCall::Statx]),
     RawCalls::new("os.ring_set_len", &[]),
     RawCalls::new(
         "os.ring_setup",

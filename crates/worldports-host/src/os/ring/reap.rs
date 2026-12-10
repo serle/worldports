@@ -7,10 +7,14 @@ use std::{io, os::fd::AsFd, time::Instant};
 
 use super::{
     LibcRing,
-    ledger::{Ended, OpBook, Owner},
+    ledger::{Ended, OpBook, Owner, Tag},
     sqe::{self, CQE_F_BUFFER, CQE_F_MORE, Cqe},
 };
-use crate::{Kernel, RingRegister, kernel::RawCall, linux::os as raw};
+use crate::{
+    Kernel, RingRegister,
+    kernel::RawCall,
+    linux::{net::MsgRoom, os as raw},
+};
 
 /// A completion the ring read: its operation's book, whether this was its final completion,
 /// the kernel's answer and flags, the slot a receive pool gave it, and a big completion's first
@@ -57,6 +61,20 @@ impl<K: Kernel> LibcRing<K> {
             let len = u32::try_from(cqe.res).unwrap_or(0);
             group.and_then(|g| self.ledger.picked(g, bid, len)).map(|()| bid)
         });
+        if let Some(op) = book
+            && op.tag == Tag::RecvMsg
+            && !more
+            && let Ok(len) = usize::try_from(cqe.res)
+        {
+            #[expect(clippy::cast_possible_truncation, reason = "the low 32 bits are the operation's index")]
+            // SAFETY: the books know `user_data`, so its low 32 bits are an operation index.
+            let room = unsafe { self.room_at(user_data as u32 as usize) };
+            // SAFETY: the books know `user_data`, a message receive whose push made its room in
+            // its index's scratch run (`put_recv`); this is its final completion, after which
+            // the kernel writes the room no more (`Kernel`'s *Ring completions*), and the index
+            // is not reused before this returns.
+            self.received = unsafe { MsgRoom::received(room, len) };
+        }
         let last = !more
             && self.ledger.end(user_data).is_some_and(|(op, ended)| {
                 if let (Some(i), Ended::EmptyNow) = (op.file, ended) {

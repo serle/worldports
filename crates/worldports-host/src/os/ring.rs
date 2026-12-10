@@ -40,7 +40,7 @@ use self::queue::{Consumer, Producer};
 use self::sqe::{self as sqe_, Sqe};
 use super::{LibcFd, LibcMapping};
 use crate::{HostForkGuard, Kernel, Leaked, Linux, linux::os::NvmePassthru};
-use worldports::{ForkGuard, Forked, Leak, RingIdentity};
+use worldports::{ForkGuard, Forked, Leak, RecvMeta, RingIdentity};
 
 /// A completion ring [`LibcOs`](super::LibcOs) made: an `io_uring` descriptor, the mappings of
 /// its queues, its slots and its buffer rings, its books, and the fork guard of the process that
@@ -56,7 +56,8 @@ pub struct LibcRing<K: Kernel = Linux> {
     sqe_size: usize,
     cqes: NonNull<u8>,
     cqe_size: usize,
-    /// Each operation index's run of memory the kernel reads after the push (`prep::SCRATCH`).
+    /// Each operation index's run of memory the kernel reads after the push, and writes for a
+    /// message receive (`prep::SCRATCH`).
     scratch: NonNull<u8>,
     slot_len: u32,
     /// Each slot's address, by index.
@@ -65,6 +66,8 @@ pub struct LibcRing<K: Kernel = Linux> {
     pools: Vec<BufRing>,
     ledger: Ledger,
     pub(super) identity: RingIdentity,
+    /// What arrived beside the bytes of the last message receive reaped.
+    received: RecvMeta,
     drop_within: Duration,
     big: bool,
     guard: HostForkGuard,

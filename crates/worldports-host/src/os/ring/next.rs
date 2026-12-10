@@ -70,7 +70,7 @@ impl<K: Kernel> Completion for LibcCompletion<'_, K> {
                 // SAFETY: as below; the command moved the slot's length, at most the slot.
                 unsafe { self.ring.slot_ref(i, len) }
             }
-            (Tag::Recv | Tag::Read, Some(i), Ok(n)) => {
+            (Tag::Recv | Tag::RecvMsg | Tag::Read, Some(i), Ok(n)) => {
                 let len = n.min(self.ring.slot_len as usize);
                 // SAFETY: slot `i` is done, lent to this completion (the books' one place per
                 // slot): no operation names it and no pool holds it, and the completion borrows
@@ -83,7 +83,9 @@ impl<K: Kernel> Completion for LibcCompletion<'_, K> {
 
     #[inline]
     fn meta(&self) -> Option<&RecvMeta> {
-        None
+        // The ring's `received` is this completion's: it was read at its reap, and the
+        // completion borrows the ring, so no other reap writes it while the borrow lives.
+        (self.tag == Tag::RecvMsg && self.res >= 0).then_some(&self.ring.received)
     }
 
     #[inline]
@@ -107,7 +109,7 @@ impl<K: Kernel> Completion for LibcCompletion<'_, K> {
 
     #[inline]
     fn no_buffers(&self) -> bool {
-        self.tag == Tag::Recv && self.res == -libc::ENOBUFS
+        matches!(self.tag, Tag::Recv | Tag::RecvMsg) && self.res == -libc::ENOBUFS
     }
 
     fn take_slot(&mut self) -> Option<Slot> {
@@ -196,7 +198,13 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
             let _ = ring.ledger.set_len(i, usize::try_from(r.res).unwrap_or(0), ring.slot_len);
         }
         let accepted = if op.tag == Tag::Accept {
-            u32::try_from(r.res).ok().and_then(|i| ring.ledger.accepted(i).map(|generation| (i, generation)))
+            let accepted = u32::try_from(r.res).ok().and_then(|i| ring.ledger.accepted(i).map(|generation| (i, generation)));
+            // An accepted socket is of its listener's family.
+            if let (Some((i, _)), Some(listener)) = (accepted, op.file) {
+                let family = ring.ledger.family(listener);
+                ring.ledger.set_family(i, family);
+            }
+            accepted
         } else {
             None
         };

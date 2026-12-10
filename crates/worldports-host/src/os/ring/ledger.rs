@@ -10,6 +10,8 @@
 use core::fmt;
 use std::{boxed::Box, vec, vec::Vec};
 
+use worldports::IpFamily;
+
 /// Why the books refused a claim or a change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum Refusal {
@@ -104,6 +106,8 @@ struct FileBook {
     rdev: Option<u64>,
     /// The NVMe namespace id of the device it holds, when it is a namespace device.
     nsid: Option<u32>,
+    /// The IP family of the socket it holds, when it holds one.
+    family: Option<IpFamily>,
 }
 
 impl FileBook {
@@ -116,6 +120,7 @@ impl FileBook {
         owed: false,
         rdev: None,
         nsid: None,
+        family: None,
     };
 }
 
@@ -155,6 +160,9 @@ pub(crate) enum Tag {
     Plain,
     /// A receive: its bytes are in the slot the kernel picked.
     Recv,
+    /// A message receive: its bytes are in the slot the kernel picked, and what arrived beside
+    /// them in its scratch.
+    RecvMsg,
     /// A read: its bytes are in its slot.
     Read,
     /// An accept: its result is the entry the kernel filled.
@@ -462,7 +470,18 @@ impl Ledger {
         f.entry = Entry::Open;
         f.rdev = rdev;
         f.nsid = None;
+        f.family = None;
         f.generation
+    }
+
+    /// Records that open entry `i` holds a socket of IP family `family`.
+    pub(crate) fn set_family(&mut self, i: u32, family: Option<IpFamily>) {
+        self.files[i as usize].family = family;
+    }
+
+    /// Returns the IP family of the socket entry `i` holds.
+    pub(crate) fn family(&self, i: u32) -> Option<IpFamily> {
+        self.files[i as usize].family
     }
 
     /// Records that open entry `i` holds NVMe namespace `nsid`'s device.
@@ -550,6 +569,7 @@ impl Ledger {
             f.entry = Entry::Empty;
             f.rdev = None;
             f.nsid = None;
+            f.family = None;
         } else if f.entry != (Entry::Closing { stuck: true }) {
             if !was_closing {
                 self.closing += 1;

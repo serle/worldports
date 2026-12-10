@@ -52,6 +52,10 @@ pub(crate) const OP_WRITE_FIXED: u8 = 5;
 pub(crate) const OP_POLL_ADD: u8 = 6;
 /// `IORING_OP_SYNC_FILE_RANGE`.
 pub(crate) const OP_SYNC_FILE_RANGE: u8 = 8;
+/// `IORING_OP_SENDMSG`.
+pub(crate) const OP_SENDMSG: u8 = 9;
+/// `IORING_OP_RECVMSG`.
+pub(crate) const OP_RECVMSG: u8 = 10;
 /// `IORING_OP_TIMEOUT`.
 pub(crate) const OP_TIMEOUT: u8 = 11;
 /// `IORING_OP_ACCEPT`.

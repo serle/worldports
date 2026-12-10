@@ -400,12 +400,19 @@ fn basics<W: World>(w: &W) -> Vec<String> {
     out.push(format!("full after {pushed}"));
     os.ring_enter_by(&mut ring, pushed, soon).expect("ring_enter_by");
     out.push(format!("drained {}", drained(w, &mut ring).len()));
-    let s = os.ring_take_slot(&mut ring).expect("ring_take_slot").expect("a slot");
+    // A send on a file that is not a socket completes with `ENOTSOCK`, its slot back home.
+    let mut s = os.ring_take_slot(&mut ring).expect("ring_take_slot").expect("a slot");
+    os.ring_fill(&mut ring, &mut s, b"SPX").expect("ring_fill");
+    os.ring_push(&mut ring, RingOp::send_to(&file, s, "127.0.0.1:9".parse().expect("an address"), Token(7)))
+        .map_err(|e| e.error)
+        .expect("ring_push");
+    os.ring_enter_by(&mut ring, 1, soon).expect("ring_enter_by");
+    out.push(format!("send_to a memory file {:?}", drained(w, &mut ring)));
+    let foreign = os.ring_setup(small()).expect("ring_setup");
     let refused = os
-        .ring_push(&mut ring, RingOp::send_to(&file, s, "127.0.0.1:9".parse().expect("an address"), Token(7)))
+        .ring_push(&mut ring, RingOp::recv_msg(&file, os.ring_recv_group(&foreign).expect("ring_recv_group"), Token(8)))
         .expect_err("refused");
-    out.push(format!("send_to {:?}", refused.error.kind()));
-    os.ring_give_back(&mut ring, refused.value.into_slot().expect("the slot, handed back")).expect("ring_give_back");
+    out.push(format!("recv_msg from another ring's pool {:?}", refused.error.kind()));
     os.ring_unregister(&mut ring, file).expect("ring_unregister");
     let st = os.ring_stats(&ring).expect("ring_stats");
     out.push(format!("end in flight {} lent {}", st.in_flight, st.lent));
@@ -425,7 +432,8 @@ fn the_benchs_ring_answers_as_the_hosts() {
             "read, nop, cancel [\"3:5 \\\"4500P\\\"\", \"4:0\", \"5:errno 2\"]",
             "full after 8",
             "drained 8",
-            "send_to Unsupported",
+            "send_to a memory file [\"7:errno 88\"]",
+            "recv_msg from another ring's pool InvalidInput",
             "end in flight 0 lent 0",
         ]
     );

@@ -239,12 +239,17 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   pool and unregisters an untaken accepted socket. `nvme_namespace` (an opaque
   `NvmeNamespace`, read from the namespace's character device) and `nvme_identify` (`Cns`,
   `IdentifyPage`).
-- `LibcRing` runs every operation but the message forms (`recv_msg`, `send_to`, `send_msg`,
-  which answer `Unsupported`): a push checks the operation whole against the books before it
+- `LibcRing` runs every operation of the table: a push checks the operation whole against the books before it
   writes an entry; a timeout is absolute on `CLOCK_MONOTONIC`; a cancel ends the operation in
   flight with that token; an NVMe operation is refused on a ring without `big_entries`, for a
   namespace of another device than its fixed file's, for a format with metadata, or for a
-  transfer that is not 1 to 65,536 whole blocks. `ring_next` moves completions the kernel kept
+  transfer that is not 1 to 65,536 whole blocks. A message operation's header, address and
+  control messages are written into its scratch: `recv_msg` receives into a slot the kernel
+  picks and its completion lends `RecvMeta` (`Completion::meta`), read with `Net::recv_msg`'s
+  parser; a descriptor a peer attaches is installed close-on-exec and closed when the
+  completion is read; `send_to` and `send_msg` build their control messages as `Net::send_msg`
+  does, an IPv4 or IPv6 form by the destination, the source, or the socket's family recorded
+  at `ring_register` (and inherited by a socket the ring accepts). `ring_next` moves completions the kernel kept
   for want of room into the queue. `LibcCompletion`. The `Kernel` rows `nvme_ns_id` and
   `nvme_identify`, with the promise they answer the device's own facts.
 - `LibraryFd`, a library's descriptor borrowed (`unsafe fn borrow_raw`): a descriptor of every

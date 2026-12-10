@@ -29,7 +29,7 @@ pub(crate) use self::dcb::dcb_get;
 pub(crate) use self::ethtool::{channels as ethtool_channels, drvinfo as ethtool_drvinfo, ringparam as ethtool_ringparam, ts_info as ethtool_ts_info};
 pub(crate) use self::fds::{recv_fds, send_fds};
 pub(crate) use self::link::{getifaddrs, if_nametoindex, rtnl_getlink};
-pub(crate) use self::msg::{recv_errqueue, recvmmsg, recvmsg, sendmmsg, sendmsg};
+pub(crate) use self::msg::{MsgRoom, recv_errqueue, recvmmsg, recvmsg, sendmmsg, sendmsg};
 pub(crate) use self::opts::{SO_DOMAIN, setsockopt};
 pub(crate) use self::phc::{phc_gettime, phc_offset, phc_open};
 pub(crate) use self::rdma::{rdma_dev_get, rdma_sys_get};

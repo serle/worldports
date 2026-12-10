@@ -1,6 +1,7 @@
 //! The ring's calls on its table and its slots, and its submit: each checks the ring's fork
 //! guard, then the claim's ring and generation, before it changes anything.
 
+use core::ffi::c_int;
 use std::{
     io,
     os::fd::{AsFd, BorrowedFd},
@@ -10,12 +11,18 @@ use super::{
     LibcRing,
     ledger::{Refusal, Unregistered},
 };
-use crate::{Kernel, RingRegister, kernel::RawCall, linux::os as raw, os::LibcOs};
-use worldports::{AsDescriptor, Clock, Cns, FixedFile, Group, HandBackError, IdentifyPage, NvmeNamespace, RingIdentity, RingStats, Slot, StatxMask, makedev};
+use crate::{
+    Kernel, RingRegister,
+    kernel::RawCall,
+    linux::{net::SO_DOMAIN, os as raw},
+    os::LibcOs,
+};
+use worldports::{AsDescriptor, Clock, Cns, FixedFile, Group, HandBackError, IdentifyPage, IpFamily, NvmeNamespace, RingIdentity, RingStats, Slot, StatxMask, makedev};
 
-/// `S_IFMT` and `S_IFCHR`: a character device's type bits.
+/// `S_IFMT`, `S_IFCHR` and `S_IFSOCK`: a file's type bits, a character device's and a socket's.
 const S_IFMT: u16 = 0o170_000;
 const S_IFCHR: u16 = 0o020_000;
+const S_IFSOCK: u16 = 0o140_000;
 
 /// The `InvalidInput` of a refused claim.
 #[cold]
@@ -54,12 +61,27 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         // A character device that answers an NVMe namespace id is a namespace device: the id is
         // what the ring writes into an `nvme_raw` command. Any other answers `ENOTTY`.
         let nsid = if rdev.is_some() { self.kernel.nvme_ns_id(fd).ok() } else { None };
+        // A socket's family picks the IPv4 or IPv6 form of a message send's control messages,
+        // which the push, making no system call, cannot ask the socket for.
+        let family = if st.mode & S_IFMT == S_IFSOCK { self.ip_family(fd) } else { None };
         self.kernel.io_uring_register(ring.as_fd(), RingRegister::File { at: i, fd: Some(fd) })?;
         let generation = ring.ledger.opened(i, rdev);
         if let Some(nsid) = nsid {
             ring.ledger.set_nsid(i, nsid);
         }
+        ring.ledger.set_family(i, family);
         Ok(ring.identity.fixed_file(i, generation, rdev))
+    }
+
+    /// The IP family of socket `fd` (`SO_DOMAIN`), `None` for another family or a refused read.
+    fn ip_family(&self, fd: BorrowedFd<'_>) -> Option<IpFamily> {
+        let mut domain = [0u8; size_of::<c_int>()];
+        let n = self.kernel.getsockopt(fd, libc::SOL_SOCKET, SO_DOMAIN, &mut domain).ok()?;
+        match (n == domain.len()).then(|| c_int::from_ne_bytes(domain))? {
+            libc::AF_INET => Some(IpFamily::V4),
+            libc::AF_INET6 => Some(IpFamily::V6),
+            _ => None,
+        }
     }
 
     /// `ring_unregister`: empties the entry now if nothing names it, or marks it closing and
