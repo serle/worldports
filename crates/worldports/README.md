@@ -1,30 +1,37 @@
 # worldports
 
-One value, `World`, that carries every door from a program to the outside world. In production it
-is the real one, at zero cost; in a test it is any substitute. For [Linux 7.0 or later](#platform),
-on `x86_64` and `aarch64`; `Clock` and `Timestamp` alone build on any target, without `std`.
+The `World` contract: one trait that carries every door from a program to the outside world (its
+clock, files, environment, system calls, shared memory and dynamic loader), so the same program
+runs on the real system in production and on any substitute in a test. For
+[Linux 7.0 or later](#platform), on `x86_64` and `aarch64`; `Clock` and `Timestamp` alone build on
+any target, without `std`.
 
 > **Status: experimental.** worldports is under active development, and its API changes often.
 > Expect breaking changes in any 0.x release until 1.0. If you depend on it now, pin an exact
-> version (`worldports = "=0.1.0"`).
+> version (`worldports = "=0.2.0"`).
 
-A program that reads the time, files or environment variables directly cannot be tested at its
-edges: a test cannot stop the clock or hand it a different environment. worldports puts every such
-door behind one value. The program stores a `W: World` at its root, with the real world as the
-default, and calls `w.clock()`, `w.fs()` and `w.env()` instead of `std::time`, `std::fs` and
-`std::env`. In production that value is `Host`, which is zero-sized, and most of its calls are the
-`std` call itself, inlined. In a test it is the real world with any part replaced.
+A program that reads the time, files or environment, or maps memory, directly cannot be tested at
+its edges: a test cannot stop the clock, fail one `fsync` or hand it a machine with two NUMA
+nodes. worldports puts every such door behind one value. The program stores a `W: World` at its
+root and calls `w.clock()`, `w.fs()`, `w.os()` instead of `std::time`, `std::fs` and `libc`.
 
-> **What worldports is, and is not.** worldports is the *contract*. It provides the `World` trait
-> and its parts, the real implementation `Host`, and small helpers for swapping a part in a test
-> (`parts!`, `ManualClock`). It is **not** a test framework, a mocking library or a simulator, and
-> it ships none. Those are built *on* it: anything that implements `World` can stand in for the
-> real world, and a program written against `World` runs unchanged on whichever world it is given.
+> **What worldports is, and is not.**
+>
+> worldports **is** the contract: the `World` trait, its parts' traits (`Clock`, `Fs`, `Env`,
+> `Os`, `Shm`, `Loader`), and the value types they pass. It makes no system call, links no libc,
+> and holds no implementation.
+>
+> worldports **is not** the real world. That is
+> [worldports-host](https://docs.rs/worldports-host), one implementation of the contract: `Host`,
+> the production world, and the helpers a test uses to replace one of its parts. It is also not a
+> test framework, a mocking library or a simulator. Those are built *on* the contract: anything
+> that implements `World` stands in for the real world, and a program written against `World`
+> runs unchanged on whichever world it is given.
 
 **Who this is for**
 
-- You write a program or a library and want to test how it handles time, files and its
-  environment: [Part 1](#part-1-using-a-world).
+- You write a program or a library and want to test how it meets the outside world:
+  [Part 1](#part-1-using-a-world).
 - You write a test double, or a simulator that answers for a whole world:
   [Part 2](#part-2-implementing-a-world).
 
@@ -47,11 +54,9 @@ matter most when things go wrong are the ones least tested.
 one type, `World`. A program carries one `w: W` from its root, and code that called
 `std::fs::read(p)` calls `w.fs().read(p)` instead. That single change gives four things:
 
-- **Zero cost in production.** The default world, `Host`, is zero-sized, and most of its calls are
-  the `std` call they replace, inlined: on `Host`, `w.fs().read(p)` is `std::fs::read(p)`. For
-  those calls, a release build is the program you would have written by hand. The few calls that
-  differ, among them an async sleep served by a timer thread of worldports' own, are listed in
-  [How `Host` differs from calling `std` directly](#how-host-differs-from-calling-std-directly).
+- **Zero cost in production.** The production world, `worldports_host::Host`, is zero-sized, and
+  most of its calls are the `std` or system call they replace, inlined: on `Host`,
+  `w.fs().read(p)` is `std::fs::read(p)`. Its README lists the few calls that differ.
 - **Control in tests.** Swap any part with `parts! { clock: ManualClock::at(t) }`, and time moves
   only when the test says so. Timeouts, expiries and retries become exact, fast and repeatable, with
   no `sleep` in a test.
@@ -90,28 +95,8 @@ Code that is tested today only by hand, on the one machine with the hardware, ca
 every commit. worldports supplies the seam; the simulator that uses it is a separate piece of
 software.
 
-In 0.1 the doors are the clock, files and environment. The system-call, memory, shared-memory and
-loader doors are planned for 0.2 and later (see [What this release contains](#what-this-release-contains)).
-
-### Where it is going
-
-worldports starts with the clock, files and environment. Later releases are planned to add:
-
-- system calls, shared memory and the dynamic loader;
-- named call sites and crash points, so a simulator can fail one particular call, or stop the
-  program at one particular step;
-- a `Kernel` trait under `Host`, so a test can keep `Host`'s real logic and inject faults only at
-  the raw system calls beneath it.
-
-The aim is that a program written against `World` can be tested against the real host, a partly
-faked host or a fully simulated machine, with the same code in every case.
-
-**Is it for you?** If your code's correctness depends on time, durability or its environment, as in
-a service, a storage engine, a feed handler or a scheduler, yes. If your code is pure computation,
-you do not need it.
-
-How worldports compares with other approaches, point by point, is in
-[Why one value for every door](#why-one-value-for-every-door).
+The doors are the clock, files, environment, system calls, shared memory, the dynamic loader,
+and the program's own network services and data stores.
 
 ## Part 1: using a world
 
@@ -121,10 +106,19 @@ How worldports compares with other approaches, point by point, is in
 disk, and says how old it is; then a test that moves the clock by hand.
 **Use this when:** your code reads the time, a file or an environment variable.
 
+It takes two dependencies: the contract, and the implementation production runs on.
+
+```toml
+[dependencies]
+worldports = "0.2"
+worldports-host = "0.2"
+```
+
 ```rust,test_harness
 use std::{io, path::PathBuf, time::Duration};
 
-use worldports::{Host, Timestamp, prelude::*};
+use worldports::{Timestamp, prelude::*};
+use worldports_host::Host;
 
 /// Reads the last SPX quote the feed handler wrote, `<stamp> <bid> <ask>`.
 #[derive(Default)]
@@ -163,7 +157,8 @@ impl<W: World> QuoteReader<W> {
 mod tests {
     use std::{ffi::OsString, path::PathBuf, time::Duration};
 
-    use worldports::{ManualClock, parts, prelude::*};
+    use worldports::prelude::*;
+    use worldports_host::{ManualClock, parts};
 
     use super::QuoteReader;
 
@@ -181,11 +176,8 @@ mod tests {
     struct FeedDir(PathBuf);
 
     impl Env for FeedDir {
-        fn var(&self, key: &str) -> Option<String> {
-            (key == "SPX_FEED_DIR").then(|| self.0.display().to_string())
-        }
         fn var_os(&self, key: &str) -> Option<OsString> {
-            self.var(key).map(OsString::from)
+            (key == "SPX_FEED_DIR").then(|| self.0.clone().into())
         }
         fn vars(&self) -> Vec<(OsString, OsString)> {
             vec![("SPX_FEED_DIR".into(), self.0.clone().into())]
@@ -208,95 +200,163 @@ mod tests {
 }
 ```
 
+
 Production writes `QuoteReader::new()` and never names a world: `QuoteReader` means
 `QuoteReader<Host>`. The terms, in the order they appear:
 
-- **`worldports::prelude`** brings the traits into scope (`World`, `Clock`, `Spawn`, `Fs`,
-  `Env`), so their methods can be called. It holds traits only; concrete types are named one by one.
+- **`worldports::prelude`** brings the parts' traits into scope (`World`, `Clock`, `Fs`, `Env`,
+  `Os`, …), so their methods can be called. It holds traits only.
 - **`World`** is the trait of a world. Its **parts** are the drawers it hands out, one per kind of
-  door: `clock()`, `fs()` and `env()`, each with its own trait (`Clock`, `Fs`, `Env`).
-- **`Host`** is the production world, both a type and a constant of the same name. It is
-  zero-sized, and its parts are thin calls over `std`: `w.fs().read_to_string(p)` on `Host` is
-  `std::fs::read_to_string(p)`.
-- **`parts!`** composes a world from the parts a test names, and fills the rest with `Host`'s.
-  Here the test replaces the clock and the environment, and keeps `Host`'s real files.
-- **`ManualClock`** is a clock that moves only when the test calls `advance`.
+  door, each with its own trait: `clock()` (`Clock`), `fs()` (`Fs`), `env()` (`Env`), `os()`
+  (`Os`), `shm()` (`Shm`) and `loader()` (`Loader`).
+- **`Host`** (from worldports-host) is the production world: zero-sized, its parts thin calls over
+  `std` and the system calls.
+- **`parts!`** and **`ManualClock`** (also worldports-host) compose a world from the parts a test
+  names, filling the rest with `Host`'s, and give it a clock that moves only when the test says.
 
-### Refusing an old kernel at startup
+Only the contract is in the program's signatures: a library written this way runs on any world,
+and only the program's `main` (through the default) names the real one.
 
-**What it does:** checks once, at startup, that the kernel is Linux 7.0 or later.
-**Use this when:** you write a program's `main`.
+### The parts
+
+| Part | Trait | What it covers |
+|---|---|---|
+| `clock()` | `Clock` + `Spawn` | the time, sleeps and deadlines, and the threads a program starts |
+| `fs()` | `Fs` | whole files, file handles, directory descriptors, durability, locks, extended attributes |
+| `env()` | `Env` | environment variables, read only |
+| `os()` | `Os` | mappings and huge pages, memory policy, memfds and seals, descriptors, processes, limits, scheduling, futex waits and polls, Unix sockets, devices, fork detection and worker processes |
+| `shm()` | `Shm` | named shared-memory regions |
+| `loader()` | `Loader` | `dlopen`, symbols, and what an address belongs to |
+| `endpoint(port, addr)`, `store(table, url)` | `Endpoint`, `Store` | the program's own network services and data stores, described by its `Port` and `Table` types |
+
+A part's resources (a `File`, a memfd, a mapping) belong to the part that made them, and cross to
+another part only where the world says so. Every world lets a file or a memfd go to the parts that
+can use it (`w.os().mmap_file(&file, ..)`, `w.fs().set_len(&memfd, ..)`), so program code needs no
+extra bounds:
 
 ```rust
-use worldports::{Host, KernelTooOld};
+use worldports::{MapFlags, MemfdFlags, Prot, prelude::*};
 
-fn main() -> Result<(), KernelTooOld> {
-    let host = Host::checked()?; // refuses a kernel older than Linux 7.0
-    // build the program's root in `host`: `QuoteReader::in_world(host)`
+/// Makes a 4 KiB order book in a memfd, mapped shared: on any world.
+fn book<W: World>(w: &W) -> std::io::Result<usize> {
+    let fd = w.os().memfd_create(c"book", MemfdFlags::CLOEXEC)?;
+    w.fs().set_len(&fd, 4096)?; // a memfd is a file to the files part
+    let map = w.os().mmap_file(&fd, 0, 4096, Prot::READ_WRITE, MapFlags::SHARED)?;
+    Ok(map.len())
+}
+
+assert_eq!(book(&worldports_host::Host)?, 4096);
+# Ok::<(), std::io::Error>(())
+```
+
+Each type a part returns has an alias by world, so a struct names what it holds without spelling
+out the part: `FileOf<W>`, `DirOf<W>`, `FdOf<W>`, `MappingOf<W>`, `RegionOf<W>`, `WorkerOf<W>`,
+`ForkGuardOf<W>`.
+
+### Detecting a fork
+
+**What it does:** keeps a value from being used in a child process that forked from its owner.
+**Use this when:** a library holds a resource (a thread, a lock, a device handle) that does not
+survive `fork`.
+
+```rust
+use worldports::{ChildSafe, Forked, prelude::*};
+
+/// A book of resting SPX orders, which a forked child must not touch.
+struct OrderBook {
+    best_bid: f64,
+}
+
+fn best_bid<W: World>(w: &W) -> Result<f64, Forked> {
+    let book = ChildSafe::new(w.os().fork_guard(), OrderBook { best_bid: 6050.25 });
+    Ok(book.get()?.best_bid) // `Err(Forked)` in a child, where the value is never dropped
+}
+
+assert_eq!(best_bid(&worldports_host::Host), Ok(6050.25));
+```
+
+### Starting a worker process
+
+**What it does:** runs a function in a fresh process with bytes and descriptors the caller hands
+it, and returns a handle to wait for it and read its output.
+**Use this when:** work must run in a process of its own (a crash to contain, a fresh address
+space), started safely from a program with many threads.
+
+A worker's program is a type that implements `WorkerMain`, whose associated function `main` is
+the worker's entry. `w.os().fork_worker::<Quote>(data, &[&fd])` starts it: no value of `Quote` is
+made, here or in the worker, so nothing crosses the fork but `data` and the descriptors. A closure
+is not a type a program can name, so it is refused when it is compiled.
+
+```rust
+use worldports::{WorkerError, WorkerMain, WorkerOf, WorkerStart, prelude::*};
+
+/// Prints the symbol it was given.
+struct Quote;
+
+impl<O: Os> WorkerMain<O> for Quote {
+    fn main(start: WorkerStart<O>) {
+        println!("{} 6050.25", String::from_utf8_lossy(start.data()));
+    }
+}
+
+fn quote_in_a_worker<W: World>(w: &W) -> Result<WorkerOf<W>, WorkerError> {
+    w.os().fork_worker::<Quote>(b"SPX", &[])
+}
+# let _ = quote_in_a_worker::<worldports_host::Host>;
+```
+
+A world that starts no worker answers `WorkerError::Unavailable`, and `may_have_run()` says
+whether the worker may have run.
+
+### Labelling a call
+
+**What it does:** gives one call a stable name, a *site*, so a test can fail that call and no
+other: the `fsync` that makes the quote file durable, not the one in the log rotation.
+**Use this when:** a test must fault or count a particular call, or stop the program at a
+particular line.
+
+`sites!` declares a library's sites, each a call of a part (`quotes.save: fs.sync_all`) or a
+*point*, a line where the library calls nothing but a test may stop it. `w.at(site)` is the world
+seen through one site: it has only the call the site was declared for.
+
+```rust
+use std::{fs::File, io};
+
+use worldports::{FileOf, prelude::*};
+
+worldports::sites! {
+    quotes.save: fs.sync_all,
+    quotes.published: point,
+}
+
+/// Makes the SPX quote file durable, then marks it published.
+fn publish<W: World>(w: &W, file: &FileOf<W>) -> io::Result<()> {
+    w.at(sites::SAVE).sync_all(file)?; // the call `fs.sync_all`, labelled `quotes.save`
+    w.at(sites::PUBLISHED).reach(); // a place where a test may stop the program
     Ok(())
 }
+
+let file = File::create(std::env::temp_dir().join(format!("spx-{}.last", std::process::id())))?;
+publish(&worldports_host::Host, &file)?;
+assert_eq!(sites::TABLE.rows(), [("quotes.save", "fs.sync_all"), ("quotes.published", "point")]);
+# Ok::<(), io::Error>(())
 ```
 
-`KernelTooOld` names the running kernel's release and the version required. The constant `Host`
-does not check. A program that skips the check runs its calls directly; in debug builds, the
-first use of `Host`'s files on an older kernel panics, naming the skipped check.
+On `Host` a label costs nothing: `w.at(sites::SAVE).sync_all(file)` compiles to `fsync`. A
+simulator's world is told `enter_site("quotes.save", "fs.sync_all")` before the call, and can
+fail it. A site of an `unsafe` call (`quotes.cuda: loader.open`) gives an `unsafe` view, with the
+part method's own `# Safety`. A misspelt call is refused where it is written:
 
-### Replacing a part in a test
-
-**What it does:** builds the real world with some parts replaced.
-**Use this when:** a test needs to control one door and keep the others real.
-
-`parts!` takes `key: value` pairs, each key at most once, in any order:
-
-| Key | Value | When left out |
-|---|---|---|
-| `clock` | a `Clock` that is also `Spawn` (starts threads) | `SystemClock`, the real clock |
-| `fs` | an `Fs`: whole-file reads and writes, listings, metadata | `StdFs`, which is `std::fs` |
-| `env` | an `Env`: environment variables, read only | `StdEnv`, which is `std::env` |
-
-A value that is not the part it names is refused where it is written
-(`` `{integer}` is not an environment part ``), and an unknown or repeated key is refused naming
-the key. `parts! {}` is `Parts::host()`, which behaves as `Host` does.
-
-`parts!` writes a `Parts` value, whose fields are public, so the full literal is the same thing:
-
-```rust
-use worldports::{ManualClock, Parts, StdEnv, StdFs};
-
-let w = Parts { clock: ManualClock::at("2026-12-09T14:30:00Z"), fs: StdFs, env: StdEnv };
+```text
+error: `fsync` is not a call of fs; its calls: open, read, read_to_string, write, …
+ --> src/lib.rs:2:21
+  |
+2 |     quotes.save: fs.fsync,
+  |                     ^^^^^
 ```
 
-Prefer `parts!`: later releases add parts (system calls, shared memory, the dynamic loader), and
-a full literal must name every one, where `parts!` fills them in.
-
-### Moving time
-
-`ManualClock::at(rfc3339)` starts a clock at an instant; `advance(d)` and `advance_to(t)` move it
-forward and wake every `block_until` and `sleep_until` whose deadline has passed. Clones share one
-timeline. It does not track threads: if a test advances while a worker has not yet reached its
-next wait, the worker sees the new time when it gets there. A test that needs "advance, then wait
-until every thread has parked" needs a clock that counts threads, which a simulator provides by
-implementing `Clock` itself (Part 2).
-
-A thread a program starts goes through its clock, `w.clock().spawn(..)`, so a clock that counts
-threads can see it start. On the real clock it is `std::thread::spawn`, and joining it returns the
-thread's value or resumes its panic.
-
-### What this release contains
-
-0.1 is the first part of a larger design. It is experimental: names and shapes may still change
-before 1.0.
-
-| In 0.1 | Later |
-|---|---|
-| `World` with `clock`, `fs`, `env` and the kernel check | system calls, shared memory, the dynamic loader, network endpoints and data stores as parts |
-| `Fs` whole-file calls: `read`, `read_to_string`, `write`, `read_dir`, `metadata`, `create_dir_all`, `remove_file`, `rename` | file handles, directory descriptors, durability (`sync_all`) and locks |
-| `Clock`, `Spawn`, `ProcessClock`, `SystemClock`, `ManualClock`, `Timestamp` | a tokio clock; labelled call sites a simulator can fail one at a time |
-| `Host`, `Parts`, `parts!`, `prelude`, `KernelVersion`, `KernelTooOld` | |
-
-New parts are added without changing the existing ones, but until 1.0 any release may also
-change an existing name or shape; the CHANGELOG lists every such change. A type that *implements*
-a part may need new methods at each 0.x release (Part 2).
+`sites!` is behind the default feature `macros`; a library that labels nothing can turn it off
+and build without worldports-macros.
 
 ### Why one value for every door
 
@@ -313,46 +373,44 @@ worldports gives a program one value for every door, so every library it calls c
 and its parts are zero-sized, every part method is `#[inline]`, and monomorphisation turns
 `w.fs().read(p)` on `Host` into `std::fs::read(p)`.
 
-### How `Host` differs from calling `std` directly
-
-Most of `Host`'s calls are the `std` call itself: `read`, `read_to_string`, `write`,
-`create_dir_all`, `remove_file`, `rename`, `var_os`, `vars`, `temp_dir`, `now` and `block_until`.
-These differ:
-
-- **`sleep_until` on `SystemClock`** has no `std` equivalent. The first async sleep that has to
-  wait starts one thread for the whole process, `worldports-timer` (shown as `worldports-time` by
-  `ps` and `top`, which cut thread names at 15 bytes), and every sleep is woken from it, so it works
-  on any executor.
-  - The thread does not survive `fork`: in a child process, a `sleep_until` that has to wait never
-    ends.
-  - It is not tokio's timer, so tokio's paused time (`time::pause`, `start_paused`) neither moves
-    it nor waits for it. A tokio clock is planned for a later release.
-- **`read_dir`** reads the whole listing into a `Vec` up front, asks each entry for its type (one
-  more `lstat` per entry on a file system that does not report types), and fails on the first
-  entry it cannot read.
-- **`metadata`** returns worldports' `Metadata` (length, kind and file id), not
-  `std::fs::Metadata`.
-- **`var`** returns `None` for a value that is not UTF-8, where `std::env::var` returns an error;
-  `var_os` returns the value.
-- **`spawn(..).join()`** returns the thread's value and resumes its panic, where
-  `JoinHandle::join` returns a `Result`.
-- **In debug builds,** the first `fs()` checks the kernel once (one `uname`, cached) and panics on
-  a kernel older than Linux 7.0. Release builds make no check.
-
 ## Part 2: implementing a world
 
 `World` and every part trait are open: any crate may implement them. A test double replaces one
-part; a deterministic simulator implements the whole world, answering every call from a model.
+part; a deterministic simulator implements the whole world and answers every call from a model.
 
-- **A part** implements its trait (`Clock` and `Spawn`, `Fs`, `Env`) and is `Clone + Send +
-  Sync`: it is its own handle, so a world that keeps state shares it behind an `Arc`.
+- **A part** implements its trait and is `Clone + Send + Sync`: it is its own handle, so a part
+  that keeps state shares it behind an `Arc`.
+- **Every call that can fail has a default** that answers `ErrorKind::Unsupported`, so a double
+  implements only the calls its tests reach. The calls that cannot fail are required: process
+  identity, futex waits and wakes, and the fork guard.
+- **A part's resources** are its own types. Its `Descriptor<'a>` (from `Descriptors`) is what it
+  reads from a resource, and each resource says what it is to each part with `AsDescriptor<P>`.
+  A world's bounds state which resources cross between its parts.
+- **The values a part returns** have public constructors (`Metadata::new`, `Library::new`,
+  `Pid::from_raw`, `FdsTruncated::new`, …) and, where they are plain records, public fields.
+- **A part that forwards to another part makes what it forwards its own:** the descriptors of an
+  `Ok`, and the cut a `recv_fds` error carries, which a caller downcasts to by the world's own
+  `FdsTruncated<FdOf<W>>`: `inner.recv_fds(..).map_err(|e| FdsTruncated::rewrap(e, Mine))`.
+  Forwarded unchanged, it still holds the inner part's type and every caller's downcast misses
+  it; `conformance::fds_truncation` checks it.
+- **A loader is an `unsafe impl`:** a program calls the addresses its lookups answer, so a loader
+  promises each is that name's real definition, at its declared type and ABI (`Loader`'s
+  `# Safety`), and answers `None` where it has none.
+- **A loader's tokens carry its issuer**, one `Issuer::fresh()` per loader (`Loader::issuer`),
+  and a loader answers only the tokens it handed out. Its answers describe one link map: the `# Coherence` rules on
+  `Loader` say how the answers of different calls agree.
 - **A world** names its parts as associated types and hands them out: `clock()` by value (clones
-  share one timeline), the others by reference. It may override `check_kernel` to check a kernel
-  it declares as well, with `KernelVersion::check_release`.
-- **The values a part returns** have public constructors: `DirEntry::new`, `Metadata::new`,
-  `FileId::new`, `ClockJoin::new`, and `From<&std::fs::Metadata>` for `Metadata`.
-- **A process clock** (one instance per process) implements `ProcessClock`, and
-  `Host::<YourClock>::default()` is the production world on it.
+  share one timeline), the others by reference. `check_kernel` answers `Ok` unless the world
+  overrides it; a simulator checks the kernel it declares with `KernelVersion::check_release`.
+- **The site hooks are the world's,** not the parts': `enter_site`, `leave_site` and
+  `reach_point` default to doing nothing, and a simulator overrides them on its `World` to see
+  each call a program labels (`w.at(sites::SAVE).sync_all(&file)`).
+- **The site tables** of every library a test links are `Sites::linked()`, each row
+  `(site, call entry)`, when the feature `site_tables` is on: a simulator turns it on in its own
+  dependency on worldports, and checks that a fault it is given names a declared site. A
+  program's release build never turns it on, so it links no table and no site name.
+
+A part, with nothing but the contract:
 
 ```rust
 use std::{
@@ -361,67 +419,53 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use worldports::{ManualClock, StdFs, prelude::*};
+use worldports::Env;
 
 /// An environment a test fills: its variables, shared by every clone.
 #[derive(Clone, Default)]
 struct MapEnv(Arc<Mutex<BTreeMap<String, String>>>);
 
 impl Env for MapEnv {
-    fn var(&self, key: &str) -> Option<String> {
-        self.0.lock().expect("never poisoned").get(key).cloned()
-    }
     fn var_os(&self, key: &str) -> Option<OsString> {
-        self.var(key).map(OsString::from)
+        self.0.lock().expect("never poisoned").get(key).map(OsString::from)
     }
     fn vars(&self) -> Vec<(OsString, OsString)> {
         self.0.lock().expect("never poisoned").iter().map(|(k, v)| (k.into(), v.into())).collect()
     }
 }
 
-/// A world of its own: a hand-moved clock, the real files, a filled environment.
-#[derive(Clone)]
-struct Bench {
-    clock: ManualClock,
-    env: MapEnv,
-}
-
-impl World for Bench {
-    type Clock = ManualClock;
-    type Fs = StdFs;
-    type Env = MapEnv;
-
-    fn clock(&self) -> ManualClock {
-        self.clock.clone()
-    }
-    fn fs(&self) -> &StdFs {
-        &StdFs
-    }
-    fn env(&self) -> &MapEnv {
-        &self.env
-    }
-}
-
-let bench = Bench { clock: ManualClock::at("2026-12-09T14:30:00Z"), env: MapEnv::default() };
-bench.env.0.lock().expect("never poisoned").insert("SPX_FEED_DIR".into(), "/srv/feeds".into());
-assert_eq!(bench.env().var("SPX_FEED_DIR").as_deref(), Some("/srv/feeds"));
+let env = MapEnv::default();
+env.0.lock().expect("never poisoned").insert("SPX_FEED_DIR".into(), "/srv/feeds".into());
+assert_eq!(env.var("SPX_FEED_DIR").as_deref(), Some("/srv/feeds"));
+assert_eq!(env.temp_dir(), std::path::PathBuf::from("/tmp"));
 ```
 
-**Versioning.** worldports stays 0.x while its interface is shaped. A new method on a part is
-simply required, so an implementor may need to add methods at any 0.x release; the CHANGELOG
-names each one. Callers can also see breaking changes before 1.0 (see the status note at the top).
+A whole world built the same way, from the contract alone, is the repository's `outside`
+fixture: a hand-moved clock that runs a started task when it is joined, files, memfds and
+shared memory in memory, anonymous memory on the heap, no network, and a journal of the labelled
+calls. It answers alike with `Host` on the clock, the whole-file calls, the environment, a file
+made durable with its directory, a memfd sized through the files part, anonymous memory,
+shared regions, and a loader holding the main program alone. It does not run the calls that
+need a real kernel (processes, scheduling, sockets, devices), or the cases that load a real
+library.
+
+**Versioning.** worldports stays 0.x while its interface is shaped. A call added to a part comes
+with a default where it can fail, so most additions need nothing from an implementor; the
+CHANGELOG names every one that does.
 
 ## Platform
 
 - With the default `std` feature: Linux 7.0 or later, on `x86_64` or `aarch64`; any other target is
-  a compile error. Every mainline kernel feature up to 7.0 is assumed, and checked once at
-  startup.
+  a compile error. Every mainline kernel feature up to 7.0 is assumed; the production world checks
+  the running kernel once at startup.
 - Without `std` (`default-features = false`): `Clock` and `Timestamp` only, on any target.
 - The `serde` feature reads a `Timestamp` from RFC 3339 text.
+- The `macros` feature (default) brings `sites!`, through the companion crate
+  `worldports-macros`; `site_tables` (off) links every `sites!` table for a simulator.
 - The minimum supported Rust version is 1.100.
 
-**Why only Linux 7.0 and later?** The platform is a scoping choice, not a limit of the idea. 0.1
-uses no 7.0-only feature, and nothing in the `World` contract is specific to Linux. Supporting one
+**Why only Linux 7.0 and later?** The platform is a scoping choice, not a limit of the idea. Nothing in
+the `World` contract needs a 7.0-only feature. Supporting one
 OS at one recent kernel lets worldports assume every feature up to it, with no per-feature probes,
 fallback paths or per-OS branches, and keeps the work on the main ideas: the `World` contract and
 its parts. Both limits may be relaxed once the design settles: older Linux kernels, and other

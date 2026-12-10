@@ -1,0 +1,37 @@
+[package]
+name = "worldports-host"
+description = "The reference implementation of the worldports contract on Linux 7.0+: Host, its parts over the real system calls, the process clocks and Parts/parts! (experimental)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["testing", "simulation", "dst", "syscall", "linux"]
+categories = ["development-tools::testing", "os::linux-apis"]
+include = ["src/**", "README.md", "CHANGELOG.md", "LICENSE-MIT", "LICENSE-APACHE"]
+
+[package.metadata.worldports]
+role = "surface"
+
+[package.metadata.docs.rs]
+all-features = true
+targets = ["x86_64-unknown-linux-gnu"]
+rustdoc-args = ["--cfg", "docsrs"]
+
+[features]
+## `TokioClock`: `Host<TokioClock>` sleeps on tokio's timer.
+tokio = ["dep:tokio"]
+
+[dependencies]
+worldports = { workspace = true, features = ["std"] }
+childsafe.workspace = true
+forkserver.workspace = true
+thiserror = { workspace = true, features = ["std"] }
+tokio = { version = "1.48.0", default-features = false, features = ["time"], optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc.workspace = true
+
+[lints]
+workspace = true

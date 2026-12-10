@@ -1,0 +1,5 @@
+error: expected `,` between two sites
+ --> ui/sites_missing_comma.rs:3:5
+  |
+3 |     quotes.load: fs.read
+  |     ^^^^^^

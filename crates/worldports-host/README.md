@@ -1,0 +1,398 @@
+# worldports-host
+
+The reference implementation of the [worldports](https://docs.rs/worldports) contract: `Host`, the
+production world, whose parts are the real clock, files, environment, system calls, shared memory
+and dynamic loader of a Linux 7.0+ machine, and the helpers a test uses to replace one of them.
+
+> **Status: experimental.** worldports is under active development, and its API changes often.
+> Expect breaking changes in any 0.x release until 1.0. If you depend on it now, pin an exact
+> version (`worldports-host = "=0.2.0"`).
+
+**One implementation, which a simulator replaces.** A program is written against the contract,
+`W: World`, and names this crate once: as the default of its root type, which production uses.
+Nothing else in the program needs this crate. A test double, or a deterministic simulator that
+answers every call from a model, is another `World`, and the program runs on it unchanged.
+
+`Host` is zero-sized, and its parts are zero-sized. Most of its calls are the `std` call or the
+system call itself, `#[inline]`: on `Host`, `w.fs().read(p)` is `std::fs::read(p)`, and
+`w.os().mlock(&map, r)` is one `mlock(2)`. The calls that differ are listed in
+[How `Host` differs from `std`](#how-host-differs-from-std).
+
+## The shortest complete program
+
+**What it does:** a library that reads the last SPX (S&P 500 index) quote a feed handler wrote to
+disk, and says how old it is; then a test that moves the clock by hand.
+**Use this when:** your code reads the time, a file or an environment variable.
+
+```rust,test_harness
+use std::{io, path::PathBuf, time::Duration};
+
+use worldports::{Timestamp, prelude::*};
+use worldports_host::Host;
+
+/// Reads the last SPX quote the feed handler wrote, `<stamp> <bid> <ask>`.
+#[derive(Default)]
+pub struct QuoteReader<W: World = Host> {
+    w: W,
+}
+
+impl QuoteReader {
+    /// Returns a reader of the real feed directory.
+    pub fn new() -> Self {
+        Self::in_world(Host)
+    }
+}
+
+impl<W: World> QuoteReader<W> {
+    /// Returns a reader in world `w`.
+    pub fn in_world(w: W) -> Self {
+        Self { w }
+    }
+
+    fn path(&self) -> PathBuf {
+        let dir = self.w.env().var("SPX_FEED_DIR").unwrap_or_else(|| "/var/feeds".to_owned());
+        PathBuf::from(dir).join("spx.last")
+    }
+
+    /// Returns the last quote and its age on the world's clock.
+    pub fn last(&self) -> io::Result<(String, Duration)> {
+        let text = self.w.fs().read_to_string(self.path())?;
+        let (stamp, quote) = text.trim_end().split_once(' ').ok_or(io::ErrorKind::InvalidData)?;
+        let at = Timestamp::parse_rfc3339(stamp).map_err(|_| io::ErrorKind::InvalidData)?;
+        Ok((quote.to_owned(), self.w.clock().now().saturating_since(at)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{ffi::OsString, path::PathBuf, time::Duration};
+
+    use worldports::{prelude::*};
+    use worldports_host::{ManualClock, parts};
+
+    use super::QuoteReader;
+
+    /// The test's directory, removed when the test ends, passed or failed.
+    struct TempDir(PathBuf);
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// The test's environment: one variable.
+    #[derive(Clone)]
+    struct FeedDir(PathBuf);
+
+    impl Env for FeedDir {
+        fn var_os(&self, key: &str) -> Option<OsString> {
+            (key == "SPX_FEED_DIR").then(|| self.0.clone().into())
+        }
+        fn vars(&self) -> Vec<(OsString, OsString)> {
+            vec![("SPX_FEED_DIR".into(), self.0.clone().into())]
+        }
+    }
+
+    #[test]
+    fn a_quote_ages_with_the_clock() -> std::io::Result<()> {
+        let dir = TempDir(std::env::temp_dir().join(format!("spx-quotes-{}", std::process::id())));
+        std::fs::create_dir_all(&dir.0)?;
+        std::fs::write(dir.0.join("spx.last"), "2026-12-09T14:30:00Z 6050.25 6050.50\n")?;
+
+        let clock = ManualClock::at("2026-12-09T14:30:00Z");
+        let reader = QuoteReader::in_world(parts! { clock: clock.clone(), env: FeedDir(dir.0.clone()) });
+
+        clock.advance(Duration::from_secs(90));
+        assert_eq!(reader.last()?, ("6050.25 6050.50".to_owned(), Duration::from_secs(90)));
+        Ok(())
+    }
+}
+```
+
+
+Production writes `QuoteReader::new()` and never names a world: `QuoteReader` means
+`QuoteReader<Host>`. The test replaces the clock and the environment with `parts!`, and keeps
+`Host`'s real files.
+
+## Refusing an old kernel at startup
+
+**What it does:** checks once, at startup, that the kernel is Linux 7.0 or later.
+**Use this when:** you write a program's `main`.
+
+```rust
+use worldports::KernelTooOld;
+use worldports_host::Host;
+
+fn main() -> Result<(), KernelTooOld> {
+    let host = Host::checked()?; // refuses a kernel older than Linux 7.0
+    // build the program's root in `host`: `QuoteReader::in_world(host)`
+    let _ = host;
+    Ok(())
+}
+```
+
+`KernelTooOld` names the running kernel's release and the version required. The constant `Host`
+does not check. A program that skips the check runs its calls directly; in debug builds, the
+first use of `Host`'s files, system calls, shared memory or loader on an older kernel panics,
+naming the skipped check.
+
+## Replacing a part in a test
+
+**What it does:** builds the real world with some parts replaced.
+**Use this when:** a test needs to control one door and keep the others real.
+
+`parts!` takes `key: value` pairs, each key at most once, in any order:
+
+| Key | Value | When left out |
+|---|---|---|
+| `clock` | a `Clock` that is also `Spawn` (starts threads) | `SystemClock`, the real clock |
+| `fs` | an `Fs` | `StdFs`: `std::fs` and the file system calls |
+| `env` | an `Env` | `StdEnv`: `std::env` |
+| `os` | an `Os` | `LibcOs`: the system calls |
+| `shm` | a `Shm` | `PosixShm`: `shm_open` and memfds |
+| `loader` | a `Loader` | `DlLoader`: `dlopen` and `dladdr` |
+| `sites` | a `SiteObserver`, told the program's labelled sites | `()`, which observes nothing |
+| `cache` | a `Cache`, where `World::cached` keeps its values | `Cache::new()`: the world's own |
+
+A value that is not the part it names is refused where it is written
+(`` `{integer}` is not an environment part ``), and an unknown or repeated key is refused naming
+the key. `parts! {}` is `Parts::host()` with a cache of its own: a value a library caches per
+world (`w.cached(&FACT, init)`) is computed again in each composed world, so a value made
+through a replaced part (a test loader's token) never reaches `Host`'s; `cache: Cache::PROCESS`
+shares `Host`'s. `parts!` writes a `Parts`
+value, whose fields are public, so the full literal is the same thing; prefer `parts!`, which fills
+in every part a later release adds.
+
+```rust
+use std::time::Duration;
+
+use worldports::prelude::*;
+use worldports_host::{ManualClock, parts};
+
+let clock = ManualClock::at("2026-12-09T14:30:00Z");
+let w = parts! { clock: clock.clone() };
+clock.advance(Duration::from_secs(90));
+assert_eq!(w.clock().now().to_string(), "2026-12-09T14:31:30Z");
+```
+
+### A double's part beside `Host`'s
+
+A part whose resources are not real descriptors (in-memory files, say) can sit beside `Host`'s
+parts once its world knows what each side's resources are to the other: the double's resources
+are `HostDescriptor::FOREIGN` to `Host`'s parts, and a call given one answers `EBADF`, as Linux
+answers a descriptor it does not know; `Host`'s resources are the double's
+`Descriptor::default()`, none of its own. `foreign_part!` writes those impls in one line:
+
+```rust
+use std::io;
+
+use worldports::{AsDescriptor, Descriptors, Leak};
+use worldports_host::{LibcOs, foreign_part};
+
+/// A test's files part, held in memory.
+struct MemFs;
+/// A file of `MemFs`.
+struct MemFile(io::Cursor<Vec<u8>>);
+
+impl Descriptors for MemFs {
+    type Descriptor<'a> = Option<usize>; // `None`: not one of its own
+}
+impl Leak for MemFile {}
+
+foreign_part! { part: MemFs, resources: [MemFile] }
+
+let file = MemFile(io::Cursor::new(b"6050.25".to_vec()));
+let fd = AsDescriptor::<LibcOs>::as_descriptor(&file).fd();
+assert_eq!(fd.unwrap_err().raw_os_error(), Some(9)); // EBADF
+# let _ = file.0;
+```
+
+## Faulting the system calls: a `Kernel`
+
+**What it does:** keeps `Host`'s typed system calls and replaces the calls under them.
+**Use this when:** a test needs "the second `munmap` fails with `ENOMEM`", and every real code
+path above it.
+
+`Host`'s system calls and shared memory are built on a `Kernel`: one method per system call,
+each defaulting to the real call, so a wrapper overrides only what it changes. `Linux` is the
+trait with nothing overridden, and the default. Each typed call tells its kernel it starts
+(`enter`, with its catalogue entry, `os.munmap`) and how it ended (`leave`); an `Err` from `enter`
+is the call's answer, and the call has no effect: a refused `munmap` gives the mapping back.
+
+```rust
+use std::{io, sync::{Arc, atomic::{AtomicU32, Ordering}}};
+
+use worldports::{MapFlags, Prot, prelude::*};
+use worldports_host::{TypedCall, Host, Kernel, SiteObserver};
+
+/// Refuses the second `os.munmap` with `ENOMEM`.
+#[derive(Clone, Default)]
+struct SecondUnmapFails(Arc<AtomicU32>);
+
+impl SiteObserver for SecondUnmapFails {}
+// SAFETY: every call is the real one; `enter` only refuses.
+unsafe impl Kernel for SecondUnmapFails {
+    fn enter(&self, call: &TypedCall<'_>) -> io::Result<()> {
+        if call.entry() == "os.munmap" && self.0.fetch_add(1, Ordering::Relaxed) == 1 {
+            return Err(io::Error::from_raw_os_error(libc::ENOMEM));
+        }
+        Ok(())
+    }
+}
+
+let w = Host::with_kernel(SecondUnmapFails::default());
+let map = w.os().mmap_anon(8192, Prot::READ | Prot::WRITE, MapFlags::PRIVATE)?;
+let kept = w.os().munmap(map, 0..4096).map_err(|(e, _)| e)?.tail.expect("the second page");
+let (e, back) = w.os().munmap(kept, 0..4096).unwrap_err();
+assert_eq!(e.raw_os_error(), Some(libc::ENOMEM)); // refused, with no effect:
+assert_eq!(back.len(), 4096); // the page is given back, still mapped
+# Ok::<(), io::Error>(())
+```
+
+- **In a composed world,** give the part and `sites` the same kernel,
+  `parts! { clock: c.clone(), os: LibcOs::with_kernel(c, k.clone()), sites: k }`, and a fault
+  declared on a labelled site reaches the kernel before the call it labels.
+- **The waits are not kernel calls:** `futex_wait`, `futex_wake`, `poll`, the spins, the fork
+  guard and `fork_worker` go to the system directly; a simulator overrides them in its own `Os`.
+- **Workers** start only over a kernel a worker can rebuild from nothing (`Kernel::for_worker`,
+  `Linux`); over any other, `fork_worker` answers `Unavailable`.
+- **A forgotten override is the real call:** a wrapper that means to fake a call must override it.
+  `RAW_CALLS` lists the methods each typed call, and each resource's release, may call, so a
+  simulator's tests can check it overrides every one of the calls it models.
+- **Implementing `Kernel` is `unsafe`:** `Host`'s parts trust an answer such as `mmap`'s address to
+  build a mapping safe code then reads and unmaps, so an implementation promises Linux's answers
+  where they are trusted (the trait's `# Safety`), among them that a `munmap` or `MAP_FIXED` `mmap`
+  answering `Err` had no effect.
+  Forwarding to `Linux`, and refusing with an `Err` instead of making the call, keeps the
+  promise. A fault that happens after the effect (a crash model's lost answer) answers `Ok` and
+  records the fault, or ends the process; it never answers `Err` after acting.
+- **`Linux` is a typed system-call library** of its own: `Linux.memfd_create(..)`,
+  `Linux.statx(..)`; its file calls (`openat`, `statx`, `fsync`, …) are its own, as no typed part
+  makes them. Over `Linux`, the hooks are empty and inlined, and compile to nothing.
+
+## Moving time
+
+`ManualClock::at(rfc3339)` starts a clock at an instant; `advance(d)` and `advance_to(t)` move it
+forward and wake every `block_until` and `sleep_until` whose deadline has passed. Clones share one
+timeline. It does not track threads: if a test advances while a worker has not yet reached its
+next wait, the worker sees the new time when it gets there. A test that needs "advance, then wait
+until every thread has parked" needs a clock that counts threads, which a simulator provides.
+
+A thread a program starts goes through its clock, `w.clock().spawn(..)`, so a clock that counts
+threads can see it start. On the real clock it is `std::thread::spawn`, and joining it returns the
+thread's value or resumes its panic.
+
+With the `tokio` feature, `Host<TokioClock>` sleeps on tokio's timer, so tokio's paused time
+moves it.
+
+## Starting worker processes
+
+`Host`'s workers come from a fork server, a process forked before `main` while the program has
+one thread, so a worker starts safely from a program with many. The program's own crate (a
+binary, a test harness) places its constructor once:
+
+```rust
+use worldports::{WorkerMain, WorkerStart, prelude::*};
+use worldports_host::Host;
+
+worldports_host::enable_workers!();
+
+/// Runs in the worker: prints the symbol it was given.
+struct Quote;
+
+impl<O: Os> WorkerMain<O> for Quote {
+    fn main(start: WorkerStart<O>) {
+        println!("{} 6050.25", String::from_utf8_lossy(start.data()));
+    }
+}
+
+let worker = Host.os().fork_worker::<Quote>(b"SPX", &[]).expect("a worker");
+let mut out = String::new();
+std::io::Read::read_to_string(&mut worker.output(), &mut out)?;
+assert_eq!(out, "SPX 6050.25\n");
+# Ok::<(), std::io::Error>(())
+```
+
+The worker runs `Quote::main`; no value of `Quote` is made, here or in the worker. Without the
+constructor, `fork_worker` answers `WorkerError::Unavailable`.
+
+The worker is forked from the server, which was forked before `main`, so it sees the program's
+statics as they were at start-up: a `OnceLock` the program set after start-up is unset in the
+worker. Pass what the worker needs in the request's bytes and descriptors.
+
+## How `Host` differs from `std`
+
+Most of `Host`'s calls are the `std` call or the system call itself. These differ:
+
+- **`sleep_until` on `SystemClock`** has no `std` equivalent. The first async sleep that has to
+  wait starts one thread for the whole process, `worldports-timer` (shown as `worldports-time` by
+  `ps` and `top`, which cut thread names at 15 bytes), and every sleep is woken from it, so it works
+  on any executor.
+  - The thread does not survive `fork`: in a child process, a `sleep_until` that has to wait never
+    ends, and one that registers while a parent thread held the timers' lock at the fork waits
+    forever.
+  - It is not tokio's timer, so tokio's paused time neither moves it nor waits for it; use
+    `TokioClock` for that.
+- **Deadlines of the system calls** (`futex_wait`, `poll`, a worker's `wait`) are read on the
+  world's clock, and the time left is waited in real time. `parts! { clock: ManualClock::at(t) }`
+  builds `LibcOs::reading(clock)`, so a deadline 100 ms ahead on that clock waits 100 ms, whatever
+  year the clock reads. While the wait runs, the clock is not watched: advancing it does not end
+  the wait early.
+- **`read_dir`** reads the whole listing into a `Vec` up front, asks each entry for its type (one
+  more `lstat` per entry on a file system that does not report types), and fails on the first
+  entry it cannot read.
+- **`metadata`** returns worldports' `Metadata` (length, kind and file id), not
+  `std::fs::Metadata`.
+- **`open`** takes worldports' `OpenOptions`, which carries a mode and custom flags as values
+  where `std` uses extension traits; it opens what `std::fs::OpenOptions` opens.
+- **`var`** returns `None` for a value that is not UTF-8, where `std::env::var` returns an error;
+  `var_os` returns the value.
+- **`spawn(..).join()`** returns the thread's value and resumes its panic, where
+  `JoinHandle::join` returns a `Result`.
+- **A resource another world made** reads as `HostDescriptor::FOREIGN`, and a call given one
+  answers `EBADF`; in `poll` its entry is marked `NVAL` and the call does not wait, as Linux
+  answers a descriptor it does not know.
+- **`poll`** converts each entry to the kernel's `pollfd` on the stack, for up to 64 entries; a
+  larger set makes one allocation per call.
+- **The loader** answers only the library tokens it handed out (from `open`, `in_process` or
+  `main_program`), and panics on any other before calling `dlsym`, where `dlsym` would read
+  through a bad handle. Each lookup with a token walks the list of handles handed out, which
+  takes no lock, so a forked child's lookups are safe whatever its parent's threads were doing.
+  `open` tells a library found nowhere (`LoadFailure::Absent`) from one that failed to load
+  (`NotLoaded`) by glibc's `dlerror()` text in the C locale: a program that calls
+  `setlocale(LC_ALL, "")` under a translated locale gets `NotLoaded` for a missing file.
+  `mapped_file_at` reads `/proc/self/maps` on each call.
+- **After a plain `fork`** of a threaded program, the child finds `Host`'s own state usable: the
+  kernel calls hold no lock or static, and the loader keeps its tokens without a lock. Four
+  things are the child's to avoid: a `sleep_until` (no timer thread, and its heap's lock may be
+  held), reading the environment if a parent thread was setting a variable (std's environment
+  lock), a loader call that walks the link map if a parent thread was walking it (glibc's
+  `dl_iterate_phdr` lock), and the first use of a once-per-process value another thread was
+  computing at the fork (the kernel check, the default huge page size): call `Host::checked()`
+  before starting threads.
+- **`fork_worker`** asks the fork server for the worker; the worker's parent is the server, and its
+  standard input is `/dev/null`.
+- **Linking `worldports-host`** adds no constructor before `main` and registers no
+  `pthread_atfork` handler: a release binary that uses `Host`'s files and system calls has the
+  same `.init_array` as one on `std` alone. The fork guard detects a fork through a page of its
+  own, without handlers. `enable_workers!` adds the fork server's constructor, which registers
+  childsafe's handlers before `main`; without it they are registered at the first use of a
+  `ChildSafe` lock or of the fork generation.
+- **In debug builds,** the first `fs()`, `os()`, `shm()` or `loader()` checks the kernel once (one
+  `uname`, cached) and panics on a kernel older than Linux 7.0. Release builds make no check.
+
+## Platform
+
+Linux 7.0 or later, on `x86_64` or `aarch64`; any other target is a compile error. Every mainline
+kernel feature up to 7.0 is assumed, and checked once at startup by `Host::checked`. The minimum
+supported Rust version is 1.100.
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](https://github.com/serle/worldports/blob/main/LICENSE-APACHE)
+or [MIT license](https://github.com/serle/worldports/blob/main/LICENSE-MIT) at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in
+this crate by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without
+any additional terms or conditions.

@@ -1,98 +1,86 @@
-//! Fixture: a world, and every part of one, implemented outside worldports through its public API
-//! only. Only a crate boundary hides `pub(crate)`, so this proves the trait is open where a module
-//! of the test package could not.
+//! Fixture: a whole world, every part of one, implemented outside worldports through the
+//! contract's public items alone, as a simulator is. It names no implementation of the
+//! contract, so it proves the traits are open, and that a world needs nothing but the contract.
 
+mod clock;
+mod descriptor;
+mod env;
 mod fs;
+mod loader;
+mod net;
+mod os;
+mod shm;
 
 use std::{
-    collections::BTreeMap,
-    ffi::OsString,
+    any::Any,
+    net::SocketAddr,
     sync::{Arc, Mutex, PoisonError},
-    thread,
 };
 
-pub use fs::MemFs;
-use worldports::{Clock, ClockJoin, Env, KernelTooOld, KernelVersion, ManualClock, ProcessClock, Spawn, SystemClock, Timestamp, World};
+pub use self::{
+    clock::BenchClock,
+    descriptor::Token,
+    env::MapEnv,
+    fs::{MemDir, MemFile, MemFs},
+    loader::MemLoader,
+    net::Offline,
+    os::{HeapMapping, MemFd, MemOs, MemSocket, NeverForked, NoWorker},
+    shm::{HeapRegion, MemShm},
+};
+use worldports::{KernelTooOld, KernelVersion, Port, Table, World};
 
-/// An environment a test fills, shared by every clone.
-#[derive(Clone, Debug, Default)]
-pub struct MapEnv(Arc<Mutex<BTreeMap<String, String>>>);
-
-impl MapEnv {
-    /// Sets `key` to `value`.
-    pub fn set(&self, key: &str, value: &str) {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).insert(key.into(), value.into());
-    }
-}
-
-impl Env for MapEnv {
-    fn var(&self, key: &str) -> Option<String> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).get(key).cloned()
-    }
-
-    fn var_os(&self, key: &str) -> Option<OsString> {
-        self.var(key).map(OsString::from)
-    }
-
-    fn vars(&self) -> Vec<(OsString, OsString)> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).iter().map(|(k, v)| (k.into(), v.into())).collect()
-    }
-}
-
-/// A process clock defined outside the crate: the system clock, under its own name, so
-/// `Host<WallClock>` is a production world on it.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct WallClock;
-
-impl Clock for WallClock {
-    fn now(&self) -> Timestamp {
-        SystemClock.now()
-    }
-
-    fn sleep_until(&self, t: Timestamp) -> impl Future<Output = ()> + Send + use<> {
-        SystemClock.sleep_until(t)
-    }
-
-    fn block_until(&self, t: Timestamp) {
-        SystemClock.block_until(t);
-    }
-}
-
-impl Spawn for WallClock {
-    fn spawn<T: Send + 'static>(&self, f: impl FnOnce() -> T + Send + 'static) -> ClockJoin<T> {
-        ClockJoin::new(thread::spawn(f))
-    }
-}
-
-impl ProcessClock for WallClock {
-    fn process() -> &'static Self {
-        &WallClock
-    }
-}
-
-/// A whole world of its own: a hand-moved clock, in-memory files, a filled environment, and a
-/// kernel release it declares.
+/// A whole world of its own, built from the contract alone.
+///
+/// A hand-moved clock, in-memory files, a filled environment, system calls and shared memory on
+/// the heap, a linker holding the main program, no network, a kernel release it declares, and a
+/// journal of the labelled calls the program makes.
 #[derive(Clone, Debug)]
 pub struct Bench {
     /// The clock.
-    pub clock: ManualClock,
+    pub clock: BenchClock,
     /// The files.
     pub fs: MemFs,
     /// The environment.
     pub env: MapEnv,
-    /// The kernel release the bench declares, checked as well as the running one.
+    /// The system calls.
+    pub os: MemOs,
+    /// The shared memory.
+    pub shm: MemShm,
+    /// The dynamic linker.
+    pub loader: MemLoader,
+    /// The kernel release the bench declares: what its kernel check reads.
     pub release: &'static str,
+    /// Each labelled call and point the program reached, in order: `enter quotes.save fs.write`,
+    /// `leave`, `reach quotes.published`.
+    pub journal: Arc<Mutex<Vec<String>>>,
 }
 
 impl Bench {
-    /// Returns a bench at `2026-12-09T14:30:00Z`, with no files, no variables and kernel `7.0.0`.
+    /// Returns the journal's lines so far.
+    #[must_use]
+    pub fn journal(&self) -> Vec<String> {
+        self.journal.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    fn note(&self, line: String) {
+        self.journal.lock().unwrap_or_else(PoisonError::into_inner).push(line);
+    }
+}
+
+impl Bench {
+    /// Returns a bench at `2026-12-09T14:30:00Z`, with no files, no variables, no regions and
+    /// kernel `7.0.0`.
     #[must_use]
     pub fn new() -> Self {
         Self {
-            clock: ManualClock::at("2026-12-09T14:30:00Z"),
+            clock: BenchClock::at("2026-12-09T14:30:00Z"),
             fs: MemFs::default(),
             env: MapEnv::default(),
+            os: MemOs,
+            shm: MemShm::default(),
+            loader: MemLoader,
             release: "7.0.0",
+            journal: Arc::default(),
         }
     }
 }
@@ -104,11 +92,16 @@ impl Default for Bench {
 }
 
 impl World for Bench {
-    type Clock = ManualClock;
+    type Clock = BenchClock;
     type Fs = MemFs;
     type Env = MapEnv;
+    type Os = MemOs;
+    type Shm = MemShm;
+    type Loader = MemLoader;
+    type Endpoint<P: Port> = Offline<P>;
+    type Store<T: Table> = Offline<T>;
 
-    fn clock(&self) -> ManualClock {
+    fn clock(&self) -> BenchClock {
         self.clock.clone()
     }
 
@@ -120,8 +113,40 @@ impl World for Bench {
         &self.env
     }
 
+    fn os(&self) -> &MemOs {
+        &self.os
+    }
+
+    fn shm(&self) -> &MemShm {
+        &self.shm
+    }
+
+    fn loader(&self) -> &MemLoader {
+        &self.loader
+    }
+
+    fn endpoint<P: Port>(&self, _port: P, _addr: SocketAddr) -> Offline<P> {
+        Offline::new()
+    }
+
+    fn store<T: Table>(&self, _table: T, _url: &str) -> Offline<T> {
+        Offline::new()
+    }
+
+    fn enter_site(&self, site: &'static str, call: &'static str) {
+        self.note(format!("enter {site} {call}"));
+    }
+
+    fn leave_site(&self) {
+        self.note("leave".to_owned());
+    }
+
+    fn reach_point(&self, point: &'static str, payload: Option<&mut dyn Any>) {
+        self.note(format!("reach {point}{}", if payload.is_some() { " with a payload" } else { "" }));
+    }
+
+    /// A simulated kernel is the one the bench declares.
     fn check_kernel(&self) -> Result<(), KernelTooOld> {
-        KernelVersion::running()?;
         KernelVersion::check_release(self.release).map(drop)
     }
 }

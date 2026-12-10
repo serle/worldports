@@ -1,0 +1,21 @@
+error[E0277]: `Quote` is not a worker's program for `LibcOs`
+ --> ui/fork_worker_of_a_type_with_no_main.rs:8:37
+  |
+8 |     let _ = Host.os().fork_worker::<Quote>(b"SPX", &[]);
+  |                       -----------   ^^^^^ a worker runs a type's `WorkerMain::main`
+  |                       |
+  |                       required by a bound introduced by this call
+  |
+help: the trait `WorkerMain<LibcOs>` is not implemented for `Quote`
+ --> ui/fork_worker_of_a_type_with_no_main.rs:5:1
+  |
+5 | struct Quote;
+  | ^^^^^^^^^^^^
+  = note: write `struct Name;` and `impl<O: Os> WorkerMain<O> for Name { fn main(start: WorkerStart<O>) { .. } }`
+note: required by a bound in `fork_worker`
+ --> $WORKSPACE/crates/worldports/src/world/os/mod.rs
+  |
+  | pub trait Os: Send + Sync + Sized + Clone + Descriptors {
+...
+  |     fn fork_worker<M: WorkerMain<Self>>(&self, data: &[u8], fds: &[&dyn AsDescriptor<Self>]) -> Result<Self::Worker, WorkerError> {
+  |                       ^^^^^^^^^^^^^^^^ required by this bound in `Os::fork_worker`

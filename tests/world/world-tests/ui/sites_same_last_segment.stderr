@@ -1,0 +1,5 @@
+error: two sites end in `save`: each names one constant, `sites::SAVE`
+ --> ui/sites_same_last_segment.rs:3:12
+  |
+3 |     ledger.save: fs.write,
+  |            ^^^^

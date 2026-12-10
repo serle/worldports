@@ -5,7 +5,8 @@
 use std::path::PathBuf;
 
 use outside::Bench;
-use worldports::{Env, Host, World};
+use worldports::{Env, World};
+use worldports_host::Host;
 
 use crate::on_every_world;
 

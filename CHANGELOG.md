@@ -1,8 +1,124 @@
 # Changelog
 
-All notable changes to worldports are recorded here. The format follows
+All notable changes to worldports, worldports-host and worldports-macros are recorded here, one entry per release. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/) with the 0.x rule: a minor version may break.
+
+## [0.2.0] - 2026-12-10
+
+> **Status: experimental.** Expect breaking changes in any 0.x release until 1.0.
+
+worldports is two crates and a macro crate. `worldports` is the contract: the `World` trait, its
+parts' traits and their value types, every trait open, with no implementation, no libc and no
+system call. `worldports-host` is the reference implementation production runs on, and which a
+test double or a simulator replaces. `worldports-macros` holds the proc macro behind
+`worldports::sites!`. A program names the contract in its signatures and the host once, as its
+root's default world.
+
+### worldports, the contract
+
+- `World`, with six parts and the program's own services: `clock()` (`Clock`, `Spawn`), `fs()`
+  (`Fs`), `env()` (`Env`), `os()` (`Os`), `shm()` (`Shm`), `loader()` (`Loader`),
+  `endpoint(port, addr)` and `store(table, url)`; and `check_kernel`, which answers `Ok(())`
+  unless a world overrides it.
+- Labelled calls: `w.at(site)` is a view with the one call its `Site<C>` was declared for, and
+  `World::enter_site`, `leave_site` and `reach_point` are the hooks a simulator overrides around
+  it; `Call`, `Point`, `Sites` and the `fs_calls`, `os_calls`, `env_calls`, `shm_calls` and
+  `loader_calls` markers. A site of an `unsafe` call (`Loader::open`, `Os::clone_vm`, the IOMMU
+  and DMA calls, `Os::process_madvise_discard`) has an `unsafe` view, with the part method's own
+  `# Safety`.
+- `sites!` (feature `macros`, on by default): a library's table of sites,
+  `sites! { quotes.save: fs.sync_all, quotes.published: point }`, written as a module `sites`
+  with one constant per site and the table `sites::TABLE`; every malformed row is refused at its
+  token. In a build without `site_tables` a table is constants only, and a release binary carries
+  no site name.
+- `Sites::linked()` (feature `site_tables`, off): every `sites!` table the binary links, each
+  row `(site, call entry)`, for a simulator to check the sites a test names. Empty without the
+  feature and under Miri.
+- Files: the whole-file calls, file handles and directory descriptors (`open`, `open_dir`,
+  `open_at`, `link_at`, `unlink_at`, `stat_at`, `fstat`, `statx`, `set_len`, `fallocate`,
+  `sync_all`, `sync_data`, `flock`, OFD locks, extended attributes, `open_by_handle_at`, links),
+  and the contract's own `OpenOptions`.
+- The environment: `var_os` and `vars`, with `var` and `temp_dir` derived from `var_os`.
+- The system calls (`Os`): mappings and huge pages, memory policy, memfds and seals, descriptors,
+  processes, limits, scheduling, futex waits and polls (deadlines as `Timestamp`s on the world's
+  clock), Unix sockets with descriptor passing, devices, and `getrandom`.
+- Shared regions (`Shm`), and the dynamic linker (`Loader`): loading by soname (`&CStr`),
+  symbols, the object an address belongs to, and the whole link map (`link_map`). Its tokens,
+  `Library` and `LoadedObject`, carry the `Issuer` of the loader that made them
+  (`Issuer::fresh()`, unique in the process), which `Loader::issuer()` answers without a linker
+  call. `Loader` is an `unsafe trait`: an implementation promises that every address a lookup
+  answers is that name's real definition, at its declared type and ABI. `LoadFailure` tells a library found nowhere
+  (`Absent`) from one found that did not load (`NotLoaded`). The `# Coherence` rules on `Loader`
+  say how one loader's answers agree.
+- `conformance::loader_coherence` (with `std`): checks any loader against those rules, with a
+  `LoaderProbe` for the rules that need a library to look up (with its soname, rule 2's
+  `in_process` clause too), and answers the rule it broke
+  (`Incoherence`). The loader's default lookups refuse a token of another world.
+- `FdsTruncated::map` and `FdsTruncated::rewrap`: a part forwarding `recv_fds` to another part
+  makes the inner cut its own (`map_err(|e| FdsTruncated::rewrap(e, Mine))`), so a caller's
+  downcast by its world's `FdOf<W>` finds it. `conformance::fds_truncation` checks any `Os`'s
+  cut `recv_fds` for it (`CutIncoherence`).
+- Every system call has a catalogue marker in `os_calls`, the `unsafe` ones included
+  (`os.clone_vm`, `os.iommufd_map`, …), so a world can name each call by its entry.
+- `World::cached` for a per-world fact: `init` may read another cached value and the world's
+  parts, and a value is kept for the rest of the process, across a fork.
+- Part-typed descriptors: `Descriptors` (what a part reads from a resource) and
+  `AsDescriptor<P>` (what a resource is to part `P`); `World` states once which resources cross
+  between its parts, so program code needs no bounds.
+- Fork detection: `ForkGuard`, `Forked`, `ChildSafe<T, G>` and `Os::fork_guard`. Workers:
+  `os.fork_worker::<M>(data, fds)` runs `M`'s `WorkerMain::main` in a new process; `Worker`,
+  `WorkerStart`, `WorkerExit`, `WorkerError`.
+- Every part call that can fail has a default answering `ErrorKind::Unsupported`, so a double
+  implements only the calls its tests reach.
+- Flag values are Linux's numbers, written as literals and pinned against libc in the tests;
+  `makedev`.
+- Time: `Clock` and `Timestamp` (both without `std`), `Spawn`, `ClockJoin` (`new` for an OS
+  thread, `with_join` for a task the clock runs itself), `ParseTimestampError`.
+- The kernel floor: `KernelVersion` and `KernelTooOld`.
+- The aliases `FileOf<W>`, `DirOf<W>`, `FdOf<W>`, `MappingOf<W>`, `RegionOf<W>`, `WorkerOf<W>`,
+  `ForkGuardOf<W>`, and a `prelude`.
+- Features: `std` (default), `macros` (default, `sites!`), `site_tables` (the linked tables) and
+  `serde` (`Deserialize` for `Timestamp`).
+
+### worldports-host, the reference implementation
+
+- `Host<C, K>`, the production world: zero-sized, a type and a constant of the same name, with
+  `Host::checked()` refusing a kernel older than Linux 7.0, and `running_kernel`.
+- `Kernel`, an `unsafe trait` (its `# Safety` states the answers an implementation promises),
+  the system calls `Host`'s parts make, one method per call, each defaulting to the real call,
+  with the hooks a typed call announces itself to (`enter` and `leave`, with a
+  `TypedCall`: the call's catalogue entry and its arguments, written only when asked), a kept
+  resource (`leak`, with `Leaked`), a descriptor handed out (`hand_over`) and a worker's kernel
+  (`for_worker`); `RAW_CALLS` (`RawCalls`), the methods each typed call and each release may
+  call; `Linux`, the trait with nothing overridden, whose methods, with its own file calls, are
+  a typed system-call library; `SiteObserver`, the three site hooks. `Host::with_kernel(k)` and
+  `Host::checked_with(k)` build the world over another kernel. `LibcOs<C, K>`, `PosixShm<K>` and
+  their resources hold their kernel and release through it; every kernel parameter defaults to
+  `Linux`.
+- The parts: `StdFs`, `StdEnv`, `LibcOs<C>` (the system calls, reading deadlines on the world's
+  clock), `PosixShm`, `DlLoader` (which answers only the library tokens it handed out), and
+  `Live` for the program's own services.
+- The clocks: `SystemClock`, `ManualClock`, `TokioClock` (feature `tokio`) and `ProcessClock`.
+- `Parts` and `parts!`, which compose a world from the parts named and fill the rest with
+  `Host`'s, the system calls reading the composed clock. Its `sites` slot is told the program's labelled
+  sites (a kernel-backed part's kernel, so a fault declared on a site reaches it), and its `cache`
+  slot (`Cache`) keeps the values `World::cached` caches: each world's own, so a value cached
+  through a replaced part never reaches `Host`'s.
+- `foreign_part!`, which writes the impls a test's own part needs to sit beside `Host`'s.
+- `HostDescriptor`, with `FOREIGN`, which a system call answers with `EBADF` (`POLLNVAL` in a
+  poll).
+- `HostForkGuard` and `HostWorker`, over the forktools crates `childsafe` and `forkserver`, and
+  `enable_workers!`. Three escape hatches name those crates' types
+  (`HostForkGuard::into_inner`, `From<childsafe::ForkGuard>`, `HostWorker::into_handle`), so a
+  breaking forktools release is a breaking worldports-host release. A program that never takes
+  a fork guard links none of their code; one that takes a guard registers no fork handler and
+  runs no constructor; only `enable_workers!` places a constructor.
+
+### worldports-macros
+
+- The proc macro behind `worldports::sites!`, reached through it: `worldports` pins this crate
+  exactly, and it has no API of its own. It depends on `syn`, `quote` and `proc-macro2` only.
 
 ## [0.1.0] - 2026-12-09
 
@@ -10,8 +126,9 @@ All notable changes to worldports are recorded here. The format follows
 > Expect breaking changes in any 0.x release until 1.0. If you depend on it now, pin an exact
 > version (`worldports = "=0.1.0"`).
 
-The first release: a program can store a world, read time, its environment and whole files
-through it, and a test can replace any of them.
+The first release, of `worldports` alone: `worldports-host` is new in 0.2.0. A program can
+store a world, read time, its environment and whole files through it, and a test can replace any
+of them.
 
 ### Added
 
@@ -35,10 +152,5 @@ through it, and a test can replace any of them.
 - The kernel floor: `KernelVersion` and `KernelTooOld`.
 - Features: `std` (default) and `serde` (`Deserialize` for `Timestamp`).
 
-### Notes for implementors
-
-The part traits are open. While worldports is 0.x, a new method on a part is required: the next
-minor release adds parts to `World` and file handles to `Fs`, and every implementor adds them.
-Callers are unaffected.
-
+[0.2.0]: https://github.com/serle/worldports/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/serle/worldports/releases/tag/v0.1.0

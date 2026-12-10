@@ -1,0 +1,5 @@
+error: a site is `<library>.<site>` (`quotes.save`)
+ --> ui/sites_one_segment.rs:2:5
+  |
+2 |     save: fs.sync_all,
+  |     ^^^^

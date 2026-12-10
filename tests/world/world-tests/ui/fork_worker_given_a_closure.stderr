@@ -1,0 +1,16 @@
+error[E0061]: this method takes 2 arguments but 3 arguments were supplied
+ --> ui/fork_worker_given_a_closure.rs:5:23
+  |
+5 |     let _ = Host.os().fork_worker(|_: WorkerStart<_>| println!("SPX"), b"", &[]);
+  |                       ^^^^^^^^^^^ ----------------------------------- unexpected argument #1 of type `{closure@$DIR/ui/fork_worker_given_a_closure.rs:5:35: 5:54}`
+  |
+note: method defined here
+ --> $WORKSPACE/crates/worldports/src/world/os/mod.rs
+  |
+  |     fn fork_worker<M: WorkerMain<Self>>(&self, data: &[u8], fds: &[&dyn AsDescriptor<Self>]) -> Result<Self::Worker, WorkerError> {
+  |        ^^^^^^^^^^^
+help: remove the extra argument
+  |
+5 -     let _ = Host.os().fork_worker(|_: WorkerStart<_>| println!("SPX"), b"", &[]);
+5 +     let _ = Host.os().fork_worker(b"", &[]);
+  |

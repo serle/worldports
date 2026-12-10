@@ -5,13 +5,24 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
-description = "The README's program, built with a one-line dependency on worldports."
+description = "The README's program, with one labelled call, built with one line each for worldports and worldports-host; the release scan's subject."
 
 [package.metadata.worldports]
 role = "fixture"
 
+# Each feature plants what the release scan must find; a build with none of them must hold none
+# of it.
+[features]
+## Links the program's site table, as a simulator's test build does.
+site_tables = ["worldports/site_tables"]
+## Takes a fork guard, which installs the fork handlers on first use.
+fork_guard = []
+## Starts workers, whose constructor runs before `main`.
+workers = []
+
 [dependencies]
-worldports = { path = "../../../../crates/worldports", version = "0.1.0" }
+worldports = { path = "../../../../crates/worldports", version = "0.2.0" }
+worldports-host = { path = "../../../../crates/worldports-host", version = "0.2.0" }
 
 [lints]
 workspace = true

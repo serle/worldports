@@ -1,76 +1,352 @@
 pub mod worldports
+pub mod worldports::conformance
+#[non_exhaustive] pub enum worldports::conformance::CutIncoherence
+pub worldports::conformance::CutIncoherence::Miscounted
+pub worldports::conformance::CutIncoherence::Miscounted::bytes: usize
+pub worldports::conformance::CutIncoherence::Miscounted::fds: usize
+pub worldports::conformance::CutIncoherence::NotCut
+pub worldports::conformance::CutIncoherence::NotCut::bytes: usize
+pub worldports::conformance::CutIncoherence::NotCut::fds: usize
+pub worldports::conformance::CutIncoherence::NotOwn(core::io::error::Error)
+pub worldports::conformance::CutIncoherence::Setup(core::io::error::Error)
+impl core::error::Error for worldports::conformance::CutIncoherence
+pub fn worldports::conformance::CutIncoherence::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for worldports::conformance::CutIncoherence
+pub fn worldports::conformance::CutIncoherence::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for worldports::conformance::CutIncoherence
+pub fn worldports::conformance::CutIncoherence::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct worldports::conformance::Incoherence
+impl worldports::conformance::Incoherence
+pub const fn worldports::conformance::Incoherence::rule(&self) -> u8
+pub fn worldports::conformance::Incoherence::what(&self) -> &str
+impl core::clone::Clone for worldports::conformance::Incoherence
+pub fn worldports::conformance::Incoherence::clone(&self) -> Self
+impl core::cmp::Eq for worldports::conformance::Incoherence
+impl core::cmp::PartialEq for worldports::conformance::Incoherence
+pub fn worldports::conformance::Incoherence::eq(&self, &Self) -> bool
+impl core::error::Error for worldports::conformance::Incoherence
+impl core::fmt::Debug for worldports::conformance::Incoherence
+pub fn worldports::conformance::Incoherence::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for worldports::conformance::Incoherence
+pub fn worldports::conformance::Incoherence::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for worldports::conformance::Incoherence
+pub struct worldports::conformance::LoaderProbe<'a>
+pub worldports::conformance::LoaderProbe::defined: &'a core::ffi::c_str::CStr
+pub worldports::conformance::LoaderProbe::library: worldports::Library
+pub worldports::conformance::LoaderProbe::soname: core::option::Option<&'a core::ffi::c_str::CStr>
+pub worldports::conformance::LoaderProbe::version: core::option::Option<&'a core::ffi::c_str::CStr>
+impl<'a> core::clone::Clone for worldports::conformance::LoaderProbe<'a>
+pub fn worldports::conformance::LoaderProbe<'a>::clone(&self) -> Self
+impl<'a> core::fmt::Debug for worldports::conformance::LoaderProbe<'a>
+pub fn worldports::conformance::LoaderProbe<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for worldports::conformance::LoaderProbe<'a>
+pub fn worldports::conformance::fds_truncation<O: worldports::Os>(&O) -> core::result::Result<(), worldports::conformance::CutIncoherence>
+pub fn worldports::conformance::loader_coherence<L: worldports::Loader>(&L, core::option::Option<worldports::conformance::LoaderProbe<'_>>) -> core::result::Result<(), worldports::conformance::Incoherence>
 pub mod worldports::prelude
 pub trait worldports::prelude::Clock: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
 pub fn worldports::prelude::Clock::block_until(&self, worldports::Timestamp)
 pub fn worldports::prelude::Clock::now(&self) -> worldports::Timestamp
 pub fn worldports::prelude::Clock::sleep_until(&self, worldports::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<Self>
-impl worldports::Clock for worldports::ManualClock
-pub fn worldports::ManualClock::block_until(&self, worldports::Timestamp)
-pub fn worldports::ManualClock::now(&self) -> worldports::Timestamp
-pub fn worldports::ManualClock::sleep_until(&self, worldports::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<>
-impl worldports::Clock for worldports::SystemClock
-pub fn worldports::SystemClock::block_until(&self, worldports::Timestamp)
-pub fn worldports::SystemClock::now(&self) -> worldports::Timestamp
-pub fn worldports::SystemClock::sleep_until(&self, worldports::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<>
 pub trait worldports::prelude::Env: core::clone::Clone + core::marker::Send + core::marker::Sync
 pub fn worldports::prelude::Env::temp_dir(&self) -> std::path::PathBuf
 pub fn worldports::prelude::Env::var(&self, &str) -> core::option::Option<alloc::string::String>
 pub fn worldports::prelude::Env::var_os(&self, &str) -> core::option::Option<std::ffi::os_str::OsString>
 pub fn worldports::prelude::Env::vars(&self) -> alloc::vec::Vec<(std::ffi::os_str::OsString, std::ffi::os_str::OsString)>
-impl worldports::Env for worldports::StdEnv
-pub fn worldports::StdEnv::temp_dir(&self) -> std::path::PathBuf
-pub fn worldports::StdEnv::var(&self, &str) -> core::option::Option<alloc::string::String>
-pub fn worldports::StdEnv::var_os(&self, &str) -> core::option::Option<std::ffi::os_str::OsString>
-pub fn worldports::StdEnv::vars(&self) -> alloc::vec::Vec<(std::ffi::os_str::OsString, std::ffi::os_str::OsString)>
-pub trait worldports::prelude::Fs: core::clone::Clone + core::marker::Send + core::marker::Sync
+pub trait worldports::prelude::ForkGuard: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
+pub fn worldports::prelude::ForkGuard::assert(&self)
+pub fn worldports::prelude::ForkGuard::check(&self) -> core::result::Result<(), worldports::Forked>
+pub fn worldports::prelude::ForkGuard::is_forked(&self) -> bool
+pub trait worldports::prelude::Fs: core::clone::Clone + core::marker::Send + core::marker::Sync + core::marker::Sized + worldports::Descriptors
+pub type worldports::prelude::Fs::Dir: core::marker::Send + core::marker::Sync + worldports::Leak + worldports::AsDescriptor<Self>
+pub type worldports::prelude::Fs::File: alloc::io::read::Read + core::io::write::Write + core::io::seek::Seek + core::marker::Send + core::marker::Sync + worldports::Leak + worldports::AsDescriptor<Self>
 pub fn worldports::prelude::Fs::create_dir_all(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::prelude::Fs::fallocate(&self, &impl worldports::AsDescriptor<Self>, worldports::FallocateFlags, u64, u64) -> core::io::error::Result<()>
+pub fn worldports::prelude::Fs::flock(&self, &impl worldports::AsDescriptor<Self>, worldports::FlockOp) -> core::io::error::Result<()>
+pub fn worldports::prelude::Fs::fstat(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::prelude::Fs::fstatfs(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<worldports::StatFs>
+pub fn worldports::prelude::Fs::hard_link(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::prelude::Fs::link_at(&self, &impl worldports::AsDescriptor<Self>, &Self::Dir, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
 pub fn worldports::prelude::Fs::metadata(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::prelude::Fs::ofd_lock(&self, &impl worldports::AsDescriptor<Self>, &worldports::OfdLock) -> core::io::error::Result<()>
+pub fn worldports::prelude::Fs::ofd_query(&self, &impl worldports::AsDescriptor<Self>, &worldports::OfdLock) -> core::io::error::Result<worldports::OfdLock>
+pub fn worldports::prelude::Fs::open(&self, impl core::convert::AsRef<std::path::Path>, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
+pub fn worldports::prelude::Fs::open_at(&self, &Self::Dir, impl core::convert::AsRef<std::path::Path>, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
+pub fn worldports::prelude::Fs::open_by_handle_at(&self, &impl worldports::AsDescriptor<Self>, &worldports::FileHandle, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
+pub fn worldports::prelude::Fs::open_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self::Dir>
 pub fn worldports::prelude::Fs::read(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<u8>>
 pub fn worldports::prelude::Fs::read_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<worldports::DirEntry>>
+pub fn worldports::prelude::Fs::read_link(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<std::path::PathBuf>
 pub fn worldports::prelude::Fs::read_to_string(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::string::String>
+pub fn worldports::prelude::Fs::real_path(&self, impl core::convert::AsRef<std::path::Path>) -> core::option::Option<std::path::PathBuf>
+pub fn worldports::prelude::Fs::remove_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
 pub fn worldports::prelude::Fs::remove_file(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
 pub fn worldports::prelude::Fs::rename(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::prelude::Fs::set_len(&self, &impl worldports::AsDescriptor<Self>, u64) -> core::io::error::Result<()>
+pub fn worldports::prelude::Fs::stat_at(&self, &Self::Dir, impl core::convert::AsRef<std::path::Path>, worldports::StatFlags) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::prelude::Fs::statfs(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::StatFs>
+pub fn worldports::prelude::Fs::statx(&self, &impl worldports::AsDescriptor<Self>, worldports::StatxMask) -> core::io::error::Result<worldports::Statx>
+pub fn worldports::prelude::Fs::symlink_metadata(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::prelude::Fs::sync_all(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<()>
+pub fn worldports::prelude::Fs::sync_data(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<()>
+pub fn worldports::prelude::Fs::unlink_at(&self, &Self::Dir, impl core::convert::AsRef<std::path::Path>, worldports::UnlinkFlags) -> core::io::error::Result<()>
 pub fn worldports::prelude::Fs::write(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<[u8]>) -> core::io::error::Result<()>
-impl worldports::Fs for worldports::StdFs
-pub fn worldports::StdFs::create_dir_all(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
-pub fn worldports::StdFs::metadata(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::Metadata>
-pub fn worldports::StdFs::read(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<u8>>
-pub fn worldports::StdFs::read_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<worldports::DirEntry>>
-pub fn worldports::StdFs::read_to_string(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::string::String>
-pub fn worldports::StdFs::remove_file(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
-pub fn worldports::StdFs::rename(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
-pub fn worldports::StdFs::write(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<[u8]>) -> core::io::error::Result<()>
+pub fn worldports::prelude::Fs::xattr_get(&self, &impl worldports::AsDescriptor<Self>, &core::ffi::c_str::CStr, &mut [u8]) -> core::io::error::Result<usize>
+pub fn worldports::prelude::Fs::xattr_set(&self, &impl worldports::AsDescriptor<Self>, &core::ffi::c_str::CStr, &[u8], worldports::XattrFlags) -> core::io::error::Result<()>
+pub unsafe trait worldports::prelude::Loader: core::marker::Send + core::marker::Sync + core::marker::Sized + core::clone::Clone
+pub fn worldports::prelude::Loader::file_of(&self, worldports::LoadedObject) -> core::option::Option<std::path::PathBuf>
+pub fn worldports::prelude::Loader::global_symbol(&self, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+pub fn worldports::prelude::Loader::global_versioned_symbol(&self, &core::ffi::c_str::CStr, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+pub fn worldports::prelude::Loader::in_process(&self, &core::ffi::c_str::CStr) -> core::option::Option<worldports::Library>
+pub fn worldports::prelude::Loader::is_undefined_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> bool
+pub fn worldports::prelude::Loader::issuer(&self) -> worldports::Issuer
+pub fn worldports::prelude::Loader::link_map(&self) -> alloc::vec::Vec<worldports::LoadedObject>
+pub fn worldports::prelude::Loader::main_program(&self) -> worldports::Library
+pub fn worldports::prelude::Loader::mapped_file_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<std::path::PathBuf>
+pub fn worldports::prelude::Loader::object_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<worldports::LoadedObject>
+pub fn worldports::prelude::Loader::object_of(&self, worldports::Library) -> worldports::LoadedObject
+pub unsafe fn worldports::prelude::Loader::open(&self, &core::ffi::c_str::CStr, worldports::LoadFlags) -> core::result::Result<worldports::Library, worldports::LoadFailure>
+pub fn worldports::prelude::Loader::symbol(&self, worldports::Library, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+pub fn worldports::prelude::Loader::symbol_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<alloc::ffi::c_str::CString>
+pub fn worldports::prelude::Loader::versioned_symbol(&self, worldports::Library, &core::ffi::c_str::CStr, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+pub trait worldports::prelude::Mapping: core::fmt::Debug + core::marker::Send + core::marker::Sync + worldports::Leak
+pub fn worldports::prelude::Mapping::as_ptr(&self) -> *mut u8
+pub fn worldports::prelude::Mapping::is_empty(&self) -> bool
+pub fn worldports::prelude::Mapping::len(&self) -> usize
+pub unsafe fn worldports::prelude::Mapping::zero(&self, core::ops::range::Range<usize>)
+pub trait worldports::prelude::Os: core::marker::Send + core::marker::Sync + core::marker::Sized + core::clone::Clone + worldports::Descriptors
+pub type worldports::prelude::Os::Fd: worldports::Fd + worldports::AsDescriptor<Self>
+pub type worldports::prelude::Os::ForkGuard: worldports::ForkGuard
+pub type worldports::prelude::Os::Mapping: worldports::Mapping
+pub type worldports::prelude::Os::UnixSocket: worldports::UnixSocket + worldports::AsDescriptor<Self>
+pub type worldports::prelude::Os::Worker: worldports::Worker + worldports::AsDescriptor<Self>
+pub fn worldports::prelude::Os::add_seals(&self, &impl worldports::AsDescriptor<Self>, worldports::Seals) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::capget(&self) -> core::io::error::Result<worldports::CapSet>
+pub unsafe fn worldports::prelude::Os::clone_vm(&self, fn(*mut core::ffi::c_void) -> core::ffi::primitives::c_int, *mut core::ffi::c_void, &Self::Mapping, worldports::CloneVm) -> core::io::error::Result<worldports::ClonedPid>
+pub fn worldports::prelude::Os::close(&self, Self::Fd) -> core::io::error::Result<()>
+pub unsafe fn worldports::prelude::Os::dfl_port_dma_map(&self, &impl worldports::AsDescriptor<Self>, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<u64>
+pub unsafe fn worldports::prelude::Os::dfl_port_dma_unmap(&self, &impl worldports::AsDescriptor<Self>, u64) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::dup(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<Self::Fd>
+pub fn worldports::prelude::Os::dup_cloexec(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<Self::Fd>
+pub fn worldports::prelude::Os::ethtool_drvinfo(&self, &str) -> core::io::error::Result<worldports::DrvInfo>
+pub fn worldports::prelude::Os::fcntl_getfd(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<i32>
+pub fn worldports::prelude::Os::fcntl_getfl(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<i32>
+pub fn worldports::prelude::Os::fork_guard(&self) -> Self::ForkGuard
+pub fn worldports::prelude::Os::fork_worker<M: worldports::WorkerMain<Self>>(&self, &[u8], &[&dyn worldports::AsDescriptor<Self>]) -> core::result::Result<Self::Worker, worldports::WorkerError>
+pub fn worldports::prelude::Os::futex_wait(&self, &core::sync::atomic::AtomicU32, u32, core::option::Option<worldports::Timestamp>) -> worldports::WaitResult
+pub fn worldports::prelude::Os::futex_wake(&self, &core::sync::atomic::AtomicU32, u32) -> u32
+pub fn worldports::prelude::Os::get_mempolicy(&self) -> core::io::error::Result<worldports::ThreadMemPolicy>
+pub fn worldports::prelude::Os::get_seals(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<worldports::Seals>
+pub fn worldports::prelude::Os::geteuid(&self) -> u32
+pub fn worldports::prelude::Os::getpid(&self) -> worldports::Pid
+pub fn worldports::prelude::Os::getppid(&self) -> worldports::Pid
+pub fn worldports::prelude::Os::getrandom(&self, &mut [u8], worldports::GetrandomFlags) -> core::io::error::Result<usize>
+pub fn worldports::prelude::Os::getrlimit(&self, worldports::RlimitResource) -> core::io::error::Result<worldports::Rlimit>
+pub fn worldports::prelude::Os::gettid(&self) -> worldports::Pid
+pub fn worldports::prelude::Os::getuid(&self) -> u32
+pub unsafe fn worldports::prelude::Os::iommufd_iova_ranges(&self, &impl worldports::AsDescriptor<Self>, u32) -> core::io::error::Result<worldports::IovaRanges>
+pub unsafe fn worldports::prelude::Os::iommufd_map(&self, &impl worldports::AsDescriptor<Self>, u32, &Self::Mapping, core::ops::range::Range<usize>, u64, worldports::IoasMapFlags) -> core::io::error::Result<u64>
+pub unsafe fn worldports::prelude::Os::iommufd_option(&self, &impl worldports::AsDescriptor<Self>, worldports::IommuOption, u32, core::option::Option<u64>) -> core::io::error::Result<u64>
+pub unsafe fn worldports::prelude::Os::iommufd_unmap(&self, &impl worldports::AsDescriptor<Self>, u32, u64, u64) -> core::io::error::Result<u64>
+pub fn worldports::prelude::Os::kcmp_file(&self, &impl worldports::AsDescriptor<Self>, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<core::cmp::Ordering>
+pub fn worldports::prelude::Os::kill(&self, worldports::Pid, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::madvise(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::Advice) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::madvise_collapse(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::madvise_guard_install(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::madvise_hugepage(&self, &Self::Mapping, core::ops::range::Range<usize>, bool) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::madvise_populate(&self, &Self::Mapping, core::ops::range::Range<usize>, bool) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::mbind(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::MemPolicy, &worldports::NodeMask, worldports::MbindFlags) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::memfd_create(&self, &core::ffi::c_str::CStr, worldports::MemfdFlags) -> core::io::error::Result<Self::Fd>
+pub fn worldports::prelude::Os::memfd_secret(&self) -> core::io::error::Result<Self::Fd>
+pub fn worldports::prelude::Os::mincore(&self, &Self::Mapping, core::ops::range::Range<usize>, &mut [u8]) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::mincore_stack(&self, &worldports::ThreadStack, core::ops::range::Range<usize>, &mut [u8]) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::mlock(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::mlock2(&self, &Self::Mapping, core::ops::range::Range<usize>, bool) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::mlock_stack(&self, &worldports::ThreadStack, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::mlockall(&self, worldports::MlockAllFlags) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::mmap_anon(&self, usize, worldports::Prot, worldports::MapFlags) -> core::io::error::Result<Self::Mapping>
+pub fn worldports::prelude::Os::mmap_anon_at(&self, usize, usize, worldports::Prot, worldports::MapFlags) -> core::io::error::Result<Self::Mapping>
+pub fn worldports::prelude::Os::mmap_file(&self, &impl worldports::AsDescriptor<Self>, u64, usize, worldports::Prot, worldports::MapFlags) -> core::io::error::Result<Self::Mapping>
+pub fn worldports::prelude::Os::mmap_fixed(&self, Self::Mapping, core::ops::range::Range<usize>, &impl worldports::AsDescriptor<Self>, u64, worldports::Prot, worldports::MapFlags) -> worldports::GivenBack<Self::Mapping, alloc::vec::Vec<Self::Mapping>>
+pub fn worldports::prelude::Os::move_pages(&self, core::option::Option<worldports::Pid>, &[usize], core::option::Option<&[i32]>, &mut [i32], worldports::MoveFlags) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::mprotect(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::Prot) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::mseal(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::msync(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::MsyncFlags) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::munlock(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::munlock_stack(&self, &worldports::ThreadStack, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::munlockall(&self) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::munmap(&self, Self::Mapping, core::ops::range::Range<usize>) -> worldports::GivenBack<worldports::Unmapped<Self::Mapping>, Self::Mapping>
+pub fn worldports::prelude::Os::munmap_adjacent(&self, alloc::vec::Vec<Self::Mapping>) -> worldports::GivenBack<(), alloc::vec::Vec<Self::Mapping>>
+pub fn worldports::prelude::Os::pagemap_scan(&self, &Self::Mapping, core::ops::range::Range<usize>, &worldports::PageScan) -> core::io::error::Result<worldports::PageScanReport>
+pub fn worldports::prelude::Os::pagemap_scan_addresses(&self, core::ops::range::Range<usize>, &worldports::PageScan) -> core::io::error::Result<worldports::PageScanReport>
+pub fn worldports::prelude::Os::pidfd_open(&self, worldports::Pid) -> core::io::error::Result<Self::Fd>
+pub fn worldports::prelude::Os::poll(&self, &mut [worldports::PollFd<'_, Self>], core::option::Option<worldports::Timestamp>) -> core::io::error::Result<usize>
+pub fn worldports::prelude::Os::prctl_get_memory_merge(&self) -> core::io::error::Result<bool>
+pub fn worldports::prelude::Os::prctl_get_thp_disable(&self) -> core::io::error::Result<bool>
+pub fn worldports::prelude::Os::prctl_set_memory_merge(&self, bool) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::prctl_set_thp_disable(&self, bool) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::process_madvise(&self, &impl worldports::AsDescriptor<Self>, &[(usize, usize)], worldports::ProcessAdvice) -> core::io::error::Result<usize>
+pub unsafe fn worldports::prelude::Os::process_madvise_discard(&self, &impl worldports::AsDescriptor<Self>, &[(usize, usize)], worldports::DiscardAdvice) -> core::io::error::Result<usize>
+pub fn worldports::prelude::Os::pthread_getattr_np(&self) -> core::io::error::Result<worldports::ThreadStack>
+pub fn worldports::prelude::Os::pthread_self(&self) -> worldports::Pthread
+pub fn worldports::prelude::Os::recv_fds(&self, &Self::UnixSocket, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<Self::Fd>)>
+pub fn worldports::prelude::Os::sched_getaffinity(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::CpuSet>
+pub fn worldports::prelude::Os::sched_getcpu(&self) -> core::io::error::Result<u32>
+pub fn worldports::prelude::Os::sched_getscheduler(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::SchedPolicy>
+pub fn worldports::prelude::Os::sched_setaffinity(&self, core::option::Option<worldports::Pid>, &worldports::CpuSet) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::sched_setscheduler(&self, core::option::Option<worldports::Pid>, worldports::SchedPolicy, i32) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::send_fds(&self, &Self::UnixSocket, &[&dyn worldports::AsDescriptor<Self>], &[u8]) -> core::io::error::Result<usize>
+pub fn worldports::prelude::Os::set_mempolicy(&self, worldports::MemPolicy, worldports::MemPolicyFlags, &worldports::NodeMask) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::setpriority(&self, core::option::Option<worldports::Pid>, i32) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::setrlimit(&self, worldports::RlimitResource, worldports::Rlimit) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::spin_until(&self, &[worldports::Watched<'_>], impl core::ops::function::FnMut() -> bool)
+pub fn worldports::prelude::Os::spin_wait(&self, &core::sync::atomic::AtomicU32, u32)
+pub fn worldports::prelude::Os::spin_wait64(&self, &core::sync::atomic::AtomicU64, u64)
+pub fn worldports::prelude::Os::uname(&self) -> core::io::error::Result<worldports::Uname>
+pub fn worldports::prelude::Os::unix_accept(&self, &Self::UnixSocket) -> core::io::error::Result<Self::UnixSocket>
+pub fn worldports::prelude::Os::unix_bind(&self, &std::path::Path) -> core::io::error::Result<Self::UnixSocket>
+pub fn worldports::prelude::Os::unix_connect(&self, &std::path::Path) -> core::io::error::Result<Self::UnixSocket>
+pub fn worldports::prelude::Os::unix_pair(&self) -> core::io::error::Result<(Self::UnixSocket, Self::UnixSocket)>
+pub fn worldports::prelude::Os::waitpid_wall(&self, worldports::ClonedPid) -> core::io::error::Result<worldports::ClonedExit>
+pub trait worldports::prelude::Shm: core::marker::Send + core::marker::Sync + core::marker::Sized + core::clone::Clone + worldports::Descriptors
+pub type worldports::prelude::Shm::Region: worldports::ShmRegion + worldports::AsDescriptor<Self>
+pub fn worldports::prelude::Shm::create(&self, &str, usize, worldports::PageSize) -> core::io::error::Result<Self::Region>
+pub fn worldports::prelude::Shm::open(&self, &str) -> core::io::error::Result<Self::Region>
+pub fn worldports::prelude::Shm::unlink(&self, &str) -> core::io::error::Result<()>
+pub trait worldports::prelude::ShmRegion: core::fmt::Debug + core::marker::Send + core::marker::Sync + core::marker::Sized + worldports::Leak
+pub fn worldports::prelude::ShmRegion::as_ptr(&self) -> *mut u8
+pub fn worldports::prelude::ShmRegion::is_empty(&self) -> bool
+pub fn worldports::prelude::ShmRegion::len(&self) -> usize
 pub trait worldports::prelude::Spawn: worldports::Clock
 pub fn worldports::prelude::Spawn::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
-impl worldports::Spawn for worldports::ManualClock
-pub fn worldports::ManualClock::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
-impl worldports::Spawn for worldports::SystemClock
-pub fn worldports::SystemClock::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
+pub trait worldports::prelude::Worker: core::marker::Send + core::marker::Sync
+pub fn worldports::prelude::Worker::output(&self) -> impl alloc::io::read::Read + use<'_, Self>
+pub fn worldports::prelude::Worker::pid(&self) -> worldports::Pid
+pub fn worldports::prelude::Worker::wait(&self, core::option::Option<worldports::Timestamp>) -> core::io::error::Result<core::option::Option<worldports::WorkerExit>>
 pub trait worldports::prelude::World: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
 pub type worldports::prelude::World::Clock: worldports::Clock + worldports::Spawn
+pub type worldports::prelude::World::Endpoint<P: worldports::Port>: worldports::Endpoint<P>
 pub type worldports::prelude::World::Env: worldports::Env
-pub type worldports::prelude::World::Fs: worldports::Fs
+pub type worldports::prelude::World::Fs: worldports::Fs<Fileworldports::AsDescriptor<Self::Os>, Dirworldports::AsDescriptor<Self::Os>>
+pub type worldports::prelude::World::Loader: worldports::Loader
+pub type worldports::prelude::World::Os: worldports::Os<Fdworldports::AsDescriptor<Self::Fs>, UnixSocketworldports::AsDescriptor<Self::Fs>>
+pub type worldports::prelude::World::Shm: worldports::Shm<Regionworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Fs>>
+pub type worldports::prelude::World::Store<T: worldports::Table>: worldports::Store<T>
+pub fn worldports::prelude::World::at<C: worldports::Call>(&self, worldports::Site<C>) -> worldports::At<'_, Self, C>
+pub fn worldports::prelude::World::cached<T: core::marker::Send + core::marker::Sync + 'static>(&self, &'static std::sync::once_lock::OnceLock<T>, impl core::ops::function::FnOnce() -> T) -> &'static T
 pub fn worldports::prelude::World::check_kernel(&self) -> core::result::Result<(), worldports::KernelTooOld>
 pub fn worldports::prelude::World::clock(&self) -> Self::Clock
+pub fn worldports::prelude::World::endpoint<P: worldports::Port>(&self, P, core::net::socket_addr::SocketAddr) -> Self::Endpoint
+pub fn worldports::prelude::World::enter_site(&self, &'static str, &'static str)
 pub fn worldports::prelude::World::env(&self) -> &Self::Env
 pub fn worldports::prelude::World::fs(&self) -> &Self::Fs
-impl<C, F, E> worldports::World for worldports::Parts<C, F, E> where C: worldports::Clock + worldports::Spawn, F: worldports::Fs + 'static, E: worldports::Env + 'static
-pub type worldports::Parts<C, F, E>::Clock = C
-pub type worldports::Parts<C, F, E>::Env = E
-pub type worldports::Parts<C, F, E>::Fs = F
-pub fn worldports::Parts<C, F, E>::check_kernel(&self) -> core::result::Result<(), worldports::KernelTooOld>
-pub fn worldports::Parts<C, F, E>::clock(&self) -> C
-pub fn worldports::Parts<C, F, E>::env(&self) -> &E
-pub fn worldports::Parts<C, F, E>::fs(&self) -> &F
-impl<C: worldports::ProcessClock> worldports::World for worldports::Host<C>
-pub type worldports::Host<C>::Clock = C
-pub type worldports::Host<C>::Env = worldports::StdEnv
-pub type worldports::Host<C>::Fs = worldports::StdFs
-pub fn worldports::Host<C>::check_kernel(&self) -> core::result::Result<(), worldports::KernelTooOld>
-pub fn worldports::Host<C>::clock(&self) -> C
-pub fn worldports::Host<C>::env(&self) -> &worldports::StdEnv
-pub fn worldports::Host<C>::fs(&self) -> &worldports::StdFs
-pub macro worldports::parts!
+pub fn worldports::prelude::World::leave_site(&self)
+pub fn worldports::prelude::World::loader(&self) -> &Self::Loader
+pub fn worldports::prelude::World::os(&self) -> &Self::Os
+pub fn worldports::prelude::World::reach_point(&self, &'static str, core::option::Option<&mut dyn core::any::Any>)
+pub fn worldports::prelude::World::shm(&self) -> &Self::Shm
+pub fn worldports::prelude::World::store<T: worldports::Table>(&self, T, &str) -> Self::Store
+pub macro worldports::sites!
+#[non_exhaustive] pub enum worldports::Advice
+pub worldports::Advice::Cold
+pub worldports::Advice::DoDump
+pub worldports::Advice::DoFork
+pub worldports::Advice::DontDump
+pub worldports::Advice::DontFork
+pub worldports::Advice::DontNeed
+pub worldports::Advice::DontNeedLocked
+pub worldports::Advice::Free
+pub worldports::Advice::GuardRemove
+pub worldports::Advice::KeepOnFork
+pub worldports::Advice::Mergeable
+pub worldports::Advice::NoHugePage
+pub worldports::Advice::Normal
+pub worldports::Advice::PageOut
+pub worldports::Advice::Random
+pub worldports::Advice::Remove
+pub worldports::Advice::Sequential
+pub worldports::Advice::Unmergeable
+pub worldports::Advice::WillNeed
+pub worldports::Advice::WipeOnFork
+impl worldports::Advice
+pub const fn worldports::Advice::bits(self) -> i32
+impl core::clone::Clone for worldports::Advice
+pub fn worldports::Advice::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Advice
+impl core::cmp::PartialEq for worldports::Advice
+pub fn worldports::Advice::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::Advice
+pub fn worldports::Advice::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::Advice
+pub fn worldports::Advice::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::Advice
+impl core::marker::StructuralPartialEq for worldports::Advice
+#[non_exhaustive] pub enum worldports::CallError
+pub worldports::CallError::Reset
+pub worldports::CallError::Timeout
+pub worldports::CallError::Unavailable(alloc::string::String)
+impl core::clone::Clone for worldports::CallError
+pub fn worldports::CallError::clone(&self) -> Self
+impl core::cmp::Eq for worldports::CallError
+impl core::cmp::PartialEq for worldports::CallError
+pub fn worldports::CallError::eq(&self, &Self) -> bool
+impl core::error::Error for worldports::CallError
+impl core::fmt::Debug for worldports::CallError
+pub fn worldports::CallError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for worldports::CallError
+pub fn worldports::CallError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for worldports::CallError
+#[non_exhaustive] pub enum worldports::Cap
+pub worldports::Cap::IpcLock
+pub worldports::Cap::NetAdmin
+pub worldports::Cap::SysAdmin
+pub worldports::Cap::SysNice
+pub worldports::Cap::SysPtrace
+pub worldports::Cap::SysResource
+impl worldports::Cap
+pub const fn worldports::Cap::bit(self) -> u32
+impl core::clone::Clone for worldports::Cap
+pub fn worldports::Cap::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Cap
+impl core::cmp::PartialEq for worldports::Cap
+pub fn worldports::Cap::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::Cap
+pub fn worldports::Cap::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::Cap
+pub fn worldports::Cap::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::Cap
+impl core::marker::StructuralPartialEq for worldports::Cap
+#[non_exhaustive] pub enum worldports::ClonedExit
+pub worldports::ClonedExit::Exited(i32)
+pub worldports::ClonedExit::Signalled(worldports::Signal)
+impl core::clone::Clone for worldports::ClonedExit
+pub fn worldports::ClonedExit::clone(&self) -> Self
+impl core::cmp::Eq for worldports::ClonedExit
+impl core::cmp::PartialEq for worldports::ClonedExit
+pub fn worldports::ClonedExit::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::ClonedExit
+pub fn worldports::ClonedExit::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::ClonedExit
+pub fn worldports::ClonedExit::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::ClonedExit
+impl core::marker::StructuralPartialEq for worldports::ClonedExit
+#[non_exhaustive] pub enum worldports::DiscardAdvice
+pub worldports::DiscardAdvice::DontNeed
+pub worldports::DiscardAdvice::DontNeedLocked
+pub worldports::DiscardAdvice::Free
+pub worldports::DiscardAdvice::Remove
+impl worldports::DiscardAdvice
+pub const fn worldports::DiscardAdvice::bits(self) -> i32
+impl core::clone::Clone for worldports::DiscardAdvice
+pub fn worldports::DiscardAdvice::clone(&self) -> Self
+impl core::cmp::Eq for worldports::DiscardAdvice
+impl core::cmp::PartialEq for worldports::DiscardAdvice
+pub fn worldports::DiscardAdvice::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::DiscardAdvice
+pub fn worldports::DiscardAdvice::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::DiscardAdvice
+pub fn worldports::DiscardAdvice::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::DiscardAdvice
+impl core::marker::StructuralPartialEq for worldports::DiscardAdvice
 #[non_exhaustive] pub enum worldports::FileKind
 pub worldports::FileKind::Dir
 pub worldports::FileKind::File
@@ -87,6 +363,90 @@ impl core::hash::Hash for worldports::FileKind
 pub fn worldports::FileKind::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::FileKind
 impl core::marker::StructuralPartialEq for worldports::FileKind
+#[non_exhaustive] pub enum worldports::IommuOption
+pub worldports::IommuOption::HugePages
+pub worldports::IommuOption::RlimitMode
+impl worldports::IommuOption
+pub const fn worldports::IommuOption::bits(self) -> u32
+impl core::clone::Clone for worldports::IommuOption
+pub fn worldports::IommuOption::clone(&self) -> Self
+impl core::cmp::Eq for worldports::IommuOption
+impl core::cmp::PartialEq for worldports::IommuOption
+pub fn worldports::IommuOption::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::IommuOption
+pub fn worldports::IommuOption::default() -> Self
+impl core::fmt::Debug for worldports::IommuOption
+pub fn worldports::IommuOption::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::IommuOption
+pub fn worldports::IommuOption::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::IommuOption
+impl core::marker::StructuralPartialEq for worldports::IommuOption
+#[non_exhaustive] pub enum worldports::LoadFailure
+pub worldports::LoadFailure::Absent
+pub worldports::LoadFailure::Absent::reason: alloc::string::String
+pub worldports::LoadFailure::Absent::soname: alloc::ffi::c_str::CString
+pub worldports::LoadFailure::NotLoaded
+pub worldports::LoadFailure::NotLoaded::reason: alloc::string::String
+pub worldports::LoadFailure::NotLoaded::soname: alloc::ffi::c_str::CString
+impl core::clone::Clone for worldports::LoadFailure
+pub fn worldports::LoadFailure::clone(&self) -> Self
+impl core::cmp::Eq for worldports::LoadFailure
+impl core::cmp::PartialEq for worldports::LoadFailure
+pub fn worldports::LoadFailure::eq(&self, &Self) -> bool
+impl core::error::Error for worldports::LoadFailure
+impl core::fmt::Debug for worldports::LoadFailure
+pub fn worldports::LoadFailure::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for worldports::LoadFailure
+pub fn worldports::LoadFailure::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for worldports::LoadFailure
+#[non_exhaustive] pub enum worldports::LockKind
+pub worldports::LockKind::Read
+pub worldports::LockKind::Unlocked
+pub worldports::LockKind::Write
+impl core::clone::Clone for worldports::LockKind
+pub fn worldports::LockKind::clone(&self) -> Self
+impl core::cmp::Eq for worldports::LockKind
+impl core::cmp::PartialEq for worldports::LockKind
+pub fn worldports::LockKind::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::LockKind
+pub fn worldports::LockKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports::LockKind
+impl core::marker::StructuralPartialEq for worldports::LockKind
+#[non_exhaustive] pub enum worldports::MemPolicy
+pub worldports::MemPolicy::Bind
+pub worldports::MemPolicy::Default
+pub worldports::MemPolicy::Interleave
+pub worldports::MemPolicy::Local
+pub worldports::MemPolicy::Preferred
+pub worldports::MemPolicy::PreferredMany
+pub worldports::MemPolicy::WeightedInterleave
+impl worldports::MemPolicy
+pub const fn worldports::MemPolicy::bits(self) -> i32
+pub const fn worldports::MemPolicy::from_bits(i32) -> core::option::Option<Self>
+impl core::clone::Clone for worldports::MemPolicy
+pub fn worldports::MemPolicy::clone(&self) -> Self
+impl core::cmp::Eq for worldports::MemPolicy
+impl core::cmp::PartialEq for worldports::MemPolicy
+pub fn worldports::MemPolicy::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::MemPolicy
+pub fn worldports::MemPolicy::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::MemPolicy
+pub fn worldports::MemPolicy::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::MemPolicy
+impl core::marker::StructuralPartialEq for worldports::MemPolicy
+#[non_exhaustive] pub enum worldports::PageSize
+pub worldports::PageSize::Base
+pub worldports::PageSize::Huge1G
+pub worldports::PageSize::Huge2M
+impl core::clone::Clone for worldports::PageSize
+pub fn worldports::PageSize::clone(&self) -> Self
+impl core::cmp::Eq for worldports::PageSize
+impl core::cmp::PartialEq for worldports::PageSize
+pub fn worldports::PageSize::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::PageSize
+pub fn worldports::PageSize::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports::PageSize
+impl core::marker::StructuralPartialEq for worldports::PageSize
 #[non_exhaustive] pub enum worldports::ParseTimestampError
 pub worldports::ParseTimestampError::BeforeEpoch
 pub worldports::ParseTimestampError::PastRange
@@ -103,12 +463,518 @@ impl core::fmt::Display for worldports::ParseTimestampError
 pub fn worldports::ParseTimestampError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for worldports::ParseTimestampError
 impl core::marker::StructuralPartialEq for worldports::ParseTimestampError
+#[non_exhaustive] pub enum worldports::ProcessAdvice
+pub worldports::ProcessAdvice::Cold
+pub worldports::ProcessAdvice::Collapse
+pub worldports::ProcessAdvice::PageOut
+pub worldports::ProcessAdvice::WillNeed
+impl worldports::ProcessAdvice
+pub const fn worldports::ProcessAdvice::bits(self) -> i32
+impl core::clone::Clone for worldports::ProcessAdvice
+pub fn worldports::ProcessAdvice::clone(&self) -> Self
+impl core::cmp::Eq for worldports::ProcessAdvice
+impl core::cmp::PartialEq for worldports::ProcessAdvice
+pub fn worldports::ProcessAdvice::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::ProcessAdvice
+pub fn worldports::ProcessAdvice::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::ProcessAdvice
+pub fn worldports::ProcessAdvice::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::ProcessAdvice
+impl core::marker::StructuralPartialEq for worldports::ProcessAdvice
+#[non_exhaustive] pub enum worldports::RlimitResource
+pub worldports::RlimitResource::As
+pub worldports::RlimitResource::Core
+pub worldports::RlimitResource::Memlock
+pub worldports::RlimitResource::Nice
+pub worldports::RlimitResource::Nofile
+pub worldports::RlimitResource::Rtprio
+pub worldports::RlimitResource::Stack
+impl worldports::RlimitResource
+pub const fn worldports::RlimitResource::bits(self) -> u32
+impl core::clone::Clone for worldports::RlimitResource
+pub fn worldports::RlimitResource::clone(&self) -> Self
+impl core::cmp::Eq for worldports::RlimitResource
+impl core::cmp::PartialEq for worldports::RlimitResource
+pub fn worldports::RlimitResource::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::RlimitResource
+pub fn worldports::RlimitResource::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::RlimitResource
+pub fn worldports::RlimitResource::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::RlimitResource
+impl core::marker::StructuralPartialEq for worldports::RlimitResource
+#[non_exhaustive] pub enum worldports::SchedPolicy
+pub worldports::SchedPolicy::Batch
+pub worldports::SchedPolicy::Fifo
+pub worldports::SchedPolicy::Idle
+pub worldports::SchedPolicy::Other
+pub worldports::SchedPolicy::RoundRobin
+impl worldports::SchedPolicy
+pub const fn worldports::SchedPolicy::bits(self) -> i32
+pub const fn worldports::SchedPolicy::from_bits(i32) -> core::option::Option<Self>
+pub const fn worldports::SchedPolicy::real_time(self) -> bool
+impl core::clone::Clone for worldports::SchedPolicy
+pub fn worldports::SchedPolicy::clone(&self) -> Self
+impl core::cmp::Eq for worldports::SchedPolicy
+impl core::cmp::PartialEq for worldports::SchedPolicy
+pub fn worldports::SchedPolicy::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::SchedPolicy
+pub fn worldports::SchedPolicy::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::SchedPolicy
+pub fn worldports::SchedPolicy::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::SchedPolicy
+impl core::marker::StructuralPartialEq for worldports::SchedPolicy
+#[non_exhaustive] pub enum worldports::StoreError
+pub worldports::StoreError::Conflict
+pub worldports::StoreError::Timeout
+pub worldports::StoreError::Unavailable(alloc::string::String)
+impl core::clone::Clone for worldports::StoreError
+pub fn worldports::StoreError::clone(&self) -> Self
+impl core::cmp::Eq for worldports::StoreError
+impl core::cmp::PartialEq for worldports::StoreError
+pub fn worldports::StoreError::eq(&self, &Self) -> bool
+impl core::error::Error for worldports::StoreError
+impl core::fmt::Debug for worldports::StoreError
+pub fn worldports::StoreError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for worldports::StoreError
+pub fn worldports::StoreError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for worldports::StoreError
+#[non_exhaustive] pub enum worldports::WaitResult
+pub worldports::WaitResult::Changed
+pub worldports::WaitResult::Interrupted
+pub worldports::WaitResult::TimedOut
+pub worldports::WaitResult::Woken
+impl core::clone::Clone for worldports::WaitResult
+pub fn worldports::WaitResult::clone(&self) -> Self
+impl core::cmp::Eq for worldports::WaitResult
+impl core::cmp::PartialEq for worldports::WaitResult
+pub fn worldports::WaitResult::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::WaitResult
+pub fn worldports::WaitResult::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports::WaitResult
+impl core::marker::StructuralPartialEq for worldports::WaitResult
+pub enum worldports::Watched<'a>
+pub worldports::Watched::U32(&'a core::sync::atomic::AtomicU32)
+pub worldports::Watched::U64(&'a core::sync::atomic::AtomicU64)
+impl worldports::Watched<'_>
+pub fn worldports::Watched<'_>::load(self) -> u64
+impl<'a> core::clone::Clone for worldports::Watched<'a>
+pub fn worldports::Watched<'a>::clone(&self) -> Self
+impl<'a> core::convert::From<&'a core::sync::atomic::Atomic<u32>> for worldports::Watched<'a>
+pub fn worldports::Watched<'a>::from(&'a core::sync::atomic::AtomicU32) -> Self
+impl<'a> core::convert::From<&'a core::sync::atomic::Atomic<u64>> for worldports::Watched<'a>
+pub fn worldports::Watched<'a>::from(&'a core::sync::atomic::AtomicU64) -> Self
+impl<'a> core::fmt::Debug for worldports::Watched<'a>
+pub fn worldports::Watched<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for worldports::Watched<'a>
+#[non_exhaustive] pub enum worldports::WorkerError
+pub worldports::WorkerError::Forked
+pub worldports::WorkerError::Refused(core::io::error::Error)
+pub worldports::WorkerError::Unanswered(core::io::error::Error)
+pub worldports::WorkerError::Unavailable(core::io::error::Error)
+impl worldports::WorkerError
+pub const fn worldports::WorkerError::may_have_run(&self) -> bool
+impl core::error::Error for worldports::WorkerError
+pub fn worldports::WorkerError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for worldports::WorkerError
+pub fn worldports::WorkerError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for worldports::WorkerError
+pub fn worldports::WorkerError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum worldports::WorkerExit
+pub worldports::WorkerExit::Code(i32)
+pub worldports::WorkerExit::Signal(worldports::Signal)
+impl core::clone::Clone for worldports::WorkerExit
+pub fn worldports::WorkerExit::clone(&self) -> Self
+impl core::cmp::Eq for worldports::WorkerExit
+impl core::cmp::PartialEq for worldports::WorkerExit
+pub fn worldports::WorkerExit::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::WorkerExit
+pub fn worldports::WorkerExit::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::WorkerExit
+pub fn worldports::WorkerExit::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::WorkerExit
+impl core::marker::StructuralPartialEq for worldports::WorkerExit
+pub struct worldports::At<'w, W, C: worldports::Call>
+impl<W: worldports::World, T: 'static> worldports::At<'_, W, worldports::Point<T>>
+pub fn worldports::At<'_, W, worldports::Point<T>>::reach_with(self, &mut T)
+impl<W: worldports::World<Env = P>, P: worldports::Env> worldports::At<'_, W, env::TempDir>
+pub fn worldports::At<'_, W, env::TempDir>::temp_dir(self) -> std::path::PathBuf
+impl<W: worldports::World<Env = P>, P: worldports::Env> worldports::At<'_, W, env::Var>
+pub fn worldports::At<'_, W, env::Var>::var(self, &str) -> core::option::Option<alloc::string::String>
+impl<W: worldports::World<Env = P>, P: worldports::Env> worldports::At<'_, W, env::VarOs>
+pub fn worldports::At<'_, W, env::VarOs>::var_os(self, &str) -> core::option::Option<std::ffi::os_str::OsString>
+impl<W: worldports::World<Env = P>, P: worldports::Env> worldports::At<'_, W, env::Vars>
+pub fn worldports::At<'_, W, env::Vars>::vars(self) -> alloc::vec::Vec<(std::ffi::os_str::OsString, std::ffi::os_str::OsString)>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::CreateDirAll>
+pub fn worldports::At<'_, W, fs::CreateDirAll>::create_dir_all(self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::Fallocate>
+pub fn worldports::At<'_, W, fs::Fallocate>::fallocate(self, &impl worldports::AsDescriptor<P>, worldports::FallocateFlags, u64, u64) -> core::io::error::Result<()>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::Flock>
+pub fn worldports::At<'_, W, fs::Flock>::flock(self, &impl worldports::AsDescriptor<P>, worldports::FlockOp) -> core::io::error::Result<()>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::Fstat>
+pub fn worldports::At<'_, W, fs::Fstat>::fstat(self, &impl worldports::AsDescriptor<P>) -> core::io::error::Result<worldports::Metadata>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::Fstatfs>
+pub fn worldports::At<'_, W, fs::Fstatfs>::fstatfs(self, &impl worldports::AsDescriptor<P>) -> core::io::error::Result<worldports::StatFs>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::HardLink>
+pub fn worldports::At<'_, W, fs::HardLink>::hard_link(self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::LinkAt>
+pub fn worldports::At<'_, W, fs::LinkAt>::link_at(self, &impl worldports::AsDescriptor<P>, &<P as worldports::Fs>::Dir, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::Metadata>
+pub fn worldports::At<'_, W, fs::Metadata>::metadata(self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::Metadata>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::OfdLock>
+pub fn worldports::At<'_, W, fs::OfdLock>::ofd_lock(self, &impl worldports::AsDescriptor<P>, &worldports::OfdLock) -> core::io::error::Result<()>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::OfdQuery>
+pub fn worldports::At<'_, W, fs::OfdQuery>::ofd_query(self, &impl worldports::AsDescriptor<P>, &worldports::OfdLock) -> core::io::error::Result<worldports::OfdLock>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::Open>
+pub fn worldports::At<'_, W, fs::Open>::open(self, impl core::convert::AsRef<std::path::Path>, &worldports::OpenOptions) -> core::io::error::Result<<P as worldports::Fs>::File>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::OpenAt>
+pub fn worldports::At<'_, W, fs::OpenAt>::open_at(self, &<P as worldports::Fs>::Dir, impl core::convert::AsRef<std::path::Path>, &worldports::OpenOptions) -> core::io::error::Result<<P as worldports::Fs>::File>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::OpenByHandleAt>
+pub fn worldports::At<'_, W, fs::OpenByHandleAt>::open_by_handle_at(self, &impl worldports::AsDescriptor<P>, &worldports::FileHandle, &worldports::OpenOptions) -> core::io::error::Result<<P as worldports::Fs>::File>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::OpenDir>
+pub fn worldports::At<'_, W, fs::OpenDir>::open_dir(self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<<P as worldports::Fs>::Dir>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::Read>
+pub fn worldports::At<'_, W, fs::Read>::read(self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<u8>>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::ReadDir>
+pub fn worldports::At<'_, W, fs::ReadDir>::read_dir(self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<worldports::DirEntry>>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::ReadLink>
+pub fn worldports::At<'_, W, fs::ReadLink>::read_link(self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<std::path::PathBuf>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::ReadToString>
+pub fn worldports::At<'_, W, fs::ReadToString>::read_to_string(self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::string::String>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::RemoveDir>
+pub fn worldports::At<'_, W, fs::RemoveDir>::remove_dir(self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::RemoveFile>
+pub fn worldports::At<'_, W, fs::RemoveFile>::remove_file(self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::Rename>
+pub fn worldports::At<'_, W, fs::Rename>::rename(self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::SetLen>
+pub fn worldports::At<'_, W, fs::SetLen>::set_len(self, &impl worldports::AsDescriptor<P>, u64) -> core::io::error::Result<()>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::StatAt>
+pub fn worldports::At<'_, W, fs::StatAt>::stat_at(self, &<P as worldports::Fs>::Dir, impl core::convert::AsRef<std::path::Path>, worldports::StatFlags) -> core::io::error::Result<worldports::Metadata>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::Statfs>
+pub fn worldports::At<'_, W, fs::Statfs>::statfs(self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::StatFs>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::Statx>
+pub fn worldports::At<'_, W, fs::Statx>::statx(self, &impl worldports::AsDescriptor<P>, worldports::StatxMask) -> core::io::error::Result<worldports::Statx>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::SymlinkMetadata>
+pub fn worldports::At<'_, W, fs::SymlinkMetadata>::symlink_metadata(self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::Metadata>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::SyncAll>
+pub fn worldports::At<'_, W, fs::SyncAll>::sync_all(self, &impl worldports::AsDescriptor<P>) -> core::io::error::Result<()>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::SyncData>
+pub fn worldports::At<'_, W, fs::SyncData>::sync_data(self, &impl worldports::AsDescriptor<P>) -> core::io::error::Result<()>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::UnlinkAt>
+pub fn worldports::At<'_, W, fs::UnlinkAt>::unlink_at(self, &<P as worldports::Fs>::Dir, impl core::convert::AsRef<std::path::Path>, worldports::UnlinkFlags) -> core::io::error::Result<()>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::Write>
+pub fn worldports::At<'_, W, fs::Write>::write(self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<[u8]>) -> core::io::error::Result<()>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::XattrGet>
+pub fn worldports::At<'_, W, fs::XattrGet>::xattr_get(self, &impl worldports::AsDescriptor<P>, &core::ffi::c_str::CStr, &mut [u8]) -> core::io::error::Result<usize>
+impl<W: worldports::World<Fs = P>, P: worldports::Fs> worldports::At<'_, W, fs::XattrSet>
+pub fn worldports::At<'_, W, fs::XattrSet>::xattr_set(self, &impl worldports::AsDescriptor<P>, &core::ffi::c_str::CStr, &[u8], worldports::XattrFlags) -> core::io::error::Result<()>
+impl<W: worldports::World<Loader = P>, P: worldports::Loader> worldports::At<'_, W, loader::FileOf>
+pub fn worldports::At<'_, W, loader::FileOf>::file_of(self, worldports::LoadedObject) -> core::option::Option<std::path::PathBuf>
+impl<W: worldports::World<Loader = P>, P: worldports::Loader> worldports::At<'_, W, loader::GlobalSymbol>
+pub fn worldports::At<'_, W, loader::GlobalSymbol>::global_symbol(self, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+impl<W: worldports::World<Loader = P>, P: worldports::Loader> worldports::At<'_, W, loader::GlobalVersionedSymbol>
+pub fn worldports::At<'_, W, loader::GlobalVersionedSymbol>::global_versioned_symbol(self, &core::ffi::c_str::CStr, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+impl<W: worldports::World<Loader = P>, P: worldports::Loader> worldports::At<'_, W, loader::InProcess>
+pub fn worldports::At<'_, W, loader::InProcess>::in_process(self, &core::ffi::c_str::CStr) -> core::option::Option<worldports::Library>
+impl<W: worldports::World<Loader = P>, P: worldports::Loader> worldports::At<'_, W, loader::IsUndefinedAt>
+pub fn worldports::At<'_, W, loader::IsUndefinedAt>::is_undefined_at(self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> bool
+impl<W: worldports::World<Loader = P>, P: worldports::Loader> worldports::At<'_, W, loader::LinkMap>
+pub fn worldports::At<'_, W, loader::LinkMap>::link_map(self) -> alloc::vec::Vec<worldports::LoadedObject>
+impl<W: worldports::World<Loader = P>, P: worldports::Loader> worldports::At<'_, W, loader::MainProgram>
+pub fn worldports::At<'_, W, loader::MainProgram>::main_program(self) -> worldports::Library
+impl<W: worldports::World<Loader = P>, P: worldports::Loader> worldports::At<'_, W, loader::MappedFileAt>
+pub fn worldports::At<'_, W, loader::MappedFileAt>::mapped_file_at(self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<std::path::PathBuf>
+impl<W: worldports::World<Loader = P>, P: worldports::Loader> worldports::At<'_, W, loader::ObjectAt>
+pub fn worldports::At<'_, W, loader::ObjectAt>::object_at(self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<worldports::LoadedObject>
+impl<W: worldports::World<Loader = P>, P: worldports::Loader> worldports::At<'_, W, loader::ObjectOf>
+pub fn worldports::At<'_, W, loader::ObjectOf>::object_of(self, worldports::Library) -> worldports::LoadedObject
+impl<W: worldports::World<Loader = P>, P: worldports::Loader> worldports::At<'_, W, loader::Open>
+pub unsafe fn worldports::At<'_, W, loader::Open>::open(self, &core::ffi::c_str::CStr, worldports::LoadFlags) -> core::result::Result<worldports::Library, worldports::LoadFailure>
+impl<W: worldports::World<Loader = P>, P: worldports::Loader> worldports::At<'_, W, loader::Symbol>
+pub fn worldports::At<'_, W, loader::Symbol>::symbol(self, worldports::Library, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+impl<W: worldports::World<Loader = P>, P: worldports::Loader> worldports::At<'_, W, loader::SymbolAt>
+pub fn worldports::At<'_, W, loader::SymbolAt>::symbol_at(self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<alloc::ffi::c_str::CString>
+impl<W: worldports::World<Loader = P>, P: worldports::Loader> worldports::At<'_, W, loader::VersionedSymbol>
+pub fn worldports::At<'_, W, loader::VersionedSymbol>::versioned_symbol(self, worldports::Library, &core::ffi::c_str::CStr, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::AddSeals>
+pub fn worldports::At<'_, W, os::AddSeals>::add_seals(self, &impl worldports::AsDescriptor<P>, worldports::Seals) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Capget>
+pub fn worldports::At<'_, W, os::Capget>::capget(self) -> core::io::error::Result<worldports::CapSet>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::CloneVm>
+pub unsafe fn worldports::At<'_, W, os::CloneVm>::clone_vm(self, fn(*mut core::ffi::c_void) -> core::ffi::primitives::c_int, *mut core::ffi::c_void, &<P as worldports::Os>::Mapping, worldports::CloneVm) -> core::io::error::Result<worldports::ClonedPid>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Close>
+pub fn worldports::At<'_, W, os::Close>::close(self, <P as worldports::Os>::Fd) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::DflPortDmaMap>
+pub unsafe fn worldports::At<'_, W, os::DflPortDmaMap>::dfl_port_dma_map(self, &impl worldports::AsDescriptor<P>, &<P as worldports::Os>::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<u64>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::DflPortDmaUnmap>
+pub unsafe fn worldports::At<'_, W, os::DflPortDmaUnmap>::dfl_port_dma_unmap(self, &impl worldports::AsDescriptor<P>, u64) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Dup>
+pub fn worldports::At<'_, W, os::Dup>::dup(self, &impl worldports::AsDescriptor<P>) -> core::io::error::Result<<P as worldports::Os>::Fd>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::DupCloexec>
+pub fn worldports::At<'_, W, os::DupCloexec>::dup_cloexec(self, &impl worldports::AsDescriptor<P>) -> core::io::error::Result<<P as worldports::Os>::Fd>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::EthtoolDrvinfo>
+pub fn worldports::At<'_, W, os::EthtoolDrvinfo>::ethtool_drvinfo(self, &str) -> core::io::error::Result<worldports::DrvInfo>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::FcntlGetfd>
+pub fn worldports::At<'_, W, os::FcntlGetfd>::fcntl_getfd(self, &impl worldports::AsDescriptor<P>) -> core::io::error::Result<i32>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::FcntlGetfl>
+pub fn worldports::At<'_, W, os::FcntlGetfl>::fcntl_getfl(self, &impl worldports::AsDescriptor<P>) -> core::io::error::Result<i32>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::FutexWait>
+pub fn worldports::At<'_, W, os::FutexWait>::futex_wait(self, &core::sync::atomic::AtomicU32, u32, core::option::Option<worldports::Timestamp>) -> worldports::WaitResult
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::FutexWake>
+pub fn worldports::At<'_, W, os::FutexWake>::futex_wake(self, &core::sync::atomic::AtomicU32, u32) -> u32
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::GetMempolicy>
+pub fn worldports::At<'_, W, os::GetMempolicy>::get_mempolicy(self) -> core::io::error::Result<worldports::ThreadMemPolicy>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::GetSeals>
+pub fn worldports::At<'_, W, os::GetSeals>::get_seals(self, &impl worldports::AsDescriptor<P>) -> core::io::error::Result<worldports::Seals>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Geteuid>
+pub fn worldports::At<'_, W, os::Geteuid>::geteuid(self) -> u32
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Getpid>
+pub fn worldports::At<'_, W, os::Getpid>::getpid(self) -> worldports::Pid
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Getppid>
+pub fn worldports::At<'_, W, os::Getppid>::getppid(self) -> worldports::Pid
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Getrandom>
+pub fn worldports::At<'_, W, os::Getrandom>::getrandom(self, &mut [u8], worldports::GetrandomFlags) -> core::io::error::Result<usize>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Getrlimit>
+pub fn worldports::At<'_, W, os::Getrlimit>::getrlimit(self, worldports::RlimitResource) -> core::io::error::Result<worldports::Rlimit>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Gettid>
+pub fn worldports::At<'_, W, os::Gettid>::gettid(self) -> worldports::Pid
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Getuid>
+pub fn worldports::At<'_, W, os::Getuid>::getuid(self) -> u32
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::IommufdIovaRanges>
+pub unsafe fn worldports::At<'_, W, os::IommufdIovaRanges>::iommufd_iova_ranges(self, &impl worldports::AsDescriptor<P>, u32) -> core::io::error::Result<worldports::IovaRanges>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::IommufdMap>
+pub unsafe fn worldports::At<'_, W, os::IommufdMap>::iommufd_map(self, &impl worldports::AsDescriptor<P>, u32, &<P as worldports::Os>::Mapping, core::ops::range::Range<usize>, u64, worldports::IoasMapFlags) -> core::io::error::Result<u64>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::IommufdOption>
+pub unsafe fn worldports::At<'_, W, os::IommufdOption>::iommufd_option(self, &impl worldports::AsDescriptor<P>, worldports::IommuOption, u32, core::option::Option<u64>) -> core::io::error::Result<u64>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::IommufdUnmap>
+pub unsafe fn worldports::At<'_, W, os::IommufdUnmap>::iommufd_unmap(self, &impl worldports::AsDescriptor<P>, u32, u64, u64) -> core::io::error::Result<u64>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::KcmpFile>
+pub fn worldports::At<'_, W, os::KcmpFile>::kcmp_file(self, &impl worldports::AsDescriptor<P>, &impl worldports::AsDescriptor<P>) -> core::io::error::Result<core::cmp::Ordering>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Kill>
+pub fn worldports::At<'_, W, os::Kill>::kill(self, worldports::Pid, worldports::Signal) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Madvise>
+pub fn worldports::At<'_, W, os::Madvise>::madvise(self, &<P as worldports::Os>::Mapping, core::ops::range::Range<usize>, worldports::Advice) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::MadviseCollapse>
+pub fn worldports::At<'_, W, os::MadviseCollapse>::madvise_collapse(self, &<P as worldports::Os>::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::MadviseGuardInstall>
+pub fn worldports::At<'_, W, os::MadviseGuardInstall>::madvise_guard_install(self, &<P as worldports::Os>::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::MadviseHugepage>
+pub fn worldports::At<'_, W, os::MadviseHugepage>::madvise_hugepage(self, &<P as worldports::Os>::Mapping, core::ops::range::Range<usize>, bool) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::MadvisePopulate>
+pub fn worldports::At<'_, W, os::MadvisePopulate>::madvise_populate(self, &<P as worldports::Os>::Mapping, core::ops::range::Range<usize>, bool) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Mbind>
+pub fn worldports::At<'_, W, os::Mbind>::mbind(self, &<P as worldports::Os>::Mapping, core::ops::range::Range<usize>, worldports::MemPolicy, &worldports::NodeMask, worldports::MbindFlags) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::MemfdCreate>
+pub fn worldports::At<'_, W, os::MemfdCreate>::memfd_create(self, &core::ffi::c_str::CStr, worldports::MemfdFlags) -> core::io::error::Result<<P as worldports::Os>::Fd>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::MemfdSecret>
+pub fn worldports::At<'_, W, os::MemfdSecret>::memfd_secret(self) -> core::io::error::Result<<P as worldports::Os>::Fd>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Mincore>
+pub fn worldports::At<'_, W, os::Mincore>::mincore(self, &<P as worldports::Os>::Mapping, core::ops::range::Range<usize>, &mut [u8]) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::MincoreStack>
+pub fn worldports::At<'_, W, os::MincoreStack>::mincore_stack(self, &worldports::ThreadStack, core::ops::range::Range<usize>, &mut [u8]) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Mlock2>
+pub fn worldports::At<'_, W, os::Mlock2>::mlock2(self, &<P as worldports::Os>::Mapping, core::ops::range::Range<usize>, bool) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Mlock>
+pub fn worldports::At<'_, W, os::Mlock>::mlock(self, &<P as worldports::Os>::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::MlockStack>
+pub fn worldports::At<'_, W, os::MlockStack>::mlock_stack(self, &worldports::ThreadStack, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Mlockall>
+pub fn worldports::At<'_, W, os::Mlockall>::mlockall(self, worldports::MlockAllFlags) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::MmapAnon>
+pub fn worldports::At<'_, W, os::MmapAnon>::mmap_anon(self, usize, worldports::Prot, worldports::MapFlags) -> core::io::error::Result<<P as worldports::Os>::Mapping>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::MmapAnonAt>
+pub fn worldports::At<'_, W, os::MmapAnonAt>::mmap_anon_at(self, usize, usize, worldports::Prot, worldports::MapFlags) -> core::io::error::Result<<P as worldports::Os>::Mapping>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::MmapFile>
+pub fn worldports::At<'_, W, os::MmapFile>::mmap_file(self, &impl worldports::AsDescriptor<P>, u64, usize, worldports::Prot, worldports::MapFlags) -> core::io::error::Result<<P as worldports::Os>::Mapping>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::MmapFixed>
+pub fn worldports::At<'_, W, os::MmapFixed>::mmap_fixed(self, <P as worldports::Os>::Mapping, core::ops::range::Range<usize>, &impl worldports::AsDescriptor<P>, u64, worldports::Prot, worldports::MapFlags) -> worldports::GivenBack<<P as worldports::Os>::Mapping, alloc::vec::Vec<<P as worldports::Os>::Mapping>>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::MovePages>
+pub fn worldports::At<'_, W, os::MovePages>::move_pages(self, core::option::Option<worldports::Pid>, &[usize], core::option::Option<&[i32]>, &mut [i32], worldports::MoveFlags) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Mprotect>
+pub fn worldports::At<'_, W, os::Mprotect>::mprotect(self, &<P as worldports::Os>::Mapping, core::ops::range::Range<usize>, worldports::Prot) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Mseal>
+pub fn worldports::At<'_, W, os::Mseal>::mseal(self, &<P as worldports::Os>::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Msync>
+pub fn worldports::At<'_, W, os::Msync>::msync(self, &<P as worldports::Os>::Mapping, core::ops::range::Range<usize>, worldports::MsyncFlags) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Munlock>
+pub fn worldports::At<'_, W, os::Munlock>::munlock(self, &<P as worldports::Os>::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::MunlockStack>
+pub fn worldports::At<'_, W, os::MunlockStack>::munlock_stack(self, &worldports::ThreadStack, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Munlockall>
+pub fn worldports::At<'_, W, os::Munlockall>::munlockall(self) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Munmap>
+pub fn worldports::At<'_, W, os::Munmap>::munmap(self, <P as worldports::Os>::Mapping, core::ops::range::Range<usize>) -> worldports::GivenBack<worldports::Unmapped<<P as worldports::Os>::Mapping>, <P as worldports::Os>::Mapping>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::MunmapAdjacent>
+pub fn worldports::At<'_, W, os::MunmapAdjacent>::munmap_adjacent(self, alloc::vec::Vec<<P as worldports::Os>::Mapping>) -> worldports::GivenBack<(), alloc::vec::Vec<<P as worldports::Os>::Mapping>>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::PagemapScan>
+pub fn worldports::At<'_, W, os::PagemapScan>::pagemap_scan(self, &<P as worldports::Os>::Mapping, core::ops::range::Range<usize>, &worldports::PageScan) -> core::io::error::Result<worldports::PageScanReport>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::PagemapScanAddresses>
+pub fn worldports::At<'_, W, os::PagemapScanAddresses>::pagemap_scan_addresses(self, core::ops::range::Range<usize>, &worldports::PageScan) -> core::io::error::Result<worldports::PageScanReport>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::PidfdOpen>
+pub fn worldports::At<'_, W, os::PidfdOpen>::pidfd_open(self, worldports::Pid) -> core::io::error::Result<<P as worldports::Os>::Fd>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Poll>
+pub fn worldports::At<'_, W, os::Poll>::poll(self, &mut [worldports::PollFd<'_, P>], core::option::Option<worldports::Timestamp>) -> core::io::error::Result<usize>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::PrctlGetMemoryMerge>
+pub fn worldports::At<'_, W, os::PrctlGetMemoryMerge>::prctl_get_memory_merge(self) -> core::io::error::Result<bool>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::PrctlGetThpDisable>
+pub fn worldports::At<'_, W, os::PrctlGetThpDisable>::prctl_get_thp_disable(self) -> core::io::error::Result<bool>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::PrctlSetMemoryMerge>
+pub fn worldports::At<'_, W, os::PrctlSetMemoryMerge>::prctl_set_memory_merge(self, bool) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::PrctlSetThpDisable>
+pub fn worldports::At<'_, W, os::PrctlSetThpDisable>::prctl_set_thp_disable(self, bool) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::ProcessMadvise>
+pub fn worldports::At<'_, W, os::ProcessMadvise>::process_madvise(self, &impl worldports::AsDescriptor<P>, &[(usize, usize)], worldports::ProcessAdvice) -> core::io::error::Result<usize>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::ProcessMadviseDiscard>
+pub unsafe fn worldports::At<'_, W, os::ProcessMadviseDiscard>::process_madvise_discard(self, &impl worldports::AsDescriptor<P>, &[(usize, usize)], worldports::DiscardAdvice) -> core::io::error::Result<usize>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::PthreadGetattrNp>
+pub fn worldports::At<'_, W, os::PthreadGetattrNp>::pthread_getattr_np(self) -> core::io::error::Result<worldports::ThreadStack>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::PthreadSelf>
+pub fn worldports::At<'_, W, os::PthreadSelf>::pthread_self(self) -> worldports::Pthread
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::RecvFds>
+pub fn worldports::At<'_, W, os::RecvFds>::recv_fds(self, &<P as worldports::Os>::UnixSocket, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<<P as worldports::Os>::Fd>)>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::SchedGetaffinity>
+pub fn worldports::At<'_, W, os::SchedGetaffinity>::sched_getaffinity(self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::CpuSet>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::SchedGetcpu>
+pub fn worldports::At<'_, W, os::SchedGetcpu>::sched_getcpu(self) -> core::io::error::Result<u32>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::SchedGetscheduler>
+pub fn worldports::At<'_, W, os::SchedGetscheduler>::sched_getscheduler(self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::SchedPolicy>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::SchedSetaffinity>
+pub fn worldports::At<'_, W, os::SchedSetaffinity>::sched_setaffinity(self, core::option::Option<worldports::Pid>, &worldports::CpuSet) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::SchedSetscheduler>
+pub fn worldports::At<'_, W, os::SchedSetscheduler>::sched_setscheduler(self, core::option::Option<worldports::Pid>, worldports::SchedPolicy, i32) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::SendFds>
+pub fn worldports::At<'_, W, os::SendFds>::send_fds(self, &<P as worldports::Os>::UnixSocket, &[&dyn worldports::AsDescriptor<P>], &[u8]) -> core::io::error::Result<usize>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::SetMempolicy>
+pub fn worldports::At<'_, W, os::SetMempolicy>::set_mempolicy(self, worldports::MemPolicy, worldports::MemPolicyFlags, &worldports::NodeMask) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Setpriority>
+pub fn worldports::At<'_, W, os::Setpriority>::setpriority(self, core::option::Option<worldports::Pid>, i32) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Setrlimit>
+pub fn worldports::At<'_, W, os::Setrlimit>::setrlimit(self, worldports::RlimitResource, worldports::Rlimit) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::SpinUntil>
+pub fn worldports::At<'_, W, os::SpinUntil>::spin_until(self, &[worldports::Watched<'_>], impl core::ops::function::FnMut() -> bool)
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::SpinWait64>
+pub fn worldports::At<'_, W, os::SpinWait64>::spin_wait64(self, &core::sync::atomic::AtomicU64, u64)
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::SpinWait>
+pub fn worldports::At<'_, W, os::SpinWait>::spin_wait(self, &core::sync::atomic::AtomicU32, u32)
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Uname>
+pub fn worldports::At<'_, W, os::Uname>::uname(self) -> core::io::error::Result<worldports::Uname>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::UnixAccept>
+pub fn worldports::At<'_, W, os::UnixAccept>::unix_accept(self, &<P as worldports::Os>::UnixSocket) -> core::io::error::Result<<P as worldports::Os>::UnixSocket>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::UnixBind>
+pub fn worldports::At<'_, W, os::UnixBind>::unix_bind(self, &std::path::Path) -> core::io::error::Result<<P as worldports::Os>::UnixSocket>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::UnixConnect>
+pub fn worldports::At<'_, W, os::UnixConnect>::unix_connect(self, &std::path::Path) -> core::io::error::Result<<P as worldports::Os>::UnixSocket>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::UnixPair>
+pub fn worldports::At<'_, W, os::UnixPair>::unix_pair(self) -> core::io::error::Result<(<P as worldports::Os>::UnixSocket, <P as worldports::Os>::UnixSocket)>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::WaitpidWall>
+pub fn worldports::At<'_, W, os::WaitpidWall>::waitpid_wall(self, worldports::ClonedPid) -> core::io::error::Result<worldports::ClonedExit>
+impl<W: worldports::World<Shm = P>, P: worldports::Shm> worldports::At<'_, W, shm::Create>
+pub fn worldports::At<'_, W, shm::Create>::create(self, &str, usize, worldports::PageSize) -> core::io::error::Result<<P as worldports::Shm>::Region>
+impl<W: worldports::World<Shm = P>, P: worldports::Shm> worldports::At<'_, W, shm::Open>
+pub fn worldports::At<'_, W, shm::Open>::open(self, &str) -> core::io::error::Result<<P as worldports::Shm>::Region>
+impl<W: worldports::World<Shm = P>, P: worldports::Shm> worldports::At<'_, W, shm::Unlink>
+pub fn worldports::At<'_, W, shm::Unlink>::unlink(self, &str) -> core::io::error::Result<()>
+impl<W: worldports::World> worldports::At<'_, W, worldports::Point>
+pub fn worldports::At<'_, W, worldports::Point>::reach(self)
+pub struct worldports::CapSet(_)
+impl worldports::CapSet
+pub const fn worldports::CapSet::bits(self) -> u64
+pub const fn worldports::CapSet::from_bits(u64) -> Self
+pub const fn worldports::CapSet::has(self, worldports::Cap) -> bool
+impl core::clone::Clone for worldports::CapSet
+pub fn worldports::CapSet::clone(&self) -> Self
+impl core::cmp::Eq for worldports::CapSet
+impl core::cmp::PartialEq for worldports::CapSet
+pub fn worldports::CapSet::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::CapSet
+pub fn worldports::CapSet::default() -> Self
+impl core::fmt::Debug for worldports::CapSet
+pub fn worldports::CapSet::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::CapSet
+pub fn worldports::CapSet::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::CapSet
+impl core::marker::StructuralPartialEq for worldports::CapSet
+pub struct worldports::ChildSafe<T, G: worldports::ForkGuard>
+impl<T, G: worldports::ForkGuard> worldports::ChildSafe<T, G>
+pub fn worldports::ChildSafe<T, G>::get(&self) -> core::result::Result<&T, worldports::Forked>
+pub fn worldports::ChildSafe<T, G>::get_mut(&mut self) -> core::result::Result<&mut T, worldports::Forked>
+pub fn worldports::ChildSafe<T, G>::into_inner(self) -> core::result::Result<T, worldports::Forked>
+pub fn worldports::ChildSafe<T, G>::is_forked(&self) -> bool
+pub const fn worldports::ChildSafe<T, G>::new(G, T) -> Self
+impl<T, G: worldports::ForkGuard> core::ops::deref::Deref for worldports::ChildSafe<T, G>
+pub type worldports::ChildSafe<T, G>::Target = T
+pub fn worldports::ChildSafe<T, G>::deref(&self) -> &T
+impl<T, G: worldports::ForkGuard> core::ops::drop::Drop for worldports::ChildSafe<T, G>
+pub fn worldports::ChildSafe<T, G>::drop(&mut self)
+impl<T: core::fmt::Debug, G: worldports::ForkGuard> core::fmt::Debug for worldports::ChildSafe<T, G>
+pub fn worldports::ChildSafe<T, G>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct worldports::ClockJoin<T>
 impl<T> worldports::ClockJoin<T>
 pub fn worldports::ClockJoin<T>::join(self) -> T
 pub const fn worldports::ClockJoin<T>::new(std::thread::join_handle::JoinHandle<T>) -> Self
+pub fn worldports::ClockJoin<T>::with_join(impl core::ops::function::FnOnce() -> std::thread::Result<T> + core::marker::Send + 'static) -> Self
 impl<T> core::fmt::Debug for worldports::ClockJoin<T>
 pub fn worldports::ClockJoin<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[repr(transparent)] pub struct worldports::CloneVm(_)
+impl worldports::CloneVm
+pub const worldports::CloneVm::ALLOWED: u64
+pub const fn worldports::CloneVm::with_exit_signal(self, worldports::Signal) -> Self
+impl worldports::CloneVm
+pub const worldports::CloneVm::FILES: Self
+pub const worldports::CloneVm::FS: Self
+pub const worldports::CloneVm::VFORK: Self
+pub const fn worldports::CloneVm::bits(self) -> u64
+pub const fn worldports::CloneVm::contains(self, Self) -> bool
+pub const fn worldports::CloneVm::empty() -> Self
+pub const fn worldports::CloneVm::from_bits_retain(u64) -> Self
+pub const fn worldports::CloneVm::union(self, Self) -> Self
+impl core::clone::Clone for worldports::CloneVm
+pub fn worldports::CloneVm::clone(&self) -> Self
+impl core::cmp::Eq for worldports::CloneVm
+impl core::cmp::PartialEq for worldports::CloneVm
+pub fn worldports::CloneVm::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::CloneVm
+pub fn worldports::CloneVm::default() -> Self
+impl core::fmt::Debug for worldports::CloneVm
+pub fn worldports::CloneVm::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::CloneVm
+pub fn worldports::CloneVm::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::CloneVm
+impl core::marker::StructuralPartialEq for worldports::CloneVm
+impl core::ops::bit::BitOr for worldports::CloneVm
+pub type worldports::CloneVm::Output = worldports::CloneVm
+pub fn worldports::CloneVm::bitor(self, Self) -> Self
+pub struct worldports::ClonedPid(_)
+impl worldports::ClonedPid
+pub const fn worldports::ClonedPid::new(core::num::nonzero::NonZeroI32) -> Self
+pub const fn worldports::ClonedPid::raw(&self) -> i32
+impl core::cmp::Eq for worldports::ClonedPid
+impl core::cmp::PartialEq for worldports::ClonedPid
+pub fn worldports::ClonedPid::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::ClonedPid
+pub fn worldports::ClonedPid::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::ClonedPid
+pub fn worldports::ClonedPid::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for worldports::ClonedPid
+pub struct worldports::CpuSet(_)
+impl worldports::CpuSet
+pub fn worldports::CpuSet::contains(&self, u32) -> bool
+pub fn worldports::CpuSet::cpus(&self) -> alloc::vec::Vec<u32>
+pub fn worldports::CpuSet::insert(&mut self, u32)
+pub fn worldports::CpuSet::is_empty(&self) -> bool
+pub fn worldports::CpuSet::of(impl core::iter::traits::collect::IntoIterator<Item = u32>) -> Self
+impl core::clone::Clone for worldports::CpuSet
+pub fn worldports::CpuSet::clone(&self) -> Self
+impl core::cmp::Eq for worldports::CpuSet
+impl core::cmp::PartialEq for worldports::CpuSet
+pub fn worldports::CpuSet::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::CpuSet
+pub fn worldports::CpuSet::default() -> Self
+impl core::fmt::Debug for worldports::CpuSet
+pub fn worldports::CpuSet::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::CpuSet
+pub fn worldports::CpuSet::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for worldports::CpuSet
 #[non_exhaustive] pub struct worldports::DirEntry
 pub worldports::DirEntry::kind: worldports::FileKind
 pub worldports::DirEntry::name: std::ffi::os_str::OsString
@@ -124,6 +990,71 @@ pub fn worldports::DirEntry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::
 impl core::hash::Hash for worldports::DirEntry
 pub fn worldports::DirEntry::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::StructuralPartialEq for worldports::DirEntry
+pub struct worldports::DrvInfo
+pub worldports::DrvInfo::bus_info: alloc::string::String
+pub worldports::DrvInfo::driver: alloc::string::String
+pub worldports::DrvInfo::fw_version: alloc::string::String
+pub worldports::DrvInfo::version: alloc::string::String
+impl core::clone::Clone for worldports::DrvInfo
+pub fn worldports::DrvInfo::clone(&self) -> Self
+impl core::cmp::Eq for worldports::DrvInfo
+impl core::cmp::PartialEq for worldports::DrvInfo
+pub fn worldports::DrvInfo::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::DrvInfo
+pub fn worldports::DrvInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for worldports::DrvInfo
+#[repr(transparent)] pub struct worldports::FallocateFlags(_)
+impl worldports::FallocateFlags
+pub const worldports::FallocateFlags::KEEP_SIZE: Self
+pub const worldports::FallocateFlags::PUNCH_HOLE: Self
+pub const worldports::FallocateFlags::ZERO_RANGE: Self
+pub const fn worldports::FallocateFlags::bits(self) -> i32
+pub const fn worldports::FallocateFlags::contains(self, Self) -> bool
+pub const fn worldports::FallocateFlags::empty() -> Self
+pub const fn worldports::FallocateFlags::from_bits_retain(i32) -> Self
+pub const fn worldports::FallocateFlags::union(self, Self) -> Self
+impl core::clone::Clone for worldports::FallocateFlags
+pub fn worldports::FallocateFlags::clone(&self) -> Self
+impl core::cmp::Eq for worldports::FallocateFlags
+impl core::cmp::PartialEq for worldports::FallocateFlags
+pub fn worldports::FallocateFlags::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::FallocateFlags
+pub fn worldports::FallocateFlags::default() -> Self
+impl core::fmt::Debug for worldports::FallocateFlags
+pub fn worldports::FallocateFlags::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::FallocateFlags
+pub fn worldports::FallocateFlags::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::FallocateFlags
+impl core::marker::StructuralPartialEq for worldports::FallocateFlags
+impl core::ops::bit::BitOr for worldports::FallocateFlags
+pub type worldports::FallocateFlags::Output = worldports::FallocateFlags
+pub fn worldports::FallocateFlags::bitor(self, Self) -> Self
+#[non_exhaustive] pub struct worldports::FdsTruncated<F: core::fmt::Debug>
+pub worldports::FdsTruncated::bytes: usize
+pub worldports::FdsTruncated::fds: alloc::vec::Vec<F>
+impl<F: core::fmt::Debug + core::marker::Send + core::marker::Sync + 'static> worldports::FdsTruncated<F>
+pub fn worldports::FdsTruncated<F>::rewrap<G: core::fmt::Debug + core::marker::Send + core::marker::Sync + 'static>(core::io::error::Error, impl core::ops::function::FnMut(F) -> G) -> core::io::error::Error
+impl<F: core::fmt::Debug> worldports::FdsTruncated<F>
+pub fn worldports::FdsTruncated<F>::map<G: core::fmt::Debug>(self, impl core::ops::function::FnMut(F) -> G) -> worldports::FdsTruncated<G>
+pub const fn worldports::FdsTruncated<F>::new(usize, alloc::vec::Vec<F>) -> Self
+impl<F: core::fmt::Debug + core::fmt::Debug> core::fmt::Debug for worldports::FdsTruncated<F>
+pub fn worldports::FdsTruncated<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F: core::fmt::Debug> core::error::Error for worldports::FdsTruncated<F> where Self: core::fmt::Debug + core::fmt::Display
+impl<F: core::fmt::Debug> core::fmt::Display for worldports::FdsTruncated<F>
+pub fn worldports::FdsTruncated<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct worldports::FileHandle
+impl worldports::FileHandle
+pub fn worldports::FileHandle::as_bytes(&self) -> &[u8]
+pub const fn worldports::FileHandle::handle_type(&self) -> i32
+pub const fn worldports::FileHandle::new(i32, alloc::vec::Vec<u8>) -> Self
+impl core::clone::Clone for worldports::FileHandle
+pub fn worldports::FileHandle::clone(&self) -> Self
+impl core::cmp::Eq for worldports::FileHandle
+impl core::cmp::PartialEq for worldports::FileHandle
+pub fn worldports::FileHandle::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::FileHandle
+pub fn worldports::FileHandle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for worldports::FileHandle
 #[non_exhaustive] pub struct worldports::FileId
 pub worldports::FileId::dev: u64
 pub worldports::FileId::ino: u64
@@ -144,30 +1075,123 @@ impl core::hash::Hash for worldports::FileId
 pub fn worldports::FileId::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::FileId
 impl core::marker::StructuralPartialEq for worldports::FileId
-pub struct worldports::Host<C: worldports::ProcessClock>
-impl worldports::Host
-pub fn worldports::Host::checked() -> core::result::Result<Self, worldports::KernelTooOld>
-pub const fn worldports::Host::new() -> Self
-impl<C: worldports::ProcessClock> core::clone::Clone for worldports::Host<C>
-pub fn worldports::Host<C>::clone(&self) -> Self
-impl<C: worldports::ProcessClock> core::cmp::Eq for worldports::Host<C>
-impl<C: worldports::ProcessClock> core::cmp::PartialEq for worldports::Host<C>
-pub fn worldports::Host<C>::eq(&self, &Self) -> bool
-impl<C: worldports::ProcessClock> core::default::Default for worldports::Host<C>
-pub fn worldports::Host<C>::default() -> Self
-impl<C: worldports::ProcessClock> core::fmt::Debug for worldports::Host<C>
-pub fn worldports::Host<C>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<C: worldports::ProcessClock> core::hash::Hash for worldports::Host<C>
-pub fn worldports::Host<C>::hash<H: core::hash::Hasher>(&self, &mut H)
-impl<C: worldports::ProcessClock> core::marker::Copy for worldports::Host<C>
-impl<C: worldports::ProcessClock> worldports::World for worldports::Host<C>
-pub type worldports::Host<C>::Clock = C
-pub type worldports::Host<C>::Env = worldports::StdEnv
-pub type worldports::Host<C>::Fs = worldports::StdFs
-pub fn worldports::Host<C>::check_kernel(&self) -> core::result::Result<(), worldports::KernelTooOld>
-pub fn worldports::Host<C>::clock(&self) -> C
-pub fn worldports::Host<C>::env(&self) -> &worldports::StdEnv
-pub fn worldports::Host<C>::fs(&self) -> &worldports::StdFs
+#[repr(transparent)] pub struct worldports::FlockOp(_)
+impl worldports::FlockOp
+pub const worldports::FlockOp::EXCLUSIVE: Self
+pub const worldports::FlockOp::NONBLOCK: Self
+pub const worldports::FlockOp::SHARED: Self
+pub const worldports::FlockOp::UNLOCK: Self
+pub const fn worldports::FlockOp::bits(self) -> i32
+pub const fn worldports::FlockOp::contains(self, Self) -> bool
+pub const fn worldports::FlockOp::empty() -> Self
+pub const fn worldports::FlockOp::from_bits_retain(i32) -> Self
+pub const fn worldports::FlockOp::union(self, Self) -> Self
+impl core::clone::Clone for worldports::FlockOp
+pub fn worldports::FlockOp::clone(&self) -> Self
+impl core::cmp::Eq for worldports::FlockOp
+impl core::cmp::PartialEq for worldports::FlockOp
+pub fn worldports::FlockOp::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::FlockOp
+pub fn worldports::FlockOp::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::FlockOp
+pub fn worldports::FlockOp::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::FlockOp
+impl core::marker::StructuralPartialEq for worldports::FlockOp
+impl core::ops::bit::BitOr for worldports::FlockOp
+pub type worldports::FlockOp::Output = worldports::FlockOp
+pub fn worldports::FlockOp::bitor(self, Self) -> Self
+pub struct worldports::Forked
+impl core::clone::Clone for worldports::Forked
+pub fn worldports::Forked::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Forked
+impl core::cmp::PartialEq for worldports::Forked
+pub fn worldports::Forked::eq(&self, &Self) -> bool
+impl core::error::Error for worldports::Forked
+impl core::fmt::Debug for worldports::Forked
+pub fn worldports::Forked::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for worldports::Forked
+pub fn worldports::Forked::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::Forked
+pub fn worldports::Forked::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::Forked
+impl core::marker::StructuralPartialEq for worldports::Forked
+#[repr(transparent)] pub struct worldports::GetrandomFlags(_)
+impl worldports::GetrandomFlags
+pub const worldports::GetrandomFlags::NONBLOCK: Self
+pub const worldports::GetrandomFlags::RANDOM: Self
+pub const fn worldports::GetrandomFlags::bits(self) -> u32
+pub const fn worldports::GetrandomFlags::contains(self, Self) -> bool
+pub const fn worldports::GetrandomFlags::empty() -> Self
+pub const fn worldports::GetrandomFlags::from_bits_retain(u32) -> Self
+pub const fn worldports::GetrandomFlags::union(self, Self) -> Self
+impl core::clone::Clone for worldports::GetrandomFlags
+pub fn worldports::GetrandomFlags::clone(&self) -> Self
+impl core::cmp::Eq for worldports::GetrandomFlags
+impl core::cmp::PartialEq for worldports::GetrandomFlags
+pub fn worldports::GetrandomFlags::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::GetrandomFlags
+pub fn worldports::GetrandomFlags::default() -> Self
+impl core::fmt::Debug for worldports::GetrandomFlags
+pub fn worldports::GetrandomFlags::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::GetrandomFlags
+pub fn worldports::GetrandomFlags::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::GetrandomFlags
+impl core::marker::StructuralPartialEq for worldports::GetrandomFlags
+impl core::ops::bit::BitOr for worldports::GetrandomFlags
+pub type worldports::GetrandomFlags::Output = worldports::GetrandomFlags
+pub fn worldports::GetrandomFlags::bitor(self, Self) -> Self
+#[repr(transparent)] pub struct worldports::IoasMapFlags(_)
+impl worldports::IoasMapFlags
+pub const worldports::IoasMapFlags::FIXED_IOVA: Self
+pub const worldports::IoasMapFlags::READABLE: Self
+pub const worldports::IoasMapFlags::WRITEABLE: Self
+pub const fn worldports::IoasMapFlags::bits(self) -> u32
+pub const fn worldports::IoasMapFlags::contains(self, Self) -> bool
+pub const fn worldports::IoasMapFlags::empty() -> Self
+pub const fn worldports::IoasMapFlags::from_bits_retain(u32) -> Self
+pub const fn worldports::IoasMapFlags::union(self, Self) -> Self
+impl core::clone::Clone for worldports::IoasMapFlags
+pub fn worldports::IoasMapFlags::clone(&self) -> Self
+impl core::cmp::Eq for worldports::IoasMapFlags
+impl core::cmp::PartialEq for worldports::IoasMapFlags
+pub fn worldports::IoasMapFlags::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::IoasMapFlags
+pub fn worldports::IoasMapFlags::default() -> Self
+impl core::fmt::Debug for worldports::IoasMapFlags
+pub fn worldports::IoasMapFlags::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::IoasMapFlags
+pub fn worldports::IoasMapFlags::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::IoasMapFlags
+impl core::marker::StructuralPartialEq for worldports::IoasMapFlags
+impl core::ops::bit::BitOr for worldports::IoasMapFlags
+pub type worldports::IoasMapFlags::Output = worldports::IoasMapFlags
+pub fn worldports::IoasMapFlags::bitor(self, Self) -> Self
+pub struct worldports::IovaRanges
+pub worldports::IovaRanges::alignment: u64
+pub worldports::IovaRanges::ranges: alloc::vec::Vec<core::ops::range::RangeInclusive<u64>>
+impl core::clone::Clone for worldports::IovaRanges
+pub fn worldports::IovaRanges::clone(&self) -> Self
+impl core::cmp::Eq for worldports::IovaRanges
+impl core::cmp::PartialEq for worldports::IovaRanges
+pub fn worldports::IovaRanges::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::IovaRanges
+pub fn worldports::IovaRanges::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for worldports::IovaRanges
+pub struct worldports::Issuer(_)
+impl worldports::Issuer
+pub fn worldports::Issuer::fresh() -> Self
+pub const fn worldports::Issuer::get(self) -> u64
+impl core::clone::Clone for worldports::Issuer
+pub fn worldports::Issuer::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Issuer
+impl core::cmp::PartialEq for worldports::Issuer
+pub fn worldports::Issuer::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::Issuer
+pub fn worldports::Issuer::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::Issuer
+pub fn worldports::Issuer::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::Issuer
+impl core::marker::StructuralPartialEq for worldports::Issuer
 pub struct worldports::KernelTooOld
 impl worldports::KernelTooOld
 pub fn worldports::KernelTooOld::found(&self) -> &str
@@ -191,7 +1215,6 @@ pub const fn worldports::KernelVersion::major(self) -> u32
 pub const fn worldports::KernelVersion::minor(self) -> u32
 pub const fn worldports::KernelVersion::new(u32, u32) -> Self
 pub fn worldports::KernelVersion::of_release(&str) -> core::option::Option<Self>
-pub fn worldports::KernelVersion::running() -> core::result::Result<Self, worldports::KernelTooOld>
 impl core::clone::Clone for worldports::KernelVersion
 pub fn worldports::KernelVersion::clone(&self) -> Self
 impl core::cmp::Eq for worldports::KernelVersion
@@ -209,22 +1232,182 @@ impl core::hash::Hash for worldports::KernelVersion
 pub fn worldports::KernelVersion::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::KernelVersion
 impl core::marker::StructuralPartialEq for worldports::KernelVersion
-pub struct worldports::ManualClock(_)
-impl worldports::ManualClock
-pub fn worldports::ManualClock::advance(&self, core::time::Duration)
-pub fn worldports::ManualClock::advance_to(&self, worldports::Timestamp)
-pub fn worldports::ManualClock::at(&str) -> Self
-pub fn worldports::ManualClock::starting(worldports::Timestamp) -> Self
-impl core::clone::Clone for worldports::ManualClock
-pub fn worldports::ManualClock::clone(&self) -> Self
-impl core::fmt::Debug for worldports::ManualClock
-pub fn worldports::ManualClock::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl worldports::Clock for worldports::ManualClock
-pub fn worldports::ManualClock::block_until(&self, worldports::Timestamp)
-pub fn worldports::ManualClock::now(&self) -> worldports::Timestamp
-pub fn worldports::ManualClock::sleep_until(&self, worldports::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<>
-impl worldports::Spawn for worldports::ManualClock
-pub fn worldports::ManualClock::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
+pub struct worldports::Library
+impl worldports::Library
+pub const fn worldports::Library::issuer(self) -> worldports::Issuer
+pub const fn worldports::Library::new(usize, worldports::Issuer) -> Self
+pub const fn worldports::Library::raw(self) -> usize
+impl core::clone::Clone for worldports::Library
+pub fn worldports::Library::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Library
+impl core::cmp::PartialEq for worldports::Library
+pub fn worldports::Library::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::Library
+pub fn worldports::Library::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::Library
+pub fn worldports::Library::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::Library
+impl core::marker::StructuralPartialEq for worldports::Library
+#[repr(transparent)] pub struct worldports::LoadFlags(_)
+impl worldports::LoadFlags
+pub const worldports::LoadFlags::DEEPBIND: Self
+pub const worldports::LoadFlags::GLOBAL: Self
+pub const worldports::LoadFlags::LAZY: Self
+pub const worldports::LoadFlags::LOCAL: Self
+pub const worldports::LoadFlags::NODELETE: Self
+pub const worldports::LoadFlags::NOW: Self
+pub const fn worldports::LoadFlags::bits(self) -> i32
+pub const fn worldports::LoadFlags::contains(self, Self) -> bool
+pub const fn worldports::LoadFlags::empty() -> Self
+pub const fn worldports::LoadFlags::from_bits_retain(i32) -> Self
+pub const fn worldports::LoadFlags::union(self, Self) -> Self
+impl worldports::LoadFlags
+pub const fn worldports::LoadFlags::standard() -> Self
+impl core::clone::Clone for worldports::LoadFlags
+pub fn worldports::LoadFlags::clone(&self) -> Self
+impl core::cmp::Eq for worldports::LoadFlags
+impl core::cmp::PartialEq for worldports::LoadFlags
+pub fn worldports::LoadFlags::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::LoadFlags
+pub fn worldports::LoadFlags::default() -> Self
+impl core::fmt::Debug for worldports::LoadFlags
+pub fn worldports::LoadFlags::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::LoadFlags
+pub fn worldports::LoadFlags::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::LoadFlags
+impl core::marker::StructuralPartialEq for worldports::LoadFlags
+impl core::ops::bit::BitOr for worldports::LoadFlags
+pub type worldports::LoadFlags::Output = worldports::LoadFlags
+pub fn worldports::LoadFlags::bitor(self, Self) -> Self
+pub struct worldports::LoadedObject
+impl worldports::LoadedObject
+pub const fn worldports::LoadedObject::issuer(self) -> worldports::Issuer
+pub const fn worldports::LoadedObject::name(self) -> core::option::Option<&'static core::ffi::c_str::CStr>
+pub const fn worldports::LoadedObject::new(usize, worldports::Issuer, core::option::Option<&'static core::ffi::c_str::CStr>) -> Self
+pub const fn worldports::LoadedObject::raw(self) -> usize
+impl core::clone::Clone for worldports::LoadedObject
+pub fn worldports::LoadedObject::clone(&self) -> Self
+impl core::cmp::Eq for worldports::LoadedObject
+impl core::cmp::PartialEq for worldports::LoadedObject
+pub fn worldports::LoadedObject::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::LoadedObject
+pub fn worldports::LoadedObject::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::LoadedObject
+pub fn worldports::LoadedObject::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::LoadedObject
+impl core::marker::StructuralPartialEq for worldports::LoadedObject
+#[repr(transparent)] pub struct worldports::MapFlags(_)
+impl worldports::MapFlags
+pub const worldports::MapFlags::HUGETLB: Self
+pub const worldports::MapFlags::NORESERVE: Self
+pub const worldports::MapFlags::POPULATE: Self
+pub const worldports::MapFlags::PRIVATE: Self
+pub const worldports::MapFlags::SHARED: Self
+pub const worldports::MapFlags::STACK: Self
+pub const fn worldports::MapFlags::bits(self) -> i32
+pub const fn worldports::MapFlags::contains(self, Self) -> bool
+pub const fn worldports::MapFlags::empty() -> Self
+pub const fn worldports::MapFlags::from_bits_retain(i32) -> Self
+pub const fn worldports::MapFlags::union(self, Self) -> Self
+impl worldports::MapFlags
+pub const fn worldports::MapFlags::huge_page(self, usize) -> core::option::Option<usize>
+pub const fn worldports::MapFlags::huge_shift(self, u32) -> Self
+impl core::clone::Clone for worldports::MapFlags
+pub fn worldports::MapFlags::clone(&self) -> Self
+impl core::cmp::Eq for worldports::MapFlags
+impl core::cmp::PartialEq for worldports::MapFlags
+pub fn worldports::MapFlags::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::MapFlags
+pub fn worldports::MapFlags::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::MapFlags
+pub fn worldports::MapFlags::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::MapFlags
+impl core::marker::StructuralPartialEq for worldports::MapFlags
+impl core::ops::bit::BitOr for worldports::MapFlags
+pub type worldports::MapFlags::Output = worldports::MapFlags
+pub fn worldports::MapFlags::bitor(self, Self) -> Self
+#[repr(transparent)] pub struct worldports::MbindFlags(_)
+impl worldports::MbindFlags
+pub const worldports::MbindFlags::MOVE: Self
+pub const worldports::MbindFlags::MOVE_ALL: Self
+pub const worldports::MbindFlags::STRICT: Self
+pub const fn worldports::MbindFlags::bits(self) -> u32
+pub const fn worldports::MbindFlags::contains(self, Self) -> bool
+pub const fn worldports::MbindFlags::empty() -> Self
+pub const fn worldports::MbindFlags::from_bits_retain(u32) -> Self
+pub const fn worldports::MbindFlags::union(self, Self) -> Self
+impl core::clone::Clone for worldports::MbindFlags
+pub fn worldports::MbindFlags::clone(&self) -> Self
+impl core::cmp::Eq for worldports::MbindFlags
+impl core::cmp::PartialEq for worldports::MbindFlags
+pub fn worldports::MbindFlags::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::MbindFlags
+pub fn worldports::MbindFlags::default() -> Self
+impl core::fmt::Debug for worldports::MbindFlags
+pub fn worldports::MbindFlags::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::MbindFlags
+pub fn worldports::MbindFlags::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::MbindFlags
+impl core::marker::StructuralPartialEq for worldports::MbindFlags
+impl core::ops::bit::BitOr for worldports::MbindFlags
+pub type worldports::MbindFlags::Output = worldports::MbindFlags
+pub fn worldports::MbindFlags::bitor(self, Self) -> Self
+#[repr(transparent)] pub struct worldports::MemPolicyFlags(_)
+impl worldports::MemPolicyFlags
+pub const worldports::MemPolicyFlags::NUMA_BALANCING: Self
+pub const worldports::MemPolicyFlags::RELATIVE_NODES: Self
+pub const worldports::MemPolicyFlags::STATIC_NODES: Self
+pub const fn worldports::MemPolicyFlags::bits(self) -> i32
+pub const fn worldports::MemPolicyFlags::contains(self, Self) -> bool
+pub const fn worldports::MemPolicyFlags::empty() -> Self
+pub const fn worldports::MemPolicyFlags::from_bits_retain(i32) -> Self
+pub const fn worldports::MemPolicyFlags::union(self, Self) -> Self
+impl core::clone::Clone for worldports::MemPolicyFlags
+pub fn worldports::MemPolicyFlags::clone(&self) -> Self
+impl core::cmp::Eq for worldports::MemPolicyFlags
+impl core::cmp::PartialEq for worldports::MemPolicyFlags
+pub fn worldports::MemPolicyFlags::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::MemPolicyFlags
+pub fn worldports::MemPolicyFlags::default() -> Self
+impl core::fmt::Debug for worldports::MemPolicyFlags
+pub fn worldports::MemPolicyFlags::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::MemPolicyFlags
+pub fn worldports::MemPolicyFlags::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::MemPolicyFlags
+impl core::marker::StructuralPartialEq for worldports::MemPolicyFlags
+impl core::ops::bit::BitOr for worldports::MemPolicyFlags
+pub type worldports::MemPolicyFlags::Output = worldports::MemPolicyFlags
+pub fn worldports::MemPolicyFlags::bitor(self, Self) -> Self
+#[repr(transparent)] pub struct worldports::MemfdFlags(_)
+impl worldports::MemfdFlags
+pub const worldports::MemfdFlags::ALLOW_SEALING: Self
+pub const worldports::MemfdFlags::CLOEXEC: Self
+pub const worldports::MemfdFlags::HUGETLB: Self
+pub const worldports::MemfdFlags::NOEXEC_SEAL: Self
+pub const fn worldports::MemfdFlags::bits(self) -> u32
+pub const fn worldports::MemfdFlags::contains(self, Self) -> bool
+pub const fn worldports::MemfdFlags::empty() -> Self
+pub const fn worldports::MemfdFlags::from_bits_retain(u32) -> Self
+pub const fn worldports::MemfdFlags::union(self, Self) -> Self
+impl worldports::MemfdFlags
+pub const fn worldports::MemfdFlags::huge_page(self, usize) -> core::option::Option<usize>
+pub const fn worldports::MemfdFlags::huge_shift(self, u32) -> Self
+impl core::clone::Clone for worldports::MemfdFlags
+pub fn worldports::MemfdFlags::clone(&self) -> Self
+impl core::cmp::Eq for worldports::MemfdFlags
+impl core::cmp::PartialEq for worldports::MemfdFlags
+pub fn worldports::MemfdFlags::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::MemfdFlags
+pub fn worldports::MemfdFlags::default() -> Self
+impl core::fmt::Debug for worldports::MemfdFlags
+pub fn worldports::MemfdFlags::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::MemfdFlags
+pub fn worldports::MemfdFlags::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::MemfdFlags
+impl core::marker::StructuralPartialEq for worldports::MemfdFlags
+impl core::ops::bit::BitOr for worldports::MemfdFlags
+pub type worldports::MemfdFlags::Output = worldports::MemfdFlags
+pub fn worldports::MemfdFlags::bitor(self, Self) -> Self
 #[non_exhaustive] pub struct worldports::Metadata
 pub worldports::Metadata::id: worldports::FileId
 pub worldports::Metadata::kind: worldports::FileKind
@@ -244,89 +1427,545 @@ impl core::hash::Hash for worldports::Metadata
 pub fn worldports::Metadata::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::Metadata
 impl core::marker::StructuralPartialEq for worldports::Metadata
-pub struct worldports::Parts<C: worldports::Clock + worldports::Spawn, F: worldports::Fs, E: worldports::Env>
-pub worldports::Parts::clock: C
-pub worldports::Parts::env: E
-pub worldports::Parts::fs: F
-impl worldports::Parts
-pub const fn worldports::Parts::host() -> Self
-impl<C, F, E> worldports::World for worldports::Parts<C, F, E> where C: worldports::Clock + worldports::Spawn, F: worldports::Fs + 'static, E: worldports::Env + 'static
-pub type worldports::Parts<C, F, E>::Clock = C
-pub type worldports::Parts<C, F, E>::Env = E
-pub type worldports::Parts<C, F, E>::Fs = F
-pub fn worldports::Parts<C, F, E>::check_kernel(&self) -> core::result::Result<(), worldports::KernelTooOld>
-pub fn worldports::Parts<C, F, E>::clock(&self) -> C
-pub fn worldports::Parts<C, F, E>::env(&self) -> &E
-pub fn worldports::Parts<C, F, E>::fs(&self) -> &F
-impl<C: core::clone::Clone + worldports::Clock + worldports::Spawn, F: core::clone::Clone + worldports::Fs, E: core::clone::Clone + worldports::Env> core::clone::Clone for worldports::Parts<C, F, E>
-pub fn worldports::Parts<C, F, E>::clone(&self) -> Self
-impl<C: core::fmt::Debug + worldports::Clock + worldports::Spawn, F: core::fmt::Debug + worldports::Fs, E: core::fmt::Debug + worldports::Env> core::fmt::Debug for worldports::Parts<C, F, E>
-pub fn worldports::Parts<C, F, E>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<C: core::marker::Copy + worldports::Clock + worldports::Spawn, F: core::marker::Copy + worldports::Fs, E: core::marker::Copy + worldports::Env> core::marker::Copy for worldports::Parts<C, F, E>
-pub struct worldports::StdEnv
-impl core::clone::Clone for worldports::StdEnv
-pub fn worldports::StdEnv::clone(&self) -> Self
-impl core::cmp::Eq for worldports::StdEnv
-impl core::cmp::PartialEq for worldports::StdEnv
-pub fn worldports::StdEnv::eq(&self, &Self) -> bool
-impl core::default::Default for worldports::StdEnv
-pub fn worldports::StdEnv::default() -> Self
-impl core::fmt::Debug for worldports::StdEnv
-pub fn worldports::StdEnv::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::hash::Hash for worldports::StdEnv
-pub fn worldports::StdEnv::hash<__H: core::hash::Hasher>(&self, &mut __H)
-impl core::marker::Copy for worldports::StdEnv
-impl core::marker::StructuralPartialEq for worldports::StdEnv
-impl worldports::Env for worldports::StdEnv
-pub fn worldports::StdEnv::temp_dir(&self) -> std::path::PathBuf
-pub fn worldports::StdEnv::var(&self, &str) -> core::option::Option<alloc::string::String>
-pub fn worldports::StdEnv::var_os(&self, &str) -> core::option::Option<std::ffi::os_str::OsString>
-pub fn worldports::StdEnv::vars(&self) -> alloc::vec::Vec<(std::ffi::os_str::OsString, std::ffi::os_str::OsString)>
-pub struct worldports::StdFs
-impl core::clone::Clone for worldports::StdFs
-pub fn worldports::StdFs::clone(&self) -> Self
-impl core::cmp::Eq for worldports::StdFs
-impl core::cmp::PartialEq for worldports::StdFs
-pub fn worldports::StdFs::eq(&self, &Self) -> bool
-impl core::default::Default for worldports::StdFs
-pub fn worldports::StdFs::default() -> Self
-impl core::fmt::Debug for worldports::StdFs
-pub fn worldports::StdFs::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::hash::Hash for worldports::StdFs
-pub fn worldports::StdFs::hash<__H: core::hash::Hasher>(&self, &mut __H)
-impl core::marker::Copy for worldports::StdFs
-impl core::marker::StructuralPartialEq for worldports::StdFs
-impl worldports::Fs for worldports::StdFs
-pub fn worldports::StdFs::create_dir_all(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
-pub fn worldports::StdFs::metadata(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::Metadata>
-pub fn worldports::StdFs::read(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<u8>>
-pub fn worldports::StdFs::read_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<worldports::DirEntry>>
-pub fn worldports::StdFs::read_to_string(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::string::String>
-pub fn worldports::StdFs::remove_file(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
-pub fn worldports::StdFs::rename(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
-pub fn worldports::StdFs::write(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<[u8]>) -> core::io::error::Result<()>
-pub struct worldports::SystemClock
-impl core::clone::Clone for worldports::SystemClock
-pub fn worldports::SystemClock::clone(&self) -> Self
-impl core::cmp::Eq for worldports::SystemClock
-impl core::cmp::PartialEq for worldports::SystemClock
-pub fn worldports::SystemClock::eq(&self, &Self) -> bool
-impl core::default::Default for worldports::SystemClock
-pub fn worldports::SystemClock::default() -> Self
-impl core::fmt::Debug for worldports::SystemClock
-pub fn worldports::SystemClock::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::hash::Hash for worldports::SystemClock
-pub fn worldports::SystemClock::hash<__H: core::hash::Hasher>(&self, &mut __H)
-impl core::marker::Copy for worldports::SystemClock
-impl core::marker::StructuralPartialEq for worldports::SystemClock
-impl worldports::Clock for worldports::SystemClock
-pub fn worldports::SystemClock::block_until(&self, worldports::Timestamp)
-pub fn worldports::SystemClock::now(&self) -> worldports::Timestamp
-pub fn worldports::SystemClock::sleep_until(&self, worldports::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<>
-impl worldports::ProcessClock for worldports::SystemClock
-pub fn worldports::SystemClock::process() -> &'static Self
-impl worldports::Spawn for worldports::SystemClock
-pub fn worldports::SystemClock::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
+#[repr(transparent)] pub struct worldports::MlockAllFlags(_)
+impl worldports::MlockAllFlags
+pub const worldports::MlockAllFlags::CURRENT: Self
+pub const worldports::MlockAllFlags::FUTURE: Self
+pub const worldports::MlockAllFlags::ONFAULT: Self
+pub const fn worldports::MlockAllFlags::bits(self) -> i32
+pub const fn worldports::MlockAllFlags::contains(self, Self) -> bool
+pub const fn worldports::MlockAllFlags::empty() -> Self
+pub const fn worldports::MlockAllFlags::from_bits_retain(i32) -> Self
+pub const fn worldports::MlockAllFlags::union(self, Self) -> Self
+impl core::clone::Clone for worldports::MlockAllFlags
+pub fn worldports::MlockAllFlags::clone(&self) -> Self
+impl core::cmp::Eq for worldports::MlockAllFlags
+impl core::cmp::PartialEq for worldports::MlockAllFlags
+pub fn worldports::MlockAllFlags::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::MlockAllFlags
+pub fn worldports::MlockAllFlags::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::MlockAllFlags
+pub fn worldports::MlockAllFlags::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::MlockAllFlags
+impl core::marker::StructuralPartialEq for worldports::MlockAllFlags
+impl core::ops::bit::BitOr for worldports::MlockAllFlags
+pub type worldports::MlockAllFlags::Output = worldports::MlockAllFlags
+pub fn worldports::MlockAllFlags::bitor(self, Self) -> Self
+#[repr(transparent)] pub struct worldports::MoveFlags(_)
+impl worldports::MoveFlags
+pub const worldports::MoveFlags::MOVE: Self
+pub const worldports::MoveFlags::MOVE_ALL: Self
+pub const fn worldports::MoveFlags::bits(self) -> i32
+pub const fn worldports::MoveFlags::contains(self, Self) -> bool
+pub const fn worldports::MoveFlags::empty() -> Self
+pub const fn worldports::MoveFlags::from_bits_retain(i32) -> Self
+pub const fn worldports::MoveFlags::union(self, Self) -> Self
+impl core::clone::Clone for worldports::MoveFlags
+pub fn worldports::MoveFlags::clone(&self) -> Self
+impl core::cmp::Eq for worldports::MoveFlags
+impl core::cmp::PartialEq for worldports::MoveFlags
+pub fn worldports::MoveFlags::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::MoveFlags
+pub fn worldports::MoveFlags::default() -> Self
+impl core::fmt::Debug for worldports::MoveFlags
+pub fn worldports::MoveFlags::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::MoveFlags
+pub fn worldports::MoveFlags::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::MoveFlags
+impl core::marker::StructuralPartialEq for worldports::MoveFlags
+impl core::ops::bit::BitOr for worldports::MoveFlags
+pub type worldports::MoveFlags::Output = worldports::MoveFlags
+pub fn worldports::MoveFlags::bitor(self, Self) -> Self
+#[repr(transparent)] pub struct worldports::MsyncFlags(_)
+impl worldports::MsyncFlags
+pub const worldports::MsyncFlags::ASYNC: Self
+pub const worldports::MsyncFlags::INVALIDATE: Self
+pub const worldports::MsyncFlags::SYNC: Self
+pub const fn worldports::MsyncFlags::bits(self) -> i32
+pub const fn worldports::MsyncFlags::contains(self, Self) -> bool
+pub const fn worldports::MsyncFlags::empty() -> Self
+pub const fn worldports::MsyncFlags::from_bits_retain(i32) -> Self
+pub const fn worldports::MsyncFlags::union(self, Self) -> Self
+impl core::clone::Clone for worldports::MsyncFlags
+pub fn worldports::MsyncFlags::clone(&self) -> Self
+impl core::cmp::Eq for worldports::MsyncFlags
+impl core::cmp::PartialEq for worldports::MsyncFlags
+pub fn worldports::MsyncFlags::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::MsyncFlags
+pub fn worldports::MsyncFlags::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::MsyncFlags
+pub fn worldports::MsyncFlags::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::MsyncFlags
+impl core::marker::StructuralPartialEq for worldports::MsyncFlags
+impl core::ops::bit::BitOr for worldports::MsyncFlags
+pub type worldports::MsyncFlags::Output = worldports::MsyncFlags
+pub fn worldports::MsyncFlags::bitor(self, Self) -> Self
+pub struct worldports::NodeMask(_)
+impl worldports::NodeMask
+pub fn worldports::NodeMask::contains(&self, u32) -> bool
+pub fn worldports::NodeMask::from_words(alloc::vec::Vec<u64>) -> Self
+pub fn worldports::NodeMask::insert(&mut self, u32)
+pub fn worldports::NodeMask::is_empty(&self) -> bool
+pub fn worldports::NodeMask::nodes(&self) -> alloc::vec::Vec<u32>
+pub fn worldports::NodeMask::of(impl core::iter::traits::collect::IntoIterator<Item = u32>) -> Self
+pub fn worldports::NodeMask::words(&self) -> &[u64]
+impl core::clone::Clone for worldports::NodeMask
+pub fn worldports::NodeMask::clone(&self) -> Self
+impl core::cmp::Eq for worldports::NodeMask
+impl core::cmp::PartialEq for worldports::NodeMask
+pub fn worldports::NodeMask::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::NodeMask
+pub fn worldports::NodeMask::default() -> Self
+impl core::fmt::Debug for worldports::NodeMask
+pub fn worldports::NodeMask::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::NodeMask
+pub fn worldports::NodeMask::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for worldports::NodeMask
+pub struct worldports::OfdLock
+pub worldports::OfdLock::kind: worldports::LockKind
+pub worldports::OfdLock::len: u64
+pub worldports::OfdLock::start: u64
+impl worldports::OfdLock
+pub const fn worldports::OfdLock::read(u64, u64) -> Self
+pub const fn worldports::OfdLock::unlock(u64, u64) -> Self
+pub const fn worldports::OfdLock::write(u64, u64) -> Self
+impl core::clone::Clone for worldports::OfdLock
+pub fn worldports::OfdLock::clone(&self) -> Self
+impl core::cmp::Eq for worldports::OfdLock
+impl core::cmp::PartialEq for worldports::OfdLock
+pub fn worldports::OfdLock::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::OfdLock
+pub fn worldports::OfdLock::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports::OfdLock
+impl core::marker::StructuralPartialEq for worldports::OfdLock
+pub struct worldports::OpenOptions
+impl worldports::OpenOptions
+pub const fn worldports::OpenOptions::append(&mut self, bool) -> &mut Self
+pub const fn worldports::OpenOptions::create(&mut self, bool) -> &mut Self
+pub const fn worldports::OpenOptions::create_new(&mut self, bool) -> &mut Self
+pub const fn worldports::OpenOptions::custom_flags(&mut self, i32) -> &mut Self
+pub const fn worldports::OpenOptions::custom_flags_bits(&self) -> i32
+pub const fn worldports::OpenOptions::is_append(&self) -> bool
+pub const fn worldports::OpenOptions::is_create(&self) -> bool
+pub const fn worldports::OpenOptions::is_create_new(&self) -> bool
+pub const fn worldports::OpenOptions::is_read(&self) -> bool
+pub const fn worldports::OpenOptions::is_truncate(&self) -> bool
+pub const fn worldports::OpenOptions::is_write(&self) -> bool
+pub const fn worldports::OpenOptions::mode(&mut self, u32) -> &mut Self
+pub const fn worldports::OpenOptions::mode_bits(&self) -> u32
+pub const fn worldports::OpenOptions::new() -> Self
+pub const fn worldports::OpenOptions::read(&mut self, bool) -> &mut Self
+pub const fn worldports::OpenOptions::truncate(&mut self, bool) -> &mut Self
+pub const fn worldports::OpenOptions::write(&mut self, bool) -> &mut Self
+impl core::clone::Clone for worldports::OpenOptions
+pub fn worldports::OpenOptions::clone(&self) -> Self
+impl core::cmp::Eq for worldports::OpenOptions
+impl core::cmp::PartialEq for worldports::OpenOptions
+pub fn worldports::OpenOptions::eq(&self, &Self) -> bool
+impl core::convert::From<&worldports::OpenOptions> for std::fs::OpenOptions
+pub fn std::fs::OpenOptions::from(&worldports::OpenOptions) -> Self
+impl core::default::Default for worldports::OpenOptions
+pub fn worldports::OpenOptions::default() -> Self
+impl core::fmt::Debug for worldports::OpenOptions
+pub fn worldports::OpenOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::OpenOptions
+pub fn worldports::OpenOptions::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::OpenOptions
+impl core::marker::StructuralPartialEq for worldports::OpenOptions
+#[repr(transparent)] pub struct worldports::PageCategories(_)
+impl worldports::PageCategories
+pub const worldports::PageCategories::ALL: Self
+impl worldports::PageCategories
+pub const worldports::PageCategories::FILE: Self
+pub const worldports::PageCategories::GUARD: Self
+pub const worldports::PageCategories::HUGE: Self
+pub const worldports::PageCategories::PFN_ZERO: Self
+pub const worldports::PageCategories::PRESENT: Self
+pub const worldports::PageCategories::SOFT_DIRTY: Self
+pub const worldports::PageCategories::SWAPPED: Self
+pub const worldports::PageCategories::WP_ALLOWED: Self
+pub const worldports::PageCategories::WRITTEN: Self
+pub const fn worldports::PageCategories::bits(self) -> u64
+pub const fn worldports::PageCategories::contains(self, Self) -> bool
+pub const fn worldports::PageCategories::empty() -> Self
+pub const fn worldports::PageCategories::from_bits_retain(u64) -> Self
+pub const fn worldports::PageCategories::union(self, Self) -> Self
+impl core::clone::Clone for worldports::PageCategories
+pub fn worldports::PageCategories::clone(&self) -> Self
+impl core::cmp::Eq for worldports::PageCategories
+impl core::cmp::PartialEq for worldports::PageCategories
+pub fn worldports::PageCategories::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::PageCategories
+pub fn worldports::PageCategories::default() -> Self
+impl core::fmt::Debug for worldports::PageCategories
+pub fn worldports::PageCategories::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::PageCategories
+pub fn worldports::PageCategories::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::PageCategories
+impl core::marker::StructuralPartialEq for worldports::PageCategories
+impl core::ops::bit::BitOr for worldports::PageCategories
+pub type worldports::PageCategories::Output = worldports::PageCategories
+pub fn worldports::PageCategories::bitor(self, Self) -> Self
+pub struct worldports::PageRegion
+pub worldports::PageRegion::categories: worldports::PageCategories
+pub worldports::PageRegion::range: core::ops::range::Range<usize>
+impl core::clone::Clone for worldports::PageRegion
+pub fn worldports::PageRegion::clone(&self) -> Self
+impl core::cmp::Eq for worldports::PageRegion
+impl core::cmp::PartialEq for worldports::PageRegion
+pub fn worldports::PageRegion::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::PageRegion
+pub fn worldports::PageRegion::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for worldports::PageRegion
+pub struct worldports::PageScan
+impl worldports::PageScan
+pub const fn worldports::PageScan::all_of(self, worldports::PageCategories) -> Self
+pub const fn worldports::PageScan::any_of(self, worldports::PageCategories) -> Self
+pub const fn worldports::PageScan::masks(&self) -> (u64, u64, u64, u64)
+pub const fn worldports::PageScan::max_pages(self, u64) -> Self
+pub const fn worldports::PageScan::max_regions(self, usize) -> Self
+pub const fn worldports::PageScan::new() -> Self
+pub const fn worldports::PageScan::none_of(self, worldports::PageCategories) -> Self
+pub const fn worldports::PageScan::page_limit(&self) -> u64
+pub const fn worldports::PageScan::region_limit(&self) -> usize
+pub const fn worldports::PageScan::reports(&self, worldports::PageCategories) -> bool
+pub const fn worldports::PageScan::returned(self, worldports::PageCategories) -> Self
+impl core::clone::Clone for worldports::PageScan
+pub fn worldports::PageScan::clone(&self) -> Self
+impl core::cmp::Eq for worldports::PageScan
+impl core::cmp::PartialEq for worldports::PageScan
+pub fn worldports::PageScan::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::PageScan
+pub fn worldports::PageScan::default() -> Self
+impl core::fmt::Debug for worldports::PageScan
+pub fn worldports::PageScan::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports::PageScan
+impl core::marker::StructuralPartialEq for worldports::PageScan
+pub struct worldports::PageScanReport
+pub worldports::PageScanReport::regions: alloc::vec::Vec<worldports::PageRegion>
+pub worldports::PageScanReport::walk_end: usize
+impl core::clone::Clone for worldports::PageScanReport
+pub fn worldports::PageScanReport::clone(&self) -> Self
+impl core::cmp::Eq for worldports::PageScanReport
+impl core::cmp::PartialEq for worldports::PageScanReport
+pub fn worldports::PageScanReport::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::PageScanReport
+pub fn worldports::PageScanReport::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for worldports::PageScanReport
+#[repr(transparent)] pub struct worldports::Pid(_)
+impl worldports::Pid
+pub const worldports::Pid::INIT: Self
+pub const fn worldports::Pid::from_raw(i32) -> core::option::Option<Self>
+pub const fn worldports::Pid::raw(self) -> i32
+impl core::clone::Clone for worldports::Pid
+pub fn worldports::Pid::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Pid
+impl core::cmp::Ord for worldports::Pid
+pub fn worldports::Pid::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for worldports::Pid
+pub fn worldports::Pid::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for worldports::Pid
+pub fn worldports::Pid::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for worldports::Pid
+pub fn worldports::Pid::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::Pid
+pub fn worldports::Pid::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::Pid
+impl core::marker::StructuralPartialEq for worldports::Pid
+pub struct worldports::Point<T: 'static>(_)
+impl<T: 'static> worldports::Call for worldports::Point<T>
+pub const worldports::Point<T>::ENTRY: &'static str
+pub struct worldports::PollFd<'a, P: worldports::Descriptors + ?core::marker::Sized + 'a>
+impl<'a, P: worldports::Descriptors + ?core::marker::Sized + 'a> worldports::PollFd<'a, P>
+pub const fn worldports::PollFd<'a, P>::descriptor(&self) -> &<P as worldports::Descriptors>::Descriptor
+pub const fn worldports::PollFd<'a, P>::events(&self) -> worldports::PollFlags
+pub fn worldports::PollFd<'a, P>::new(&'a impl worldports::AsDescriptor<P> + ?core::marker::Sized, worldports::PollFlags) -> Self
+pub fn worldports::PollFd<'a, P>::readable(&'a impl worldports::AsDescriptor<P> + ?core::marker::Sized) -> Self
+pub const fn worldports::PollFd<'a, P>::revents(&self) -> worldports::PollFlags
+pub const fn worldports::PollFd<'a, P>::set_revents(&mut self, worldports::PollFlags)
+impl<'a, P: worldports::Descriptors + ?core::marker::Sized + 'a> core::fmt::Debug for worldports::PollFd<'a, P>
+pub fn worldports::PollFd<'a, P>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[repr(transparent)] pub struct worldports::PollFlags(_)
+impl worldports::PollFlags
+pub const worldports::PollFlags::ERR: Self
+pub const worldports::PollFlags::HUP: Self
+pub const worldports::PollFlags::IN: Self
+pub const worldports::PollFlags::NVAL: Self
+pub const worldports::PollFlags::OUT: Self
+pub const worldports::PollFlags::PRI: Self
+pub const worldports::PollFlags::RDHUP: Self
+pub const fn worldports::PollFlags::bits(self) -> i16
+pub const fn worldports::PollFlags::contains(self, Self) -> bool
+pub const fn worldports::PollFlags::empty() -> Self
+pub const fn worldports::PollFlags::from_bits_retain(i16) -> Self
+pub const fn worldports::PollFlags::union(self, Self) -> Self
+impl core::clone::Clone for worldports::PollFlags
+pub fn worldports::PollFlags::clone(&self) -> Self
+impl core::cmp::Eq for worldports::PollFlags
+impl core::cmp::PartialEq for worldports::PollFlags
+pub fn worldports::PollFlags::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::PollFlags
+pub fn worldports::PollFlags::default() -> Self
+impl core::fmt::Debug for worldports::PollFlags
+pub fn worldports::PollFlags::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::PollFlags
+pub fn worldports::PollFlags::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::PollFlags
+impl core::marker::StructuralPartialEq for worldports::PollFlags
+impl core::ops::bit::BitOr for worldports::PollFlags
+pub type worldports::PollFlags::Output = worldports::PollFlags
+pub fn worldports::PollFlags::bitor(self, Self) -> Self
+#[repr(transparent)] pub struct worldports::Prot(_)
+impl worldports::Prot
+pub const worldports::Prot::EXEC: Self
+pub const worldports::Prot::NONE: Self
+pub const worldports::Prot::READ: Self
+pub const worldports::Prot::READ_WRITE: Self
+pub const worldports::Prot::WRITE: Self
+pub const fn worldports::Prot::bits(self) -> i32
+pub const fn worldports::Prot::contains(self, Self) -> bool
+pub const fn worldports::Prot::empty() -> Self
+pub const fn worldports::Prot::from_bits_retain(i32) -> Self
+pub const fn worldports::Prot::union(self, Self) -> Self
+impl core::clone::Clone for worldports::Prot
+pub fn worldports::Prot::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Prot
+impl core::cmp::PartialEq for worldports::Prot
+pub fn worldports::Prot::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::Prot
+pub fn worldports::Prot::default() -> Self
+impl core::fmt::Debug for worldports::Prot
+pub fn worldports::Prot::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::Prot
+pub fn worldports::Prot::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::Prot
+impl core::marker::StructuralPartialEq for worldports::Prot
+impl core::ops::bit::BitOr for worldports::Prot
+pub type worldports::Prot::Output = worldports::Prot
+pub fn worldports::Prot::bitor(self, Self) -> Self
+#[repr(transparent)] pub struct worldports::Pthread(_)
+impl worldports::Pthread
+pub const fn worldports::Pthread::new(u64) -> Self
+pub const fn worldports::Pthread::raw(self) -> u64
+impl core::clone::Clone for worldports::Pthread
+pub fn worldports::Pthread::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Pthread
+impl core::cmp::PartialEq for worldports::Pthread
+pub fn worldports::Pthread::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::Pthread
+pub fn worldports::Pthread::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::Pthread
+pub fn worldports::Pthread::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::Pthread
+impl core::marker::StructuralPartialEq for worldports::Pthread
+pub struct worldports::Rlimit
+pub worldports::Rlimit::hard: core::option::Option<u64>
+pub worldports::Rlimit::soft: core::option::Option<u64>
+impl core::clone::Clone for worldports::Rlimit
+pub fn worldports::Rlimit::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Rlimit
+impl core::cmp::PartialEq for worldports::Rlimit
+pub fn worldports::Rlimit::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::Rlimit
+pub fn worldports::Rlimit::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::Rlimit
+pub fn worldports::Rlimit::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::Rlimit
+impl core::marker::StructuralPartialEq for worldports::Rlimit
+#[repr(transparent)] pub struct worldports::Seals(_)
+impl worldports::Seals
+pub const worldports::Seals::EXEC: Self
+pub const worldports::Seals::FUTURE_WRITE: Self
+pub const worldports::Seals::GROW: Self
+pub const worldports::Seals::SEAL: Self
+pub const worldports::Seals::SHRINK: Self
+pub const worldports::Seals::WRITE: Self
+pub const fn worldports::Seals::bits(self) -> i32
+pub const fn worldports::Seals::contains(self, Self) -> bool
+pub const fn worldports::Seals::empty() -> Self
+pub const fn worldports::Seals::from_bits_retain(i32) -> Self
+pub const fn worldports::Seals::union(self, Self) -> Self
+impl core::clone::Clone for worldports::Seals
+pub fn worldports::Seals::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Seals
+impl core::cmp::PartialEq for worldports::Seals
+pub fn worldports::Seals::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::Seals
+pub fn worldports::Seals::default() -> Self
+impl core::fmt::Debug for worldports::Seals
+pub fn worldports::Seals::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::Seals
+pub fn worldports::Seals::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::Seals
+impl core::marker::StructuralPartialEq for worldports::Seals
+impl core::ops::bit::BitOr for worldports::Seals
+pub type worldports::Seals::Output = worldports::Seals
+pub fn worldports::Seals::bitor(self, Self) -> Self
+#[repr(transparent)] pub struct worldports::Signal(_)
+impl worldports::Signal
+pub const worldports::Signal::BUS: Self
+pub const worldports::Signal::CHLD: Self
+pub const worldports::Signal::CONT: Self
+pub const worldports::Signal::KILL: Self
+pub const worldports::Signal::NONE: Self
+pub const worldports::Signal::SEGV: Self
+pub const worldports::Signal::STOP: Self
+pub const worldports::Signal::TERM: Self
+pub const worldports::Signal::USR1: Self
+pub const worldports::Signal::USR2: Self
+pub const fn worldports::Signal::from_raw(i32) -> Self
+pub const fn worldports::Signal::raw(self) -> i32
+pub const fn worldports::Signal::stops(self) -> bool
+impl core::clone::Clone for worldports::Signal
+pub fn worldports::Signal::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Signal
+impl core::cmp::PartialEq for worldports::Signal
+pub fn worldports::Signal::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::Signal
+pub fn worldports::Signal::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::Signal
+pub fn worldports::Signal::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::Signal
+impl core::marker::StructuralPartialEq for worldports::Signal
+pub struct worldports::Site<C: worldports::Call>
+impl<C: worldports::Call> worldports::Site<C>
+pub const fn worldports::Site<C>::name(&self) -> &'static str
+impl<C: worldports::Call> core::clone::Clone for worldports::Site<C>
+pub fn worldports::Site<C>::clone(&self) -> Self
+impl<C: worldports::Call> core::fmt::Debug for worldports::Site<C>
+pub fn worldports::Site<C>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<C: worldports::Call> core::marker::Copy for worldports::Site<C>
+pub struct worldports::Sites
+impl worldports::Sites
+pub fn worldports::Sites::linked() -> &'static [Self]
+impl worldports::Sites
+pub const fn worldports::Sites::rows(&self) -> &'static [(&'static str, &'static str)]
+impl core::clone::Clone for worldports::Sites
+pub fn worldports::Sites::clone(&self) -> Self
+impl core::fmt::Debug for worldports::Sites
+pub fn worldports::Sites::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports::Sites
+#[repr(transparent)] pub struct worldports::StatFlags(_)
+impl worldports::StatFlags
+pub const worldports::StatFlags::EMPTY_PATH: Self
+pub const worldports::StatFlags::SYMLINK_NOFOLLOW: Self
+pub const fn worldports::StatFlags::bits(self) -> i32
+pub const fn worldports::StatFlags::contains(self, Self) -> bool
+pub const fn worldports::StatFlags::empty() -> Self
+pub const fn worldports::StatFlags::from_bits_retain(i32) -> Self
+pub const fn worldports::StatFlags::union(self, Self) -> Self
+impl core::clone::Clone for worldports::StatFlags
+pub fn worldports::StatFlags::clone(&self) -> Self
+impl core::cmp::Eq for worldports::StatFlags
+impl core::cmp::PartialEq for worldports::StatFlags
+pub fn worldports::StatFlags::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::StatFlags
+pub fn worldports::StatFlags::default() -> Self
+impl core::fmt::Debug for worldports::StatFlags
+pub fn worldports::StatFlags::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::StatFlags
+pub fn worldports::StatFlags::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::StatFlags
+impl core::marker::StructuralPartialEq for worldports::StatFlags
+impl core::ops::bit::BitOr for worldports::StatFlags
+pub type worldports::StatFlags::Output = worldports::StatFlags
+pub fn worldports::StatFlags::bitor(self, Self) -> Self
+pub struct worldports::StatFs
+pub worldports::StatFs::block_size: u64
+pub worldports::StatFs::blocks: u64
+pub worldports::StatFs::blocks_free: u64
+pub worldports::StatFs::fs_type: u64
+impl core::clone::Clone for worldports::StatFs
+pub fn worldports::StatFs::clone(&self) -> Self
+impl core::cmp::Eq for worldports::StatFs
+impl core::cmp::PartialEq for worldports::StatFs
+pub fn worldports::StatFs::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::StatFs
+pub fn worldports::StatFs::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::StatFs
+pub fn worldports::StatFs::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::StatFs
+impl core::marker::StructuralPartialEq for worldports::StatFs
+pub struct worldports::Statx
+pub worldports::Statx::blksize: u32
+pub worldports::Statx::blocks: u64
+pub worldports::Statx::dev: (u32, u32)
+pub worldports::Statx::ino: u64
+pub worldports::Statx::mask: worldports::StatxMask
+pub worldports::Statx::mnt_id: u64
+pub worldports::Statx::mode: u16
+pub worldports::Statx::nlink: u32
+pub worldports::Statx::size: u64
+impl worldports::Statx
+pub fn worldports::Statx::id(&self) -> worldports::FileId
+impl core::clone::Clone for worldports::Statx
+pub fn worldports::Statx::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Statx
+impl core::cmp::PartialEq for worldports::Statx
+pub fn worldports::Statx::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::Statx
+pub fn worldports::Statx::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports::Statx
+impl core::marker::StructuralPartialEq for worldports::Statx
+#[repr(transparent)] pub struct worldports::StatxMask(_)
+impl worldports::StatxMask
+pub const worldports::StatxMask::BASIC_STATS: Self
+pub const worldports::StatxMask::BLOCKS: Self
+pub const worldports::StatxMask::INO: Self
+pub const worldports::StatxMask::MNT_ID: Self
+pub const worldports::StatxMask::MNT_ID_UNIQUE: Self
+pub const worldports::StatxMask::MODE: Self
+pub const worldports::StatxMask::NLINK: Self
+pub const worldports::StatxMask::SIZE: Self
+pub const fn worldports::StatxMask::bits(self) -> u32
+pub const fn worldports::StatxMask::contains(self, Self) -> bool
+pub const fn worldports::StatxMask::empty() -> Self
+pub const fn worldports::StatxMask::from_bits_retain(u32) -> Self
+pub const fn worldports::StatxMask::union(self, Self) -> Self
+impl core::clone::Clone for worldports::StatxMask
+pub fn worldports::StatxMask::clone(&self) -> Self
+impl core::cmp::Eq for worldports::StatxMask
+impl core::cmp::PartialEq for worldports::StatxMask
+pub fn worldports::StatxMask::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::StatxMask
+pub fn worldports::StatxMask::default() -> Self
+impl core::fmt::Debug for worldports::StatxMask
+pub fn worldports::StatxMask::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::StatxMask
+pub fn worldports::StatxMask::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::StatxMask
+impl core::marker::StructuralPartialEq for worldports::StatxMask
+impl core::ops::bit::BitOr for worldports::StatxMask
+pub type worldports::StatxMask::Output = worldports::StatxMask
+pub fn worldports::StatxMask::bitor(self, Self) -> Self
+pub struct worldports::ThreadMemPolicy
+pub worldports::ThreadMemPolicy::flags: worldports::MemPolicyFlags
+pub worldports::ThreadMemPolicy::nodes: worldports::NodeMask
+pub worldports::ThreadMemPolicy::policy: worldports::MemPolicy
+impl core::clone::Clone for worldports::ThreadMemPolicy
+pub fn worldports::ThreadMemPolicy::clone(&self) -> Self
+impl core::cmp::Eq for worldports::ThreadMemPolicy
+impl core::cmp::PartialEq for worldports::ThreadMemPolicy
+pub fn worldports::ThreadMemPolicy::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::ThreadMemPolicy
+pub fn worldports::ThreadMemPolicy::default() -> Self
+impl core::fmt::Debug for worldports::ThreadMemPolicy
+pub fn worldports::ThreadMemPolicy::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::ThreadMemPolicy
+pub fn worldports::ThreadMemPolicy::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for worldports::ThreadMemPolicy
+pub struct worldports::ThreadStack
+pub worldports::ThreadStack::addr: usize
+pub worldports::ThreadStack::len: usize
+impl core::clone::Clone for worldports::ThreadStack
+pub fn worldports::ThreadStack::clone(&self) -> Self
+impl core::cmp::Eq for worldports::ThreadStack
+impl core::cmp::PartialEq for worldports::ThreadStack
+pub fn worldports::ThreadStack::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::ThreadStack
+pub fn worldports::ThreadStack::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports::ThreadStack
+impl core::marker::StructuralPartialEq for worldports::ThreadStack
 pub struct worldports::Timestamp(_)
 impl worldports::Timestamp
 pub const worldports::Timestamp::EPOCH: Self
@@ -367,78 +2006,333 @@ pub type worldports::Timestamp::Err = worldports::ParseTimestampError
 pub fn worldports::Timestamp::from_str(&str) -> core::result::Result<Self, worldports::ParseTimestampError>
 impl<'de> serde_core::de::Deserialize<'de> for worldports::Timestamp
 pub fn worldports::Timestamp::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
-pub const worldports::Host: worldports::Host
+pub struct worldports::Uname
+pub worldports::Uname::machine: alloc::string::String
+pub worldports::Uname::nodename: alloc::string::String
+pub worldports::Uname::release: alloc::string::String
+pub worldports::Uname::sysname: alloc::string::String
+pub worldports::Uname::version: alloc::string::String
+impl core::clone::Clone for worldports::Uname
+pub fn worldports::Uname::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Uname
+impl core::cmp::PartialEq for worldports::Uname
+pub fn worldports::Uname::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::Uname
+pub fn worldports::Uname::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for worldports::Uname
+#[repr(transparent)] pub struct worldports::UnlinkFlags(_)
+impl worldports::UnlinkFlags
+pub const worldports::UnlinkFlags::REMOVE_DIR: Self
+pub const fn worldports::UnlinkFlags::bits(self) -> i32
+pub const fn worldports::UnlinkFlags::contains(self, Self) -> bool
+pub const fn worldports::UnlinkFlags::empty() -> Self
+pub const fn worldports::UnlinkFlags::from_bits_retain(i32) -> Self
+pub const fn worldports::UnlinkFlags::union(self, Self) -> Self
+impl core::clone::Clone for worldports::UnlinkFlags
+pub fn worldports::UnlinkFlags::clone(&self) -> Self
+impl core::cmp::Eq for worldports::UnlinkFlags
+impl core::cmp::PartialEq for worldports::UnlinkFlags
+pub fn worldports::UnlinkFlags::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::UnlinkFlags
+pub fn worldports::UnlinkFlags::default() -> Self
+impl core::fmt::Debug for worldports::UnlinkFlags
+pub fn worldports::UnlinkFlags::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::UnlinkFlags
+pub fn worldports::UnlinkFlags::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::UnlinkFlags
+impl core::marker::StructuralPartialEq for worldports::UnlinkFlags
+impl core::ops::bit::BitOr for worldports::UnlinkFlags
+pub type worldports::UnlinkFlags::Output = worldports::UnlinkFlags
+pub fn worldports::UnlinkFlags::bitor(self, Self) -> Self
+pub struct worldports::Unmapped<M>
+pub worldports::Unmapped::head: core::option::Option<M>
+pub worldports::Unmapped::tail: core::option::Option<M>
+impl<M: core::fmt::Debug> core::fmt::Debug for worldports::Unmapped<M>
+pub fn worldports::Unmapped<M>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct worldports::WorkerStart<O: worldports::Os>
+impl<O: worldports::Os> worldports::WorkerStart<O>
+pub fn worldports::WorkerStart<O>::data(&self) -> &[u8]
+pub fn worldports::WorkerStart<O>::into_fds(self) -> alloc::vec::Vec<<O as worldports::Os>::Fd>
+pub const fn worldports::WorkerStart<O>::new(alloc::vec::Vec<u8>, alloc::vec::Vec<<O as worldports::Os>::Fd>) -> Self
+impl<O: worldports::Os> core::fmt::Debug for worldports::WorkerStart<O>
+pub fn worldports::WorkerStart<O>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[repr(transparent)] pub struct worldports::XattrFlags(_)
+impl worldports::XattrFlags
+pub const worldports::XattrFlags::CREATE: Self
+pub const worldports::XattrFlags::REPLACE: Self
+pub const fn worldports::XattrFlags::bits(self) -> i32
+pub const fn worldports::XattrFlags::contains(self, Self) -> bool
+pub const fn worldports::XattrFlags::empty() -> Self
+pub const fn worldports::XattrFlags::from_bits_retain(i32) -> Self
+pub const fn worldports::XattrFlags::union(self, Self) -> Self
+impl core::clone::Clone for worldports::XattrFlags
+pub fn worldports::XattrFlags::clone(&self) -> Self
+impl core::cmp::Eq for worldports::XattrFlags
+impl core::cmp::PartialEq for worldports::XattrFlags
+pub fn worldports::XattrFlags::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::XattrFlags
+pub fn worldports::XattrFlags::default() -> Self
+impl core::fmt::Debug for worldports::XattrFlags
+pub fn worldports::XattrFlags::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::XattrFlags
+pub fn worldports::XattrFlags::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::XattrFlags
+impl core::marker::StructuralPartialEq for worldports::XattrFlags
+impl core::ops::bit::BitOr for worldports::XattrFlags
+pub type worldports::XattrFlags::Output = worldports::XattrFlags
+pub fn worldports::XattrFlags::bitor(self, Self) -> Self
+pub trait worldports::AsDescriptor<P: worldports::Descriptors + ?core::marker::Sized>
+pub fn worldports::AsDescriptor::as_descriptor(&self) -> <P as worldports::Descriptors>::Descriptor
+impl<P: worldports::Descriptors + ?core::marker::Sized, R: worldports::AsDescriptor<P> + ?core::marker::Sized> worldports::AsDescriptor<P> for &R
+pub fn &R::as_descriptor(&self) -> <P as worldports::Descriptors>::Descriptor
+pub trait worldports::Call
+pub const worldports::Call::ENTRY: &'static str
+impl<T: 'static> worldports::Call for worldports::Point<T>
+pub const worldports::Point<T>::ENTRY: &'static str
 pub trait worldports::Clock: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
 pub fn worldports::Clock::block_until(&self, worldports::Timestamp)
 pub fn worldports::Clock::now(&self) -> worldports::Timestamp
 pub fn worldports::Clock::sleep_until(&self, worldports::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<Self>
-impl worldports::Clock for worldports::ManualClock
-pub fn worldports::ManualClock::block_until(&self, worldports::Timestamp)
-pub fn worldports::ManualClock::now(&self) -> worldports::Timestamp
-pub fn worldports::ManualClock::sleep_until(&self, worldports::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<>
-impl worldports::Clock for worldports::SystemClock
-pub fn worldports::SystemClock::block_until(&self, worldports::Timestamp)
-pub fn worldports::SystemClock::now(&self) -> worldports::Timestamp
-pub fn worldports::SystemClock::sleep_until(&self, worldports::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<>
+pub trait worldports::Descriptors
+pub type worldports::Descriptors::Descriptor<'a> where Self: 'a
+pub trait worldports::Endpoint<P: worldports::Port>: core::marker::Send + core::marker::Sync
+pub fn worldports::Endpoint::call(&self, <P as worldports::Port>::Req) -> impl core::future::future::Future<Output = core::result::Result<<P as worldports::Port>::Resp, worldports::CallError>> + core::marker::Send
 pub trait worldports::Env: core::clone::Clone + core::marker::Send + core::marker::Sync
 pub fn worldports::Env::temp_dir(&self) -> std::path::PathBuf
 pub fn worldports::Env::var(&self, &str) -> core::option::Option<alloc::string::String>
 pub fn worldports::Env::var_os(&self, &str) -> core::option::Option<std::ffi::os_str::OsString>
 pub fn worldports::Env::vars(&self) -> alloc::vec::Vec<(std::ffi::os_str::OsString, std::ffi::os_str::OsString)>
-impl worldports::Env for worldports::StdEnv
-pub fn worldports::StdEnv::temp_dir(&self) -> std::path::PathBuf
-pub fn worldports::StdEnv::var(&self, &str) -> core::option::Option<alloc::string::String>
-pub fn worldports::StdEnv::var_os(&self, &str) -> core::option::Option<std::ffi::os_str::OsString>
-pub fn worldports::StdEnv::vars(&self) -> alloc::vec::Vec<(std::ffi::os_str::OsString, std::ffi::os_str::OsString)>
-pub trait worldports::Fs: core::clone::Clone + core::marker::Send + core::marker::Sync
+pub trait worldports::Fd: core::fmt::Debug + core::marker::Send + core::marker::Sync + worldports::Leak + 'static
+pub trait worldports::ForkGuard: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
+pub fn worldports::ForkGuard::assert(&self)
+pub fn worldports::ForkGuard::check(&self) -> core::result::Result<(), worldports::Forked>
+pub fn worldports::ForkGuard::is_forked(&self) -> bool
+pub trait worldports::Fs: core::clone::Clone + core::marker::Send + core::marker::Sync + core::marker::Sized + worldports::Descriptors
+pub type worldports::Fs::Dir: core::marker::Send + core::marker::Sync + worldports::Leak + worldports::AsDescriptor<Self>
+pub type worldports::Fs::File: alloc::io::read::Read + core::io::write::Write + core::io::seek::Seek + core::marker::Send + core::marker::Sync + worldports::Leak + worldports::AsDescriptor<Self>
 pub fn worldports::Fs::create_dir_all(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::Fs::fallocate(&self, &impl worldports::AsDescriptor<Self>, worldports::FallocateFlags, u64, u64) -> core::io::error::Result<()>
+pub fn worldports::Fs::flock(&self, &impl worldports::AsDescriptor<Self>, worldports::FlockOp) -> core::io::error::Result<()>
+pub fn worldports::Fs::fstat(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::Fs::fstatfs(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<worldports::StatFs>
+pub fn worldports::Fs::hard_link(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::Fs::link_at(&self, &impl worldports::AsDescriptor<Self>, &Self::Dir, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
 pub fn worldports::Fs::metadata(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::Fs::ofd_lock(&self, &impl worldports::AsDescriptor<Self>, &worldports::OfdLock) -> core::io::error::Result<()>
+pub fn worldports::Fs::ofd_query(&self, &impl worldports::AsDescriptor<Self>, &worldports::OfdLock) -> core::io::error::Result<worldports::OfdLock>
+pub fn worldports::Fs::open(&self, impl core::convert::AsRef<std::path::Path>, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
+pub fn worldports::Fs::open_at(&self, &Self::Dir, impl core::convert::AsRef<std::path::Path>, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
+pub fn worldports::Fs::open_by_handle_at(&self, &impl worldports::AsDescriptor<Self>, &worldports::FileHandle, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
+pub fn worldports::Fs::open_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self::Dir>
 pub fn worldports::Fs::read(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<u8>>
 pub fn worldports::Fs::read_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<worldports::DirEntry>>
+pub fn worldports::Fs::read_link(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<std::path::PathBuf>
 pub fn worldports::Fs::read_to_string(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::string::String>
+pub fn worldports::Fs::real_path(&self, impl core::convert::AsRef<std::path::Path>) -> core::option::Option<std::path::PathBuf>
+pub fn worldports::Fs::remove_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
 pub fn worldports::Fs::remove_file(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
 pub fn worldports::Fs::rename(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn worldports::Fs::set_len(&self, &impl worldports::AsDescriptor<Self>, u64) -> core::io::error::Result<()>
+pub fn worldports::Fs::stat_at(&self, &Self::Dir, impl core::convert::AsRef<std::path::Path>, worldports::StatFlags) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::Fs::statfs(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::StatFs>
+pub fn worldports::Fs::statx(&self, &impl worldports::AsDescriptor<Self>, worldports::StatxMask) -> core::io::error::Result<worldports::Statx>
+pub fn worldports::Fs::symlink_metadata(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::Metadata>
+pub fn worldports::Fs::sync_all(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<()>
+pub fn worldports::Fs::sync_data(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<()>
+pub fn worldports::Fs::unlink_at(&self, &Self::Dir, impl core::convert::AsRef<std::path::Path>, worldports::UnlinkFlags) -> core::io::error::Result<()>
 pub fn worldports::Fs::write(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<[u8]>) -> core::io::error::Result<()>
-impl worldports::Fs for worldports::StdFs
-pub fn worldports::StdFs::create_dir_all(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
-pub fn worldports::StdFs::metadata(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports::Metadata>
-pub fn worldports::StdFs::read(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<u8>>
-pub fn worldports::StdFs::read_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<worldports::DirEntry>>
-pub fn worldports::StdFs::read_to_string(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::string::String>
-pub fn worldports::StdFs::remove_file(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
-pub fn worldports::StdFs::rename(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
-pub fn worldports::StdFs::write(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<[u8]>) -> core::io::error::Result<()>
-pub trait worldports::ProcessClock: worldports::Spawn
-pub fn worldports::ProcessClock::process() -> &'static Self
-impl worldports::ProcessClock for worldports::SystemClock
-pub fn worldports::SystemClock::process() -> &'static Self
+pub fn worldports::Fs::xattr_get(&self, &impl worldports::AsDescriptor<Self>, &core::ffi::c_str::CStr, &mut [u8]) -> core::io::error::Result<usize>
+pub fn worldports::Fs::xattr_set(&self, &impl worldports::AsDescriptor<Self>, &core::ffi::c_str::CStr, &[u8], worldports::XattrFlags) -> core::io::error::Result<()>
+pub trait worldports::Leak: core::marker::Sized
+pub fn worldports::Leak::leak(self)
+impl worldports::Leak for std::fs::File
+pub fn std::fs::File::leak(self)
+pub trait worldports::LiveEndpoint<P: worldports::Port>: core::marker::Send + core::marker::Sync
+pub fn worldports::LiveEndpoint::call(&self, <P as worldports::Port>::Req) -> impl core::future::future::Future<Output = core::result::Result<<P as worldports::Port>::Resp, worldports::CallError>> + core::marker::Send
+pub trait worldports::LiveStore<T: worldports::Table>: core::marker::Send + core::marker::Sync
+pub fn worldports::LiveStore::delete(&self, &<T as worldports::Table>::Key) -> impl core::future::future::Future<Output = core::result::Result<(), worldports::StoreError>> + core::marker::Send
+pub fn worldports::LiveStore::get(&self, &<T as worldports::Table>::Key) -> impl core::future::future::Future<Output = core::result::Result<core::option::Option<<T as worldports::Table>::Row>, worldports::StoreError>> + core::marker::Send
+pub fn worldports::LiveStore::put(&self, <T as worldports::Table>::Key, <T as worldports::Table>::Row) -> impl core::future::future::Future<Output = core::result::Result<(), worldports::StoreError>> + core::marker::Send
+pub fn worldports::LiveStore::scan(&self, &<T as worldports::Table>::Key, &<T as worldports::Table>::Key) -> impl core::future::future::Future<Output = core::result::Result<alloc::vec::Vec<(<T as worldports::Table>::Key, <T as worldports::Table>::Row)>, worldports::StoreError>> + core::marker::Send
+pub unsafe trait worldports::Loader: core::marker::Send + core::marker::Sync + core::marker::Sized + core::clone::Clone
+pub fn worldports::Loader::file_of(&self, worldports::LoadedObject) -> core::option::Option<std::path::PathBuf>
+pub fn worldports::Loader::global_symbol(&self, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+pub fn worldports::Loader::global_versioned_symbol(&self, &core::ffi::c_str::CStr, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+pub fn worldports::Loader::in_process(&self, &core::ffi::c_str::CStr) -> core::option::Option<worldports::Library>
+pub fn worldports::Loader::is_undefined_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> bool
+pub fn worldports::Loader::issuer(&self) -> worldports::Issuer
+pub fn worldports::Loader::link_map(&self) -> alloc::vec::Vec<worldports::LoadedObject>
+pub fn worldports::Loader::main_program(&self) -> worldports::Library
+pub fn worldports::Loader::mapped_file_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<std::path::PathBuf>
+pub fn worldports::Loader::object_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<worldports::LoadedObject>
+pub fn worldports::Loader::object_of(&self, worldports::Library) -> worldports::LoadedObject
+pub unsafe fn worldports::Loader::open(&self, &core::ffi::c_str::CStr, worldports::LoadFlags) -> core::result::Result<worldports::Library, worldports::LoadFailure>
+pub fn worldports::Loader::symbol(&self, worldports::Library, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+pub fn worldports::Loader::symbol_at(&self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<alloc::ffi::c_str::CString>
+pub fn worldports::Loader::versioned_symbol(&self, worldports::Library, &core::ffi::c_str::CStr, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+pub trait worldports::Mapping: core::fmt::Debug + core::marker::Send + core::marker::Sync + worldports::Leak
+pub fn worldports::Mapping::as_ptr(&self) -> *mut u8
+pub fn worldports::Mapping::is_empty(&self) -> bool
+pub fn worldports::Mapping::len(&self) -> usize
+pub unsafe fn worldports::Mapping::zero(&self, core::ops::range::Range<usize>)
+pub trait worldports::Os: core::marker::Send + core::marker::Sync + core::marker::Sized + core::clone::Clone + worldports::Descriptors
+pub type worldports::Os::Fd: worldports::Fd + worldports::AsDescriptor<Self>
+pub type worldports::Os::ForkGuard: worldports::ForkGuard
+pub type worldports::Os::Mapping: worldports::Mapping
+pub type worldports::Os::UnixSocket: worldports::UnixSocket + worldports::AsDescriptor<Self>
+pub type worldports::Os::Worker: worldports::Worker + worldports::AsDescriptor<Self>
+pub fn worldports::Os::add_seals(&self, &impl worldports::AsDescriptor<Self>, worldports::Seals) -> core::io::error::Result<()>
+pub fn worldports::Os::capget(&self) -> core::io::error::Result<worldports::CapSet>
+pub unsafe fn worldports::Os::clone_vm(&self, fn(*mut core::ffi::c_void) -> core::ffi::primitives::c_int, *mut core::ffi::c_void, &Self::Mapping, worldports::CloneVm) -> core::io::error::Result<worldports::ClonedPid>
+pub fn worldports::Os::close(&self, Self::Fd) -> core::io::error::Result<()>
+pub unsafe fn worldports::Os::dfl_port_dma_map(&self, &impl worldports::AsDescriptor<Self>, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<u64>
+pub unsafe fn worldports::Os::dfl_port_dma_unmap(&self, &impl worldports::AsDescriptor<Self>, u64) -> core::io::error::Result<()>
+pub fn worldports::Os::dup(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<Self::Fd>
+pub fn worldports::Os::dup_cloexec(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<Self::Fd>
+pub fn worldports::Os::ethtool_drvinfo(&self, &str) -> core::io::error::Result<worldports::DrvInfo>
+pub fn worldports::Os::fcntl_getfd(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<i32>
+pub fn worldports::Os::fcntl_getfl(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<i32>
+pub fn worldports::Os::fork_guard(&self) -> Self::ForkGuard
+pub fn worldports::Os::fork_worker<M: worldports::WorkerMain<Self>>(&self, &[u8], &[&dyn worldports::AsDescriptor<Self>]) -> core::result::Result<Self::Worker, worldports::WorkerError>
+pub fn worldports::Os::futex_wait(&self, &core::sync::atomic::AtomicU32, u32, core::option::Option<worldports::Timestamp>) -> worldports::WaitResult
+pub fn worldports::Os::futex_wake(&self, &core::sync::atomic::AtomicU32, u32) -> u32
+pub fn worldports::Os::get_mempolicy(&self) -> core::io::error::Result<worldports::ThreadMemPolicy>
+pub fn worldports::Os::get_seals(&self, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<worldports::Seals>
+pub fn worldports::Os::geteuid(&self) -> u32
+pub fn worldports::Os::getpid(&self) -> worldports::Pid
+pub fn worldports::Os::getppid(&self) -> worldports::Pid
+pub fn worldports::Os::getrandom(&self, &mut [u8], worldports::GetrandomFlags) -> core::io::error::Result<usize>
+pub fn worldports::Os::getrlimit(&self, worldports::RlimitResource) -> core::io::error::Result<worldports::Rlimit>
+pub fn worldports::Os::gettid(&self) -> worldports::Pid
+pub fn worldports::Os::getuid(&self) -> u32
+pub unsafe fn worldports::Os::iommufd_iova_ranges(&self, &impl worldports::AsDescriptor<Self>, u32) -> core::io::error::Result<worldports::IovaRanges>
+pub unsafe fn worldports::Os::iommufd_map(&self, &impl worldports::AsDescriptor<Self>, u32, &Self::Mapping, core::ops::range::Range<usize>, u64, worldports::IoasMapFlags) -> core::io::error::Result<u64>
+pub unsafe fn worldports::Os::iommufd_option(&self, &impl worldports::AsDescriptor<Self>, worldports::IommuOption, u32, core::option::Option<u64>) -> core::io::error::Result<u64>
+pub unsafe fn worldports::Os::iommufd_unmap(&self, &impl worldports::AsDescriptor<Self>, u32, u64, u64) -> core::io::error::Result<u64>
+pub fn worldports::Os::kcmp_file(&self, &impl worldports::AsDescriptor<Self>, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<core::cmp::Ordering>
+pub fn worldports::Os::kill(&self, worldports::Pid, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::Os::madvise(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::Advice) -> core::io::error::Result<()>
+pub fn worldports::Os::madvise_collapse(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::Os::madvise_guard_install(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::Os::madvise_hugepage(&self, &Self::Mapping, core::ops::range::Range<usize>, bool) -> core::io::error::Result<()>
+pub fn worldports::Os::madvise_populate(&self, &Self::Mapping, core::ops::range::Range<usize>, bool) -> core::io::error::Result<()>
+pub fn worldports::Os::mbind(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::MemPolicy, &worldports::NodeMask, worldports::MbindFlags) -> core::io::error::Result<()>
+pub fn worldports::Os::memfd_create(&self, &core::ffi::c_str::CStr, worldports::MemfdFlags) -> core::io::error::Result<Self::Fd>
+pub fn worldports::Os::memfd_secret(&self) -> core::io::error::Result<Self::Fd>
+pub fn worldports::Os::mincore(&self, &Self::Mapping, core::ops::range::Range<usize>, &mut [u8]) -> core::io::error::Result<()>
+pub fn worldports::Os::mincore_stack(&self, &worldports::ThreadStack, core::ops::range::Range<usize>, &mut [u8]) -> core::io::error::Result<()>
+pub fn worldports::Os::mlock(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::Os::mlock2(&self, &Self::Mapping, core::ops::range::Range<usize>, bool) -> core::io::error::Result<()>
+pub fn worldports::Os::mlock_stack(&self, &worldports::ThreadStack, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::Os::mlockall(&self, worldports::MlockAllFlags) -> core::io::error::Result<()>
+pub fn worldports::Os::mmap_anon(&self, usize, worldports::Prot, worldports::MapFlags) -> core::io::error::Result<Self::Mapping>
+pub fn worldports::Os::mmap_anon_at(&self, usize, usize, worldports::Prot, worldports::MapFlags) -> core::io::error::Result<Self::Mapping>
+pub fn worldports::Os::mmap_file(&self, &impl worldports::AsDescriptor<Self>, u64, usize, worldports::Prot, worldports::MapFlags) -> core::io::error::Result<Self::Mapping>
+pub fn worldports::Os::mmap_fixed(&self, Self::Mapping, core::ops::range::Range<usize>, &impl worldports::AsDescriptor<Self>, u64, worldports::Prot, worldports::MapFlags) -> worldports::GivenBack<Self::Mapping, alloc::vec::Vec<Self::Mapping>>
+pub fn worldports::Os::move_pages(&self, core::option::Option<worldports::Pid>, &[usize], core::option::Option<&[i32]>, &mut [i32], worldports::MoveFlags) -> core::io::error::Result<()>
+pub fn worldports::Os::mprotect(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::Prot) -> core::io::error::Result<()>
+pub fn worldports::Os::mseal(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::Os::msync(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::MsyncFlags) -> core::io::error::Result<()>
+pub fn worldports::Os::munlock(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::Os::munlock_stack(&self, &worldports::ThreadStack, core::ops::range::Range<usize>) -> core::io::error::Result<()>
+pub fn worldports::Os::munlockall(&self) -> core::io::error::Result<()>
+pub fn worldports::Os::munmap(&self, Self::Mapping, core::ops::range::Range<usize>) -> worldports::GivenBack<worldports::Unmapped<Self::Mapping>, Self::Mapping>
+pub fn worldports::Os::munmap_adjacent(&self, alloc::vec::Vec<Self::Mapping>) -> worldports::GivenBack<(), alloc::vec::Vec<Self::Mapping>>
+pub fn worldports::Os::pagemap_scan(&self, &Self::Mapping, core::ops::range::Range<usize>, &worldports::PageScan) -> core::io::error::Result<worldports::PageScanReport>
+pub fn worldports::Os::pagemap_scan_addresses(&self, core::ops::range::Range<usize>, &worldports::PageScan) -> core::io::error::Result<worldports::PageScanReport>
+pub fn worldports::Os::pidfd_open(&self, worldports::Pid) -> core::io::error::Result<Self::Fd>
+pub fn worldports::Os::poll(&self, &mut [worldports::PollFd<'_, Self>], core::option::Option<worldports::Timestamp>) -> core::io::error::Result<usize>
+pub fn worldports::Os::prctl_get_memory_merge(&self) -> core::io::error::Result<bool>
+pub fn worldports::Os::prctl_get_thp_disable(&self) -> core::io::error::Result<bool>
+pub fn worldports::Os::prctl_set_memory_merge(&self, bool) -> core::io::error::Result<()>
+pub fn worldports::Os::prctl_set_thp_disable(&self, bool) -> core::io::error::Result<()>
+pub fn worldports::Os::process_madvise(&self, &impl worldports::AsDescriptor<Self>, &[(usize, usize)], worldports::ProcessAdvice) -> core::io::error::Result<usize>
+pub unsafe fn worldports::Os::process_madvise_discard(&self, &impl worldports::AsDescriptor<Self>, &[(usize, usize)], worldports::DiscardAdvice) -> core::io::error::Result<usize>
+pub fn worldports::Os::pthread_getattr_np(&self) -> core::io::error::Result<worldports::ThreadStack>
+pub fn worldports::Os::pthread_self(&self) -> worldports::Pthread
+pub fn worldports::Os::recv_fds(&self, &Self::UnixSocket, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<Self::Fd>)>
+pub fn worldports::Os::sched_getaffinity(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::CpuSet>
+pub fn worldports::Os::sched_getcpu(&self) -> core::io::error::Result<u32>
+pub fn worldports::Os::sched_getscheduler(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::SchedPolicy>
+pub fn worldports::Os::sched_setaffinity(&self, core::option::Option<worldports::Pid>, &worldports::CpuSet) -> core::io::error::Result<()>
+pub fn worldports::Os::sched_setscheduler(&self, core::option::Option<worldports::Pid>, worldports::SchedPolicy, i32) -> core::io::error::Result<()>
+pub fn worldports::Os::send_fds(&self, &Self::UnixSocket, &[&dyn worldports::AsDescriptor<Self>], &[u8]) -> core::io::error::Result<usize>
+pub fn worldports::Os::set_mempolicy(&self, worldports::MemPolicy, worldports::MemPolicyFlags, &worldports::NodeMask) -> core::io::error::Result<()>
+pub fn worldports::Os::setpriority(&self, core::option::Option<worldports::Pid>, i32) -> core::io::error::Result<()>
+pub fn worldports::Os::setrlimit(&self, worldports::RlimitResource, worldports::Rlimit) -> core::io::error::Result<()>
+pub fn worldports::Os::spin_until(&self, &[worldports::Watched<'_>], impl core::ops::function::FnMut() -> bool)
+pub fn worldports::Os::spin_wait(&self, &core::sync::atomic::AtomicU32, u32)
+pub fn worldports::Os::spin_wait64(&self, &core::sync::atomic::AtomicU64, u64)
+pub fn worldports::Os::uname(&self) -> core::io::error::Result<worldports::Uname>
+pub fn worldports::Os::unix_accept(&self, &Self::UnixSocket) -> core::io::error::Result<Self::UnixSocket>
+pub fn worldports::Os::unix_bind(&self, &std::path::Path) -> core::io::error::Result<Self::UnixSocket>
+pub fn worldports::Os::unix_connect(&self, &std::path::Path) -> core::io::error::Result<Self::UnixSocket>
+pub fn worldports::Os::unix_pair(&self) -> core::io::error::Result<(Self::UnixSocket, Self::UnixSocket)>
+pub fn worldports::Os::waitpid_wall(&self, worldports::ClonedPid) -> core::io::error::Result<worldports::ClonedExit>
+pub trait worldports::Port: core::marker::Sized + 'static
+pub type worldports::Port::Live<W: worldports::World>: worldports::LiveEndpoint<Self>
+pub type worldports::Port::Req: core::fmt::Debug + core::marker::Send + 'static
+pub type worldports::Port::Resp: core::fmt::Debug + core::marker::Send + 'static
+pub const worldports::Port::NAME: &'static str
+pub fn worldports::Port::connect<W: worldports::World>(&W, core::net::socket_addr::SocketAddr) -> Self::Live
+pub trait worldports::Shm: core::marker::Send + core::marker::Sync + core::marker::Sized + core::clone::Clone + worldports::Descriptors
+pub type worldports::Shm::Region: worldports::ShmRegion + worldports::AsDescriptor<Self>
+pub fn worldports::Shm::create(&self, &str, usize, worldports::PageSize) -> core::io::error::Result<Self::Region>
+pub fn worldports::Shm::open(&self, &str) -> core::io::error::Result<Self::Region>
+pub fn worldports::Shm::unlink(&self, &str) -> core::io::error::Result<()>
+pub trait worldports::ShmRegion: core::fmt::Debug + core::marker::Send + core::marker::Sync + core::marker::Sized + worldports::Leak
+pub fn worldports::ShmRegion::as_ptr(&self) -> *mut u8
+pub fn worldports::ShmRegion::is_empty(&self) -> bool
+pub fn worldports::ShmRegion::len(&self) -> usize
 pub trait worldports::Spawn: worldports::Clock
 pub fn worldports::Spawn::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
-impl worldports::Spawn for worldports::ManualClock
-pub fn worldports::ManualClock::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
-impl worldports::Spawn for worldports::SystemClock
-pub fn worldports::SystemClock::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::ClockJoin<T>
+pub trait worldports::Store<T: worldports::Table>: core::marker::Send + core::marker::Sync
+pub fn worldports::Store::delete(&self, &<T as worldports::Table>::Key) -> impl core::future::future::Future<Output = core::result::Result<(), worldports::StoreError>> + core::marker::Send
+pub fn worldports::Store::get(&self, &<T as worldports::Table>::Key) -> impl core::future::future::Future<Output = core::result::Result<core::option::Option<<T as worldports::Table>::Row>, worldports::StoreError>> + core::marker::Send
+pub fn worldports::Store::put(&self, <T as worldports::Table>::Key, <T as worldports::Table>::Row) -> impl core::future::future::Future<Output = core::result::Result<(), worldports::StoreError>> + core::marker::Send
+pub fn worldports::Store::scan(&self, &<T as worldports::Table>::Key, &<T as worldports::Table>::Key) -> impl core::future::future::Future<Output = core::result::Result<alloc::vec::Vec<(<T as worldports::Table>::Key, <T as worldports::Table>::Row)>, worldports::StoreError>> + core::marker::Send
+pub trait worldports::Table: core::marker::Sized + 'static
+pub type worldports::Table::Key: core::fmt::Debug + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::Table::Live<W: worldports::World>: worldports::LiveStore<Self>
+pub type worldports::Table::Row: core::fmt::Debug + core::marker::Send + 'static
+pub const worldports::Table::NAME: &'static str
+pub fn worldports::Table::connect<W: worldports::World>(&W, &str) -> Self::Live
+pub trait worldports::UnixSocket: core::fmt::Debug + core::marker::Send + core::marker::Sync + worldports::Leak
+pub trait worldports::Worker: core::marker::Send + core::marker::Sync
+pub fn worldports::Worker::output(&self) -> impl alloc::io::read::Read + use<'_, Self>
+pub fn worldports::Worker::pid(&self) -> worldports::Pid
+pub fn worldports::Worker::wait(&self, core::option::Option<worldports::Timestamp>) -> core::io::error::Result<core::option::Option<worldports::WorkerExit>>
+pub trait worldports::WorkerMain<O: worldports::Os>
+pub fn worldports::WorkerMain::main(worldports::WorkerStart<O>)
 pub trait worldports::World: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
 pub type worldports::World::Clock: worldports::Clock + worldports::Spawn
+pub type worldports::World::Endpoint<P: worldports::Port>: worldports::Endpoint<P>
 pub type worldports::World::Env: worldports::Env
-pub type worldports::World::Fs: worldports::Fs
+pub type worldports::World::Fs: worldports::Fs<Fileworldports::AsDescriptor<Self::Os>, Dirworldports::AsDescriptor<Self::Os>>
+pub type worldports::World::Loader: worldports::Loader
+pub type worldports::World::Os: worldports::Os<Fdworldports::AsDescriptor<Self::Fs>, UnixSocketworldports::AsDescriptor<Self::Fs>>
+pub type worldports::World::Shm: worldports::Shm<Regionworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Fs>>
+pub type worldports::World::Store<T: worldports::Table>: worldports::Store<T>
+pub fn worldports::World::at<C: worldports::Call>(&self, worldports::Site<C>) -> worldports::At<'_, Self, C>
+pub fn worldports::World::cached<T: core::marker::Send + core::marker::Sync + 'static>(&self, &'static std::sync::once_lock::OnceLock<T>, impl core::ops::function::FnOnce() -> T) -> &'static T
 pub fn worldports::World::check_kernel(&self) -> core::result::Result<(), worldports::KernelTooOld>
 pub fn worldports::World::clock(&self) -> Self::Clock
+pub fn worldports::World::endpoint<P: worldports::Port>(&self, P, core::net::socket_addr::SocketAddr) -> Self::Endpoint
+pub fn worldports::World::enter_site(&self, &'static str, &'static str)
 pub fn worldports::World::env(&self) -> &Self::Env
 pub fn worldports::World::fs(&self) -> &Self::Fs
-impl<C, F, E> worldports::World for worldports::Parts<C, F, E> where C: worldports::Clock + worldports::Spawn, F: worldports::Fs + 'static, E: worldports::Env + 'static
-pub type worldports::Parts<C, F, E>::Clock = C
-pub type worldports::Parts<C, F, E>::Env = E
-pub type worldports::Parts<C, F, E>::Fs = F
-pub fn worldports::Parts<C, F, E>::check_kernel(&self) -> core::result::Result<(), worldports::KernelTooOld>
-pub fn worldports::Parts<C, F, E>::clock(&self) -> C
-pub fn worldports::Parts<C, F, E>::env(&self) -> &E
-pub fn worldports::Parts<C, F, E>::fs(&self) -> &F
-impl<C: worldports::ProcessClock> worldports::World for worldports::Host<C>
-pub type worldports::Host<C>::Clock = C
-pub type worldports::Host<C>::Env = worldports::StdEnv
-pub type worldports::Host<C>::Fs = worldports::StdFs
-pub fn worldports::Host<C>::check_kernel(&self) -> core::result::Result<(), worldports::KernelTooOld>
-pub fn worldports::Host<C>::clock(&self) -> C
-pub fn worldports::Host<C>::env(&self) -> &worldports::StdEnv
-pub fn worldports::Host<C>::fs(&self) -> &worldports::StdFs
+pub fn worldports::World::leave_site(&self)
+pub fn worldports::World::loader(&self) -> &Self::Loader
+pub fn worldports::World::os(&self) -> &Self::Os
+pub fn worldports::World::reach_point(&self, &'static str, core::option::Option<&mut dyn core::any::Any>)
+pub fn worldports::World::shm(&self) -> &Self::Shm
+pub fn worldports::World::store<T: worldports::Table>(&self, T, &str) -> Self::Store
+pub fn worldports::makedev(u32, u32) -> u64
+pub type worldports::DirOf<W> = <<W as worldports::World>::Fs as worldports::Fs>::Dir
+pub type worldports::FdOf<W> = <<W as worldports::World>::Os as worldports::Os>::Fd
+pub type worldports::FileOf<W> = <<W as worldports::World>::Fs as worldports::Fs>::File
+pub type worldports::ForkGuardOf<W> = <<W as worldports::World>::Os as worldports::Os>::ForkGuard
+pub type worldports::GivenBack<T, M> = core::result::Result<T, (core::io::error::Error, M)>
+pub type worldports::MappingOf<W> = <<W as worldports::World>::Os as worldports::Os>::Mapping
+pub type worldports::RegionOf<W> = <<W as worldports::World>::Shm as worldports::Shm>::Region
+pub type worldports::WorkerOf<W> = <<W as worldports::World>::Os as worldports::Os>::Worker

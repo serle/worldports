@@ -1,0 +1,105 @@
+//! What a [`Kernel`](super::Kernel) is told besides the calls: the typed call being made
+//! (`TypedCall`), a resource kept for good (`Leaked`), and the program's labelled sites
+//! (`SiteObserver`).
+//!
+//! Design: .notes/design/KERNEL.md
+
+use core::{any::Any, fmt, num::NonZeroUsize, ptr::NonNull};
+use std::os::fd::BorrowedFd;
+
+/// The typed call a part is making, as [`Kernel::enter`](super::Kernel::enter) and
+/// [`Kernel::leave`](super::Kernel::leave) see it: its catalogue entry and a description of its
+/// arguments, written only when asked for.
+///
+/// The entry is the contract's (`<os_calls::Munmap as Call>::ENTRY`, `os.munmap`), so a fault
+/// declared on a site's call and a fault declared on the kernel's name the same thing.
+#[derive(Clone, Copy)]
+pub struct TypedCall<'a> {
+    entry: &'static str,
+    detail: &'a dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result,
+}
+
+impl<'a> TypedCall<'a> {
+    /// Returns the call `entry` whose arguments `detail` writes.
+    #[inline(always)]
+    #[must_use]
+    pub const fn new(entry: &'static str, detail: &'a dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result) -> Self {
+        Self { entry, detail }
+    }
+    /// Returns the call's catalogue entry (`os.munmap`).
+    #[inline(always)]
+    #[must_use]
+    pub const fn entry(&self) -> &'static str {
+        self.entry
+    }
+}
+
+/// Writes the call's arguments (`0x7f…+0x2000 0..4096`), the work done only now.
+impl fmt::Display for TypedCall<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        (self.detail)(f)
+    }
+}
+
+impl fmt::Debug for TypedCall<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} {self}", self.entry)
+    }
+}
+
+/// A resource made over a [`Kernel`](super::Kernel) that its owner keeps for the rest of the
+/// process (`Leak::leak`), as [`Kernel::leak`](super::Kernel::leak) is told of it.
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+pub enum Leaked<'a> {
+    /// A mapped run (`LibcMapping`).
+    Mapping {
+        /// The run's address.
+        addr: NonNull<u8>,
+        /// Its length.
+        len: NonZeroUsize,
+    },
+    /// A descriptor (`LibcFd`).
+    Fd(BorrowedFd<'a>),
+    /// A Unix-domain socket (`LibcSocket`).
+    Socket(BorrowedFd<'a>),
+    /// A shared-memory region and its descriptor (`PosixRegion`).
+    Region {
+        /// The region's address.
+        addr: NonNull<u8>,
+        /// Its length.
+        len: usize,
+        /// Its descriptor.
+        fd: BorrowedFd<'a>,
+    },
+}
+
+/// What a world is told of the program's labelled sites and points.
+///
+/// It is the `sites` slot of [`Parts`](crate::Parts), to which its `World::enter_site`,
+/// `leave_site` and `reach_point` forward. Every method defaults to nothing, as `()` does.
+///
+/// Every [`Kernel`](super::Kernel) is one, so a test that fault-injects a kernel-backed part
+/// names the same kernel as the observer, and a fault declared on a site reaches it once:
+/// `parts! { clock: c.clone(), os: LibcOs::with_kernel(c, k.clone()), sites: k }`.
+pub trait SiteObserver: Clone + Send + Sync + 'static {
+    /// Called before a labelled call `call` (`fs.sync_all`) at site `site` (`quotes.save`).
+    #[inline(always)]
+    #[track_caller]
+    fn enter_site(&self, site: &'static str, call: &'static str) {
+        let _ = (site, call);
+    }
+    /// Called after the labelled call returns, or unwinds.
+    #[inline(always)]
+    #[track_caller]
+    fn leave_site(&self) {}
+    /// Called when the program reaches point `point`, with its payload if it has one.
+    #[inline(always)]
+    #[track_caller]
+    fn reach_point(&self, point: &'static str, payload: Option<&mut dyn Any>) {
+        let _ = (point, payload);
+    }
+}
+
+/// No observer: every site and point passes unseen.
+impl SiteObserver for () {}

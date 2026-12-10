@@ -1,0 +1,260 @@
+//! `LibcOs`'s resources and the range helpers its calls share.
+//!
+//! Design: .notes/design/WORLDPORTS.md §02
+
+use core::{
+    fmt,
+    mem::ManuallyDrop,
+    num::NonZeroUsize,
+    ops::Range,
+    ptr::{self, NonNull},
+};
+use std::{
+    io,
+    os::fd::{AsFd, AsRawFd, BorrowedFd, IntoRawFd, OwnedFd},
+    vec::Vec,
+};
+
+use crate::{IntoOwnedFd, IntoOwnedFdError, Kernel, Leaked, Linux};
+use worldports::{Fd, Leak, Mapping, UnixSocket, WaitResult};
+
+/// A run [`LibcOs`](super::LibcOs) mapped: one `munmap` of the run, through its kernel, when
+/// dropped.
+pub struct LibcMapping<K: Kernel = Linux> {
+    ptr: NonNull<u8>,
+    len: NonZeroUsize,
+    kernel: K,
+}
+// SAFETY: the run is raw memory this value owns; moving it to another thread moves the right
+// to unmap it, and no thread-local state is involved. `K` is `Send`.
+unsafe impl<K: Kernel> Send for LibcMapping<K> {}
+// SAFETY: a shared reference gives out only the address and length, and `&K`, which is `Sync`.
+unsafe impl<K: Kernel> Sync for LibcMapping<K> {}
+impl<K: Kernel> fmt::Debug for LibcMapping<K> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "LibcMapping({:p}+{:#x})", self.ptr, self.len)
+    }
+}
+impl<K: Kernel> LibcMapping<K> {
+    /// The run at `ptr` of `len` bytes, owned from here on and unmapped through `kernel`.
+    ///
+    /// # Safety
+    ///
+    /// `[ptr, ptr + len)` is a mapped run nothing else owns: the value unmaps it when dropped.
+    pub(crate) const unsafe fn from_raw(ptr: NonNull<u8>, len: NonZeroUsize, kernel: K) -> Self {
+        Self { ptr, len, kernel }
+    }
+    /// Gives up the run without unmapping it, with the kernel it was made over.
+    pub(crate) fn into_raw(self) -> (NonNull<u8>, NonZeroUsize, K) {
+        let me = ManuallyDrop::new(self);
+        // SAFETY: `me` is never dropped, so its kernel is read out once and owned by the caller.
+        let kernel = unsafe { ptr::read(&raw const me.kernel) };
+        (me.ptr, me.len, kernel)
+    }
+}
+impl<K: Kernel> Leak for LibcMapping<K> {
+    /// Tells the kernel the run is kept ([`Kernel::leak`]), then forgets it, mapped.
+    #[track_caller]
+    fn leak(self) {
+        self.kernel.leak(Leaked::Mapping { addr: self.ptr, len: self.len });
+        let _ = self.into_raw();
+    }
+}
+impl<K: Kernel> Mapping for LibcMapping<K> {
+    #[track_caller]
+    unsafe fn zero(&self, range: Range<usize>) {
+        assert!(range.start <= range.end && range.end <= self.len.get(), "zero({range:?}) is outside the run of {} bytes", self.len);
+        // SAFETY: `range` is inside the run (asserted above), which this mapping keeps mapped while
+        // it lives (`Kernel`'s *Mapped* and *No effect on `Err`*); the caller guarantees it is writable and that nothing else accesses it now
+        // (the trait's `# Safety`).
+        unsafe { ptr::write_bytes(self.ptr.as_ptr().wrapping_add(range.start), 0, range.end - range.start) };
+    }
+    #[inline]
+    fn as_ptr(&self) -> *mut u8 {
+        self.ptr.as_ptr()
+    }
+    #[inline]
+    fn len(&self) -> usize {
+        self.len.get()
+    }
+}
+impl<K: Kernel> Drop for LibcMapping<K> {
+    fn drop(&mut self) {
+        // SAFETY: the run this value owns (`Kernel`'s *Mapped*, or a part a `munmap` left, *In
+        // range*), unmapped once here. Its `Err` can only name a bad range, which construction
+        // rules out, and `drop` has no caller to report to.
+        let _ = unsafe { self.kernel.munmap(self.ptr, self.len) };
+    }
+}
+
+/// A descriptor, closed through its kernel when dropped.
+struct Closing<K: Kernel> {
+    fd: ManuallyDrop<OwnedFd>,
+    kernel: K,
+}
+impl<K: Kernel> Closing<K> {
+    const fn new(fd: OwnedFd, kernel: K) -> Self {
+        Self { fd: ManuallyDrop::new(fd), kernel }
+    }
+    /// Gives up the descriptor without closing it, with its kernel.
+    fn into_parts(self) -> (OwnedFd, K) {
+        let mut me = ManuallyDrop::new(self);
+        // SAFETY: `me` is never dropped, so the descriptor is taken out once.
+        let fd = unsafe { ManuallyDrop::take(&mut me.fd) };
+        // SAFETY: as for the descriptor: the kernel is read out once.
+        let kernel = unsafe { ptr::read(&raw const me.kernel) };
+        (fd, kernel)
+    }
+}
+impl<K: Kernel> Drop for Closing<K> {
+    fn drop(&mut self) {
+        // SAFETY: `drop` runs once, and the descriptor is not used after it.
+        let fd = unsafe { ManuallyDrop::take(&mut self.fd) };
+        // Closes this descriptor only (`Kernel`'s *Own descriptors*). Its answer is seen by the
+        // kernel, and `drop` has no caller to report it to.
+        let _ = self.kernel.close(fd);
+    }
+}
+impl<K: Kernel> fmt::Debug for Closing<K> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.fd.as_raw_fd())
+    }
+}
+
+/// A descriptor [`LibcOs`](super::LibcOs) made: closed through its kernel when dropped.
+pub struct LibcFd<K: Kernel = Linux>(Closing<K>);
+impl<K: Kernel> LibcFd<K> {
+    /// The descriptor, owned, closed through `kernel`.
+    pub(crate) const fn new(fd: OwnedFd, kernel: K) -> Self {
+        Self(Closing::new(fd, kernel))
+    }
+    /// Gives up the descriptor without closing it, with its kernel.
+    pub(crate) fn into_parts(self) -> (OwnedFd, K) {
+        self.0.into_parts()
+    }
+}
+impl<K: Kernel> fmt::Debug for LibcFd<K> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "LibcFd({:?})", self.0)
+    }
+}
+/// A descriptor made outside the world, closed by [`Linux`] from here on.
+impl From<OwnedFd> for LibcFd {
+    #[inline]
+    fn from(fd: OwnedFd) -> Self {
+        Self::new(fd, Linux)
+    }
+}
+impl<K: Kernel> Leak for LibcFd<K> {
+    /// Tells the kernel the descriptor is kept ([`Kernel::leak`]), then forgets it, open.
+    #[track_caller]
+    fn leak(self) {
+        self.0.kernel.leak(Leaked::Fd(self.as_fd()));
+        let (fd, _) = self.into_parts();
+        let _ = fd.into_raw_fd();
+    }
+}
+impl<K: Kernel> Fd for LibcFd<K> {}
+impl<K: Kernel> AsFd for LibcFd<K> {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.fd.as_fd()
+    }
+}
+/// Gives the descriptor up without telling the kernel: [`IntoOwnedFd`] asks it first.
+impl From<LibcFd> for OwnedFd {
+    fn from(f: LibcFd) -> Self {
+        f.into_parts().0
+    }
+}
+impl<K: Kernel> IntoOwnedFd for LibcFd<K> {
+    /// Gives up the descriptor once its kernel lets it go ([`Kernel::hand_over`]).
+    #[track_caller]
+    fn into_owned_fd(self) -> Result<OwnedFd, IntoOwnedFdError<Self>> {
+        match self.0.kernel.hand_over(self.as_fd()) {
+            Ok(()) => Ok(self.into_parts().0),
+            Err(_) => Err(IntoOwnedFdError::new(self)),
+        }
+    }
+}
+
+/// A Unix-domain socket [`LibcOs`](super::LibcOs) made: closed through its kernel when dropped.
+pub struct LibcSocket<K: Kernel = Linux>(Closing<K>);
+impl<K: Kernel> LibcSocket<K> {
+    /// The socket, owned, closed through `kernel`.
+    pub(crate) const fn new(fd: OwnedFd, kernel: K) -> Self {
+        Self(Closing::new(fd, kernel))
+    }
+}
+impl<K: Kernel> fmt::Debug for LibcSocket<K> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "LibcSocket({:?})", self.0)
+    }
+}
+impl<K: Kernel> Leak for LibcSocket<K> {
+    /// Tells the kernel the socket is kept ([`Kernel::leak`]), then forgets it, open.
+    #[track_caller]
+    fn leak(self) {
+        self.0.kernel.leak(Leaked::Socket(self.as_fd()));
+        let _ = self.0.into_parts().0.into_raw_fd();
+    }
+}
+impl<K: Kernel> UnixSocket for LibcSocket<K> {}
+impl<K: Kernel> AsFd for LibcSocket<K> {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.fd.as_fd()
+    }
+}
+
+/// The most ranges one `process_madvise(2)` takes (`IOV_MAX`).
+pub(crate) const IOV_MAX: usize = 1024;
+
+/// `range` of a run of `len` bytes, checked: `EINVAL` when it is empty or outside the run.
+///
+/// # Errors
+/// `EINVAL` as above.
+pub(crate) fn inside(range: &Range<usize>, len: usize) -> io::Result<()> {
+    if range.start >= range.end || range.end > len {
+        return Err(io::Error::from_raw_os_error(libc::EINVAL));
+    }
+    Ok(())
+}
+
+/// Returns the parts of the run `[base, base + len)` still provably the caller's after a
+/// `MAP_FIXED` over `range` (offsets in the run) failed: the head before `range` and the tail
+/// after it, as addresses.
+///
+/// A failed `MAP_FIXED` touches only `range`, and may have unmapped it; once unmapped, another
+/// thread's `mmap` may take those addresses at any moment, so no reading of `/proc/self/maps`
+/// can prove them ours. They are given up, never unmapped: whatever the kernel left there (the
+/// old pages, or nothing) stays, a bounded leak on a failure path rather than an unmap of
+/// memory another owner may hold.
+pub(crate) fn fixed_survivors(base: usize, len: usize, range: &Range<usize>) -> Vec<Range<usize>> {
+    [base..base + range.start, base + range.end..base + len].into_iter().filter(|r| r.start < r.end).collect()
+}
+
+/// The runs of `parts` (addresses inside the run at `base`), each a mapping of its own.
+///
+/// # Safety
+///
+/// The run at `base` was given up by its owner, and each of `parts` lies inside it, is still
+/// mapped, and is owned by nothing else: each returned mapping unmaps its part when dropped.
+pub(crate) unsafe fn runs<K: Kernel>(base: NonNull<u8>, parts: Vec<Range<usize>>, kernel: &K) -> Vec<LibcMapping<K>> {
+    parts
+        .into_iter()
+        .filter_map(|r| {
+            let p = NonNull::new(base.as_ptr().wrapping_add(r.start - base.as_ptr().addr()))?;
+            let len = NonZeroUsize::new(r.end - r.start)?;
+            // SAFETY: a part of the run the caller gave up, still mapped (this fn's `# Safety`).
+            Some(unsafe { LibcMapping::from_raw(p, len, kernel.clone()) })
+        })
+        .collect()
+}
+
+/// A failed futex wait as a [`WaitResult`].
+pub(crate) fn wait_result(e: &io::Error) -> WaitResult {
+    match e.raw_os_error() {
+        Some(libc::EAGAIN) => WaitResult::Changed,
+        Some(libc::ETIMEDOUT) => WaitResult::TimedOut,
+        _ => WaitResult::Interrupted,
+    }
+}

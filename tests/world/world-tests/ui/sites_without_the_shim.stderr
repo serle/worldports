@@ -1,0 +1,5 @@
+error: `sites_impl!` is reached through `worldports::sites!`
+ --> ui/sites_without_the_shim.rs:2:5
+  |
+2 |     quotes.save: fs.sync_all,
+  |     ^^^^^^

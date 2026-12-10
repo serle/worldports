@@ -1,0 +1,341 @@
+//! `Parts`, a world composed from parts, and `parts!`, which fills every part not named with
+//! `Host`'s.
+//!
+//! Design: .notes/design/WORLDPORTS.md §04
+
+use core::any::Any;
+use std::{net::SocketAddr, sync::OnceLock};
+
+use worldports::{AsDescriptor, Clock, Env, Fs, KernelTooOld, Loader, Os, Port, Shm, Spawn, Table, World};
+
+use crate::{Cache, DlLoader, LibcOs, Live, PosixShm, SiteObserver, StdEnv, StdFs, SystemClock, running_kernel};
+
+/// A world composed from parts: one field per part, each named as its accessor.
+///
+/// Write it with [`parts!`](crate::parts), which takes only the parts a test replaces and fills
+/// the rest with [`Host`](struct@crate::Host)'s:
+///
+/// ```
+/// use worldports::prelude::*;
+/// use worldports_host::{ManualClock, parts};
+///
+/// let clock = ManualClock::at("2026-12-09T14:30:00Z");
+/// let w = parts! { clock: clock.clone() }; // Host's other parts, a hand-moved clock
+/// assert_eq!(w.clock().now().to_string(), "2026-12-09T14:30:00Z");
+/// ```
+///
+/// The fields are public, so the full literal is the same value, its system calls reading
+/// deadlines on the world's clock:
+///
+/// ```
+/// use worldports_host::{Cache, DlLoader, LibcOs, ManualClock, Parts, PosixShm, StdEnv, StdFs, parts};
+///
+/// let clock = ManualClock::at("2026-12-09T14:30:00Z");
+/// let literal = Parts { clock: clock.clone(), fs: StdFs, env: StdEnv, os: LibcOs::reading(clock.clone()), shm: PosixShm, loader: DlLoader, sites: (), cache: Cache::new() };
+/// let mut same = parts! { clock: clock.clone() };
+/// same = literal; // one type: the literal is what `parts!` writes
+/// # let _ = same;
+/// ```
+///
+/// A full literal names every part, so it changes each time a part is added to the world;
+/// `parts!` names only the parts replaced.
+///
+/// Each type parameter must be the part it names, so a value that is not one is refused where
+/// it is written:
+///
+/// ```compile_fail,E0277
+/// use worldports_host::parts;
+///
+/// let w = parts! { env: 42 };
+/// // error[E0277]: `{integer}` is not an environment part: it does not implement `Env`
+/// ```
+#[derive(Clone, Copy, Debug)]
+pub struct Parts<C: Clock + Spawn = SystemClock, F: Fs = StdFs, E: Env = StdEnv, O: Os = LibcOs<C>, S: Shm = PosixShm, L: Loader = DlLoader, X: SiteObserver = ()> {
+    /// The clock: [`World::clock`] returns a clone of it.
+    pub clock: C,
+    /// The files: [`World::fs`] lends it.
+    pub fs: F,
+    /// The environment: [`World::env`] lends it.
+    pub env: E,
+    /// The system calls: [`World::os`] lends it.
+    pub os: O,
+    /// The shared memory: [`World::shm`] lends it.
+    pub shm: S,
+    /// The dynamic linker: [`World::loader`] lends it.
+    pub loader: L,
+    /// The observer of the program's labelled sites and points: [`World::enter_site`],
+    /// [`World::leave_site`] and [`World::reach_point`] forward to it. `()` observes nothing; a
+    /// test that faults a part's [`Kernel`](crate::Kernel) names that kernel here, so a fault
+    /// declared on a site reaches it once.
+    pub sites: X,
+    /// Where the world keeps the values a library caches with [`World::cached`]: its own
+    /// ([`Cache::new`], what `parts!` writes), so a value computed through a replaced part never
+    /// reaches `Host`'s; or the process's ([`Cache::PROCESS`]), shared with `Host`.
+    pub cache: Cache,
+}
+
+impl Parts {
+    /// Returns [`Host`](struct@crate::Host)'s parts, each in its field, sharing `Host`'s cache:
+    /// what `parts! { cache: Cache::PROCESS }` writes.
+    #[inline]
+    #[must_use]
+    pub const fn host() -> Self {
+        Self {
+            clock: SystemClock,
+            fs: StdFs,
+            env: StdEnv,
+            os: LibcOs::reading(SystemClock),
+            shm: PosixShm,
+            loader: DlLoader,
+            sites: (),
+            cache: Cache::PROCESS,
+        }
+    }
+}
+
+impl<C, F, E, O, S, L, X> World for Parts<C, F, E, O, S, L, X>
+where
+    C: Clock + Spawn,
+    F: Fs<File: AsDescriptor<O>, Dir: AsDescriptor<O>> + 'static,
+    E: Env + 'static,
+    O: Os<Fd: AsDescriptor<F>, UnixSocket: AsDescriptor<F>> + 'static,
+    S: Shm<Region: AsDescriptor<O> + AsDescriptor<F>> + 'static,
+    L: Loader + 'static,
+    X: SiteObserver,
+{
+    type Clock = C;
+    type Fs = F;
+    type Env = E;
+    type Os = O;
+    type Shm = S;
+    type Loader = L;
+    type Endpoint<P: Port> = Live<P::Live<Self>>;
+    type Store<T: Table> = Live<T::Live<Self>>;
+
+    #[inline]
+    fn clock(&self) -> C {
+        self.clock.clone()
+    }
+
+    #[inline]
+    fn fs(&self) -> &F {
+        &self.fs
+    }
+
+    #[inline]
+    fn env(&self) -> &E {
+        &self.env
+    }
+
+    #[inline]
+    fn os(&self) -> &O {
+        &self.os
+    }
+
+    #[inline]
+    fn shm(&self) -> &S {
+        &self.shm
+    }
+
+    #[inline]
+    fn loader(&self) -> &L {
+        &self.loader
+    }
+
+    #[inline]
+    fn endpoint<P: Port>(&self, _port: P, addr: SocketAddr) -> Self::Endpoint<P> {
+        Live(P::connect(self, addr))
+    }
+
+    #[inline]
+    fn store<T: Table>(&self, _table: T, url: &str) -> Self::Store<T> {
+        Live(T::connect(self, url))
+    }
+
+    /// Tells the `sites` observer.
+    #[inline(always)]
+    #[track_caller]
+    fn enter_site(&self, site: &'static str, call: &'static str) {
+        self.sites.enter_site(site, call);
+    }
+
+    /// Tells the `sites` observer.
+    #[inline(always)]
+    #[track_caller]
+    fn leave_site(&self) {
+        self.sites.leave_site();
+    }
+
+    /// Tells the `sites` observer.
+    #[inline(always)]
+    #[track_caller]
+    fn reach_point(&self, point: &'static str, payload: Option<&mut dyn Any>) {
+        self.sites.reach_point(point, payload);
+    }
+
+    /// Keeps the value in the world's [`Cache`]: its own unless it was given the process's.
+    #[inline]
+    fn cached<T: Send + Sync + 'static>(&self, process: &'static OnceLock<T>, init: impl FnOnce() -> T) -> &'static T {
+        self.cache.cached(process, init)
+    }
+
+    /// Checks the running kernel, as `Host` does: the parts that pass a call to the real system
+    /// need Linux 7.0 or later. It checks the machine, whatever kernel `os` is built on (a
+    /// modelled `uname` included); [`Host::checked_with`](crate::Host::checked_with) checks a
+    /// kernel.
+    #[inline]
+    fn check_kernel(&self) -> Result<(), KernelTooOld> {
+        running_kernel().map(drop)
+    }
+}
+
+/// Composes a world from the parts named, filling every other part with [`Host`](struct@crate::Host)'s.
+///
+/// The block is `key: value` pairs, separated by commas, each key at most once, in any order.
+/// The keys are the parts' accessors:
+///
+/// | Key | Value | When left out |
+/// |---|---|---|
+/// | `clock` | a [`Clock`] that is also [`Spawn`] (starts threads) | [`SystemClock`] |
+/// | `fs` | an [`Fs`] | [`StdFs`] |
+/// | `env` | an [`Env`] | [`StdEnv`] |
+/// | `os` | an [`Os`] | [`LibcOs`] reading the world's clock |
+/// | `shm` | a [`Shm`] | [`PosixShm`](struct@PosixShm) |
+/// | `loader` | a [`Loader`] | [`DlLoader`] |
+/// | `sites` | a [`SiteObserver`], told the program's labelled sites and points | `()`, which observes nothing |
+/// | `cache` | a [`Cache`], where [`World::cached`] keeps its values | [`Cache::new()`]: the world's own |
+///
+/// A test that faults a part through a [`Kernel`](crate::Kernel) gives the part and `sites` the
+/// same kernel, so a fault declared on a site reaches it exactly once:
+///
+/// ```
+/// use worldports::prelude::*;
+/// use worldports_host::{LibcOs, Linux, ManualClock, PosixShm, parts};
+///
+/// let clock = ManualClock::at("2026-12-09T14:30:00Z");
+/// let kernel = Linux; // a test's faulting kernel, cloned into each slot
+/// let w = parts! {
+///     clock: clock.clone(),
+///     os: LibcOs::with_kernel(clock, kernel),
+///     shm: PosixShm::with_kernel(kernel),
+///     sites: kernel,
+/// };
+/// assert!(w.os().getpid().raw() > 0);
+/// ```
+///
+/// It writes the [`Parts`] literal with every field filled, the clock evaluated first; the system
+/// calls left to `Host` read their deadlines on that clock (`LibcOs::reading(clock.clone())`).
+/// `parts! {}` is [`Parts::host()`] with a [`Cache`] of its own. The cost is that of the literal: a
+/// field read per accessor.
+///
+/// ```
+/// use std::{ffi::OsString, time::Duration};
+///
+/// use worldports::{prelude::*};
+/// use worldports_host::{ManualClock, parts};
+///
+/// /// The test's environment: one variable.
+/// #[derive(Clone)]
+/// struct FeedDir(String);
+///
+/// impl Env for FeedDir {
+///     fn var_os(&self, key: &str) -> Option<OsString> {
+///         (key == "SPX_FEED_DIR").then(|| self.0.clone().into())
+///     }
+///     fn vars(&self) -> Vec<(OsString, OsString)> {
+///         vec![("SPX_FEED_DIR".into(), self.0.clone().into())]
+///     }
+/// }
+///
+/// let clock = ManualClock::at("2026-12-09T14:30:00Z");
+/// let w = parts! { clock: clock.clone(), env: FeedDir("/srv/feeds".into()) };
+///
+/// clock.advance(Duration::from_secs(90));
+/// assert_eq!(w.clock().now().to_string(), "2026-12-09T14:31:30Z");
+/// assert_eq!(w.env().var("SPX_FEED_DIR").as_deref(), Some("/srv/feeds"));
+/// ```
+///
+/// An unknown key or a repeated one is refused, naming it; the error points at the whole
+/// invocation:
+///
+/// ```compile_fail
+/// use worldports_host::{ManualClock, parts};
+///
+/// let w = parts! { clokc: ManualClock::at("2026-12-09T14:30:00Z") };
+/// // error: no key `clokc` in parts!; the keys are clock, fs, env, os, shm, loader, sites, cache
+/// ```
+///
+/// ```compile_fail
+/// use worldports_host::{StdEnv, parts};
+///
+/// let w = parts! { env: StdEnv, env: StdEnv };
+/// // error: the key `env` is given twice in parts!
+/// ```
+#[macro_export]
+macro_rules! parts {
+    // Done: every slot that is still empty takes `Host`'s part.
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($sites:expr)?] [$($cache:expr)?] ;) => {{
+        let clock = $crate::parts!(@or [$($clock)?] $crate::SystemClock);
+        let os = $crate::parts!(@or [$($os)?] $crate::LibcOs::reading(::core::clone::Clone::clone(&clock)));
+        $crate::Parts {
+            clock,
+            fs: $crate::parts!(@or [$($fs)?] $crate::StdFs),
+            env: $crate::parts!(@or [$($env)?] $crate::StdEnv),
+            os,
+            shm: $crate::parts!(@or [$($shm)?] $crate::PosixShm),
+            loader: $crate::parts!(@or [$($loader)?] $crate::DlLoader),
+            sites: $crate::parts!(@or [$($sites)?] ()),
+            cache: $crate::parts!(@or [$($cache)?] $crate::Cache::new()),
+        }
+    }};
+
+    (@slots [] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($sites:expr)?] [$($cache:expr)?] ; clock : $value:expr $(, $($rest:tt)*)?) => {
+        $crate::parts!(@slots [$value] [$($fs)?] [$($env)?] [$($os)?] [$($shm)?] [$($loader)?] [$($sites)?] [$($cache)?] ; $($($rest)*)?)
+    };
+    (@slots [$($clock:expr)?] [] [$($env:expr)?] [$($os:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($sites:expr)?] [$($cache:expr)?] ; fs : $value:expr $(, $($rest:tt)*)?) => {
+        $crate::parts!(@slots [$($clock)?] [$value] [$($env)?] [$($os)?] [$($shm)?] [$($loader)?] [$($sites)?] [$($cache)?] ; $($($rest)*)?)
+    };
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [] [$($os:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($sites:expr)?] [$($cache:expr)?] ; env : $value:expr $(, $($rest:tt)*)?) => {
+        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$value] [$($os)?] [$($shm)?] [$($loader)?] [$($sites)?] [$($cache)?] ; $($($rest)*)?)
+    };
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [] [$($shm:expr)?] [$($loader:expr)?] [$($sites:expr)?] [$($cache:expr)?] ; os : $value:expr $(, $($rest:tt)*)?) => {
+        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$value] [$($shm)?] [$($loader)?] [$($sites)?] [$($cache)?] ; $($($rest)*)?)
+    };
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [] [$($loader:expr)?] [$($sites:expr)?] [$($cache:expr)?] ; shm : $value:expr $(, $($rest:tt)*)?) => {
+        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$value] [$($loader)?] [$($sites)?] [$($cache)?] ; $($($rest)*)?)
+    };
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($shm:expr)?] [] [$($sites:expr)?] [$($cache:expr)?] ; loader : $value:expr $(, $($rest:tt)*)?) => {
+        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$($shm)?] [$value] [$($sites)?] [$($cache)?] ; $($($rest)*)?)
+    };
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($shm:expr)?] [$($loader:expr)?] [] [$($cache:expr)?] ; sites : $value:expr $(, $($rest:tt)*)?) => {
+        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$($shm)?] [$($loader)?] [$value] [$($cache)?] ; $($($rest)*)?)
+    };
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($sites:expr)?] [] ; cache : $value:expr $(, $($rest:tt)*)?) => {
+        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$($shm)?] [$($loader)?] [$($sites)?] [$value] ; $($($rest)*)?)
+    };
+
+    // A known key whose slot is already filled.
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($sites:expr)?] [$($cache:expr)?] ; $key:ident : $($rest:tt)*) => {
+        $crate::parts!(@unknown_or_repeated $key)
+    };
+    (@slots $($rest:tt)*) => {
+        ::core::compile_error!("parts! takes `key: value` pairs separated by commas; the keys are clock, fs, env, os, shm, loader, sites, cache")
+    };
+
+    (@unknown_or_repeated clock) => { ::core::compile_error!("the key `clock` is given twice in parts!") };
+    (@unknown_or_repeated fs) => { ::core::compile_error!("the key `fs` is given twice in parts!") };
+    (@unknown_or_repeated env) => { ::core::compile_error!("the key `env` is given twice in parts!") };
+    (@unknown_or_repeated os) => { ::core::compile_error!("the key `os` is given twice in parts!") };
+    (@unknown_or_repeated shm) => { ::core::compile_error!("the key `shm` is given twice in parts!") };
+    (@unknown_or_repeated loader) => { ::core::compile_error!("the key `loader` is given twice in parts!") };
+    (@unknown_or_repeated sites) => { ::core::compile_error!("the key `sites` is given twice in parts!") };
+    (@unknown_or_repeated cache) => { ::core::compile_error!("the key `cache` is given twice in parts!") };
+    (@unknown_or_repeated $key:ident) => {
+        ::core::compile_error!(::core::concat!("no key `", ::core::stringify!($key), "` in parts!; the keys are clock, fs, env, os, shm, loader, sites, cache"))
+    };
+
+    (@or [$value:expr] $default:expr) => { $value };
+    (@or [] $default:expr) => { $default };
+
+    ($($body:tt)*) => { $crate::parts!(@slots [] [] [] [] [] [] [] [] ; $($body)*) };
+}

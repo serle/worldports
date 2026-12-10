@@ -2,16 +2,16 @@ error[E0277]: `{integer}` is not an environment part: it does not implement `Env
  --> ui/parts_value_not_a_part.rs:4:28
   |
 4 |     let _w = parts! { env: 42 };
-  |                            ^^ an environment part implements `var`, `var_os` and `vars`
+  |                            ^^ an environment part implements `var_os` and `vars`
   |
   = help: the trait `Env` is not implemented for `{integer}`
 help: the trait `Env` is implemented for `StdEnv`
- --> $WORKSPACE/crates/worldports/src/world/env.rs
+ --> $WORKSPACE/crates/worldports-host/src/env.rs
   |
   | impl Env for StdEnv {
   | ^^^^^^^^^^^^^^^^^^^
 note: required by a bound in `Parts`
- --> $WORKSPACE/crates/worldports/src/world/parts.rs
+ --> $WORKSPACE/crates/worldports-host/src/parts.rs
   |
-  | pub struct Parts<C: Clock + Spawn = SystemClock, F: Fs = StdFs, E: Env = StdEnv> {
+  | pub struct Parts<C: Clock + Spawn = SystemClock, F: Fs = StdFs, E: Env = StdEnv, O: Os = LibcOs<C>, S: Shm = PosixShm, L: Loader = D...
   |                                                                    ^^^ required by this bound in `Parts`

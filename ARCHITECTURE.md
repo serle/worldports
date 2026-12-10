@@ -1,17 +1,20 @@
 # Codemap
 
-worldports is one shipping crate and the test-only packages that check it. The design is
-`.notes/design/WORLDPORTS.md`; its §09 is the source of this map.
+worldports is three shipping crates, the contract, its reference implementation and the
+contract's proc macro, and the test-only packages that check them. The design is `.notes/design/WORLDPORTS.md`; its §09 is the
+source of this map.
 
 ## Crates
 
 | Crate | Role | What it is |
 |---|---|---|
-| `crates/worldports` | surface | `World`, its parts, `Host`, `Parts`, `parts!`, the clocks, `Timestamp`, the kernel floor |
-| `tests/world/world-tests` | tests | the one test binary of the tier, `world` |
+| `crates/worldports` | surface | the contract: `World`, its parts' traits, their value types, `Timestamp`, the kernel floor's values |
+| `crates/worldports-host` | surface | the reference implementation: `Host`, `Parts`, `parts!`, the clocks, the parts over `std` and the system calls, workers and the fork guard |
+| `crates/worldports-macros` | macros | the proc macro behind `worldports::sites!`, reached only through it |
+| `tests/world/world-tests` | tests | the one test binary of the tier, `world`, and the contract README's doc tests |
 | `tests/world/fixtures/nostd` | fixture | `Clock` and `Timestamp` build in a `#![no_std]` crate |
-| `tests/world/fixtures/onedep` | fixture | the README's program, with a one-line dependency |
-| `tests/world/fixtures/outside` | fixture | `World` and every part, implemented through the public API only |
+| `tests/world/fixtures/onedep` | fixture | the README's program, with one line for each crate and one labelled call; the release scan's subject, with a feature per plant |
+| `tests/world/fixtures/outside` | fixture | a whole world, every part, built from the contract alone |
 | `xtask` | bin | the lanes |
 
 Every package under `tests/` is `publish = false`, version `0.0.0`, and is reached only as a
@@ -21,20 +24,52 @@ dev-dependency or by a lane.
 
 | Module | Holds |
 |---|---|
-| `prelude` | the traits a caller needs in scope, re-exported: `World`, `Clock`, `Spawn`, `Fs`, `Env` |
-| `clock` | `Clock`, `Spawn`, `ProcessClock`, `ClockJoin`; `SystemClock`, `ManualClock`, `Timestamp` |
-| `world` | `World`; the parts `Fs` and `Env` with `StdFs` and `StdEnv`; `Host`; `Parts` and `parts!` |
-| `kernel` | `KernelVersion`, `KernelTooOld`, the running kernel read once, the debug backstop |
+| `prelude` | the traits a caller needs in scope, re-exported |
+| `clock` | `Clock`, `Spawn`, `ClockJoin`, `Timestamp` |
+| `world` | `World` and its aliases; `descriptor` (`Descriptors`, `AsDescriptor`), `fs`, `env`, `os`, `shm`, `loader`, `net`, `fork`, `worker`, `site` (the labelled views and call markers), `tables` (`sites!`, `Sites::linked()`), `flags` |
+| `__private` | what the macros' expansions name: the proc macro, `linkme` and the link section (hidden) |
+| `kernel` | `KernelVersion`, `KernelTooOld`, the release parser |
+| `conformance` | checks of any world's answers against the contract's rules: `loader_coherence` |
 
-`lib.rs` re-exports only. Without the `std` feature only `clock`'s `Clock` and `Timestamp` build.
+## Inside `crates/worldports-host`
+
+| Module | Holds |
+|---|---|
+| `host`, `parts`, `cache`, `foreign` | `Host`; `Parts` and `parts!`; `Cache`, a composed world's cached values; `foreign_part!` |
+| `clock` | `ProcessClock`, `SystemClock`, `ManualClock`, `TokioClock` |
+| `fs`, `env`, `os`, `shm`, `loader`, `net` | `StdFs`, `StdEnv`, `LibcOs` (each typed call between its kernel's `enter` and `leave`), `PosixShm`, `DlLoader`, `Live` |
+| `descriptor` | `HostDescriptor` and its `AsDescriptor` impls for every host resource and std descriptor type |
+| `fork`, `worker` | `HostForkGuard` over childsafe; `HostWorker` and `enable_workers!` over forkserver |
+| `kernel` | `Kernel` (an `unsafe trait`: one method per system call the typed parts make, defaulting to the real one, and the hooks), `RAW_CALLS`, `Linux` and its own file calls, `TypedCall`, `Leaked`, `SiteObserver`; the running kernel, read once; the debug backstop |
+| `kept` | `Kept`, a set read and added to without a lock (the loader's tokens and names, `Cache`'s worlds and each world's values) |
+| `linux` | the raw calls, one function per system call; private |
+
+`lib.rs` re-exports only, in both crates.
 
 ## Invariants
 
-- worldports depends on no test framework and no simulator, and nothing in it names one.
-- Only `kernel` calls `libc` (`uname`), and it is the only module with `unsafe`.
-- `Host` and `Parts::host()` are zero-sized (`const` assertions beside each type).
+- The contract never names an implementation: no item, doc or doc link in `crates/worldports`
+  names worldports-host or a type of it (the `boundary` lane).
+- The contract's normal dependencies are thiserror and, optionally, serde, worldports-macros
+  (`macros`) and linkme (`site_tables`): no libc, no system call, and `#![deny(unsafe_code)]`.
+  Its `unsafe fn` declarations are contracts, with `#[expect]`; its only `unsafe` blocks are the
+  labelled views of those calls, each forwarding its caller's obligation unchanged.
+- worldports-macros is a leaf: `syn`, `quote` and `proc-macro2`. Its call list equals the
+  contract's call markers (a contract unit test).
+- A release build of a `Host` program links no site table and no site name, no fork-detection
+  code unless it takes a fork guard, and no constructor or fork-handler registration unless it
+  starts workers (the `release-scan` lane, each check with a planted build it must catch).
+- The contract's flag values are Linux's numbers as literals; world-tests pins each against libc.
+- Every trait is open: none is sealed.
+- worldports-host depends on the contract; the contract never depends on it, even as a
+  dev-dependency (its README is doc-tested in world-tests).
+- forktools never depends on worldports, and the contract names no childsafe or forkserver type.
+- `Host`, `LibcOs` and `PosixShm` over `Linux` are zero-sized (`const` assertions beside each
+  type); a `Parts` world holds only its parts and its `Cache`.
+- `LibcOs` and `PosixShm` reach the kernel only through their `Kernel`, except the waits, the
+  fork guard and the workers, and `fcntl_getfd_number`/`kcmp_file_number` (on `Linux` only).
 - No part call carries a check in a release build: the kernel floor is read by `Host::checked`,
-  `World::check_kernel`, and in debug builds by `Host::fs`.
-- With `std`, the crate builds on Linux (`x86_64`, `aarch64`) only: anything else is a
+  `World::check_kernel`, and in debug builds by `Host`'s parts.
+- With `std`, both crates build on Linux (`x86_64`, `aarch64`) only: anything else is a
   `compile_error!`.
 - A `tests/` package is never a normal or build dependency of a crate in `crates/`.

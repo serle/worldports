@@ -1,0 +1,5 @@
+error: a payload point names one type, its payload's: `point(QuoteBatch)`
+ --> ui/sites_payload_of_two_types.rs:2:31
+  |
+2 |     quotes.before_swap: point(Vec<f64>, u32),
+  |                               ^^^^^^^^^^^^^

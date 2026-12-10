@@ -1,9 +1,11 @@
 //! Composition: `parts!` fills each part not named with `Host`'s, and is the full literal.
 
-use std::{cell::RefCell, ffi::OsString, time::Duration};
+use std::{cell::RefCell, ffi::OsString, sync::OnceLock, time::Duration};
 
-use outside::{MapEnv, MemFs};
-use worldports::{Clock, Env, Fs, ManualClock, Parts, StdEnv, StdFs, SystemClock, World, parts};
+use crate::mixed::MixFs;
+use outside::{MapEnv, MemLoader};
+use worldports::{Clock, Env, Fs, Issuer, Library, Loader, World};
+use worldports_host::{Cache, DlLoader, Host, LibcOs, ManualClock, Parts, PosixShm, StdEnv, StdFs, SystemClock, parts};
 
 #[test]
 fn each_key_replaces_one_part_and_leaves_the_others_as_hosts() {
@@ -13,18 +15,19 @@ fn each_key_replaces_one_part_and_leaves_the_others_as_hosts() {
     assert_eq!((w.clock, w.fs), (SystemClock, StdFs));
     assert_eq!(w.env().var("SPX_FEED_DIR").as_deref(), Some("/srv/feeds"));
 
-    let fs = MemFs::default();
+    let fs = MixFs::default();
     let w = parts! { fs: fs.clone() };
     w.fs().write("/spx.last", "6050.25").expect("in memory");
     assert_eq!(fs.read_to_string("/spx.last").expect("shared"), "6050.25");
     assert_eq!(w.env, StdEnv);
+    assert_eq!((w.shm, w.loader), (PosixShm, DlLoader));
 }
 
 #[test]
 fn keys_come_in_any_order_with_or_without_a_trailing_comma() {
     let clock = ManualClock::at("2026-12-09T14:30:00Z");
-    let a = parts! { env: MapEnv::default(), clock: clock.clone(), fs: MemFs::default(), };
-    let b = parts! { fs: MemFs::default(), clock: clock.clone(), env: MapEnv::default() };
+    let a = parts! { env: MapEnv::default(), clock: clock.clone(), fs: MixFs::default(), };
+    let b = parts! { fs: MixFs::default(), clock: clock.clone(), env: MapEnv::default() };
     clock.advance(Duration::from_secs(1));
     assert_eq!(a.clock().now(), b.clock().now());
 }
@@ -33,7 +36,16 @@ fn keys_come_in_any_order_with_or_without_a_trailing_comma() {
 fn the_macro_writes_the_full_literal() {
     let clock = ManualClock::at("2026-12-09T14:30:00Z");
     let by_macro: Parts<ManualClock> = parts! { clock: clock.clone() };
-    let by_literal: Parts<ManualClock> = Parts { clock, fs: StdFs, env: StdEnv };
+    let by_literal: Parts<ManualClock> = Parts {
+        clock: clock.clone(),
+        fs: StdFs,
+        env: StdEnv,
+        os: LibcOs::reading(clock),
+        shm: PosixShm,
+        loader: DlLoader,
+        sites: (),
+        cache: Cache::new(),
+    };
     assert_eq!((by_macro.fs, by_macro.env), (by_literal.fs, by_literal.env));
     assert_eq!(by_macro.clock().now(), by_literal.clock().now());
 }
@@ -53,9 +65,6 @@ fn the_clock_is_evaluated_before_the_other_parts() {
 struct Empty;
 
 impl Env for Empty {
-    fn var(&self, _: &str) -> Option<String> {
-        None
-    }
     fn var_os(&self, _: &str) -> Option<OsString> {
         None
     }
@@ -65,7 +74,39 @@ impl Env for Empty {
 }
 
 #[test]
-fn a_world_of_zero_sized_parts_is_zero_sized() {
-    assert_eq!(size_of::<Parts<SystemClock, StdFs, Empty>>(), 0);
+fn a_world_of_zero_sized_parts_holds_only_its_cache() {
+    assert_eq!(size_of::<Parts<SystemClock, StdFs, Empty>>(), size_of::<Cache>());
     assert_eq!(parts! { env: Empty }.env().vars(), []);
+}
+
+/// The main program's token, as a library caches it per world.
+fn main_program<W: World>(w: &W) -> Library {
+    static MAIN: OnceLock<Library> = OnceLock::new();
+    *w.cached(&MAIN, || w.loader().main_program())
+}
+
+/// A token's issuer, cached beside it: `init` reads another static through the same world.
+fn issuer_of_main<W: World>(w: &W) -> Issuer {
+    static ISSUER: OnceLock<Issuer> = OnceLock::new();
+    *w.cached(&ISSUER, || main_program(w).issuer())
+}
+
+/// A world with a loader of its own and `Host`, in one process, keep their own cached values:
+/// `Host`'s loader is never handed the other loader's token.
+///
+/// Doors: `World::cached`, `Parts::cache`.
+#[test]
+#[cfg_attr(miri, ignore = "the dynamic linker")]
+fn a_composed_world_and_host_keep_their_own_cached_values() {
+    let fake = parts! { loader: MemLoader };
+    let lib = main_program(&fake);
+    assert_eq!(lib.issuer(), MemLoader.main_program().issuer());
+    let host_lib = main_program(&Host);
+    assert_eq!(Host.loader().object_of(host_lib).issuer(), Host.loader().main_program().issuer(), "Host's own token");
+    assert_eq!(fake.loader().object_of(main_program(&fake)).issuer(), lib.issuer(), "the composed world's, unchanged");
+    let copy = fake;
+    assert_eq!(main_program(&copy), lib, "a copy is the same world");
+    assert_eq!(issuer_of_main(&fake), lib.issuer(), "a cached value read inside another's `init`");
+    assert_ne!(issuer_of_main(&parts! { cache: Cache::PROCESS }), lib.issuer(), "the process's cache is Host's");
+    assert_eq!(main_program(&parts! { cache: Cache::PROCESS }), host_lib);
 }

@@ -1,0 +1,11 @@
+error: `fs` is a part of the world: a site is named under its library's own name (`quotes.save`), so a name says whether it is a part's call or a library's site
+ --> ui/sites_library_named_as_a_part.rs:2:5
+  |
+2 |     fs.save: fs.sync_all,
+  |     ^^
+
+error: `os` is a part of the world: a site is named under its library's own name (`quotes.save`), so a name says whether it is a part's call or a library's site
+ --> ui/sites_library_named_as_a_part.rs:3:5
+  |
+3 |     os.lock: fs.flock,
+  |     ^^

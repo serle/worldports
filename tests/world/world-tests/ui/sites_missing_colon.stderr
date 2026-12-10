@@ -1,0 +1,5 @@
+error: expected `:` and the call the site labels: `quotes.save: fs.sync_all`
+ --> ui/sites_missing_colon.rs:2:17
+  |
+2 |     quotes.save fs.sync_all,
+  |                 ^^

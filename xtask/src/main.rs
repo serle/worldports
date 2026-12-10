@@ -12,6 +12,8 @@ use std::{
 
 use thiserror::Error;
 
+mod release_scan;
+
 /// The files `cargo package` ships for the crate, in the order it lists them.
 const SHIPPED: &[&str] = &[
     ".cargo_vcs_info.json",
@@ -23,6 +25,44 @@ const SHIPPED: &[&str] = &[
     "LICENSE-MIT",
     "README.md",
 ];
+
+/// The shipping crates, each with its own package list, public-API snapshot and docs.
+const CRATES: &[&str] = &["worldports", "worldports-host", "worldports-macros"];
+
+/// The shipping crates whose unit tests run under Miri; a proc macro's run only in the compiler.
+const MIRI_CRATES: &[&str] = &["worldports", "worldports-host"];
+
+/// The only normal dependencies the contract may have.
+const CONTRACT_DEPS: &[&str] = &["thiserror", "serde", "worldports-macros", "linkme"];
+
+/// The real-descriptor types no signature of the contract may name.
+const DESCRIPTOR_TYPES: &[&str] = &["AsFd", "AsRawFd", "OwnedFd", "BorrowedFd", "RawFd"];
+
+/// Words the contract's sources may never contain: they name its implementation.
+const HOST_NAMES: &[&str] = &[
+    "worldports_host",
+    "worldports-host",
+    "HostDescriptor",
+    "HostForkGuard",
+    "HostWorker",
+    "LibcOs",
+    "PosixShm",
+    "DlLoader",
+    "StdFs",
+    "StdEnv",
+    "ManualClock",
+    "SystemClock",
+    "childsafe",
+    "forkserver",
+    "libc::",
+];
+
+/// The one local path the history may hold: forktools' repository, which the workspace pinned by
+/// revision before forktools was published. Built from pieces, as the lane's own word for the
+/// home directory is, so this file never spells it.
+fn pinned_source() -> String {
+    format!("file:///{}/serle/projects/rust/forktools", "home")
+}
 
 /// The longest a source file may be.
 const MAX_LINES: usize = 750;
@@ -55,7 +95,8 @@ fn main() -> ExitCode {
         "test" => test(),
         "onedep" => onedep(),
         "doc" => doc(),
-        "features" => cargo(&["hack", "check", "--package", "worldports", "--each-feature", "--no-dev-deps"]),
+        "features" => features(),
+        "boundary" => boundary(),
         "nostd" => nostd(),
         "deny" => cargo(&["deny", "--all-features", "check"]),
         "lines" => lines(),
@@ -65,6 +106,7 @@ fn main() -> ExitCode {
         "docsrs" => docsrs(),
         "public-api" => public_api(bless),
         "names" => names(),
+        "release-scan" => release_scan::release_scan(),
         _ => help(),
     };
     match outcome {
@@ -78,12 +120,14 @@ fn main() -> ExitCode {
 
 fn help() -> Lane {
     let text = "cargo xtask <lane>\n\
-        \n  ci          fmt, clippy, onedep, test, doc, features, nostd (bare metal), deny, lines, package\
-        \n  onedep      the README's program alone, on worldports' default features\
+        \n  ci          fmt, clippy, boundary, onedep, test, doc, features, nostd (bare metal), deny, lines, package, release-scan\
+        \n  boundary    the contract's dependencies, and no name of its implementation in its sources\
+        \n  onedep      the README's program alone, on the crates' default features, and its tests with `site_tables`\
+        \n  release-scan  onedep's release binary holds no site table and no fork handlers, and each plant is caught\
         \n  msrv        builds on the minimum supported Rust (1.100.0)\
-        \n  miri        the crate's unit tests under Miri (nightly)\
+        \n  miri        the crates' unit tests under Miri (nightly)\
         \n  docsrs      the docs as docs.rs builds them (nightly)\
-        \n  public-api  diffs the public items against crates/worldports/public-api.txt (nightly); --bless rewrites it\
+        \n  public-api  diffs each crate's public items against its public-api.txt (nightly); --bless rewrites them\
         \n  names       no private name, personal address or local path in shipped files or history ($WORLDPORTS_PRIVATE_NAMES)\n";
     io::stdout().write_all(text.as_bytes())?;
     Ok(())
@@ -92,14 +136,16 @@ fn help() -> Lane {
 fn ci() -> Lane {
     cargo(&["fmt", "--all", "--check"])?;
     cargo(&["clippy", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"])?;
+    boundary()?;
     onedep()?;
     test()?;
     doc()?;
-    cargo(&["hack", "check", "--package", "worldports", "--each-feature", "--no-dev-deps"])?;
+    features()?;
     nostd()?;
     cargo(&["deny", "--all-features", "check"])?;
     lines()?;
-    package()
+    package()?;
+    release_scan::release_scan()
 }
 
 /// Builds the `no_std` fixture for a bare-metal target, where `std` does not exist, so any use of it
@@ -109,11 +155,12 @@ fn nostd() -> Lane {
 }
 
 /// Builds and tests the `onedep` fixture on its own. In a workspace build the features of every
-/// member are unified, and other members switch `std` on; alone, the fixture sees only
-/// worldports' default features, as a user's `worldports = "0.1"` does.
+/// member are unified, and other members switch features on; alone, the fixture sees only the
+/// crates' default features, as a user's `worldports = "0.2"` does.
 fn onedep() -> Lane {
     cargo(&["check", "--package", "onedep"])?;
-    cargo(&["test", "--package", "onedep"])
+    cargo(&["test", "--package", "onedep"])?;
+    cargo(&["test", "--package", "onedep", "--features", "site_tables"])
 }
 
 fn test() -> Lane {
@@ -125,55 +172,114 @@ fn doc() -> Lane {
     run(Command::new("cargo").args(["doc", "--workspace", "--all-features", "--no-deps"]).env("RUSTDOCFLAGS", "-D warnings"))
 }
 
+/// Checks each feature of each shipping crate alone.
+fn features() -> Lane {
+    for krate in CRATES {
+        cargo(&["hack", "check", "--package", krate, "--each-feature", "--no-dev-deps"])?;
+    }
+    Ok(())
+}
+
+/// Holds the contract to its boundary: its normal dependencies are only those in
+/// [`CONTRACT_DEPS`], and no source file names its implementation ([`HOST_NAMES`]), not even in a
+/// doc link.
+fn boundary() -> Lane {
+    let manifest = fs::read_to_string(root()?.join("crates/worldports/Cargo.toml"))?;
+    let mut refused = Vec::new();
+    let mut section = String::new();
+    for line in manifest.lines().map(str::trim) {
+        if line.starts_with('[') {
+            section = line.to_owned();
+        } else if (section == "[dependencies]" || section.ends_with(".dependencies]") && !section.contains("dev-"))
+            && let Some((name, _)) = line.split_once(['=', '.'])
+            && !name.trim().is_empty()
+            && !CONTRACT_DEPS.contains(&name.trim())
+        {
+            refused.push(format!("dependency {}", name.trim()));
+        }
+    }
+    walk(&root()?.join("crates/worldports/src"), &mut |path| {
+        let text = fs::read_to_string(path)?;
+        refused.extend(HOST_NAMES.iter().filter(|n| text.contains(*n)).map(|n| format!("{} names `{n}`", path.display())));
+        Ok(())
+    })?;
+    // The public API, as the blessed snapshot records it, names no real descriptor: a double or a
+    // simulator must be able to implement every signature without one.
+    let api = fs::read_to_string(root()?.join("crates/worldports/public-api.txt"))?;
+    for line in api.lines() {
+        refused.extend(DESCRIPTOR_TYPES.iter().filter(|t| names_word(line, t)).map(|t| format!("the public API names `{t}`: {line}")));
+    }
+    if refused.is_empty() {
+        Ok(())
+    } else {
+        Err(Failure::Step(format!("the contract crosses its boundary: {refused:?}")))
+    }
+}
+
+/// Whether `line` names `word` as a whole path segment (`OwnedFd`, not `OwnedFdError`).
+fn names_word(line: &str, word: &str) -> bool {
+    line.match_indices(word).any(|(at, _)| {
+        let before = line[..at].chars().next_back();
+        let after = line[at + word.len()..].chars().next();
+        !before.is_some_and(|c| c.is_alphanumeric() || c == '_') && !after.is_some_and(|c| c.is_alphanumeric() || c == '_')
+    })
+}
+
 fn docsrs() -> Lane {
-    run(Command::new("cargo")
-        .args(["+nightly", "doc", "--package", "worldports", "--all-features", "--no-deps"])
-        .env("RUSTDOCFLAGS", "--cfg docsrs -D warnings"))
+    for krate in CRATES {
+        run(Command::new("cargo")
+            .args(["+nightly", "doc", "--package", krate, "--all-features", "--no-deps"])
+            .env("RUSTDOCFLAGS", "--cfg docsrs -D warnings"))?;
+    }
+    Ok(())
 }
 
 fn miri() -> Lane {
-    run(Command::new("cargo")
-        .args(["+nightly", "miri", "test", "--package", "worldports", "--all-features", "--lib"])
-        .env("MIRIFLAGS", "-Zmiri-strict-provenance"))
+    for krate in MIRI_CRATES {
+        run(Command::new("cargo")
+            .args(["+nightly", "miri", "test", "--package", krate, "--all-features", "--lib"])
+            .env("MIRIFLAGS", "-Zmiri-strict-provenance"))?;
+    }
+    Ok(())
 }
 
 fn package() -> Lane {
     let root = root()?;
-    for file in ["LICENSE-MIT", "LICENSE-APACHE", "CHANGELOG.md"] {
-        if fs::read(root.join(file))? != fs::read(root.join("crates/worldports").join(file))? {
-            return Err(Failure::Step(format!("crates/worldports/{file} differs from the root's copy")));
+    for krate in CRATES {
+        for file in ["LICENSE-MIT", "LICENSE-APACHE", "CHANGELOG.md"] {
+            if fs::read(root.join(file))? != fs::read(root.join("crates").join(krate).join(file))? {
+                return Err(Failure::Step(format!("crates/{krate}/{file} differs from the root's copy")));
+            }
+        }
+        let out = Command::new("cargo").args(["package", "--package", krate, "--list", "--allow-dirty"]).output()?;
+        if !out.status.success() {
+            return Err(Failure::Step(String::from_utf8_lossy(&out.stderr).into_owned()));
+        }
+        let listed = String::from_utf8_lossy(&out.stdout);
+        let unexpected: Vec<&str> = listed.lines().filter(|f| !f.starts_with("src/") && !SHIPPED.contains(f)).collect();
+        if !unexpected.is_empty() {
+            return Err(Failure::Step(format!("{krate} ships files outside its list: {unexpected:?}")));
         }
     }
-    let out = Command::new("cargo").args(["package", "--package", "worldports", "--list", "--allow-dirty"]).output()?;
-    if !out.status.success() {
-        return Err(Failure::Step(String::from_utf8_lossy(&out.stderr).into_owned()));
-    }
-    let listed = String::from_utf8_lossy(&out.stdout);
-    let unexpected: Vec<&str> = listed.lines().filter(|f| !f.starts_with("src/") && !SHIPPED.contains(f)).collect();
-    if unexpected.is_empty() {
-        Ok(())
-    } else {
-        Err(Failure::Step(format!("ships files outside its list: {unexpected:?}")))
-    }
+    Ok(())
 }
 
 fn public_api(bless: bool) -> Lane {
-    let snapshot = root()?.join("crates/worldports/public-api.txt");
-    let out = Command::new("cargo").args(["+nightly", "public-api", "--package", "worldports", "--all-features", "-ss"]).output()?;
-    if !out.status.success() {
-        return Err(Failure::Step(String::from_utf8_lossy(&out.stderr).into_owned()));
+    for krate in CRATES {
+        let snapshot = root()?.join("crates").join(krate).join("public-api.txt");
+        let out = Command::new("cargo").args(["+nightly", "public-api", "--package", krate, "--all-features", "-ss"]).output()?;
+        if !out.status.success() {
+            return Err(Failure::Step(String::from_utf8_lossy(&out.stderr).into_owned()));
+        }
+        if bless {
+            fs::write(&snapshot, &out.stdout)?;
+        } else if fs::read(&snapshot)? != out.stdout {
+            return Err(Failure::Step(format!(
+                "the public items of {krate} differ from its public-api.txt: review the change, then `cargo xtask public-api --bless`"
+            )));
+        }
     }
-    if bless {
-        fs::write(&snapshot, &out.stdout)?;
-        return Ok(());
-    }
-    if fs::read(&snapshot)? == out.stdout {
-        Ok(())
-    } else {
-        Err(Failure::Step(
-            "the public items differ from public-api.txt: review the change, then `cargo xtask public-api --bless`".into(),
-        ))
-    }
+    Ok(())
 }
 
 fn lines() -> Lane {
@@ -206,7 +312,7 @@ fn names() -> Lane {
         let text = fs::read_to_string(root()?.join(file)).unwrap_or_default().to_lowercase();
         hits.extend(words.iter().filter(|w| text.contains(w.as_str())).map(|w| format!("{file}: {w}")));
     }
-    let history = git(&["log", "--all", "-p", "--format=%H %an <%ae> | %cn <%ce>%n%B"])?.to_lowercase();
+    let history = git(&["log", "--all", "-p", "--format=%H %an <%ae> | %cn <%ce>%n%B"])?.replace(&pinned_source(), "").to_lowercase();
     hits.extend(words.iter().filter(|w| history.contains(w.as_str())).map(|w| format!("history: {w}")));
     for who in git(&["log", "--all", "--format=%ae%n%ce"])?.lines() {
         if !who.ends_with("@users.noreply.github.com") {

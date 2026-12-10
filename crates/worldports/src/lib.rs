@@ -1,11 +1,39 @@
-#![doc = include_str!("../README.md")]
+//! The `World` contract: one trait that carries every door from a program to the outside world,
+//! so the same program runs on the real system in production and on any substitute in a test.
+//!
+//! A program stores a `W: World` at its root and calls its parts instead of `std` and the system
+//! calls: [`World::clock`], [`World::fs`], [`World::env`], [`World::os`], [`World::shm`] and
+//! [`World::loader`]. This crate holds the traits and the values they pass, and no
+//! implementation: a production world, a test double and a deterministic simulator are each
+//! another crate's `World`.
+//!
+//! ```
+//! use std::{io, time::Duration};
+//!
+//! use worldports::{Timestamp, prelude::*};
+//!
+//! /// Returns the age of the SPX quote at `path`, written as `<stamp> <bid> <ask>`, in any world.
+//! fn quote_age<W: World>(w: &W, path: &str) -> io::Result<Duration> {
+//!     let text = w.fs().read_to_string(path)?;
+//!     let stamp = text.split_once(' ').ok_or(io::ErrorKind::InvalidData)?.0;
+//!     let at = Timestamp::parse_rfc3339(stamp).map_err(|_| io::ErrorKind::InvalidData)?;
+//!     Ok(w.clock().now().saturating_since(at))
+//! }
+//! ```
+//!
+//! The README tells the whole story: using a world, the parts, and implementing one.
 #![cfg_attr(not(feature = "std"), no_std)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
+#![deny(unsafe_code)]
 
 #[cfg(all(feature = "std", not(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))))]
 compile_error!("worldports with the `std` feature builds on Linux (x86_64, aarch64) only; without it, `Clock` and `Timestamp` build on any target");
 
+#[doc(hidden)]
+pub mod __private;
 mod clock;
+#[cfg(feature = "std")]
+pub mod conformance;
 #[cfg(feature = "std")]
 mod kernel;
 pub mod prelude;
@@ -14,8 +42,8 @@ mod world;
 
 pub use clock::{Clock, ParseTimestampError, Timestamp};
 #[cfg(feature = "std")]
-pub use clock::{ClockJoin, ManualClock, ProcessClock, Spawn, SystemClock};
+pub use clock::{ClockJoin, Spawn};
 #[cfg(feature = "std")]
 pub use kernel::{KernelTooOld, KernelVersion};
 #[cfg(feature = "std")]
-pub use world::{DirEntry, Env, FileId, FileKind, Fs, Host, Metadata, Parts, StdEnv, StdFs, World};
+pub use world::*;

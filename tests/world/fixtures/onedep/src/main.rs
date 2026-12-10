@@ -1,5 +1,8 @@
-//! Fixture: the README's program, built as production code with a one-line dependency on
-//! worldports. The manifest is the assertion, so this must be its own crate.
+//! Fixture: the README's program, built as production code with one line per crate: the contract
+//! and its host. The manifest is the assertion, so this must be its own crate.
+//!
+//! Its read is labelled (`quotes.read`), so the release scan (`cargo xtask release-scan`) has a
+//! site table to look for; its features plant what that scan must find.
 
 use std::{
     io::{self, Write},
@@ -8,7 +11,15 @@ use std::{
     time::Duration,
 };
 
-use worldports::{Host, Timestamp, prelude::*};
+use worldports::{Timestamp, prelude::*};
+use worldports_host::Host;
+
+worldports::sites! {
+    quotes.read: fs.read_to_string,
+}
+
+#[cfg(feature = "workers")]
+worldports_host::enable_workers!();
 
 /// Reads the last SPX quote the feed handler wrote, `<stamp> <bid> <ask>`.
 #[derive(Default)]
@@ -41,7 +52,7 @@ impl<W: World> QuoteReader<W> {
     ///
     /// When the file cannot be read, or does not hold `<stamp> <quote>`.
     pub fn last(&self) -> io::Result<(String, Duration)> {
-        let text = self.w.fs().read_to_string(self.path())?;
+        let text = self.w.at(sites::READ).read_to_string(self.path())?;
         let (stamp, quote) = text.trim_end().split_once(' ').ok_or(io::ErrorKind::InvalidData)?;
         let at = Timestamp::parse_rfc3339(stamp).map_err(|_| io::ErrorKind::InvalidData)?;
         Ok((quote.to_owned(), self.w.clock().now().saturating_since(at)))
@@ -57,6 +68,10 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    #[cfg(feature = "fork_guard")]
+    if host.os().fork_guard().is_forked() {
+        return ExitCode::FAILURE;
+    }
     match QuoteReader::in_world(host).last() {
         Ok((quote, age)) => {
             let _ = writeln!(io::stdout(), "SPX {quote}, {}s old", age.as_secs());
@@ -73,7 +88,8 @@ fn main() -> ExitCode {
 mod tests {
     use std::{ffi::OsString, path::PathBuf, time::Duration};
 
-    use worldports::{ManualClock, parts, prelude::*};
+    use worldports::prelude::*;
+    use worldports_host::{ManualClock, parts};
 
     use super::QuoteReader;
 
@@ -91,11 +107,8 @@ mod tests {
     struct FeedDir(PathBuf);
 
     impl Env for FeedDir {
-        fn var(&self, key: &str) -> Option<String> {
-            (key == "SPX_FEED_DIR").then(|| self.0.display().to_string())
-        }
         fn var_os(&self, key: &str) -> Option<OsString> {
-            self.var(key).map(OsString::from)
+            (key == "SPX_FEED_DIR").then(|| self.0.clone().into())
         }
         fn vars(&self) -> Vec<(OsString, OsString)> {
             vec![("SPX_FEED_DIR".into(), self.0.clone().into())]
@@ -114,6 +127,16 @@ mod tests {
         clock.advance(Duration::from_secs(90));
         assert_eq!(reader.last()?, ("6050.25 6050.50".to_owned(), Duration::from_secs(90)));
         Ok(())
+    }
+
+    #[test]
+    fn a_test_build_with_site_tables_reads_the_table() {
+        let linked: Vec<_> = worldports::Sites::linked().iter().map(worldports::Sites::rows).collect();
+        if cfg!(feature = "site_tables") {
+            assert_eq!(linked, [&[("quotes.read", "fs.read_to_string")][..]]);
+        } else {
+            assert!(linked.is_empty());
+        }
     }
 
     #[test]

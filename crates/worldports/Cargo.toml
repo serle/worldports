@@ -1,6 +1,6 @@
 [package]
 name = "worldports"
-description = "The World trait: one value for a program's clock, files and environment on Linux 7.0+, so tests and deterministic simulators can stand in for the OS (experimental)"
+description = "The World contract: traits for a program's clock, files, environment, system calls, shared memory and loader on Linux 7.0+, which tests and deterministic simulators implement (experimental)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -20,18 +20,24 @@ targets = ["x86_64-unknown-linux-gnu"]
 rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
-default = ["std"]
-## The world, its parts, `Host`, `Parts`, `parts!`, the process clock, `ManualClock` and the kernel floor. Linux only.
-std = []
+default = ["std", "macros"]
+## The world, its parts and their value types, and the kernel floor's values. Linux only.
+std = ["thiserror/std"]
+## `sites!`, a library's table of labelled calls.
+macros = ["std", "dep:worldports-macros"]
+## Links every `sites!` table into the binary, where `Sites::linked()` reads them. A simulator
+## turns it on in its own dependency on worldports; a release build of a program never should.
+site_tables = ["std", "dep:linkme"]
 ## `Deserialize` for `Timestamp`, from RFC 3339 text.
 serde = ["dep:serde"]
 
 [dependencies]
 serde = { workspace = true, optional = true }
 thiserror.workspace = true
+worldports-macros = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-libc.workspace = true
+linkme = { workspace = true, optional = true }
 
 [lints]
 workspace = true

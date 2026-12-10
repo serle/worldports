@@ -1,5 +1,8 @@
 [graph]
 all-features = true
+# The crates build on these targets only; a dependency behind another cfg (a `cfg(loom)` model
+# checker, say) is never in a build.
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "thumbv7em-none-eabihf"]
 
 [advisories]
 yanked = "deny"
@@ -20,5 +23,5 @@ deny = [
 
 [sources]
 unknown-registry = "deny"
-unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+unknown-git = "deny"

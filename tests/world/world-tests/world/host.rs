@@ -3,29 +3,35 @@
 use std::mem::size_of_val;
 
 use outside::Bench;
-use worldports::{Host, KernelVersion, Parts, StdEnv, StdFs, SystemClock, World, parts};
+use worldports::{KernelVersion, World};
+use worldports_host::{Cache, DlLoader, Host, Parts, PosixShm, StdEnv, StdFs, SystemClock, parts, running_kernel};
 
 #[test]
 fn host_and_its_parts_are_zero_sized() {
+    assert_eq!(size_of::<Cache>(), 8);
     assert_eq!(size_of_val(&Host), 0);
-    assert_eq!(size_of_val(&parts! {}), 0);
+    assert_eq!(size_of_val(&parts! {}), size_of::<Cache>(), "a composed world holds only its cache");
     assert_eq!(size_of_val(Host.fs()), 0);
     assert_eq!(size_of_val(Host.env()), 0);
+    assert_eq!(size_of_val(Host.os()), 0);
+    assert_eq!(size_of_val(Host.shm()), 0);
+    assert_eq!(size_of_val(Host.loader()), 0);
     assert_eq!(size_of_val(&Host.clock()), 0);
 }
 
 #[test]
 fn the_constant_the_constructor_and_the_default_are_one_value() {
-    assert_eq!(Host, Host::new());
+    assert_eq!(Host, Host::default());
     assert_eq!(Host, Host::<SystemClock>::default());
     assert_eq!(format!("{Host:?}"), "Host<SystemClock>");
     let w = Parts::host();
     assert_eq!((w.clock, w.fs, w.env), (SystemClock, StdFs, StdEnv));
+    assert_eq!((w.shm, w.loader), (PosixShm, DlLoader));
 }
 
 #[test]
 fn the_startup_check_passes_on_this_kernel_and_agrees_across_worlds() {
-    let running = KernelVersion::running().expect("these tests run on Linux 7.0 or later");
+    let running = running_kernel().expect("these tests run on Linux 7.0 or later");
     assert!(running >= KernelVersion::REQUIRED);
     assert_eq!(Host::checked(), Ok(Host));
     assert_eq!(Host.check_kernel(), Ok(()));

@@ -1,0 +1,45 @@
+#![doc = include_str!("../README.md")]
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
+#[cfg(not(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64"))))]
+compile_error!("worldports-host builds on Linux (x86_64, aarch64) only: it is the reference implementation on the real kernel");
+
+mod cache;
+mod clock;
+mod descriptor;
+mod env;
+mod foreign;
+mod fork;
+mod fs;
+mod host;
+mod kept;
+mod kernel;
+mod linux;
+mod loader;
+mod net;
+mod os;
+mod parts;
+mod shm;
+mod worker;
+
+pub use cache::Cache;
+#[cfg(feature = "tokio")]
+pub use clock::TokioClock;
+pub use clock::{ManualClock, ProcessClock, SystemClock};
+pub use descriptor::HostDescriptor;
+pub use env::StdEnv;
+pub use fork::HostForkGuard;
+pub use fs::{StdDir, StdFs};
+pub use host::Host;
+pub use kernel::{Fcntl, Kernel, Leaked, Linux, OfdCommand, Prctl, RAW_CALLS, RawCalls, SiteObserver, TypedCall, running_kernel};
+pub use loader::DlLoader;
+pub use net::Live;
+pub use os::{IntoOwnedFd, IntoOwnedFdError, LibcFd, LibcMapping, LibcOs, LibcSocket};
+pub use parts::Parts;
+pub use shm::{PosixRegion, PosixShm};
+pub use worker::HostWorker;
+
+#[doc(hidden)]
+pub use forkserver as __forkserver;
+#[doc(hidden)]
+pub use worldports as __worldports;

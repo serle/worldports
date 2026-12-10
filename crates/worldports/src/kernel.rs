@@ -1,9 +1,9 @@
-//! The kernel floor: `KernelVersion`, `KernelTooOld`, and the running kernel, read once.
+//! The kernel floor as values: `KernelVersion` and `KernelTooOld`. Reading the running kernel is
+//! an implementation's job.
 //!
 //! Design: .notes/design/WORLDPORTS.md §07
 
-use core::{fmt, mem::MaybeUninit};
-use std::{io, sync::OnceLock};
+use core::fmt;
 
 use thiserror::Error;
 
@@ -53,18 +53,12 @@ impl KernelVersion {
     /// the text does not begin `<major>.<minor>`.
     #[must_use]
     pub fn of_release(release: &str) -> Option<Self> {
-        let (major, rest) = release.split_once('.')?;
-        if !major.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
-        }
-        let minor = &rest[..rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len())];
-        Some(Self::new(major.parse().ok()?, minor.parse().ok()?))
+        release_version(release).map(|(major, minor)| Self::new(major, minor))
     }
 
     /// Returns the version `release` names when it is [`REQUIRED`](Self::REQUIRED) or later.
     ///
-    /// A world that declares a kernel of its own checks that release with this, as
-    /// [`running`](Self::running) checks the real one.
+    /// A world checks the release it runs on, or the one it declares, with this.
     ///
     /// ```
     /// use worldports::KernelVersion;
@@ -86,17 +80,6 @@ impl KernelVersion {
             }),
         }
     }
-
-    /// Returns the running kernel's version, read with `uname(2)` once per process and cached.
-    ///
-    /// Under Miri, which runs no kernel, it is [`REQUIRED`](Self::REQUIRED).
-    ///
-    /// # Errors
-    ///
-    /// [`KernelTooOld`] when the running kernel is older than Linux 7.0, or names no version.
-    pub fn running() -> Result<Self, KernelTooOld> {
-        running_cached().clone()
-    }
 }
 
 impl fmt::Display for KernelVersion {
@@ -107,8 +90,7 @@ impl fmt::Display for KernelVersion {
 
 /// The kernel is older than Linux 7.0, or names no version: worldports refuses to run on it.
 ///
-/// [`Host::checked`](crate::Host::checked) and [`World::check_kernel`](crate::World::check_kernel)
-/// return it from a program's startup check.
+/// [`World::check_kernel`](crate::World::check_kernel) returns it from a program's startup check.
 ///
 /// ```
 /// use worldports::KernelVersion;
@@ -137,53 +119,18 @@ impl KernelTooOld {
     }
 }
 
-/// The running kernel's check, made once per process. The answer is a fact of the process, so
-/// it lives in a `static` and a zero-sized world never stores it.
-pub(crate) fn running_cached() -> &'static Result<KernelVersion, KernelTooOld> {
-    #[cfg(test)]
-    if let Some(declared) = tests::declared() {
-        return declared;
-    }
-    static RUNNING: OnceLock<Result<KernelVersion, KernelTooOld>> = OnceLock::new();
-    RUNNING.get_or_init(|| {
-        if cfg!(miri) {
-            return Ok(KernelVersion::REQUIRED);
-        }
-        match release() {
-            Ok(release) => KernelVersion::check_release(&release),
-            Err(e) => Err(KernelTooOld {
-                found: format!("(no release: uname(2) failed: {e})"),
-                required: KernelVersion::REQUIRED,
-            }),
-        }
-    })
+// The release parser. It is kept identical, character for character, with the other one that
+// guards Linux 7.0, and so is the `RELEASES` table in the tests: change one only with the other.
+fn release_version(release: &str) -> Option<(u32, u32)> {
+    let (major, rest) = release.trim_end().split_once('.')?;
+    let minor = &rest[..rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len())];
+    Some((digits(major)?, digits(minor)?))
 }
-
-/// Panics when the running kernel is older than Linux 7.0, in debug builds only: the backstop for
-/// a program that skipped its startup check. One cached load after the first call.
-#[inline]
-#[track_caller]
-pub(crate) fn backstop() {
-    #[cfg(debug_assertions)]
-    if let Err(e) = running_cached() {
-        panic!("{e}; call `Host::checked()` at startup to refuse it with a typed error");
+fn digits(text: &str) -> Option<u32> {
+    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
     }
-}
-
-/// The running kernel's release, `uname -r`.
-fn release() -> io::Result<String> {
-    // Zeroed, not uninitialised: every field stays initialised even if `uname` writes only the
-    // NUL-terminated part of each string.
-    let mut uts = MaybeUninit::<libc::utsname>::zeroed();
-    // SAFETY: `uts` is valid for writes of one `utsname`, which is all `uname` writes.
-    if unsafe { libc::uname(uts.as_mut_ptr()) } != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: `uts` was zeroed, and every field of a `utsname` is a `c_char` array, for which all
-    // zeros is a valid value; `uname` wrote only `c_char`s over it.
-    let uts = unsafe { uts.assume_init() };
-    let bytes: Vec<u8> = uts.release.iter().take_while(|c| **c != 0).map(|c| c.to_ne_bytes()[0]).collect();
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
+    text.parse().ok()
 }
 
 #[cfg(test)]
