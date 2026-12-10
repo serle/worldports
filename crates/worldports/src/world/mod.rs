@@ -49,9 +49,10 @@ pub use self::{
     },
     open_options::OpenOptions,
     os::{
-        AccessMode, Advice, Cap, CapSet, CloneVm, CpuSet, DiscardAdvice, EventfdFlags, ExitStatus, Fd, FdsTruncated, GetrandomFlags, Interest, IoasMapFlags, IommuOption, IovaRanges, MapFlags,
+        AccessMode, Advice, Cap, CapSet, CloneVm, CpuSet, DiscardAdvice, Event, EventfdFlags, ExitStatus, Fd, FdsTruncated, GetrandomFlags, Interest, IoasMapFlags, IommuOption, IovaRanges, MapFlags,
         Mapping, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Os, PageCategories, PageRegion, PageScan, PageScanReport, Pgid, Pid, PollEntry,
-        ProcessAdvice, Prot, Pthread, Readiness, Rlimit, RlimitResource, SchedPolicy, Seals, Signal, StatusFlag, StatusFlags, ThreadMemPolicy, ThreadStack, Tid, Uname, Unmapped, WaitEnd, Watched,
+        ProcessAdvice, Prot, Pthread, Readiness, Rlimit, RlimitResource, SchedPolicy, Seals, Signal, StatusFlag, StatusFlags, ThreadMemPolicy, ThreadStack, Tid, Token, Uname, Unmapped, WaitEnd,
+        Watched,
     },
     random::{NoRandom, Random, RandomStream},
     reach::{Reach, reaches_real_device},

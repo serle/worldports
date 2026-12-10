@@ -1,6 +1,6 @@
-//! `Os`'s waits on words, and `poll`.
+//! `Os`'s waits on words, `poll`, and the readiness driver.
 
-/// Expands to `Os`'s waits on words and `poll`.
+/// Expands to `Os`'s waits on words, `poll`, and the poller.
 macro_rules! wait_calls {
     () => {
         // ------------------------------------------------------------------ waits on words
@@ -52,6 +52,54 @@ macro_rules! wait_calls {
             /// # Errors
             /// As [`Os::poll`]; `EINTR` when a signal arrives first.
             fn poll_by(&self, entries: &mut [PollEntry<'_, Self>], deadline: Timestamp) -> io::Result<Option<NonZeroUsize>>;
+
+            // ------------------------------------------------------------------ the poller
+
+            /// Makes a poller (`epoll_create1(2)`): an interest list of descriptors, each with the
+            /// caller's [`Token`]. It is itself a descriptor of `Os`, so a poller can be added to
+            /// another; in a forked child each call on it answers `Forked`.
+            ///
+            /// # Errors
+            /// As `epoll_create1(2)`: `EMFILE` past `RLIMIT_NOFILE`.
+            fn poller_create(&self) -> io::Result<Self::Poller>;
+            /// Adds `fd` to poller `p` for `interest`, its events carrying `token`
+            /// (`epoll_ctl(EPOLL_CTL_ADD)`).
+            ///
+            /// # Errors
+            /// `Forked` in a forked child; as `epoll_ctl(2)`: `EEXIST` for a descriptor already
+            /// added, `EPERM` for one that cannot be polled (a regular file).
+            fn poller_add(&self, p: &Self::Poller, fd: &(impl AsDescriptor<Self> + ?Sized), interest: Interest, token: Token) -> io::Result<()>;
+            /// Changes the interest and token of `fd` in poller `p` (`epoll_ctl(EPOLL_CTL_MOD)`),
+            /// which also re-arms a [`Interest::ONESHOT`] descriptor.
+            ///
+            /// # Errors
+            /// `Forked` in a forked child; as `epoll_ctl(2)`: `ENOENT` for a descriptor not added.
+            fn poller_modify(&self, p: &Self::Poller, fd: &(impl AsDescriptor<Self> + ?Sized), interest: Interest, token: Token) -> io::Result<()>;
+            /// Removes `fd` from poller `p` (`epoll_ctl(EPOLL_CTL_DEL)`).
+            ///
+            /// # Errors
+            /// `Forked` in a forked child; as `epoll_ctl(2)`: `ENOENT` for a descriptor not added.
+            fn poller_delete(&self, p: &Self::Poller, fd: &(impl AsDescriptor<Self> + ?Sized)) -> io::Result<()>;
+        }
+
+        /// Fills the front of `events` with the descriptors of poller `p` that are ready, and
+        /// answers that filled part; `Ok(None)` when none is (`epoll_wait(2)` with a zero timeout:
+        /// it never waits). Never an empty slice.
+        ///
+        /// # Errors
+        /// `Forked` in a forked child; `InvalidInput` for an empty `events`; as `epoll_wait(2)`.
+        fn poller_wait<'e>(&self, p: &Self::Poller, events: &'e mut [Event]) -> io::Result<Option<&'e [Event]>> {
+            let _ = (p, events);
+            Err(unsupported())
+        }
+        /// Answers as [`Os::poller_wait`] does, after waiting until a descriptor is ready or the
+        /// world's clock reaches `deadline` (`Ok(None)` then).
+        ///
+        /// # Errors
+        /// As [`Os::poller_wait`]; `EINTR` when a signal arrives first.
+        fn poller_wait_by<'e>(&self, p: &Self::Poller, events: &'e mut [Event], deadline: Timestamp) -> io::Result<Option<&'e [Event]>> {
+            let _ = (p, events, deadline);
+            Err(unsupported())
         }
     };
 }

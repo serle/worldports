@@ -29,7 +29,7 @@ use worldports::{
     NetAddr, NodeMask, PageScan, PageScanReport, Pgid, PhcOffset, PhcTime, Pid, Prot, Pthread, RdmaDev, RdmaSys, Reach, RecvMsg, RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, SendMsg,
     Shutdown, Signal, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Tid, TxStamp, Uname, WallClockId, WallTime,
 };
-use worldports_host::{Fcntl, Kernel, Leaked, Linux, NameLookup, Prctl, RawCall, SiteObserver, TypedCall};
+use worldports_host::{EpollCtl, Fcntl, Kernel, Leaked, Linux, NameLookup, Prctl, RawCall, SiteObserver, TypedCall};
 
 thread_local! {
     /// The typed calls under way on this thread, innermost last.
@@ -581,6 +581,16 @@ unsafe impl Kernel for Tracing {
         self.fault(RawCall::PhcOffset)?;
         // SAFETY: the caller's contract, passed on.
         unsafe { Linux.phc_offset(fd, samples) }
+    }
+    fn epoll_create1(&self) -> io::Result<OwnedFd> {
+        self.saw(RawCall::EpollCreate1);
+        self.fault(RawCall::EpollCreate1)?;
+        Linux.epoll_create1()
+    }
+    fn epoll_ctl(&self, epfd: BorrowedFd<'_>, op: EpollCtl, fd: BorrowedFd<'_>, events: u32, data: u64) -> io::Result<()> {
+        self.saw(RawCall::EpollCtl);
+        self.fault(RawCall::EpollCtl)?;
+        Linux.epoll_ctl(epfd, op, fd, events, data)
     }
     fn getsockname(&self, fd: BorrowedFd<'_>) -> io::Result<NetAddr> {
         self.saw(RawCall::Getsockname);

@@ -63,7 +63,7 @@ fn readiness_of(revents: i16) -> Readiness {
 
 impl<C: Clock, K: Kernel> LibcOs<C, K> {
     /// The relative timeout to `deadline` on this part's clock: zero once it has passed.
-    fn timeout_to(&self, deadline: Timestamp) -> libc::timespec {
+    pub(super) fn timeout_to(&self, deadline: Timestamp) -> libc::timespec {
         crate::kernel::timespec(deadline - self.clock.now())
     }
 
@@ -262,6 +262,14 @@ macro_rules! wait_impl {
         #[inline]
         fn poll_by(&self, entries: &mut [PollEntry<'_, Self>], deadline: Timestamp) -> io::Result<Option<NonZeroUsize>> {
             self.poll_until(entries, deadline)
+        }
+        #[inline]
+        fn poller_wait<'e>(&self, p: &LibcPoller<K>, events: &'e mut [Event]) -> io::Result<Option<&'e [Event]>> {
+            self.poller_waited(p, events, None)
+        }
+        #[inline]
+        fn poller_wait_by<'e>(&self, p: &LibcPoller<K>, events: &'e mut [Event], deadline: Timestamp) -> io::Result<Option<&'e [Event]>> {
+            self.poller_waited(p, events, Some(deadline))
         }
         #[inline]
         #[track_caller]

@@ -3,6 +3,22 @@
 /// Expands to `Kernel`'s rows for devices, shared memory and file facts.
 macro_rules! device_rows {
     () => {
+        /// `epoll_create1(2)`, close-on-exec.
+        #[inline]
+        #[track_caller]
+        fn epoll_create1(&self) -> io::Result<OwnedFd> {
+            admit!(self, EpollCreate1);
+            raw::epoll_create1()
+        }
+        /// `epoll_ctl(2)`: `op` of `fd` in poller `epfd`, with `events` and `data` for an add or a
+        /// modify.
+        #[inline]
+        #[track_caller]
+        fn epoll_ctl(&self, epfd: BorrowedFd<'_>, op: EpollCtl, fd: BorrowedFd<'_>, events: u32, data: u64) -> io::Result<()> {
+            admit!(self, EpollCtl);
+            raw::epoll_ctl(epfd, op, fd, events, data)
+        }
+
         /// `ioctl(IOMMU_OPTION)`.
         ///
         /// # Safety

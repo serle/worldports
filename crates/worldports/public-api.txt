@@ -666,6 +666,7 @@ pub type worldports::prelude::Os::Fd: worldports::Fd + worldports::AsDescriptor<
 pub type worldports::prelude::Os::ForkGuard: worldports::ForkGuard
 pub type worldports::prelude::Os::Mapping: worldports::Mapping
 pub type worldports::prelude::Os::Pidfd: worldports::AsDescriptor<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::prelude::Os::Poller: worldports::AsDescriptor<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
 pub type worldports::prelude::Os::Worker: worldports::Worker + worldports::AsDescriptor<Self>
 pub fn worldports::prelude::Os::add_seals(&self, &impl worldports::AsDescriptor<Self>, worldports::Seals) -> core::io::error::Result<()>
 pub fn worldports::prelude::Os::capget(&self) -> core::io::error::Result<worldports::CapSet>
@@ -737,6 +738,12 @@ pub fn worldports::prelude::Os::pagemap_scan_addresses(&self, core::ops::range::
 pub fn worldports::prelude::Os::pidfd_open(&self, worldports::Pid) -> core::io::error::Result<Self::Pidfd>
 pub fn worldports::prelude::Os::poll(&self, &mut [worldports::PollEntry<'_, Self>]) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
 pub fn worldports::prelude::Os::poll_by(&self, &mut [worldports::PollEntry<'_, Self>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
+pub fn worldports::prelude::Os::poller_add(&self, &Self::Poller, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, worldports::Interest, worldports::Token) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::poller_create(&self) -> core::io::error::Result<Self::Poller>
+pub fn worldports::prelude::Os::poller_delete(&self, &Self::Poller, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::poller_modify(&self, &Self::Poller, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, worldports::Interest, worldports::Token) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::poller_wait<'e>(&self, &Self::Poller, &'e mut [worldports::Event]) -> core::io::error::Result<core::option::Option<&'e [worldports::Event]>>
+pub fn worldports::prelude::Os::poller_wait_by<'e>(&self, &Self::Poller, &'e mut [worldports::Event], worldports::Timestamp) -> core::io::error::Result<core::option::Option<&'e [worldports::Event]>>
 pub fn worldports::prelude::Os::prctl_get_memory_merge(&self) -> core::io::error::Result<bool>
 pub fn worldports::prelude::Os::prctl_get_thp_disable(&self) -> core::io::error::Result<bool>
 pub fn worldports::prelude::Os::prctl_set_memory_merge(&self, bool) -> core::io::error::Result<()>
@@ -769,6 +776,7 @@ pub type worldports::NoOs::Fd = worldports::Never
 pub type worldports::NoOs::ForkGuard = worldports::NoOs
 pub type worldports::NoOs::Mapping = worldports::Never
 pub type worldports::NoOs::Pidfd = worldports::Never
+pub type worldports::NoOs::Poller = worldports::Never
 pub type worldports::NoOs::Worker = worldports::Never
 pub fn worldports::NoOs::add_seals(&self, &impl worldports::AsDescriptor<Self>, worldports::Seals) -> core::io::error::Result<()>
 pub fn worldports::NoOs::capget(&self) -> core::io::error::Result<worldports::CapSet>
@@ -840,6 +848,12 @@ pub fn worldports::NoOs::pagemap_scan_addresses(&self, core::ops::range::Range<u
 pub fn worldports::NoOs::pidfd_open(&self, worldports::Pid) -> core::io::error::Result<Self::Pidfd>
 pub fn worldports::NoOs::poll(&self, &mut [worldports::PollEntry<'_, Self>]) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
 pub fn worldports::NoOs::poll_by(&self, &mut [worldports::PollEntry<'_, Self>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
+pub fn worldports::NoOs::poller_add(&self, &Self::Poller, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, worldports::Interest, worldports::Token) -> core::io::error::Result<()>
+pub fn worldports::NoOs::poller_create(&self) -> core::io::error::Result<Self::Poller>
+pub fn worldports::NoOs::poller_delete(&self, &Self::Poller, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<()>
+pub fn worldports::NoOs::poller_modify(&self, &Self::Poller, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, worldports::Interest, worldports::Token) -> core::io::error::Result<()>
+pub fn worldports::NoOs::poller_wait<'e>(&self, &Self::Poller, &'e mut [worldports::Event]) -> core::io::error::Result<core::option::Option<&'e [worldports::Event]>>
+pub fn worldports::NoOs::poller_wait_by<'e>(&self, &Self::Poller, &'e mut [worldports::Event], worldports::Timestamp) -> core::io::error::Result<core::option::Option<&'e [worldports::Event]>>
 pub fn worldports::NoOs::prctl_get_memory_merge(&self) -> core::io::error::Result<bool>
 pub fn worldports::NoOs::prctl_get_thp_disable(&self) -> core::io::error::Result<bool>
 pub fn worldports::NoOs::prctl_set_memory_merge(&self, bool) -> core::io::error::Result<()>
@@ -2218,6 +2232,18 @@ impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::
 pub fn worldports::At<'_, W, os::Poll>::poll(self, &mut [worldports::PollEntry<'_, P>]) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::PollBy>
 pub fn worldports::At<'_, W, os::PollBy>::poll_by(self, &mut [worldports::PollEntry<'_, P>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::PollerAdd>
+pub fn worldports::At<'_, W, os::PollerAdd>::poller_add(self, &<P as worldports::Os>::Poller, &impl worldports::AsDescriptor<P> + ?core::marker::Sized, worldports::Interest, worldports::Token) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::PollerCreate>
+pub fn worldports::At<'_, W, os::PollerCreate>::poller_create(self) -> core::io::error::Result<<P as worldports::Os>::Poller>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::PollerDelete>
+pub fn worldports::At<'_, W, os::PollerDelete>::poller_delete(self, &<P as worldports::Os>::Poller, &impl worldports::AsDescriptor<P> + ?core::marker::Sized) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::PollerModify>
+pub fn worldports::At<'_, W, os::PollerModify>::poller_modify(self, &<P as worldports::Os>::Poller, &impl worldports::AsDescriptor<P> + ?core::marker::Sized, worldports::Interest, worldports::Token) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::PollerWait>
+pub fn worldports::At<'_, W, os::PollerWait>::poller_wait<'e>(self, &<P as worldports::Os>::Poller, &'e mut [worldports::Event]) -> core::io::error::Result<core::option::Option<&'e [worldports::Event]>>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::PollerWaitBy>
+pub fn worldports::At<'_, W, os::PollerWaitBy>::poller_wait_by<'e>(self, &<P as worldports::Os>::Poller, &'e mut [worldports::Event], worldports::Timestamp) -> core::io::error::Result<core::option::Option<&'e [worldports::Event]>>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::PrctlGetMemoryMerge>
 pub fn worldports::At<'_, W, os::PrctlGetMemoryMerge>::prctl_get_memory_merge(self) -> core::io::error::Result<bool>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::PrctlGetThpDisable>
@@ -2620,6 +2646,25 @@ impl core::fmt::Debug for worldports::EthtoolTsInfo
 pub fn worldports::EthtoolTsInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for worldports::EthtoolTsInfo
 impl core::marker::StructuralPartialEq for worldports::EthtoolTsInfo
+pub struct worldports::Event
+impl worldports::Event
+pub const worldports::Event::EMPTY: Self
+pub const fn worldports::Event::new(worldports::Token, worldports::Readiness) -> Self
+pub const fn worldports::Event::readiness(&self) -> worldports::Readiness
+pub const fn worldports::Event::token(&self) -> worldports::Token
+impl core::clone::Clone for worldports::Event
+pub fn worldports::Event::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Event
+impl core::cmp::PartialEq for worldports::Event
+pub fn worldports::Event::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::Event
+pub fn worldports::Event::default() -> Self
+impl core::fmt::Debug for worldports::Event
+pub fn worldports::Event::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::Event
+pub fn worldports::Event::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::Event
+impl core::marker::StructuralPartialEq for worldports::Event
 #[repr(transparent)] pub struct worldports::EventfdFlags(_)
 impl worldports::EventfdFlags
 pub const worldports::EventfdFlags::SEMAPHORE: Self
@@ -3723,6 +3768,7 @@ pub type worldports::NoOs::Fd = worldports::Never
 pub type worldports::NoOs::ForkGuard = worldports::NoOs
 pub type worldports::NoOs::Mapping = worldports::Never
 pub type worldports::NoOs::Pidfd = worldports::Never
+pub type worldports::NoOs::Poller = worldports::Never
 pub type worldports::NoOs::Worker = worldports::Never
 pub fn worldports::NoOs::add_seals(&self, &impl worldports::AsDescriptor<Self>, worldports::Seals) -> core::io::error::Result<()>
 pub fn worldports::NoOs::capget(&self) -> core::io::error::Result<worldports::CapSet>
@@ -3794,6 +3840,12 @@ pub fn worldports::NoOs::pagemap_scan_addresses(&self, core::ops::range::Range<u
 pub fn worldports::NoOs::pidfd_open(&self, worldports::Pid) -> core::io::error::Result<Self::Pidfd>
 pub fn worldports::NoOs::poll(&self, &mut [worldports::PollEntry<'_, Self>]) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
 pub fn worldports::NoOs::poll_by(&self, &mut [worldports::PollEntry<'_, Self>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
+pub fn worldports::NoOs::poller_add(&self, &Self::Poller, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, worldports::Interest, worldports::Token) -> core::io::error::Result<()>
+pub fn worldports::NoOs::poller_create(&self) -> core::io::error::Result<Self::Poller>
+pub fn worldports::NoOs::poller_delete(&self, &Self::Poller, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<()>
+pub fn worldports::NoOs::poller_modify(&self, &Self::Poller, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, worldports::Interest, worldports::Token) -> core::io::error::Result<()>
+pub fn worldports::NoOs::poller_wait<'e>(&self, &Self::Poller, &'e mut [worldports::Event]) -> core::io::error::Result<core::option::Option<&'e [worldports::Event]>>
+pub fn worldports::NoOs::poller_wait_by<'e>(&self, &Self::Poller, &'e mut [worldports::Event], worldports::Timestamp) -> core::io::error::Result<core::option::Option<&'e [worldports::Event]>>
 pub fn worldports::NoOs::prctl_get_memory_merge(&self) -> core::io::error::Result<bool>
 pub fn worldports::NoOs::prctl_get_thp_disable(&self) -> core::io::error::Result<bool>
 pub fn worldports::NoOs::prctl_set_memory_merge(&self, bool) -> core::io::error::Result<()>
@@ -4942,6 +4994,24 @@ impl core::marker::StructuralPartialEq for worldports::TimestampFlags
 impl core::ops::bit::BitOr for worldports::TimestampFlags
 pub type worldports::TimestampFlags::Output = worldports::TimestampFlags
 pub fn worldports::TimestampFlags::bitor(self, Self) -> Self
+pub struct worldports::Token(pub u64)
+impl core::clone::Clone for worldports::Token
+pub fn worldports::Token::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Token
+impl core::cmp::Ord for worldports::Token
+pub fn worldports::Token::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for worldports::Token
+pub fn worldports::Token::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for worldports::Token
+pub fn worldports::Token::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::default::Default for worldports::Token
+pub fn worldports::Token::default() -> Self
+impl core::fmt::Debug for worldports::Token
+pub fn worldports::Token::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::Token
+pub fn worldports::Token::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::Token
+impl core::marker::StructuralPartialEq for worldports::Token
 pub struct worldports::TxStamp
 pub worldports::TxStamp::hardware: core::option::Option<worldports::PhcTime>
 pub worldports::TxStamp::id: core::option::Option<u32>
@@ -5788,6 +5858,7 @@ pub type worldports::Os::Fd: worldports::Fd + worldports::AsDescriptor<Self>
 pub type worldports::Os::ForkGuard: worldports::ForkGuard
 pub type worldports::Os::Mapping: worldports::Mapping
 pub type worldports::Os::Pidfd: worldports::AsDescriptor<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::Os::Poller: worldports::AsDescriptor<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
 pub type worldports::Os::Worker: worldports::Worker + worldports::AsDescriptor<Self>
 pub fn worldports::Os::add_seals(&self, &impl worldports::AsDescriptor<Self>, worldports::Seals) -> core::io::error::Result<()>
 pub fn worldports::Os::capget(&self) -> core::io::error::Result<worldports::CapSet>
@@ -5859,6 +5930,12 @@ pub fn worldports::Os::pagemap_scan_addresses(&self, core::ops::range::Range<usi
 pub fn worldports::Os::pidfd_open(&self, worldports::Pid) -> core::io::error::Result<Self::Pidfd>
 pub fn worldports::Os::poll(&self, &mut [worldports::PollEntry<'_, Self>]) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
 pub fn worldports::Os::poll_by(&self, &mut [worldports::PollEntry<'_, Self>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
+pub fn worldports::Os::poller_add(&self, &Self::Poller, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, worldports::Interest, worldports::Token) -> core::io::error::Result<()>
+pub fn worldports::Os::poller_create(&self) -> core::io::error::Result<Self::Poller>
+pub fn worldports::Os::poller_delete(&self, &Self::Poller, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<()>
+pub fn worldports::Os::poller_modify(&self, &Self::Poller, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, worldports::Interest, worldports::Token) -> core::io::error::Result<()>
+pub fn worldports::Os::poller_wait<'e>(&self, &Self::Poller, &'e mut [worldports::Event]) -> core::io::error::Result<core::option::Option<&'e [worldports::Event]>>
+pub fn worldports::Os::poller_wait_by<'e>(&self, &Self::Poller, &'e mut [worldports::Event], worldports::Timestamp) -> core::io::error::Result<core::option::Option<&'e [worldports::Event]>>
 pub fn worldports::Os::prctl_get_memory_merge(&self) -> core::io::error::Result<bool>
 pub fn worldports::Os::prctl_get_thp_disable(&self) -> core::io::error::Result<bool>
 pub fn worldports::Os::prctl_set_memory_merge(&self, bool) -> core::io::error::Result<()>
@@ -5891,6 +5968,7 @@ pub type worldports::NoOs::Fd = worldports::Never
 pub type worldports::NoOs::ForkGuard = worldports::NoOs
 pub type worldports::NoOs::Mapping = worldports::Never
 pub type worldports::NoOs::Pidfd = worldports::Never
+pub type worldports::NoOs::Poller = worldports::Never
 pub type worldports::NoOs::Worker = worldports::Never
 pub fn worldports::NoOs::add_seals(&self, &impl worldports::AsDescriptor<Self>, worldports::Seals) -> core::io::error::Result<()>
 pub fn worldports::NoOs::capget(&self) -> core::io::error::Result<worldports::CapSet>
@@ -5962,6 +6040,12 @@ pub fn worldports::NoOs::pagemap_scan_addresses(&self, core::ops::range::Range<u
 pub fn worldports::NoOs::pidfd_open(&self, worldports::Pid) -> core::io::error::Result<Self::Pidfd>
 pub fn worldports::NoOs::poll(&self, &mut [worldports::PollEntry<'_, Self>]) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
 pub fn worldports::NoOs::poll_by(&self, &mut [worldports::PollEntry<'_, Self>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
+pub fn worldports::NoOs::poller_add(&self, &Self::Poller, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, worldports::Interest, worldports::Token) -> core::io::error::Result<()>
+pub fn worldports::NoOs::poller_create(&self) -> core::io::error::Result<Self::Poller>
+pub fn worldports::NoOs::poller_delete(&self, &Self::Poller, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<()>
+pub fn worldports::NoOs::poller_modify(&self, &Self::Poller, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized, worldports::Interest, worldports::Token) -> core::io::error::Result<()>
+pub fn worldports::NoOs::poller_wait<'e>(&self, &Self::Poller, &'e mut [worldports::Event]) -> core::io::error::Result<core::option::Option<&'e [worldports::Event]>>
+pub fn worldports::NoOs::poller_wait_by<'e>(&self, &Self::Poller, &'e mut [worldports::Event], worldports::Timestamp) -> core::io::error::Result<core::option::Option<&'e [worldports::Event]>>
 pub fn worldports::NoOs::prctl_get_memory_merge(&self) -> core::io::error::Result<bool>
 pub fn worldports::NoOs::prctl_get_thp_disable(&self) -> core::io::error::Result<bool>
 pub fn worldports::NoOs::prctl_set_memory_merge(&self, bool) -> core::io::error::Result<()>

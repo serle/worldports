@@ -2,6 +2,19 @@ pub mod worldports_host
 pub macro worldports_host::enable_workers!
 pub macro worldports_host::foreign_part!
 pub macro worldports_host::parts!
+pub enum worldports_host::EpollCtl
+pub worldports_host::EpollCtl::Add
+pub worldports_host::EpollCtl::Delete
+pub worldports_host::EpollCtl::Modify
+impl core::clone::Clone for worldports_host::EpollCtl
+pub fn worldports_host::EpollCtl::clone(&self) -> Self
+impl core::cmp::Eq for worldports_host::EpollCtl
+impl core::cmp::PartialEq for worldports_host::EpollCtl
+pub fn worldports_host::EpollCtl::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports_host::EpollCtl
+pub fn worldports_host::EpollCtl::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports_host::EpollCtl
+impl core::marker::StructuralPartialEq for worldports_host::EpollCtl
 #[non_exhaustive] pub enum worldports_host::Fcntl
 pub worldports_host::Fcntl::AddSeals(worldports::world::os::types::Seals)
 pub worldports_host::Fcntl::GetFd
@@ -79,6 +92,9 @@ pub worldports_host::RawCall::DflPortDmaMap
 pub worldports_host::RawCall::DflPortDmaUnmap
 pub worldports_host::RawCall::Dup
 pub worldports_host::RawCall::DupCloexec
+pub worldports_host::RawCall::EpollCreate1
+pub worldports_host::RawCall::EpollCtl
+pub worldports_host::RawCall::EpollWait
 pub worldports_host::RawCall::EthtoolChannels
 pub worldports_host::RawCall::EthtoolDrvinfo
 pub worldports_host::RawCall::EthtoolRingparam
@@ -273,6 +289,8 @@ pub unsafe fn worldports_host::DeviceLinux::dfl_port_dma_unmap(&self, std::os::f
 pub fn worldports_host::DeviceLinux::dup(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::DeviceLinux::dup_cloexec(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::DeviceLinux::enter(&self, &worldports_host::TypedCall<'_>) -> core::io::error::Result<()>
+pub fn worldports_host::DeviceLinux::epoll_create1(&self) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
+pub fn worldports_host::DeviceLinux::epoll_ctl(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::EpollCtl, std::os::fd::owned::BorrowedFd<'_>, u32, u64) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::ethtool_channels(&self, &str) -> core::io::error::Result<worldports::world::net::facts::EthtoolChannels>
 pub fn worldports_host::DeviceLinux::ethtool_drvinfo(&self, &str) -> core::io::error::Result<worldports::world::net::facts::EthtoolDrvInfo>
 pub fn worldports_host::DeviceLinux::ethtool_ringparam(&self, &str) -> core::io::error::Result<worldports::world::net::facts::EthtoolRingParam>
@@ -714,6 +732,8 @@ impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host
 pub fn worldports_host::LibcFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcPhc<R>
 pub fn worldports_host::LibcPhc<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcPoller<R>
+pub fn worldports_host::LibcPoller<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcReceivedFd<R>
 pub fn worldports_host::LibcReceivedFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcReceivedSocket<R>
@@ -785,6 +805,7 @@ pub type worldports_host::LibcOs<C, K>::Fd = worldports_host::LibcFd<K>
 pub type worldports_host::LibcOs<C, K>::ForkGuard = worldports_host::HostForkGuard
 pub type worldports_host::LibcOs<C, K>::Mapping = worldports_host::LibcMapping<K>
 pub type worldports_host::LibcOs<C, K>::Pidfd = worldports_host::LibcFd<K>
+pub type worldports_host::LibcOs<C, K>::Poller = worldports_host::LibcPoller<K>
 pub type worldports_host::LibcOs<C, K>::Worker = worldports_host::HostWorker<C>
 pub fn worldports_host::LibcOs<C, K>::add_seals(&self, &impl worldports::world::descriptor::AsDescriptor<Self>, worldports::world::os::types::Seals) -> core::io::error::Result<()>
 pub fn worldports_host::LibcOs<C, K>::capget(&self) -> core::io::error::Result<worldports::world::os::types::CapSet>
@@ -856,6 +877,12 @@ pub fn worldports_host::LibcOs<C, K>::pagemap_scan_addresses(&self, core::ops::r
 pub fn worldports_host::LibcOs<C, K>::pidfd_open(&self, worldports::world::os::ids::Pid) -> core::io::error::Result<worldports_host::LibcFd<K>>
 pub fn worldports_host::LibcOs<C, K>::poll(&self, &mut [worldports::world::os::poll::PollEntry<'_, Self>]) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
 pub fn worldports_host::LibcOs<C, K>::poll_by(&self, &mut [worldports::world::os::poll::PollEntry<'_, Self>], worldports::clock::timestamp::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
+pub fn worldports_host::LibcOs<C, K>::poller_add(&self, &worldports_host::LibcPoller<K>, &impl worldports::world::descriptor::AsDescriptor<Self> + ?core::marker::Sized, worldports::world::os::poll::Interest, worldports::world::os::poll::Token) -> core::io::error::Result<()>
+pub fn worldports_host::LibcOs<C, K>::poller_create(&self) -> core::io::error::Result<worldports_host::LibcPoller<K>>
+pub fn worldports_host::LibcOs<C, K>::poller_delete(&self, &worldports_host::LibcPoller<K>, &impl worldports::world::descriptor::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<()>
+pub fn worldports_host::LibcOs<C, K>::poller_modify(&self, &worldports_host::LibcPoller<K>, &impl worldports::world::descriptor::AsDescriptor<Self> + ?core::marker::Sized, worldports::world::os::poll::Interest, worldports::world::os::poll::Token) -> core::io::error::Result<()>
+pub fn worldports_host::LibcOs<C, K>::poller_wait<'e>(&self, &worldports_host::LibcPoller<K>, &'e mut [worldports::world::os::poll::Event]) -> core::io::error::Result<core::option::Option<&'e [worldports::world::os::poll::Event]>>
+pub fn worldports_host::LibcOs<C, K>::poller_wait_by<'e>(&self, &worldports_host::LibcPoller<K>, &'e mut [worldports::world::os::poll::Event], worldports::clock::timestamp::Timestamp) -> core::io::error::Result<core::option::Option<&'e [worldports::world::os::poll::Event]>>
 pub fn worldports_host::LibcOs<C, K>::prctl_get_memory_merge(&self) -> core::io::error::Result<bool>
 pub fn worldports_host::LibcOs<C, K>::prctl_get_thp_disable(&self) -> core::io::error::Result<bool>
 pub fn worldports_host::LibcOs<C, K>::prctl_set_memory_merge(&self, bool) -> core::io::error::Result<()>
@@ -888,6 +915,8 @@ impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host
 pub fn worldports_host::LibcFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcPhc<R>
 pub fn worldports_host::LibcPhc<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcPoller<R>
+pub fn worldports_host::LibcPoller<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcReceivedFd<R>
 pub fn worldports_host::LibcReceivedFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcReceivedSocket<R>
@@ -927,6 +956,25 @@ impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::
 pub fn worldports_host::LibcPhc<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports::world::stand_in::NoNet> for worldports_host::LibcPhc<R>
 pub fn worldports_host::LibcPhc<R>::as_descriptor(&self)
+pub struct worldports_host::LibcPoller<K: worldports_host::Kernel>
+impl<K: worldports_host::Kernel> core::fmt::Debug for worldports_host::LibcPoller<K>
+pub fn worldports_host::LibcPoller<K>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<K: worldports_host::Kernel> core::ops::drop::Drop for worldports_host::LibcPoller<K>
+pub fn worldports_host::LibcPoller<K>::drop(&mut self)
+impl<K: worldports_host::Kernel> std::os::fd::owned::AsFd for worldports_host::LibcPoller<K>
+pub fn worldports_host::LibcPoller<K>::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>
+impl<K: worldports_host::Kernel> worldports::world::Leak for worldports_host::LibcPoller<K>
+pub fn worldports_host::LibcPoller<K>::leak(self)
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcPoller<R>
+pub fn worldports_host::LibcPoller<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcPoller<R>
+pub fn worldports_host::LibcPoller<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
+impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::PosixShm<K>> for worldports_host::LibcPoller<R>
+pub fn worldports_host::LibcPoller<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
+impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::StdFs<K>> for worldports_host::LibcPoller<R>
+pub fn worldports_host::LibcPoller<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
+impl<R: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports::world::stand_in::NoNet> for worldports_host::LibcPoller<R>
+pub fn worldports_host::LibcPoller<R>::as_descriptor(&self)
 #[repr(transparent)] pub struct worldports_host::LibcRandom<K: worldports_host::Kernel>
 impl<K: worldports_host::Kernel> worldports_host::LibcRandom<K>
 pub const fn worldports_host::LibcRandom<K>::kernel(&self) -> &K
@@ -1212,6 +1260,8 @@ pub unsafe fn worldports_host::Linux::dfl_port_dma_unmap(&self, std::os::fd::own
 pub fn worldports_host::Linux::dup(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::dup_cloexec(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::enter(&self, &worldports_host::TypedCall<'_>) -> core::io::error::Result<()>
+pub fn worldports_host::Linux::epoll_create1(&self) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
+pub fn worldports_host::Linux::epoll_ctl(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::EpollCtl, std::os::fd::owned::BorrowedFd<'_>, u32, u64) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::ethtool_channels(&self, &str) -> core::io::error::Result<worldports::world::net::facts::EthtoolChannels>
 pub fn worldports_host::Linux::ethtool_drvinfo(&self, &str) -> core::io::error::Result<worldports::world::net::facts::EthtoolDrvInfo>
 pub fn worldports_host::Linux::ethtool_ringparam(&self, &str) -> core::io::error::Result<worldports::world::net::facts::EthtoolRingParam>
@@ -1490,6 +1540,8 @@ impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::
 pub fn worldports_host::LibcFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::PosixShm<K>> for worldports_host::LibcPhc<R>
 pub fn worldports_host::LibcPhc<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
+impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::PosixShm<K>> for worldports_host::LibcPoller<R>
+pub fn worldports_host::LibcPoller<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::PosixShm<K>> for worldports_host::LibcReceivedFd<R>
 pub fn worldports_host::LibcReceivedFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::PosixShm<K>> for worldports_host::LibcReceivedSocket<R>
@@ -1669,6 +1721,8 @@ impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::
 pub fn worldports_host::LibcFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::StdFs<K>> for worldports_host::LibcPhc<R>
 pub fn worldports_host::LibcPhc<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
+impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::StdFs<K>> for worldports_host::LibcPoller<R>
+pub fn worldports_host::LibcPoller<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::StdFs<K>> for worldports_host::LibcReceivedFd<R>
 pub fn worldports_host::LibcReceivedFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::StdFs<K>> for worldports_host::LibcReceivedSocket<R>
@@ -1776,6 +1830,8 @@ pub unsafe fn worldports_host::Kernel::dfl_port_dma_unmap(&self, std::os::fd::ow
 pub fn worldports_host::Kernel::dup(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Kernel::dup_cloexec(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Kernel::enter(&self, &worldports_host::TypedCall<'_>) -> core::io::error::Result<()>
+pub fn worldports_host::Kernel::epoll_create1(&self) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
+pub fn worldports_host::Kernel::epoll_ctl(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::EpollCtl, std::os::fd::owned::BorrowedFd<'_>, u32, u64) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::ethtool_channels(&self, &str) -> core::io::error::Result<worldports::world::net::facts::EthtoolChannels>
 pub fn worldports_host::Kernel::ethtool_drvinfo(&self, &str) -> core::io::error::Result<worldports::world::net::facts::EthtoolDrvInfo>
 pub fn worldports_host::Kernel::ethtool_ringparam(&self, &str) -> core::io::error::Result<worldports::world::net::facts::EthtoolRingParam>
@@ -1903,6 +1959,8 @@ pub unsafe fn worldports_host::DeviceLinux::dfl_port_dma_unmap(&self, std::os::f
 pub fn worldports_host::DeviceLinux::dup(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::DeviceLinux::dup_cloexec(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::DeviceLinux::enter(&self, &worldports_host::TypedCall<'_>) -> core::io::error::Result<()>
+pub fn worldports_host::DeviceLinux::epoll_create1(&self) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
+pub fn worldports_host::DeviceLinux::epoll_ctl(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::EpollCtl, std::os::fd::owned::BorrowedFd<'_>, u32, u64) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::ethtool_channels(&self, &str) -> core::io::error::Result<worldports::world::net::facts::EthtoolChannels>
 pub fn worldports_host::DeviceLinux::ethtool_drvinfo(&self, &str) -> core::io::error::Result<worldports::world::net::facts::EthtoolDrvInfo>
 pub fn worldports_host::DeviceLinux::ethtool_ringparam(&self, &str) -> core::io::error::Result<worldports::world::net::facts::EthtoolRingParam>
@@ -2030,6 +2088,8 @@ pub unsafe fn worldports_host::Linux::dfl_port_dma_unmap(&self, std::os::fd::own
 pub fn worldports_host::Linux::dup(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::dup_cloexec(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::enter(&self, &worldports_host::TypedCall<'_>) -> core::io::error::Result<()>
+pub fn worldports_host::Linux::epoll_create1(&self) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
+pub fn worldports_host::Linux::epoll_ctl(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::EpollCtl, std::os::fd::owned::BorrowedFd<'_>, u32, u64) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::ethtool_channels(&self, &str) -> core::io::error::Result<worldports::world::net::facts::EthtoolChannels>
 pub fn worldports_host::Linux::ethtool_drvinfo(&self, &str) -> core::io::error::Result<worldports::world::net::facts::EthtoolDrvInfo>
 pub fn worldports_host::Linux::ethtool_ringparam(&self, &str) -> core::io::error::Result<worldports::world::net::facts::EthtoolRingParam>

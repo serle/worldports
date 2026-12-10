@@ -266,6 +266,12 @@ raw_call! {
     Utimensat = "utimensat",
     #[doc = "`Kernel::sync_file_range`."]
     SyncFileRange = "sync_file_range",
+    #[doc = "`Kernel::epoll_create1`."]
+    EpollCreate1 = "epoll_create1",
+    #[doc = "`Kernel::epoll_ctl`."]
+    EpollCtl = "epoll_ctl",
+    #[doc = "`epoll_pwait2(2)`: `os.poller_wait` (a zero timeout) and `os.poller_wait_by`."]
+    EpollWait = "epoll_wait",
     #[doc = "`ppoll(2)`: `os.poll`, `os.poll_by`, `net.poll`, `net.poll_by`, and the waits of `eventfd_read_by`, `eventfd_write_by` and `waitpid_wall_by`."]
     Ppoll = "ppoll",
     #[doc = "The wait `futex(FUTEX_WAIT)`: `futex_wait_by`."]

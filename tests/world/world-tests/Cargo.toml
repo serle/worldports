@@ -16,6 +16,10 @@ path = "lib.rs"
 test = false
 doctest = true
 
+[features]
+# The tests that read the machine's devices (RDMA, a card's clock), run by `cargo xtask hw`.
+test_hw = []
+
 [[test]]
 name = "world"
 path = "world/main.rs"

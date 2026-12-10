@@ -123,3 +123,49 @@ pub enum WaitEnd {
     /// A signal interrupted the wait.
     Interrupted,
 }
+
+/// The caller's number for a descriptor added to a poller, which the poller's events give back as
+/// given.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Token(pub u64);
+
+/// One ready descriptor from `Os::poller_wait`: the caller's token, and what was ready.
+///
+/// ```
+/// use worldports::{Event, Readiness, Token};
+///
+/// let mut events = [Event::EMPTY; 64];
+/// events[0] = Event::new(Token(7), Readiness::READABLE);
+/// assert_eq!((events[0].token(), events[0].readiness()), (Token(7), Readiness::READABLE));
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Event {
+    token: Token,
+    readiness: Readiness,
+}
+
+impl Event {
+    /// An event of token 0 with nothing ready: to size the caller's array, `[Event::EMPTY; 64]`.
+    pub const EMPTY: Self = Self {
+        token: Token(0),
+        readiness: Readiness::empty(),
+    };
+
+    /// Returns the event of `token` with `readiness`: for a world's own poller.
+    #[must_use]
+    pub const fn new(token: Token, readiness: Readiness) -> Self {
+        Self { token, readiness }
+    }
+
+    /// Returns the token the descriptor was added with.
+    #[must_use]
+    pub const fn token(&self) -> Token {
+        self.token
+    }
+
+    /// Returns what was ready.
+    #[must_use]
+    pub const fn readiness(&self) -> Readiness {
+        self.readiness
+    }
+}

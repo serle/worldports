@@ -39,7 +39,7 @@ use self::device_calls::device_calls;
 pub(crate) use self::fallible::{fallible, unsupported};
 pub use self::ids::{ExitStatus, Pgid, Pid, Tid};
 use self::memory_calls::memory_calls;
-pub use self::poll::{Interest, PollEntry, Readiness, WaitEnd};
+pub use self::poll::{Event, Interest, PollEntry, Readiness, Token, WaitEnd};
 use self::process_calls::process_calls;
 pub use self::resource::{Fd, FdsTruncated, Mapping};
 pub use self::status::{AccessMode, EventfdFlags, StatusFlag, StatusFlags};
@@ -81,6 +81,9 @@ pub trait Os: Send + Sync + Sized + Clone + Descriptors {
     type Fd: Fd + AsDescriptor<Self>;
     /// A process descriptor (a pidfd), from [`Os::pidfd_open`]: polled for its process's end.
     type Pidfd: AsDescriptor<Self> + Leak + Send + Sync + 'static;
+    /// A poller, from [`Os::poller_create`]: a descriptor whose interest list says which
+    /// descriptors to report, each by the caller's [`Token`].
+    type Poller: AsDescriptor<Self> + Leak + Send + Sync + 'static;
     /// What a long-lived object keeps to know it is in a forked child: [`Os::fork_guard`].
     type ForkGuard: ForkGuard;
     /// A process started by [`Os::fork_worker`]; its descriptor (a pidfd, on Linux) can be

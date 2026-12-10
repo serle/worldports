@@ -18,10 +18,13 @@ use std::{
 };
 
 mod clone;
+mod epoll;
 mod ioctl;
 mod process;
 
 pub(crate) use self::clone::{clone_vm, wait4};
+pub use self::epoll::EpollCtl;
+pub(crate) use self::epoll::{epoll_create1, epoll_ctl, epoll_pwait2};
 pub(crate) use self::ioctl::{dfl_port_dma_map, dfl_port_dma_unmap, iommufd_iova_ranges, iommufd_map, iommufd_option, iommufd_unmap, pagemap_scan};
 pub(crate) use self::process::{eventfd_count, eventfd2, getpgid, getpgrp, read, setpgid, write};
 use worldports::{CapSet, CpuSet, MemPolicy, MemPolicyFlags, NodeMask, Pthread, Rlimit, RlimitResource, SchedPolicy, Seals, Signal, ThreadMemPolicy, ThreadStack, Uname, WallClockId, WallTime};

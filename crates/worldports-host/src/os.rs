@@ -5,6 +5,7 @@
 mod typed;
 mod calls;
 mod owned;
+mod poller;
 mod process;
 mod resource;
 mod waits;
@@ -30,15 +31,17 @@ pub(crate) use self::resource::{IOV_MAX, fixed_survivors, inside, runs};
 pub use self::resource::{LibcFd, LibcMapping};
 use self::typed::Outcome;
 use self::waits::wait_impl;
-use crate::{Fcntl, HostForkGuard, HostWorker, Kernel, Linux, Prctl, SystemClock, TypedCall, linux::os as raw, worker};
+use crate::{EpollCtl, Fcntl, HostForkGuard, HostWorker, Kernel, Linux, Prctl, SystemClock, TypedCall, linux::os as raw, worker};
 use worldports::CpuFeatures;
 use worldports::{
-    Advice, AsDescriptor, Call, CapSet, Clock, CloneVm, CpuSet, DiscardAdvice, EventfdFlags, ExitStatus, HandBackError, IoasMapFlags, IommuOption, IovaRanges, MapFlags, Mapping, MbindFlags,
-    MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Os, PageScan, PageScanReport, Pgid, Pid, PollEntry, ProcessAdvice, Prot, Pthread, Rlimit, RlimitResource,
-    SchedPolicy, Seals, Signal, StatusFlag, StatusFlags, ThreadMemPolicy, ThreadStack, Tid, Timestamp, Uname, Unmapped, WaitEnd, WallClockId, WallTime, Watched, WorkerError, WorkerMain, os_calls,
+    Advice, AsDescriptor, Call, CapSet, Clock, CloneVm, CpuSet, DiscardAdvice, Event, EventfdFlags, ExitStatus, HandBackError, Interest, IoasMapFlags, IommuOption, IovaRanges, MapFlags, Mapping,
+    MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Os, PageScan, PageScanReport, Pgid, Pid, PollEntry, ProcessAdvice, Prot, Pthread, Rlimit,
+    RlimitResource, SchedPolicy, Seals, Signal, StatusFlag, StatusFlags, ThreadMemPolicy, ThreadStack, Tid, Timestamp, Token, Uname, Unmapped, WaitEnd, WallClockId, WallTime, Watched, WorkerError,
+    WorkerMain, os_calls,
 };
 
 pub use self::owned::{IntoOwnedFd, IntoOwnedFdError};
+pub use self::poller::LibcPoller;
 
 /// [`Host`](struct@crate::Host)'s system calls: each typed call over kernel `K` ([`Linux`] by
 /// default), with the world's clock, on which a wait's deadline is read.
@@ -144,6 +147,7 @@ impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
     type Mapping = LibcMapping<K>;
     type Fd = LibcFd<K>;
     type Pidfd = LibcFd<K>;
+    type Poller = LibcPoller<K>;
     type ForkGuard = HostForkGuard;
     type Worker = HostWorker<C>;
 
@@ -152,6 +156,38 @@ impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
     #[inline]
     fn fork_guard(&self) -> HostForkGuard {
         HostForkGuard::new()
+    }
+
+    #[track_caller]
+    fn poller_create(&self) -> io::Result<LibcPoller<K>> {
+        typed!(self, PollerCreate, (""), self.poller_made())
+    }
+    #[track_caller]
+    fn poller_add(&self, p: &LibcPoller<K>, fd: &(impl AsDescriptor<Self> + ?Sized), interest: Interest, token: Token) -> io::Result<()> {
+        typed!(
+            self,
+            PollerAdd,
+            ("{p:?} {} {interest:?} {token:?}", fd.as_descriptor()),
+            self.poller_changed(p, EpollCtl::Add, fd, interest, token)
+        )
+    }
+    #[track_caller]
+    fn poller_modify(&self, p: &LibcPoller<K>, fd: &(impl AsDescriptor<Self> + ?Sized), interest: Interest, token: Token) -> io::Result<()> {
+        typed!(
+            self,
+            PollerModify,
+            ("{p:?} {} {interest:?} {token:?}", fd.as_descriptor()),
+            self.poller_changed(p, EpollCtl::Modify, fd, interest, token)
+        )
+    }
+    #[track_caller]
+    fn poller_delete(&self, p: &LibcPoller<K>, fd: &(impl AsDescriptor<Self> + ?Sized)) -> io::Result<()> {
+        typed!(
+            self,
+            PollerDelete,
+            ("{p:?} {}", fd.as_descriptor()),
+            self.poller_changed(p, EpollCtl::Delete, fd, Interest::empty(), Token(0))
+        )
     }
 
     /// Forks a worker through the fork server. Only a kernel a worker can rebuild from nothing

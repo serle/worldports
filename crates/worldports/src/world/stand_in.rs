@@ -219,6 +219,7 @@ impl Os for NoOs {
     type Mapping = Never;
     type Fd = Never;
     type Pidfd = Never;
+    type Poller = Never;
     type ForkGuard = Self;
     type Worker = Never;
 

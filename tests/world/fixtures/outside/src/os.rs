@@ -120,6 +120,7 @@ impl Os for MemOs {
     type Mapping = HeapMapping;
     type Fd = MemFd;
     type Pidfd = MemFd;
+    type Poller = MemFd;
     type ForkGuard = NeverForked;
     type Worker = NoWorker;
 

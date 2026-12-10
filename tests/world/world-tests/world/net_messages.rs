@@ -136,7 +136,7 @@ fn names_resolve_and_free_their_lookups() {
 }
 
 /// Runs `child` in a forked child and answers whether it returned `true`.
-fn in_a_child(child: fn() -> bool) -> bool {
+pub(crate) fn in_a_child(child: fn() -> bool) -> bool {
     // SAFETY: the child makes one lookup call and exits with `_exit`, running no destructor of
     // the parent's state; glibc's `malloc` has its own fork handlers.
     let pid = unsafe { libc::fork() };

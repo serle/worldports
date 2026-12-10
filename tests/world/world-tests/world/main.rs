@@ -18,6 +18,7 @@ mod net_facts;
 mod net_messages;
 mod net_rewrap;
 mod os_memory;
+mod os_poller;
 mod os_process;
 mod other_parts;
 mod parts;

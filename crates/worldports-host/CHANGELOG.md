@@ -163,6 +163,10 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   `EthtoolDrvInfo`, `EthtoolChannels`, `EthtoolRingParam`, `EthtoolTsInfo`, `RdmaSys`, `RdmaDev`,
   `RdmaPort`, `Dcb`, `DcbEts`, `DcbPfc`, `DcbApp`, `PhcOffset`. The aliases `TcpOf` to `ReceivedSocketOf`, the call
   markers `net_calls`, and `NoNet`.
+- The readiness driver on `Os`: `Os::Poller`, `poller_create`, `poller_add`, `poller_modify`,
+  `poller_delete`, `poller_wait` (a look) and `poller_wait_by`, with `Token` (the caller's number)
+  and `Event` (a token and its `Readiness`). A poller is itself a descriptor, so a poller can be
+  added to another; in a forked child each call on it answers `Forked`.
 - `LibraryFd`, a library's descriptor borrowed (`unsafe fn borrow_raw`): a descriptor of every
   part and a socket of every network. `AsSocket<P>` and `AsPidfd<P>`, the kinds a call takes.
 - `LibcNet` (zero-sized over `Linux` and `SystemClock`, lent from `Host`'s system calls) and its
@@ -175,6 +179,9 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   `NameLookup`, a lookup's block that glibc's notification and the caller each own a share of.
   `NetStats::resolve_leaks` counts the blocks whose notification glibc never ran; in a child
   forked from a process that has looked a name up, `resolve_by` answers `Forked`.
+- `LibcPoller` over `epoll`, its fork guard taken when made: in a forked child its drop leaves
+  the descriptor open. The `Kernel` rows `epoll_create1` and `epoll_ctl` (with `EpollCtl`); the
+  waits use `epoll_pwait2` outside the trait, each asking `admits_real(RawCall::EpollWait)` first.
 - The `Kernel` rows for the facts: `getifaddrs`, `if_nametoindex`, `rtnl_getlink` (with the
   link's speed from `ETHTOOL_GLINKSETTINGS`), `ethtool_drvinfo`, `ethtool_channels`,
   `ethtool_ringparam`, `ethtool_ts_info`, `rdma_sys_get`, `rdma_dev_get`, `dcb_get`, `phc_open`,

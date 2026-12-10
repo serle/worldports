@@ -91,6 +91,7 @@ fn main() -> ExitCode {
         "fmt" => cargo(&["fmt", "--all", "--check"]),
         "clippy" => cargo(&["clippy", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"]),
         "test" => test(),
+        "hw" => hw(),
         "onedep" => onedep(),
         "doc" => doc(),
         "features" => features(),
@@ -123,6 +124,7 @@ fn help() -> Lane {
         \n  onedep      the README's program alone, on the crates' default features, and its tests with `site_tables`\
         \n  release-scan  onedep's release binary holds no site table and no fork handlers, and each plant is caught\
         \n  msrv        builds on the minimum supported Rust (1.100.0)\
+        \n  hw          the world tests with the ones that read this machine's devices (`test_hw`)\
         \n  miri        the crates' unit tests under Miri (nightly)\
         \n  docsrs      the docs as docs.rs builds them (nightly)\
         \n  public-api  diffs each crate's public items against its public-api.txt (nightly); --bless rewrites them\
@@ -182,9 +184,17 @@ fn onedep() -> Lane {
     cargo(&["test", "--package", "onedep", "--features", "site_tables"])
 }
 
+/// The tests of every crate with every feature, but the tests that read the machine's devices.
 fn test() -> Lane {
-    cargo(&["nextest", "run", "--workspace", "--all-features"])?;
+    cargo(&["nextest", "run", "--workspace", "--all-features", "--exclude", "world-tests"])?;
+    cargo(&["nextest", "run", "--package", "world-tests"])?;
     cargo(&["test", "--workspace", "--all-features", "--doc"])
+}
+
+/// The world tests with the ones that read the machine's devices (RDMA, a card's clock): run on
+/// a machine that has them.
+fn hw() -> Lane {
+    cargo(&["nextest", "run", "--package", "world-tests", "--features", "test_hw"])
 }
 
 fn doc() -> Lane {

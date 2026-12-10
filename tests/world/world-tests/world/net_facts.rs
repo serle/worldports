@@ -112,7 +112,8 @@ fn the_loopback_reads_as_itself() {
 }
 
 /// An RDMA device the kernel lists reads with its ports; the system settings read wherever the
-/// kernel has the RDMA core.
+/// kernel has the RDMA core. Reads the machine's devices, so only with `test_hw`.
+#[cfg(feature = "test_hw")]
 #[test]
 #[cfg_attr(miri, ignore = "real sockets")]
 fn rdma_devices_read_with_their_ports() {

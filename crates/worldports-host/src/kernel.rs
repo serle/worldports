@@ -54,7 +54,7 @@ pub use self::raw_calls::{RAW_CALLS, RawCalls};
 pub use self::running::StartupError;
 pub use self::running::running_kernel;
 pub(crate) use self::running::{backstop, check_of, seeded_on};
-use crate::linux::{fs as raw_fs, net as raw_net, net::NameLookup, os as raw, shm as raw_shm, storage as raw_storage};
+use crate::linux::{fs as raw_fs, net as raw_net, net::NameLookup, os as raw, os::EpollCtl, shm as raw_shm, storage as raw_storage};
 pub use crate::linux::{fs::OfdCommand, os::Fcntl, os::Prctl};
 
 /// The error a refused real call answers: `Unsupported`, naming the call.
