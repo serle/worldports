@@ -24,10 +24,10 @@ use std::{
 };
 
 use worldports::{
-    CapSet, CloneVm, CpuSet, DrvInfo, EncryptionKey, EncryptionPolicy, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileTimes, GetrandomFlags, IoasMapFlags, IommuOption, IovaRanges,
-    KeyStatus, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NetAddr, NodeMask, PageScan, PageScanReport, Pgid, Pid, Prot, Pthread,
-    Reach, RecvMsg, RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, SendMsg, Shutdown, Signal, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy,
-    ThreadStack, Tid, TxStamp, Uname, WallClockId, WallTime,
+    CapSet, CloneVm, CpuSet, Dcb, EncryptionKey, EncryptionPolicy, EthtoolChannels, EthtoolDrvInfo, EthtoolRingParam, EthtoolTsInfo, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileTimes,
+    GetrandomFlags, Interface, IoasMapFlags, IommuOption, IovaRanges, KeyStatus, Link, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags,
+    NetAddr, NodeMask, PageScan, PageScanReport, Pgid, PhcOffset, PhcTime, Pid, Prot, Pthread, RdmaDev, RdmaSys, Reach, RecvMsg, RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, SendMsg,
+    Shutdown, Signal, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Tid, TxStamp, Uname, WallClockId, WallTime,
 };
 use worldports_host::{Fcntl, Kernel, Leaked, Linux, NameLookup, Prctl, RawCall, SiteObserver, TypedCall};
 
@@ -400,11 +400,6 @@ unsafe impl Kernel for Tracing {
         self.fault(RawCall::Getrandom)?;
         Linux.getrandom(buf, flags)
     }
-    fn ethtool_drvinfo(&self, ifname: &str) -> io::Result<DrvInfo> {
-        self.saw(RawCall::EthtoolDrvinfo);
-        self.fault(RawCall::EthtoolDrvinfo)?;
-        Linux.ethtool_drvinfo(ifname)
-    }
     unsafe fn iommufd_option(&self, iommufd: BorrowedFd<'_>, option: IommuOption, object_id: u32, set: Option<u64>) -> io::Result<u64> {
         self.saw(RawCall::IommufdOption);
         self.fault(RawCall::IommufdOption)?;
@@ -520,6 +515,72 @@ unsafe impl Kernel for Tracing {
         self.saw(RawCall::GaiCancel);
         self.fault(RawCall::GaiCancel)?;
         Linux.gai_cancel(lookup)
+    }
+    fn getifaddrs(&self) -> io::Result<Vec<Interface>> {
+        self.saw(RawCall::Getifaddrs);
+        self.fault(RawCall::Getifaddrs)?;
+        Linux.getifaddrs()
+    }
+    fn if_nametoindex(&self, ifname: &str) -> io::Result<u32> {
+        self.saw(RawCall::IfNametoindex);
+        self.fault(RawCall::IfNametoindex)?;
+        Linux.if_nametoindex(ifname)
+    }
+    fn rtnl_getlink(&self, ifname: &str) -> io::Result<Link> {
+        self.saw(RawCall::RtnlGetlink);
+        self.fault(RawCall::RtnlGetlink)?;
+        Linux.rtnl_getlink(ifname)
+    }
+    fn ethtool_drvinfo(&self, ifname: &str) -> io::Result<EthtoolDrvInfo> {
+        self.saw(RawCall::EthtoolDrvinfo);
+        self.fault(RawCall::EthtoolDrvinfo)?;
+        Linux.ethtool_drvinfo(ifname)
+    }
+    fn ethtool_channels(&self, ifname: &str) -> io::Result<EthtoolChannels> {
+        self.saw(RawCall::EthtoolChannels);
+        self.fault(RawCall::EthtoolChannels)?;
+        Linux.ethtool_channels(ifname)
+    }
+    fn ethtool_ringparam(&self, ifname: &str) -> io::Result<EthtoolRingParam> {
+        self.saw(RawCall::EthtoolRingparam);
+        self.fault(RawCall::EthtoolRingparam)?;
+        Linux.ethtool_ringparam(ifname)
+    }
+    fn ethtool_ts_info(&self, ifname: &str) -> io::Result<EthtoolTsInfo> {
+        self.saw(RawCall::EthtoolTsInfo);
+        self.fault(RawCall::EthtoolTsInfo)?;
+        Linux.ethtool_ts_info(ifname)
+    }
+    fn rdma_sys_get(&self) -> io::Result<RdmaSys> {
+        self.saw(RawCall::RdmaSysGet);
+        self.fault(RawCall::RdmaSysGet)?;
+        Linux.rdma_sys_get()
+    }
+    fn rdma_dev_get(&self, rdma_dev: &str) -> io::Result<RdmaDev> {
+        self.saw(RawCall::RdmaDevGet);
+        self.fault(RawCall::RdmaDevGet)?;
+        Linux.rdma_dev_get(rdma_dev)
+    }
+    fn dcb_get(&self, ifname: &str) -> io::Result<Dcb> {
+        self.saw(RawCall::DcbGet);
+        self.fault(RawCall::DcbGet)?;
+        Linux.dcb_get(ifname)
+    }
+    fn phc_open(&self, index: u32) -> io::Result<OwnedFd> {
+        self.saw(RawCall::PhcOpen);
+        self.fault(RawCall::PhcOpen)?;
+        Linux.phc_open(index)
+    }
+    fn phc_gettime(&self, fd: BorrowedFd<'_>) -> io::Result<PhcTime> {
+        self.saw(RawCall::PhcGettime);
+        self.fault(RawCall::PhcGettime)?;
+        Linux.phc_gettime(fd)
+    }
+    unsafe fn phc_offset(&self, fd: BorrowedFd<'_>, samples: u8) -> io::Result<PhcOffset> {
+        self.saw(RawCall::PhcOffset);
+        self.fault(RawCall::PhcOffset)?;
+        // SAFETY: the caller's contract, passed on.
+        unsafe { Linux.phc_offset(fd, samples) }
     }
     fn getsockname(&self, fd: BorrowedFd<'_>) -> io::Result<NetAddr> {
         self.saw(RawCall::Getsockname);

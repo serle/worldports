@@ -33,7 +33,7 @@ use self::waits::wait_impl;
 use crate::{Fcntl, HostForkGuard, HostWorker, Kernel, Linux, Prctl, SystemClock, TypedCall, linux::os as raw, worker};
 use worldports::CpuFeatures;
 use worldports::{
-    Advice, AsDescriptor, Call, CapSet, Clock, CloneVm, CpuSet, DiscardAdvice, DrvInfo, EventfdFlags, ExitStatus, HandBackError, IoasMapFlags, IommuOption, IovaRanges, MapFlags, Mapping, MbindFlags,
+    Advice, AsDescriptor, Call, CapSet, Clock, CloneVm, CpuSet, DiscardAdvice, EventfdFlags, ExitStatus, HandBackError, IoasMapFlags, IommuOption, IovaRanges, MapFlags, Mapping, MbindFlags,
     MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Os, PageScan, PageScanReport, Pgid, Pid, PollEntry, ProcessAdvice, Prot, Pthread, Rlimit, RlimitResource,
     SchedPolicy, Seals, Signal, StatusFlag, StatusFlags, ThreadMemPolicy, ThreadStack, Tid, Timestamp, Uname, Unmapped, WaitEnd, WallClockId, WallTime, Watched, WorkerError, WorkerMain, os_calls,
 };
@@ -580,11 +580,6 @@ impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
     unsafe fn clone_vm(&self, body: extern "C" fn(*mut c_void) -> c_int, arg: *mut c_void, stack: &LibcMapping<K>, flags: CloneVm) -> io::Result<Pid> {
         // SAFETY: the caller's contract (`Os::clone_vm`'s `# Safety`), passed on.
         typed!(self, CloneVm, ("{stack:?} {flags:?}"), unsafe { self.clone_vm_body(body, arg, stack, flags) })
-    }
-    #[inline]
-    #[track_caller]
-    fn ethtool_drvinfo(&self, ifname: &str) -> io::Result<DrvInfo> {
-        typed!(self, EthtoolDrvinfo, ("{ifname}"), self.kernel.ethtool_drvinfo(ifname))
     }
     #[inline]
     #[track_caller]

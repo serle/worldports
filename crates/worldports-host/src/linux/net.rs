@@ -1,9 +1,15 @@
 //! The socket calls `LibcNet` makes, one function each: every socket non-blocking and
 //! close-on-exec, every byte call `MSG_DONTWAIT`, every send `MSG_NOSIGNAL`.
 
+mod dcb;
+mod ethtool;
 mod fds;
+mod link;
 mod msg;
+mod netlink;
 mod opts;
+mod phc;
+mod rdma;
 mod resolve;
 
 use core::{ffi::c_int, mem, ptr};
@@ -19,9 +25,14 @@ use std::{
     vec::Vec,
 };
 
+pub(crate) use self::dcb::dcb_get;
+pub(crate) use self::ethtool::{channels as ethtool_channels, drvinfo as ethtool_drvinfo, ringparam as ethtool_ringparam, ts_info as ethtool_ts_info};
 pub(crate) use self::fds::{recv_fds, send_fds};
+pub(crate) use self::link::{getifaddrs, if_nametoindex, rtnl_getlink};
 pub(crate) use self::msg::{recv_errqueue, recvmmsg, recvmsg, sendmmsg, sendmsg};
 pub(crate) use self::opts::{SO_DOMAIN, setsockopt};
+pub(crate) use self::phc::{phc_gettime, phc_offset, phc_open};
+pub(crate) use self::rdma::{rdma_dev_get, rdma_sys_get};
 pub use self::resolve::NameLookup;
 pub(crate) use self::resolve::{leaks as resolve_leaks, let_go, release};
 use super::os::{check, owned};

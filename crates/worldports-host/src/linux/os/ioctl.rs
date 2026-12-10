@@ -7,13 +7,12 @@ use std::{
     fs::File,
     io,
     os::fd::{AsRawFd, BorrowedFd},
-    string::String,
     vec,
     vec::Vec,
 };
 
-use super::{check, owned};
-use worldports::{DrvInfo, IoasMapFlags, IommuOption, IovaRanges, PageCategories, PageRegion, PageScan, PageScanReport};
+use super::check;
+use worldports::{IoasMapFlags, IommuOption, IovaRanges, PageCategories, PageRegion, PageScan, PageScanReport};
 
 /// `PAGEMAP_SCAN`: `_IOWR('f', 16, struct pm_scan_arg)`.
 const PAGEMAP_SCAN: libc::Ioctl = 0xC060_6610;
@@ -336,75 +335,4 @@ pub(crate) unsafe fn dfl_port_dma_unmap(fd: BorrowedFd<'_>, iova: u64) -> io::Re
     // SAFETY: `fd` is a DFL port descriptor, whose `DFL_FPGA_PORT_DMA_UNMAP` reads `arg`, its
     // `argsz` set.
     check(unsafe { libc::ioctl(fd.as_raw_fd(), DFL_FPGA_PORT_DMA_UNMAP, &raw mut arg) }).map(drop)
-}
-
-/// `SIOCETHTOOL`.
-const SIOCETHTOOL: libc::c_ulong = 0x8946;
-/// `ETHTOOL_GDRVINFO`.
-const ETHTOOL_GDRVINFO: u32 = 0x3;
-/// The kernel's `struct ethtool_drvinfo`.
-#[repr(C)]
-struct EthtoolDrvinfo {
-    cmd: u32,
-    driver: [u8; 32],
-    version: [u8; 32],
-    fw_version: [u8; 32],
-    bus_info: [u8; 32],
-    erom_version: [u8; 32],
-    reserved2: [u8; 12],
-    n_priv_flags: u32,
-    n_stats: u32,
-    testinfo_len: u32,
-    eedump_len: u32,
-    regdump_len: u32,
-}
-/// The kernel's `struct ifreq` with `ifr_data`.
-#[repr(C)]
-struct IfreqData {
-    name: [u8; 16],
-    data: *mut EthtoolDrvinfo,
-    pad: [u8; 16],
-}
-
-/// A NUL-padded string as text.
-fn text(b: &[u8]) -> String {
-    String::from_utf8_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(b.len())]).into_owned()
-}
-/// `ioctl(SIOCETHTOOL, ETHTOOL_GDRVINFO)` on `ifname`.
-pub(crate) fn ethtool_drvinfo(ifname: &str) -> io::Result<DrvInfo> {
-    if ifname.len() >= 16 || ifname.is_empty() {
-        return Err(io::Error::from_raw_os_error(libc::ENODEV));
-    }
-    // SAFETY: no pointer argument; the descriptor returned is new.
-    let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0) };
-    // SAFETY: `fd` is the call's result: -1, or a new descriptor nobody else owns.
-    let s = unsafe { owned(fd) }?;
-    let mut info = EthtoolDrvinfo {
-        cmd: ETHTOOL_GDRVINFO,
-        driver: [0; 32],
-        version: [0; 32],
-        fw_version: [0; 32],
-        bus_info: [0; 32],
-        erom_version: [0; 32],
-        reserved2: [0; 12],
-        n_priv_flags: 0,
-        n_stats: 0,
-        testinfo_len: 0,
-        eedump_len: 0,
-        regdump_len: 0,
-    };
-    let mut req = IfreqData {
-        name: [0; 16],
-        data: &raw mut info,
-        pad: [0; 16],
-    };
-    req.name[..ifname.len()].copy_from_slice(ifname.as_bytes());
-    // SAFETY: `req` is a live `ifreq` whose data points to `info`, both writable for the call.
-    check(unsafe { libc::ioctl(s.as_raw_fd(), SIOCETHTOOL, &raw mut req) })?;
-    Ok(DrvInfo {
-        driver: text(&info.driver),
-        version: text(&info.version),
-        fw_version: text(&info.fw_version),
-        bus_info: text(&info.bus_info),
-    })
 }

@@ -30,7 +30,7 @@ use worldports::{
 };
 use worldports_host::{Cache, Host, IntoOwnedFd, Kernel, Leaked, LibcOs, Linux, ManualClock, PosixShm, RawCall, SiteObserver, SystemClock, TypedCall, parts};
 
-use crate::{every_part, fs_storage, net, os_ipc, os_memory, os_process, random, raw_calls::catalogue, threads};
+use crate::{every_part, fs_storage, net, net_facts, os_memory, os_process, random, raw_calls::catalogue, threads};
 
 const PAGE: usize = 4096;
 
@@ -209,7 +209,10 @@ fn every_typed_call_announces_itself_and_closes() {
     for (entry, (enters, leaves)) in &calls {
         assert_eq!(enters, leaves, "{entry}: {enters} enter, {leaves} leave");
     }
-    let missing: Vec<_> = catalogue().into_iter().filter(|e| !net::not_a_kernel_call(e) && !calls.contains_key(e)).collect();
+    let missing: Vec<_> = catalogue()
+        .into_iter()
+        .filter(|e| !net::not_a_kernel_call(e) && !net_facts::NEEDS_A_CLOCK.contains(e) && !calls.contains_key(e))
+        .collect();
     assert!(missing.is_empty(), "never announced: {missing:?}");
     let strays: Vec<_> = calls.keys().filter(|e| !catalogue().contains(e)).collect();
     assert!(strays.is_empty(), "announced, and not in the catalogue: {strays:?}");
@@ -247,7 +250,7 @@ pub(crate) fn every_call<K: Kernel>(w: &Host<SystemClock, K>) {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("kernel-{}-{run}", process::id()));
     let _ = fs::remove_dir_all(&dir);
     net::sockets(w, &dir);
-    os_ipc::devices(w);
+    net_facts::facts(w);
     fs::remove_dir_all(&dir).expect("clean up");
     the_rest(w);
 }

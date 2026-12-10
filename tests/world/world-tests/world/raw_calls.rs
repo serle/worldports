@@ -11,7 +11,7 @@ use self::tracing::{RELEASE, Stopped, Tracing};
 use crate::{alone, kernel::every_call, net::not_a_kernel_call};
 
 /// The call methods that answer an `io::Result`, which [`Tracing`] can refuse.
-const FAILABLE: [RawCall; 96] = [
+const FAILABLE: [RawCall; 108] = [
     RawCall::Pread,
     RawCall::Pwrite,
     RawCall::Preadv2,
@@ -99,6 +99,18 @@ const FAILABLE: [RawCall; 96] = [
     RawCall::GetaddrinfoA,
     RawCall::GaiSuspend,
     RawCall::GaiCancel,
+    RawCall::Getifaddrs,
+    RawCall::IfNametoindex,
+    RawCall::RtnlGetlink,
+    RawCall::EthtoolChannels,
+    RawCall::EthtoolRingparam,
+    RawCall::EthtoolTsInfo,
+    RawCall::RdmaSysGet,
+    RawCall::RdmaDevGet,
+    RawCall::DcbGet,
+    RawCall::PhcOpen,
+    RawCall::PhcGettime,
+    RawCall::PhcOffset,
     RawCall::Getsockname,
     RawCall::Getpeername,
     RawCall::Shutdown,
@@ -115,9 +127,17 @@ const FAILABLE: [RawCall; 96] = [
 const WAITS: [RawCall; 5] = [RawCall::Ppoll, RawCall::FutexWait, RawCall::Spin, RawCall::Clone3, RawCall::StdFile];
 
 /// The raw calls of a row that no test makes on this machine: a huge-page mapping's page size
-/// for `mmap_anon_at`, the huge-page memfd of `shm.create`, and the task look of a plain
-/// `threads.join` of a thread that could not open its pidfd.
-const UNSEEN: [(&str, RawCall); 3] = [("os.mmap_anon_at", RawCall::DefaultHugePage), ("shm.create", RawCall::MemfdCreate), ("threads.join", RawCall::Openat)];
+/// for `mmap_anon_at`, the huge-page memfd of `shm.create`, the task look of a plain
+/// `threads.join` of a thread that could not open its pidfd, and a card's clock, which the
+/// loopback has none of.
+const UNSEEN: [(&str, RawCall); 6] = [
+    ("os.mmap_anon_at", RawCall::DefaultHugePage),
+    ("shm.create", RawCall::MemfdCreate),
+    ("threads.join", RawCall::Openat),
+    ("net.phc_open", RawCall::PhcOpen),
+    ("net.phc_gettime", RawCall::PhcGettime),
+    ("net.phc_offset", RawCall::PhcOffset),
+];
 
 /// Every raw call `Linux` is asked for under a typed call is in that call's row, every one asked
 /// for outside a typed call is a release's, and every row's call is seen (but [`UNSEEN`]).
@@ -217,6 +237,7 @@ fn the_table_covers_the_catalogue_and_names_kernel_methods() {
         include_str!("../../../../crates/worldports-host/src/kernel/process_rows.rs"),
         include_str!("../../../../crates/worldports-host/src/kernel/device_rows.rs"),
         include_str!("../../../../crates/worldports-host/src/kernel/net_rows.rs"),
+        include_str!("../../../../crates/worldports-host/src/kernel/fact_rows.rs"),
         include_str!("../../../../crates/worldports-host/src/kernel/file_rows.rs"),
     ]
     .into_iter()

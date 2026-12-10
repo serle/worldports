@@ -6,12 +6,6 @@ macro_rules! device_calls {
         fallible! {
             // ------------------------------------------------------------------ devices and randomness
 
-            /// Returns the driver information of interface `ifname` (`ioctl` `SIOCETHTOOL` with
-            /// `ETHTOOL_GDRVINFO`): the kernel's `struct ethtool_drvinfo`.
-            ///
-            /// # Errors
-            /// As the `ioctl`: `ENODEV` for an interface that does not exist.
-            fn ethtool_drvinfo(&self, ifname: &str) -> io::Result<DrvInfo>;
             /// Reads IOMMUFD option `option` of object `object_id` (`set` `None`, `IOMMU_OPTION_OP_GET`),
             /// or sets it (`IOMMU_OPTION_OP_SET`), and returns its value after (`ioctl` `IOMMU_OPTION`).
             ///

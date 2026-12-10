@@ -611,23 +611,6 @@ impl Watched<'_> {
     }
 }
 
-/// The kernel's `struct ethtool_drvinfo`, the answer of `Os::ethtool_drvinfo`.
-///
-/// Named after the kernel's struct, an exception to the rule that names are spelled out: `Os`
-/// names its calls and their answers as the kernel does, so this is found by the name the
-/// kernel's documentation uses.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DrvInfo {
-    /// The driver's name (`mlx5_core`).
-    pub driver: String,
-    /// The driver's version.
-    pub version: String,
-    /// The firmware's version (`26.43.2026 (MT_0000000531)`).
-    pub fw_version: String,
-    /// The bus address (`0000:01:00.0`).
-    pub bus_info: String,
-}
-
 /// The bounds of the calling thread's stack (`pthread_getattr_np(3)` and
 /// `pthread_attr_getstack(3)`): its lowest address and its size, guard excluded.
 ///

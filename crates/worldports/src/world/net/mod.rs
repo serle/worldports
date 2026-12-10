@@ -3,15 +3,21 @@
 //! Every call that can have nothing yet answers `Ok(None)` at once, and its `_by` form waits for
 //! something, or the deadline, then answers the same way.
 
+mod fact_calls;
+mod facts;
 mod values;
 
 use core::{fmt, marker::PhantomData};
 use std::{io, net::SocketAddr, path::Path, vec::Vec};
 
+use self::fact_calls::fact_calls;
+pub use self::facts::{
+    Dcb, DcbApp, DcbEts, DcbPfc, EthtoolChannels, EthtoolDrvInfo, EthtoolRingParam, EthtoolTsInfo, Interface, InterfaceAddr, Link, OperState, PhcOffset, RdmaDev, RdmaPort, RdmaSys,
+};
 pub use self::values::{
     Ecn, IpFamily, MtuDiscover, NetAddr, NetStats, PhcTime, RecvMeta, RecvMsg, SendMeta, SendMsg, Shutdown, SockInfo, SockOpt, SocketDomain, SocketKind, TcpInfo, TimestampFlags, TxStamp,
 };
-use super::{AsDescriptor, AsSocket, Descriptors, Fd, HandBackError, Interest, Leak, Readiness, unsupported};
+use super::{AsDescriptor, AsSocket, Descriptors, Fd, HandBackError, Interest, Leak, Readiness, os::fallible, unsupported};
 use crate::Timestamp;
 
 /// The network: sockets of every family, the bytes they carry, their options, and the names
@@ -56,6 +62,8 @@ pub trait Net: Descriptors + Clone + Send + Sync + Sized + 'static {
     type ReceivedFd: Fd + AsDescriptor<Self>;
     /// A received descriptor checked to be a socket.
     type ReceivedSocket: AsSocket<Self> + Leak + Send + Sync + 'static;
+    /// A card's hardware clock, open read-only: a descriptor, not a socket.
+    type Phc: AsDescriptor<Self> + Leak + Send + Sync + 'static;
 
     /// Resolves `host` to its addresses, each with `port`, in the resolver's order: `Ok(None)` at
     /// the deadline, `NotFound` for a name that does not exist.
@@ -72,6 +80,8 @@ pub trait Net: Descriptors + Clone + Send + Sync + Sized + 'static {
     fn stats(&self) -> NetStats {
         NetStats::default()
     }
+
+    fact_calls!();
 
     /// Makes an unconnected TCP socket of `family` with `opts` applied, for a ring to connect.
     ///

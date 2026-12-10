@@ -61,6 +61,8 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   `recv_fds`, each a look answering `Ok(None)` for "nothing yet" beside its `_by` form. A cut
   `recv_fds` carries `FdsTruncated<ReceivedFdOf<W>>`, and `conformance::fds_truncation` takes the
   world.
+- `Os::ethtool_drvinfo` moved to `Net::ethtool_drvinfo`, and `DrvInfo` is `EthtoolDrvInfo`; an
+  interface the namespace cannot see answers `NotFound`.
 - `Descriptors::library_descriptor` is required: each part says what it reads from a library's
   descriptor.
 - A world's `Fs::File`, `Os::Fd`, `Os::Pidfd` and `Shm::Region` cross to its network.
@@ -149,24 +151,35 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   (`SockInfo`, `TcpInfo`), `take_error`, `local_addr`, `peer_addr`, `shutdown`, `poll` and
   `poll_by`, `stats`, messages with their metadata (`send_msg`, `recv_msg`: destination and
   source, ECN, GSO and GRO, receive stamps, truncation), batches (`send_batch`, `recv_batch`),
-  transmit stamps from the error queue (`recv_errqueue`), and name lookups with a deadline
-  (`resolve_by`); each plain call a look answering `Ok(None)` for "nothing yet", each `_by` form
+  transmit stamps from the error queue (`recv_errqueue`), name lookups with a deadline
+  (`resolve_by`), and the interface and device facts, each by name: `interfaces`,
+  `if_nametoindex`, `rtnl_getlink`, `ethtool_drvinfo`, `ethtool_channels`, `ethtool_ringparam`,
+  `ethtool_ts_info`, `rdma_sys_get`, `rdma_dev_get`, `dcb_get`, and a card's clock read-only
+  (`phc_open`, `phc_gettime`, `phc_offset`, the handle type `Net::Phc`). An interface the
+  caller's namespace cannot see answers `NotFound`. Each plain call a look answering `Ok(None)` for "nothing yet", each `_by` form
   provided. Their values: `NetAddr`, `IpFamily`, `Ecn`, `SendMeta`, `SendMsg`,
   `RecvMeta`, `RecvMsg`, `PhcTime`, `TxStamp`, `TimestampFlags`, `MtuDiscover`, `Shutdown`,
-  `SocketKind`, `SocketDomain`, `NetStats`. The aliases `TcpOf` to `ReceivedSocketOf`, the call
+  `SocketKind`, `SocketDomain`, `NetStats`, `Interface`, `InterfaceAddr`, `Link`, `OperState`,
+  `EthtoolDrvInfo`, `EthtoolChannels`, `EthtoolRingParam`, `EthtoolTsInfo`, `RdmaSys`, `RdmaDev`,
+  `RdmaPort`, `Dcb`, `DcbEts`, `DcbPfc`, `DcbApp`, `PhcOffset`. The aliases `TcpOf` to `ReceivedSocketOf`, the call
   markers `net_calls`, and `NoNet`.
 - `LibraryFd`, a library's descriptor borrowed (`unsafe fn borrow_raw`): a descriptor of every
   part and a socket of every network. `AsSocket<P>` and `AsPidfd<P>`, the kinds a call takes.
 - `LibcNet` (zero-sized over `Linux` and `SystemClock`, lent from `Host`'s system calls) and its
   handles `LibcTcpStream`, `LibcTcpListener`, `LibcUdpSocket`, `LibcUnixStream`,
-  `LibcUnixStreamListener`, `LibcUnixSeqpacket`, `LibcUnixSeqpacketListener`, `LibcReceivedFd`
-  and `LibcReceivedSocket`. Every byte call passes `MSG_DONTWAIT`, so a blocking library socket
+  `LibcUnixStreamListener`, `LibcUnixSeqpacket`, `LibcUnixSeqpacketListener`, `LibcReceivedFd`,
+  `LibcReceivedSocket` and `LibcPhc`. Every byte call passes `MSG_DONTWAIT`, so a blocking library socket
   never waits; every send passes `MSG_NOSIGNAL`.
 - The `Kernel` rows `sendmsg`, `recvmsg`, `sendmmsg`, `recvmmsg` (32 messages a call),
   `recv_errqueue`, and the C library's `getaddrinfo_a`, `gai_suspend` and `gai_cancel` over
   `NameLookup`, a lookup's block that glibc's notification and the caller each own a share of.
   `NetStats::resolve_leaks` counts the blocks whose notification glibc never ran; in a child
   forked from a process that has looked a name up, `resolve_by` answers `Forked`.
+- The `Kernel` rows for the facts: `getifaddrs`, `if_nametoindex`, `rtnl_getlink` (with the
+  link's speed from `ETHTOOL_GLINKSETTINGS`), `ethtool_drvinfo`, `ethtool_channels`,
+  `ethtool_ringparam`, `ethtool_ts_info`, `rdma_sys_get`, `rdma_dev_get`, `dcb_get`, `phc_open`,
+  `phc_gettime`, and the `unsafe` `phc_offset`. The netlink reads open a socket of their own per
+  request and parse every reply from bytes.
 
 ### Removed
 

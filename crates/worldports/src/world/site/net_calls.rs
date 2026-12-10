@@ -5,12 +5,28 @@ use std::{io, net::SocketAddr, path::Path, vec::Vec};
 use super::{At, Call, World};
 use crate::{
     Timestamp,
-    world::{AsDescriptor, AsSocket, HandBackError, Interest, IpFamily, Net, NetAddr, NetStats, Readiness, RecvMsg, SendMsg, Shutdown, SockInfo, SockOpt, SocketView, TxStamp},
+    world::{
+        AsDescriptor, AsSocket, Dcb, EthtoolChannels, EthtoolDrvInfo, EthtoolRingParam, EthtoolTsInfo, HandBackError, Interest, Interface, IpFamily, Link, Net, NetAddr, NetStats, PhcOffset, PhcTime,
+        RdmaDev, RdmaSys, Readiness, RecvMsg, SendMsg, Shutdown, SockInfo, SockOpt, SocketView, TxStamp,
+    },
 };
 
 calls! { Net = Net.net, net:
     ResolveBy = "net.resolve_by" => fn resolve_by(host: &str, port: u16, deadline: Timestamp) -> io::Result<Option<Vec<SocketAddr>>>;
     Stats = "net.stats" => fn stats() -> NetStats;
+    Interfaces = "net.interfaces" => fn interfaces() -> io::Result<Vec<Interface>>;
+    IfNametoindex = "net.if_nametoindex" => fn if_nametoindex(ifname: &str) -> io::Result<u32>;
+    RtnlGetlink = "net.rtnl_getlink" => fn rtnl_getlink(ifname: &str) -> io::Result<Link>;
+    EthtoolDrvinfo = "net.ethtool_drvinfo" => fn ethtool_drvinfo(ifname: &str) -> io::Result<EthtoolDrvInfo>;
+    EthtoolChannels = "net.ethtool_channels" => fn ethtool_channels(ifname: &str) -> io::Result<EthtoolChannels>;
+    EthtoolRingparam = "net.ethtool_ringparam" => fn ethtool_ringparam(ifname: &str) -> io::Result<EthtoolRingParam>;
+    EthtoolTsInfo = "net.ethtool_ts_info" => fn ethtool_ts_info(ifname: &str) -> io::Result<EthtoolTsInfo>;
+    RdmaSysGet = "net.rdma_sys_get" => fn rdma_sys_get() -> io::Result<RdmaSys>;
+    RdmaDevGet = "net.rdma_dev_get" => fn rdma_dev_get(rdma_dev: &str) -> io::Result<RdmaDev>;
+    DcbGet = "net.dcb_get" => fn dcb_get(ifname: &str) -> io::Result<Dcb>;
+    PhcOpen = "net.phc_open" => fn phc_open(ifname: &str) -> io::Result<P::Phc>;
+    PhcGettime = "net.phc_gettime" => fn phc_gettime(phc: &P::Phc) -> io::Result<PhcTime>;
+    PhcOffset = "net.phc_offset" => fn phc_offset(phc: &P::Phc, samples: u8) -> io::Result<PhcOffset>;
     TcpSocket = "net.tcp_socket" => fn tcp_socket(family: IpFamily, opts: &[SockOpt]) -> io::Result<P::TcpStream>;
     TcpListen = "net.tcp_listen" => fn tcp_listen(addr: SocketAddr, backlog: u32, opts: &[SockOpt]) -> io::Result<P::TcpListener>;
     TcpAccept = "net.tcp_accept" => fn tcp_accept(l: &P::TcpListener) -> io::Result<Option<(P::TcpStream, NetAddr)>>;

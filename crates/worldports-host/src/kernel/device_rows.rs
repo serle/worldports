@@ -3,15 +3,6 @@
 /// Expands to `Kernel`'s rows for devices, shared memory and file facts.
 macro_rules! device_rows {
     () => {
-        /// `ioctl(SIOCETHTOOL, ETHTOOL_GDRVINFO)` on network interface `ifname`, through a socket
-        /// of its own (`socket(2)` then `ioctl(2)`).
-        #[inline]
-        #[track_caller]
-        fn ethtool_drvinfo(&self, ifname: &str) -> io::Result<DrvInfo> {
-            admit!(self, EthtoolDrvinfo);
-            raw::ethtool_drvinfo(ifname)
-        }
-
         /// `ioctl(IOMMU_OPTION)`.
         ///
         /// # Safety

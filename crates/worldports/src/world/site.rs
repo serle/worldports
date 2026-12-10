@@ -29,7 +29,7 @@ use std::{
 
 use super::CpuFeatures;
 use super::{
-    Advice, AsDescriptor, CapSet, CloneVm, CpuSet, DirEntry, DiscardAdvice, DrvInfo, EncryptionPolicy, Env, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileHandle, FileTimes, FlockOp, Fs,
+    Advice, AsDescriptor, CapSet, CloneVm, CpuSet, DirEntry, DiscardAdvice, EncryptionPolicy, Env, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileHandle, FileTimes, FlockOp, Fs,
     HandBackError, IoasMapFlags, IommuOption, IovaRanges, KeyStatus, Library, LoadFailure, LoadFlags, LoadedObject, Loader, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata,
     MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, OfdLock, OpenOptions, Os, PageScan, PageScanReport, PageSize, Pgid, Pid, PollEntry, ProcessAdvice, Prot, Pthread, Random, RandomStream,
     RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, Seals, Shm, Signal, StatFlags, StatFs, StatusFlag, StatusFlags, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Threads,
@@ -406,7 +406,6 @@ calls! { Os = Os.os, os:
     SpinUntilBy = "os.spin_until_by" => fn spin_until_by[T](watch: &[Watched<'_>], deadline: Timestamp, done: impl FnMut() -> Option<T>) -> Option<T>;
     Poll = "os.poll" => fn poll(entries: &mut [PollEntry<'_, P>]) -> io::Result<Option<NonZeroUsize>>;
     PollBy = "os.poll_by" => fn poll_by(entries: &mut [PollEntry<'_, P>], deadline: Timestamp) -> io::Result<Option<NonZeroUsize>>;
-    EthtoolDrvinfo = "os.ethtool_drvinfo" => fn ethtool_drvinfo(ifname: &str) -> io::Result<DrvInfo>;
     ; unsafe:
     ProcessMadviseDiscard = "os.process_madvise_discard" => fn process_madvise_discard(pidfd: &impl AsDescriptor<P>, ranges: &[(usize, usize)], advice: DiscardAdvice) -> io::Result<usize>;
     CloneVm = "os.clone_vm" => fn clone_vm(body: extern "C" fn(*mut c_void) -> c_int, arg: *mut c_void, stack: &P::Mapping, flags: CloneVm) -> io::Result<Pid>;

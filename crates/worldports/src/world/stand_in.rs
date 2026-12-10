@@ -156,6 +156,7 @@ impl Net for NoNet {
     type UnixSeqpacketListener = Never;
     type ReceivedFd = Never;
     type ReceivedSocket = Never;
+    type Phc = Never;
 }
 
 /// std's files, sockets and pipes are descriptors of the network stand-in, so a world of real parts

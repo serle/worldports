@@ -2,6 +2,7 @@
 //! a `Kernel`, and "nothing yet" answered `Ok(None)`.
 
 mod calls;
+mod facts;
 mod handles;
 mod messages;
 mod resolve;
@@ -15,11 +16,14 @@ use std::{
     vec::Vec,
 };
 
-pub use self::handles::{LibcReceivedFd, LibcReceivedSocket, LibcTcpListener, LibcTcpStream, LibcUdpSocket, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcUnixStream, LibcUnixStreamListener};
+use self::facts::seen;
+pub use self::handles::{
+    LibcPhc, LibcReceivedFd, LibcReceivedSocket, LibcTcpListener, LibcTcpStream, LibcUdpSocket, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcUnixStream, LibcUnixStreamListener,
+};
 use crate::{Kernel, LibcFd, LibcOs, Linux, SystemClock, TypedCall, linux::net as raw_net, os::counted};
 use worldports::{
-    AsDescriptor, AsSocket, Call, Clock, FdsTruncated, HandBackError, Interest, IpFamily, Net, NetAddr, NetStats, Readiness, RecvMsg, SendMsg, Shutdown, SockInfo, SockOpt, SocketDomain, SocketKind,
-    SocketView, Timestamp, TxStamp, net_calls,
+    AsDescriptor, AsSocket, Call, Clock, Dcb, EthtoolChannels, EthtoolDrvInfo, EthtoolRingParam, EthtoolTsInfo, FdsTruncated, HandBackError, Interest, Interface, IpFamily, Link, Net, NetAddr,
+    NetStats, PhcOffset, PhcTime, RdmaDev, RdmaSys, Readiness, RecvMsg, SendMsg, Shutdown, SockInfo, SockOpt, SocketDomain, SocketKind, SocketView, Timestamp, TxStamp, net_calls,
 };
 
 /// [`Host`](struct@crate::Host)'s network: sockets over kernel `K` ([`Linux`] by default), with
@@ -160,6 +164,7 @@ impl<C: Clock, K: Kernel> Net for LibcNet<C, K> {
     type UnixSeqpacketListener = LibcUnixSeqpacketListener<K>;
     type ReceivedFd = LibcReceivedFd<K>;
     type ReceivedSocket = LibcReceivedSocket<K>;
+    type Phc = LibcPhc<K>;
 
     #[track_caller]
     fn resolve_by(&self, host: &str, port: u16, deadline: Timestamp) -> io::Result<Option<Vec<SocketAddr>>> {
@@ -170,6 +175,75 @@ impl<C: Clock, K: Kernel> Net for LibcNet<C, K> {
         NetStats {
             resolve_leaks: raw_net::resolve_leaks(),
         }
+    }
+
+    #[track_caller]
+    fn interfaces(&self) -> io::Result<Vec<Interface>> {
+        self.typed::<net_calls::Interfaces, _>(&|_| Ok(()), || self.kernel().getifaddrs())
+    }
+
+    #[track_caller]
+    fn if_nametoindex(&self, ifname: &str) -> io::Result<u32> {
+        self.typed::<net_calls::IfNametoindex, _>(&|f| write!(f, "{ifname}"), || seen(self.kernel().if_nametoindex(ifname)))
+    }
+
+    #[track_caller]
+    fn rtnl_getlink(&self, ifname: &str) -> io::Result<Link> {
+        self.typed::<net_calls::RtnlGetlink, _>(&|f| write!(f, "{ifname}"), || seen(self.kernel().rtnl_getlink(ifname)))
+    }
+
+    #[track_caller]
+    fn ethtool_drvinfo(&self, ifname: &str) -> io::Result<EthtoolDrvInfo> {
+        self.typed::<net_calls::EthtoolDrvinfo, _>(&|f| write!(f, "{ifname}"), || seen(self.kernel().ethtool_drvinfo(ifname)))
+    }
+
+    #[track_caller]
+    fn ethtool_channels(&self, ifname: &str) -> io::Result<EthtoolChannels> {
+        self.typed::<net_calls::EthtoolChannels, _>(&|f| write!(f, "{ifname}"), || seen(self.kernel().ethtool_channels(ifname)))
+    }
+
+    #[track_caller]
+    fn ethtool_ringparam(&self, ifname: &str) -> io::Result<EthtoolRingParam> {
+        self.typed::<net_calls::EthtoolRingparam, _>(&|f| write!(f, "{ifname}"), || seen(self.kernel().ethtool_ringparam(ifname)))
+    }
+
+    #[track_caller]
+    fn ethtool_ts_info(&self, ifname: &str) -> io::Result<EthtoolTsInfo> {
+        self.typed::<net_calls::EthtoolTsInfo, _>(&|f| write!(f, "{ifname}"), || seen(self.kernel().ethtool_ts_info(ifname)))
+    }
+
+    #[track_caller]
+    fn rdma_sys_get(&self) -> io::Result<RdmaSys> {
+        self.typed::<net_calls::RdmaSysGet, _>(&|_| Ok(()), || seen(self.kernel().rdma_sys_get()))
+    }
+
+    #[track_caller]
+    fn rdma_dev_get(&self, rdma_dev: &str) -> io::Result<RdmaDev> {
+        self.typed::<net_calls::RdmaDevGet, _>(&|f| write!(f, "{rdma_dev}"), || seen(self.kernel().rdma_dev_get(rdma_dev)))
+    }
+
+    #[track_caller]
+    fn dcb_get(&self, ifname: &str) -> io::Result<Dcb> {
+        self.typed::<net_calls::DcbGet, _>(&|f| write!(f, "{ifname}"), || seen(self.kernel().dcb_get(ifname)))
+    }
+
+    #[track_caller]
+    fn phc_open(&self, ifname: &str) -> io::Result<LibcPhc<K>> {
+        self.typed::<net_calls::PhcOpen, _>(&|f| write!(f, "{ifname}"), || self.phc_opened(ifname))
+    }
+
+    #[track_caller]
+    fn phc_gettime(&self, phc: &LibcPhc<K>) -> io::Result<PhcTime> {
+        self.typed::<net_calls::PhcGettime, _>(&|f| write!(f, "{phc:?}"), || self.kernel().phc_gettime(phc.as_fd()))
+    }
+
+    #[track_caller]
+    fn phc_offset(&self, phc: &LibcPhc<K>, samples: u8) -> io::Result<PhcOffset> {
+        self.typed::<net_calls::PhcOffset, _>(&|f| write!(f, "{phc:?} {samples}"), || {
+            // SAFETY: only `phc_open` makes a `LibcPhc`, from the `/dev/ptp<index>` the interface's
+            // driver names as its clock.
+            unsafe { self.kernel().phc_offset(phc.as_fd(), samples) }
+        })
     }
 
     #[track_caller]

@@ -68,6 +68,8 @@ handles! {
     LibcReceivedFd: fd;
     /// A received descriptor `received_socket` checked to be a socket.
     LibcReceivedSocket: socket, socket;
+    /// A card's hardware clock `phc_open` opened, read-only.
+    LibcPhc: fd;
 }
 
 impl<K: Kernel> Fd for LibcReceivedFd<K> {}

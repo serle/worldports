@@ -38,7 +38,9 @@ pub use kernel::{DeviceLinux, Fcntl, Kernel, Leaked, Linux, OfdCommand, Prctl, R
 pub use linux::net::NameLookup;
 pub use live::Live;
 pub use loader::DlLoader;
-pub use net::{LibcNet, LibcReceivedFd, LibcReceivedSocket, LibcTcpListener, LibcTcpStream, LibcUdpSocket, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcUnixStream, LibcUnixStreamListener};
+pub use net::{
+    LibcNet, LibcPhc, LibcReceivedFd, LibcReceivedSocket, LibcTcpListener, LibcTcpStream, LibcUdpSocket, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcUnixStream, LibcUnixStreamListener,
+};
 pub use os::{IntoOwnedFd, IntoOwnedFdError, LibcFd, LibcMapping, LibcOs};
 pub use parts::Parts;
 pub use random::LibcRandom;

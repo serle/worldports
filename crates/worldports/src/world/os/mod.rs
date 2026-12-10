@@ -36,8 +36,7 @@ pub use self::cpu::{Arch, CpuFeature, CpuFeatures, ForeignFeature, UnknownFeatur
 use self::descriptor_calls::descriptor_calls;
 pub use self::device::{IoasMapFlags, IommuOption, IovaRanges, PageCategories, PageRegion, PageScan, PageScanReport};
 use self::device_calls::device_calls;
-use self::fallible::fallible;
-pub(crate) use self::fallible::unsupported;
+pub(crate) use self::fallible::{fallible, unsupported};
 pub use self::ids::{ExitStatus, Pgid, Pid, Tid};
 use self::memory_calls::memory_calls;
 pub use self::poll::{Interest, PollEntry, Readiness, WaitEnd};
@@ -45,7 +44,7 @@ use self::process_calls::process_calls;
 pub use self::resource::{Fd, FdsTruncated, Mapping};
 pub use self::status::{AccessMode, EventfdFlags, StatusFlag, StatusFlags};
 pub use self::types::{
-    Cap, CapSet, CpuSet, DrvInfo, GetrandomFlags, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Prot, Pthread, Rlimit, RlimitResource,
+    Cap, CapSet, CpuSet, GetrandomFlags, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Prot, Pthread, Rlimit, RlimitResource,
     SchedPolicy, Seals, Signal, ThreadMemPolicy, ThreadStack, Uname, Unmapped, Watched,
 };
 use self::wait_calls::wait_calls;

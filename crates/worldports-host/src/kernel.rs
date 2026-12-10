@@ -3,6 +3,7 @@
 
 mod device;
 mod device_rows;
+mod fact_rows;
 mod file_rows;
 mod files;
 mod hooks;
@@ -31,15 +32,16 @@ use std::{
 };
 
 use worldports::{
-    CapSet, CloneVm, CpuSet, DrvInfo, EncryptionKey, EncryptionPolicy, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileTimes, GetrandomFlags, IoasMapFlags, IommuOption, IovaRanges,
-    KernelVersion, KeyStatus, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NetAddr, NodeMask, PageScan, PageScanReport, Pgid, Pid,
-    Prot, Pthread, Reach, RecvMsg, RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, SendMsg, Shutdown, Signal, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags,
-    ThreadMemPolicy, ThreadStack, Tid, TxStamp, Uname, WallClockId, WallTime,
+    CapSet, CloneVm, CpuSet, Dcb, EncryptionKey, EncryptionPolicy, EthtoolChannels, EthtoolDrvInfo, EthtoolRingParam, EthtoolTsInfo, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileTimes,
+    GetrandomFlags, Interface, IoasMapFlags, IommuOption, IovaRanges, KernelVersion, KeyStatus, Link, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags,
+    MsyncFlags, NetAddr, NodeMask, PageScan, PageScanReport, Pgid, PhcOffset, PhcTime, Pid, Prot, Pthread, RdmaDev, RdmaSys, Reach, RecvMsg, RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy,
+    SendMsg, Shutdown, Signal, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Tid, TxStamp, Uname, WallClockId, WallTime,
 };
 
 pub use self::device::DeviceLinux;
 pub(crate) use self::device::has;
 use self::device_rows::device_rows;
+use self::fact_rows::fact_rows;
 use self::file_rows::file_rows;
 pub use self::hooks::{Leaked, SiteObserver, TypedCall};
 pub use self::linux::Linux;
@@ -295,5 +297,6 @@ pub unsafe trait Kernel: SiteObserver + Clone + Send + Sync + 'static {
     process_rows!();
     device_rows!();
     net_rows!();
+    fact_rows!();
     file_rows!();
 }
