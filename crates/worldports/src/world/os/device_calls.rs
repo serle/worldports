@@ -127,11 +127,6 @@ macro_rules! device_calls {
             /// As `DFL_FPGA_PORT_DMA_UNMAP`: `EINVAL` when nothing is mapped at `iova`.
             #[expect(unsafe_code, reason = "a contract: the `# Safety` section states what the caller upholds")]
             unsafe fn dfl_port_dma_unmap(&self, port: &impl AsDescriptor<Self>, iova: u64) -> io::Result<()>;
-            /// Fills `buf` with random bytes (`getrandom(2)`), and returns the bytes written.
-            ///
-            /// # Errors
-            /// As `getrandom(2)`.
-            fn getrandom(&self, buf: &mut [u8], flags: GetrandomFlags) -> io::Result<usize>;
         }
     };
 }

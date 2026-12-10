@@ -29,10 +29,10 @@ use std::{
 #[cfg(target_arch = "x86_64")]
 use super::CpuFeatures;
 use super::{
-    Advice, AsDescriptor, CapSet, CloneVm, CpuSet, DirEntry, DiscardAdvice, DrvInfo, Env, EventfdFlags, ExitStatus, FallocateFlags, FileHandle, FlockOp, Fs, GetrandomFlags, HandBackError,
-    IoasMapFlags, IommuOption, IovaRanges, Library, LoadFailure, LoadFlags, LoadedObject, Loader, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags,
-    MsyncFlags, NodeMask, OfdLock, OpenOptions, Os, PageScan, PageScanReport, PageSize, Pgid, Pid, PollEntry, ProcessAdvice, Prot, Pthread, Rlimit, RlimitResource, SchedPolicy, Seals, Shm, Signal,
-    StatFlags, StatFs, StatusFlag, StatusFlags, Statx, StatxMask, ThreadMemPolicy, ThreadStack, Tid, Uname, UnlinkFlags, Unmapped, WaitEnd, Watched, World, XattrFlags,
+    Advice, AsDescriptor, CapSet, CloneVm, CpuSet, DirEntry, DiscardAdvice, DrvInfo, Env, EventfdFlags, ExitStatus, FallocateFlags, FileHandle, FlockOp, Fs, HandBackError, IoasMapFlags, IommuOption,
+    IovaRanges, Library, LoadFailure, LoadFlags, LoadedObject, Loader, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, OfdLock,
+    OpenOptions, Os, PageScan, PageScanReport, PageSize, Pgid, Pid, PollEntry, ProcessAdvice, Prot, Pthread, Random, RandomStream, Rlimit, RlimitResource, SchedPolicy, Seals, Shm, Signal, StatFlags,
+    StatFs, StatusFlag, StatusFlags, Statx, StatxMask, ThreadMemPolicy, ThreadStack, Tid, Uname, UnlinkFlags, Unmapped, WaitEnd, Watched, World, XattrFlags,
 };
 use crate::{Timestamp, WallClockId, WallTime};
 
@@ -273,6 +273,12 @@ calls! { Fs = Fs.fs, fs:
     OpenByHandleAt = "fs.open_by_handle_at" => fn open_by_handle_at(mount: &impl AsDescriptor<P>, handle: &FileHandle, opts: &OpenOptions) -> io::Result<P::File>;
 }
 
+calls! { Random = Random.random, random:
+    Fill = "random.fill" => fn fill(buf: &mut [u8]) -> io::Result<()>;
+    NextU64 = "random.next_u64" => fn next_u64() -> io::Result<u64>;
+    Stream = "random.stream" => fn stream(key: u64) -> io::Result<RandomStream>;
+}
+
 calls! { Shm = Shm.shm, shm:
     Create = "shm.create" => fn create(name: &str, len: usize, pages: PageSize) -> io::Result<P::Region>;
     Open = "shm.open" => fn open(name: &str) -> io::Result<P::Region>;
@@ -384,7 +390,6 @@ calls! { Os = Os.os, os:
     SendFds = "os.send_fds" => fn send_fds(socket: &P::UnixSocket, fds: &[&dyn AsDescriptor<P>], bytes: &[u8]) -> io::Result<usize>;
     RecvFds = "os.recv_fds" => fn recv_fds(socket: &P::UnixSocket, buf: &mut [u8], max_fds: usize) -> io::Result<(usize, Vec<P::Fd>)>;
     EthtoolDrvinfo = "os.ethtool_drvinfo" => fn ethtool_drvinfo(ifname: &str) -> io::Result<DrvInfo>;
-    Getrandom = "os.getrandom" => fn getrandom(buf: &mut [u8], flags: GetrandomFlags) -> io::Result<usize>;
     ; unsafe:
     ProcessMadviseDiscard = "os.process_madvise_discard" => fn process_madvise_discard(pidfd: &impl AsDescriptor<P>, ranges: &[(usize, usize)], advice: DiscardAdvice) -> io::Result<usize>;
     CloneVm = "os.clone_vm" => fn clone_vm(body: extern "C" fn(*mut c_void) -> c_int, arg: *mut c_void, stack: &P::Mapping, flags: CloneVm) -> io::Result<Pid>;
@@ -416,14 +421,14 @@ calls! { Loader = Loader.loader, loader:
 
 #[cfg(all(test, feature = "macros"))]
 mod tests {
-    use super::{World, env, fs, loader, os, shm};
+    use super::{World, env, fs, loader, os, random, shm};
     use crate::{Port, Table};
 
     /// `sites!` checks a row's call against its own list, since a proc macro cannot read this
     /// crate: the list and the markers must name the same calls.
     #[test]
     fn the_macros_calls_are_the_markers() {
-        let mut markers: Vec<&str> = [fs::ENTRIES, shm::ENTRIES, env::ENTRIES, os::ENTRIES, loader::ENTRIES].concat();
+        let mut markers: Vec<&str> = [fs::ENTRIES, shm::ENTRIES, env::ENTRIES, os::ENTRIES, loader::ENTRIES, random::ENTRIES].concat();
         let mut listed: Vec<&str> = worldports_macros::call_entries!().to_vec();
         markers.sort_unstable();
         listed.sort_unstable();
@@ -434,7 +439,7 @@ mod tests {
     /// below are `World`'s accessors, which `accessors` compiles against.
     #[test]
     fn the_macros_part_names_are_the_worlds() {
-        const PARTS: [&str; 8] = ["clock", "fs", "env", "os", "shm", "loader", "endpoint", "store"];
+        const PARTS: [&str; 9] = ["clock", "fs", "env", "os", "shm", "loader", "random", "endpoint", "store"];
         let mut listed: Vec<&str> = worldports_macros::part_names!().to_vec();
         listed.sort_unstable();
         let mut parts = PARTS.to_vec();
@@ -447,7 +452,7 @@ mod tests {
     /// they were. Adding one means adding it to both by hand.
     #[expect(dead_code, reason = "compiled for its names, never called")]
     fn accessors<W: World, P: Port, T: Table>(w: &W) {
-        let _ = (w.clock(), w.fs(), w.env(), w.os(), w.shm(), w.loader());
+        let _ = (w.clock(), w.fs(), w.env(), w.os(), w.shm(), w.loader(), w.random());
         let _ = (W::endpoint::<P>, W::store::<T>);
     }
 }

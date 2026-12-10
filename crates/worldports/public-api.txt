@@ -158,7 +158,6 @@ pub fn worldports::prelude::Os::getpgid(&self, worldports::Pid) -> core::io::err
 pub fn worldports::prelude::Os::getpgrp(&self) -> worldports::Pgid
 pub fn worldports::prelude::Os::getpid(&self) -> worldports::Pid
 pub fn worldports::prelude::Os::getppid(&self) -> worldports::Pid
-pub fn worldports::prelude::Os::getrandom(&self, &mut [u8], worldports::GetrandomFlags) -> core::io::error::Result<usize>
 pub fn worldports::prelude::Os::getrlimit(&self, worldports::RlimitResource) -> core::io::error::Result<worldports::Rlimit>
 pub fn worldports::prelude::Os::gettid(&self) -> worldports::Tid
 pub fn worldports::prelude::Os::getuid(&self) -> u32
@@ -234,6 +233,10 @@ pub fn worldports::prelude::Os::unix_connect(&self, &std::path::Path) -> core::i
 pub fn worldports::prelude::Os::unix_pair(&self) -> core::io::error::Result<(Self::UnixSocket, Self::UnixSocket)>
 pub fn worldports::prelude::Os::waitpid_wall(&self, worldports::Pid) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
 pub fn worldports::prelude::Os::waitpid_wall_by(&self, worldports::Pid, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
+pub trait worldports::prelude::Random: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
+pub fn worldports::prelude::Random::fill(&self, &mut [u8]) -> core::io::error::Result<()>
+pub fn worldports::prelude::Random::next_u64(&self) -> core::io::error::Result<u64>
+pub fn worldports::prelude::Random::stream(&self, u64) -> core::io::error::Result<worldports::RandomStream>
 pub trait worldports::prelude::Shm: core::marker::Send + core::marker::Sync + core::marker::Sized + core::clone::Clone + worldports::Descriptors
 pub type worldports::prelude::Shm::Region: worldports::ShmRegion + worldports::AsDescriptor<Self>
 pub fn worldports::prelude::Shm::create(&self, &str, usize, worldports::PageSize) -> core::io::error::Result<Self::Region>
@@ -256,6 +259,7 @@ pub type worldports::prelude::World::Env: worldports::Env
 pub type worldports::prelude::World::Fs: worldports::Fs<Fileworldports::AsDescriptor<Self::Os>, Dirworldports::AsDescriptor<Self::Os>>
 pub type worldports::prelude::World::Loader: worldports::Loader
 pub type worldports::prelude::World::Os: worldports::Os<Fdworldports::AsDescriptor<Self::Fs>, Pidfdworldports::AsDescriptor<Self::Fs>, UnixSocketworldports::AsDescriptor<Self::Fs>>
+pub type worldports::prelude::World::Random: worldports::Random
 pub type worldports::prelude::World::Shm: worldports::Shm<Regionworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Fs>>
 pub type worldports::prelude::World::Store<T: worldports::Table>: worldports::Store<T>
 pub fn worldports::prelude::World::at<C: worldports::Call>(&self, worldports::Site<C>) -> worldports::At<'_, Self, C>
@@ -269,6 +273,7 @@ pub fn worldports::prelude::World::fs(&self) -> &Self::Fs
 pub fn worldports::prelude::World::leave_site(&self)
 pub fn worldports::prelude::World::loader(&self) -> &Self::Loader
 pub fn worldports::prelude::World::os(&self) -> &Self::Os
+pub fn worldports::prelude::World::random(&self) -> &Self::Random
 pub fn worldports::prelude::World::reach_point(&self, &'static str, core::option::Option<&mut dyn core::any::Any>)
 pub fn worldports::prelude::World::shm(&self) -> &Self::Shm
 pub fn worldports::prelude::World::store<T: worldports::Table>(&self, T, &str) -> Self::Store
@@ -934,8 +939,6 @@ impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::
 pub fn worldports::At<'_, W, os::Getpid>::getpid(self) -> worldports::Pid
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Getppid>
 pub fn worldports::At<'_, W, os::Getppid>::getppid(self) -> worldports::Pid
-impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Getrandom>
-pub fn worldports::At<'_, W, os::Getrandom>::getrandom(self, &mut [u8], worldports::GetrandomFlags) -> core::io::error::Result<usize>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Getrlimit>
 pub fn worldports::At<'_, W, os::Getrlimit>::getrlimit(self, worldports::RlimitResource) -> core::io::error::Result<worldports::Rlimit>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Gettid>
@@ -1086,6 +1089,12 @@ impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::
 pub fn worldports::At<'_, W, os::WaitpidWall>::waitpid_wall(self, worldports::Pid) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::WaitpidWallBy>
 pub fn worldports::At<'_, W, os::WaitpidWallBy>::waitpid_wall_by(self, worldports::Pid, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
+impl<W: worldports::World<Random = P>, P: worldports::Random> worldports::At<'_, W, random::Fill>
+pub fn worldports::At<'_, W, random::Fill>::fill(self, &mut [u8]) -> core::io::error::Result<()>
+impl<W: worldports::World<Random = P>, P: worldports::Random> worldports::At<'_, W, random::NextU64>
+pub fn worldports::At<'_, W, random::NextU64>::next_u64(self) -> core::io::error::Result<u64>
+impl<W: worldports::World<Random = P>, P: worldports::Random> worldports::At<'_, W, random::Stream>
+pub fn worldports::At<'_, W, random::Stream>::stream(self, u64) -> core::io::error::Result<worldports::RandomStream>
 impl<W: worldports::World<Shm = P>, P: worldports::Shm> worldports::At<'_, W, shm::Create>
 pub fn worldports::At<'_, W, shm::Create>::create(self, &str, usize, worldports::PageSize) -> core::io::error::Result<<P as worldports::Shm>::Region>
 impl<W: worldports::World<Shm = P>, P: worldports::Shm> worldports::At<'_, W, shm::Open>
@@ -2111,6 +2120,13 @@ impl core::hash::Hash for worldports::Pthread
 pub fn worldports::Pthread::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::Pthread
 impl core::marker::StructuralPartialEq for worldports::Pthread
+pub struct worldports::RandomStream
+impl worldports::RandomStream
+pub fn worldports::RandomStream::fill(&mut self, &mut [u8])
+pub fn worldports::RandomStream::from_seed([u8; 32]) -> Self
+pub fn worldports::RandomStream::next_u64(&mut self) -> u64
+impl core::fmt::Debug for worldports::RandomStream
+pub fn worldports::RandomStream::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[repr(transparent)] pub struct worldports::Readiness(_)
 impl worldports::Readiness
 pub const worldports::Readiness::ERROR: Self
@@ -2765,7 +2781,6 @@ pub fn worldports::Os::getpgid(&self, worldports::Pid) -> core::io::error::Resul
 pub fn worldports::Os::getpgrp(&self) -> worldports::Pgid
 pub fn worldports::Os::getpid(&self) -> worldports::Pid
 pub fn worldports::Os::getppid(&self) -> worldports::Pid
-pub fn worldports::Os::getrandom(&self, &mut [u8], worldports::GetrandomFlags) -> core::io::error::Result<usize>
 pub fn worldports::Os::getrlimit(&self, worldports::RlimitResource) -> core::io::error::Result<worldports::Rlimit>
 pub fn worldports::Os::gettid(&self) -> worldports::Tid
 pub fn worldports::Os::getuid(&self) -> u32
@@ -2847,6 +2862,10 @@ pub type worldports::Port::Req: core::fmt::Debug + core::marker::Send + 'static
 pub type worldports::Port::Resp: core::fmt::Debug + core::marker::Send + 'static
 pub const worldports::Port::NAME: &'static str
 pub fn worldports::Port::connect<W: worldports::World>(&W, core::net::socket_addr::SocketAddr) -> Self::Live
+pub trait worldports::Random: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
+pub fn worldports::Random::fill(&self, &mut [u8]) -> core::io::error::Result<()>
+pub fn worldports::Random::next_u64(&self) -> core::io::error::Result<u64>
+pub fn worldports::Random::stream(&self, u64) -> core::io::error::Result<worldports::RandomStream>
 pub trait worldports::Shm: core::marker::Send + core::marker::Sync + core::marker::Sized + core::clone::Clone + worldports::Descriptors
 pub type worldports::Shm::Region: worldports::ShmRegion + worldports::AsDescriptor<Self>
 pub fn worldports::Shm::create(&self, &str, usize, worldports::PageSize) -> core::io::error::Result<Self::Region>
@@ -2883,6 +2902,7 @@ pub type worldports::World::Env: worldports::Env
 pub type worldports::World::Fs: worldports::Fs<Fileworldports::AsDescriptor<Self::Os>, Dirworldports::AsDescriptor<Self::Os>>
 pub type worldports::World::Loader: worldports::Loader
 pub type worldports::World::Os: worldports::Os<Fdworldports::AsDescriptor<Self::Fs>, Pidfdworldports::AsDescriptor<Self::Fs>, UnixSocketworldports::AsDescriptor<Self::Fs>>
+pub type worldports::World::Random: worldports::Random
 pub type worldports::World::Shm: worldports::Shm<Regionworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Fs>>
 pub type worldports::World::Store<T: worldports::Table>: worldports::Store<T>
 pub fn worldports::World::at<C: worldports::Call>(&self, worldports::Site<C>) -> worldports::At<'_, Self, C>
@@ -2896,6 +2916,7 @@ pub fn worldports::World::fs(&self) -> &Self::Fs
 pub fn worldports::World::leave_site(&self)
 pub fn worldports::World::loader(&self) -> &Self::Loader
 pub fn worldports::World::os(&self) -> &Self::Os
+pub fn worldports::World::random(&self) -> &Self::Random
 pub fn worldports::World::reach_point(&self, &'static str, core::option::Option<&mut dyn core::any::Any>)
 pub fn worldports::World::shm(&self) -> &Self::Shm
 pub fn worldports::World::store<T: worldports::Table>(&self, T, &str) -> Self::Store

@@ -9,6 +9,7 @@ mod fs;
 mod loader;
 mod net;
 mod os;
+mod random;
 mod shm;
 
 use std::{
@@ -25,6 +26,7 @@ pub use self::{
     loader::MemLoader,
     net::Offline,
     os::{HeapMapping, MemFd, MemOs, MemSocket, NeverForked, NoWorker},
+    random::SeededRandom,
     shm::{HeapRegion, MemShm},
 };
 use worldports::{KernelTooOld, KernelVersion, Port, Table, Timestamp, World};
@@ -32,7 +34,7 @@ use worldports::{KernelTooOld, KernelVersion, Port, Table, Timestamp, World};
 /// A whole world of its own, built from the contract alone.
 ///
 /// A hand-moved clock, in-memory files, a filled environment, system calls and shared memory on
-/// the heap, a linker holding the main program, no network, a kernel release it declares, and a
+/// the heap, a linker holding the main program, seeded randomness, no network, a kernel release it declares, and a
 /// journal of the labelled calls the program makes.
 #[derive(Clone, Debug)]
 pub struct Bench {
@@ -48,6 +50,8 @@ pub struct Bench {
     pub shm: MemShm,
     /// The dynamic linker.
     pub loader: MemLoader,
+    /// The randomness, from a fixed seed.
+    pub random: SeededRandom,
     /// The kernel release the bench declares: what its kernel check reads.
     pub release: &'static str,
     /// Each labelled call and point the program reached, in order: `enter quotes.save fs.write`,
@@ -79,6 +83,7 @@ impl Bench {
             os: MemOs,
             shm: MemShm::default(),
             loader: MemLoader,
+            random: SeededRandom::new([0x5e; 32]),
             release: "7.0.0",
             journal: Arc::default(),
         }
@@ -98,6 +103,7 @@ impl World for Bench {
     type Os = MemOs;
     type Shm = MemShm;
     type Loader = MemLoader;
+    type Random = SeededRandom;
     type Endpoint<P: Port> = Offline<P>;
     type Store<T: Table> = Offline<T>;
 
@@ -123,6 +129,10 @@ impl World for Bench {
 
     fn loader(&self) -> &MemLoader {
         &self.loader
+    }
+
+    fn random(&self) -> &SeededRandom {
+        &self.random
     }
 
     fn endpoint<P: Port>(&self, _port: P, _addr: SocketAddr) -> Offline<P> {

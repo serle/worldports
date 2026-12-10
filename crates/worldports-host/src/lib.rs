@@ -19,6 +19,7 @@ mod loader;
 mod net;
 mod os;
 mod parts;
+mod random;
 mod shm;
 mod worker;
 
@@ -36,6 +37,7 @@ pub use loader::DlLoader;
 pub use net::Live;
 pub use os::{IntoOwnedFd, IntoOwnedFdError, LibcFd, LibcMapping, LibcOs, LibcSocket};
 pub use parts::Parts;
+pub use random::LibcRandom;
 pub use shm::{PosixRegion, PosixShm};
 pub use worker::HostWorker;
 

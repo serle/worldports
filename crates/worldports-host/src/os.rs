@@ -24,7 +24,7 @@ use std::{
     vec::Vec,
 };
 
-use self::calls::{MADV_COLLAPSE, MADV_GUARD_INSTALL, MADV_POPULATE_READ, MADV_POPULATE_WRITE, counted, run_of, stack_of, vec_of};
+use self::calls::{MADV_COLLAPSE, MADV_GUARD_INSTALL, MADV_POPULATE_READ, MADV_POPULATE_WRITE, run_of, stack_of, vec_of};
 use self::process::process_impl;
 pub(crate) use self::resource::{IOV_MAX, fixed_survivors, inside, runs};
 pub use self::resource::{LibcFd, LibcMapping, LibcSocket};
@@ -34,10 +34,9 @@ use crate::{Fcntl, HostForkGuard, HostWorker, Kernel, Linux, Prctl, SystemClock,
 #[cfg(target_arch = "x86_64")]
 use worldports::CpuFeatures;
 use worldports::{
-    Advice, AsDescriptor, Call, CapSet, Clock, CloneVm, CpuSet, DiscardAdvice, DrvInfo, EventfdFlags, ExitStatus, GetrandomFlags, HandBackError, IoasMapFlags, IommuOption, IovaRanges, MapFlags,
-    Mapping, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Os, PageScan, PageScanReport, Pgid, Pid, PollEntry, ProcessAdvice, Prot, Pthread,
-    Rlimit, RlimitResource, SchedPolicy, Seals, Signal, StatusFlag, StatusFlags, ThreadMemPolicy, ThreadStack, Tid, Timestamp, Uname, Unmapped, WaitEnd, WallClockId, WallTime, Watched, WorkerError,
-    WorkerMain, os_calls,
+    Advice, AsDescriptor, Call, CapSet, Clock, CloneVm, CpuSet, DiscardAdvice, DrvInfo, EventfdFlags, ExitStatus, HandBackError, IoasMapFlags, IommuOption, IovaRanges, MapFlags, Mapping, MbindFlags,
+    MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Os, PageScan, PageScanReport, Pgid, Pid, PollEntry, ProcessAdvice, Prot, Pthread, Rlimit, RlimitResource,
+    SchedPolicy, Seals, Signal, StatusFlag, StatusFlags, ThreadMemPolicy, ThreadStack, Tid, Timestamp, Uname, Unmapped, WaitEnd, WallClockId, WallTime, Watched, WorkerError, WorkerMain, os_calls,
 };
 
 pub use self::owned::{IntoOwnedFd, IntoOwnedFdError};
@@ -679,11 +678,5 @@ impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
             // SAFETY: `port` is a DFL port descriptor (this fn's `# Safety`).
             unsafe { self.kernel.dfl_port_dma_unmap(fd, iova) }
         })
-    }
-    #[inline]
-    #[track_caller]
-    fn getrandom(&self, buf: &mut [u8], flags: GetrandomFlags) -> io::Result<usize> {
-        let room = buf.len();
-        typed!(self, Getrandom, ("{room} bytes {flags:?}"), self.kernel.getrandom(buf, flags).map(|n| counted("getrandom", n, room)))
     }
 }

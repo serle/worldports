@@ -25,12 +25,12 @@ use std::{
 };
 
 use worldports::{
-    DiscardAdvice, GetrandomFlags, HandBackError, IoasMapFlags, IommuOption, Leak, MapFlags, Mapping, MemfdFlags, MlockAllFlags, Os, PageSize, Point, ProcessAdvice, Prot, Rlimit, RlimitResource, Shm,
-    ShmRegion, Site, Uname, WallClockId, WorkerError, WorkerMain, WorkerStart, World, os_calls,
+    DiscardAdvice, GetrandomFlags, HandBackError, IoasMapFlags, IommuOption, Leak, MapFlags, Mapping, MemfdFlags, MlockAllFlags, Os, PageSize, Point, ProcessAdvice, Prot, Random, Rlimit,
+    RlimitResource, Shm, ShmRegion, Site, Uname, WallClockId, WorkerError, WorkerMain, WorkerStart, World, os_calls,
 };
 use worldports_host::{Cache, Host, IntoOwnedFd, Kernel, Leaked, LibcOs, Linux, ManualClock, PosixShm, RawCall, SiteObserver, SystemClock, TypedCall, parts};
 
-use crate::{every_part, os_ipc, os_memory, os_process};
+use crate::{every_part, os_ipc, os_memory, os_process, random};
 
 const PAGE: usize = 4096;
 
@@ -121,13 +121,18 @@ pub(crate) fn catalogue() -> Vec<&'static str> {
     let source = include_str!("../../../../crates/worldports/src/world/site.rs");
     source
         .split('"')
-        .filter(|s| (s.starts_with("os.") || s.starts_with("shm.")) && s[s.find('.').unwrap_or(0) + 1..].bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
+        .filter(|s| {
+            (s.starts_with("os.") || s.starts_with("shm.") || s.starts_with("random.")) && s[s.find('.').unwrap_or(0) + 1..].bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        })
         .collect()
 }
 
-/// The calls that do not reach a [`Kernel`] method: the waits and spins (each asks
-/// `Kernel::admits_real` first), the machine's facts read once, and the workers.
-pub(crate) const NOT_KERNEL_CALLS: [&str; 10] = [
+/// The calls that do not reach a [`Kernel`] method of their own: the draws derived from
+/// `random.fill`, the waits and spins (each asks `Kernel::admits_real` first), the machine's
+/// facts read once, and the workers.
+pub(crate) const NOT_KERNEL_CALLS: [&str; 12] = [
+    "random.next_u64",
+    "random.stream",
     "os.futex_wait_by",
     "os.futex_wake",
     "os.spin_wait_by",
@@ -170,7 +175,7 @@ where
     os.munmap_adjacent(vec![one]).map_err(|e| e.error).expect("munmap_adjacent");
     let core = os.getrlimit(RlimitResource::Core).expect("getrlimit");
     let _ = os.setrlimit(RlimitResource::Core, Rlimit { soft: core.soft, hard: core.hard });
-    let _ = os.getrandom(&mut [0; 8], GetrandomFlags::empty());
+    let _ = w.random().fill(&mut [0; 8]);
     let _ = os.madvise_collapse(&m, 0..PAGE);
     let _ = os.madvise_guard_install(&m, 0..PAGE);
     let _ = os.mseal(&m, 0..PAGE);
@@ -235,6 +240,7 @@ pub(crate) fn every_call<K: Kernel>(w: &Host<SystemClock, K>) {
     os_process::readiness(w);
     os_process::eventfds(w);
     os_process::facts(w);
+    random::fills(w);
     every_part::every_part(w);
     static RUN: AtomicU32 = AtomicU32::new(0);
     let run = RUN.fetch_add(1, Ordering::Relaxed);
@@ -394,7 +400,7 @@ unsafe impl Kernel for Overcounting {
 #[should_panic(expected = "getrandom")]
 fn a_count_beyond_the_buffer_panics_naming_the_call() {
     let w = Host::with_kernel(Overcounting);
-    let _ = w.os().getrandom(&mut [0; 4], GetrandomFlags::empty());
+    let _ = w.random().fill(&mut [0; 4]);
 }
 
 /// Answers `uname` with the release it was made with.

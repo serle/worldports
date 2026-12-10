@@ -9,7 +9,7 @@ use std::net::SocketAddr;
 
 use worldports::{KernelTooOld, Port, Table, World};
 
-use crate::{DlLoader, Kernel, LibcOs, Linux, Live, PosixShm, ProcessClock, StdEnv, StdFs, SystemClock, kernel};
+use crate::{DlLoader, Kernel, LibcOs, LibcRandom, Linux, Live, PosixShm, ProcessClock, StdEnv, StdFs, SystemClock, kernel};
 
 /// The production world: the real clock, files and environment. Zero-sized.
 ///
@@ -198,6 +198,7 @@ impl<C: ProcessClock, K: Kernel> World for Host<C, K> {
     type Os = LibcOs<C, K>;
     type Shm = PosixShm<K>;
     type Loader = DlLoader;
+    type Random = LibcRandom<K>;
     type Endpoint<P: Port> = Live<P::Live<Self>>;
     type Store<T: Table> = Live<T::Live<Self>>;
 
@@ -230,6 +231,13 @@ impl<C: ProcessClock, K: Kernel> World for Host<C, K> {
     fn shm(&self) -> &PosixShm<K> {
         kernel::backstop();
         PosixShm::lend(self.os.kernel())
+    }
+
+    #[inline]
+    #[track_caller]
+    fn random(&self) -> &LibcRandom<K> {
+        kernel::backstop();
+        LibcRandom::lend(self.os.kernel())
     }
 
     #[inline]

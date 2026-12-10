@@ -18,6 +18,7 @@ mod os_process;
 mod os_rewrap;
 mod other_parts;
 mod parts;
+mod random;
 mod raw_calls;
 mod sites;
 mod wall_time;

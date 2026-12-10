@@ -59,11 +59,16 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
 - `Env::args_os` (required) and `Env::current_dir` (`Unsupported` unless a part overrides it).
 - `HandBackError<T>`, with `into_value`, and the sealed `Discard`.
 - `RawCall`, one name per `Kernel` method and per wait, and `RefusedCall`.
+- The `Random` part: `World::random`, `Random::fill` (the one kernel call, `getrandom` with
+  `GRND_NONBLOCK`, never waiting), `next_u64` and `stream(key)`; `RandomStream`, a `ChaCha8`
+  stream that is a function of its seed; `LibcRandom` (zero-sized over `Linux`), the `parts!`
+  key `random`, the call markers `random_calls` and the `RAW_CALLS` row `random.fill`.
 
 ### Removed
 
 - `Timestamp::EPOCH`, `Timestamp::parse_rfc3339`, its `FromStr`, RFC 3339 `Display` and serde
   `Deserialize` (all on `WallTime` now); `ParseTimestampError` (`ParseWallTimeError`).
+- `Os::getrandom` (`Random::fill`).
 - `Os::close` (dropping a descriptor closes it), `WaitResult`, `GivenBack`, `ClonedPid`,
   `ClonedExit`, `PollFd` and `PollFlags`.
 

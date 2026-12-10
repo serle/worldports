@@ -6,11 +6,11 @@ use proc_macro2::TokenStream;
 use quote::quote;
 
 /// The parts a site's call belongs to, in the order the errors list them.
-pub(crate) const PARTS: &[&str] = &["fs", "shm", "env", "os", "loader"];
+pub(crate) const PARTS: &[&str] = &["fs", "shm", "env", "os", "loader", "random"];
 
 /// Every part name, the unlabelled ones included: a library's name is never one of them, so a
 /// site's first segment says whether it names a part's call or a library's site.
-pub(crate) const PART_NAMES: &[&str] = &["fs", "shm", "env", "os", "loader", "clock", "endpoint", "store"];
+pub(crate) const PART_NAMES: &[&str] = &["fs", "shm", "env", "os", "loader", "random", "clock", "endpoint", "store"];
 
 /// The calls of each part a site may label, the `unsafe` ones included.
 pub(crate) const CALLS: &[(&str, &[&str])] = &[
@@ -152,7 +152,6 @@ pub(crate) const CALLS: &[(&str, &[&str])] = &[
             "send_fds",
             "recv_fds",
             "ethtool_drvinfo",
-            "getrandom",
             "process_madvise_discard",
             "clone_vm",
             "iommufd_option",
@@ -182,6 +181,7 @@ pub(crate) const CALLS: &[(&str, &[&str])] = &[
             "open",
         ],
     ),
+    ("random", &["fill", "next_u64", "stream"]),
 ];
 
 /// Returns the calls of `part`, or none when it is not a labelled part.

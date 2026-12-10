@@ -15,8 +15,8 @@ use std::{
 };
 
 use worldports::{
-    AccessMode, AsDescriptor, Clock, EventfdFlags, FileHandle, GetrandomFlags, Interest, MapFlags, MemfdFlags, OpenOptions, Pid, PollEntry, Prot, Rlimit, RlimitResource, SchedPolicy, Signal,
-    StatusFlag, StatusFlags, WaitEnd, Watched, World, prelude::*,
+    AccessMode, AsDescriptor, Clock, EventfdFlags, FileHandle, Interest, MapFlags, MemfdFlags, OpenOptions, Pid, PollEntry, Prot, Rlimit, RlimitResource, SchedPolicy, Signal, StatusFlag, StatusFlags,
+    WaitEnd, Watched, World, prelude::*,
 };
 use worldports_host::{Host, LibcOs, parts};
 
@@ -201,7 +201,6 @@ fn waits<W: World>(w: &W) -> Vec<String> {
     let wide = AtomicU64::new(1);
     let far = w.clock().now() + Duration::from_secs(3600);
     let past = w.clock().now();
-    let mut buf = [0u8; 16];
     vec![
         format!("spins {:?} {:?}", os.spin_wait_by(&word, 0, far), os.spin_wait64_by(&wide, 0, far)),
         format!("until {:?}", os.spin_until_by(&[Watched::from(&word)], far, || Some(7))),
@@ -209,12 +208,11 @@ fn waits<W: World>(w: &W) -> Vec<String> {
         format!("changed {:?}", os.futex_wait_by(&word, 0, far)),
         format!("timed out {:?}", os.futex_wait_by(&word, 1, past)),
         format!("woke {}", os.futex_wake(&word, 1)),
-        format!("random {:?}", os.getrandom(&mut buf, GetrandomFlags::empty())),
     ]
 }
 
 /// Doors: `os.futex_wait_by`, `os.futex_wake`, `os.spin_wait_by`, `os.spin_wait64_by`,
-/// `os.spin_until_by`, `os.getrandom`.
+/// `os.spin_until_by`.
 #[test]
 #[cfg_attr(miri, ignore = "real futex calls")]
 fn waits_answer_alike() {

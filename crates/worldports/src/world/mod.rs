@@ -16,6 +16,7 @@ mod hand_back;
 mod loader;
 mod net;
 mod os;
+mod random;
 mod shm;
 mod site;
 mod tables;
@@ -43,8 +44,9 @@ pub use self::{
         PollEntry, ProcessAdvice, Prot, Pthread, Readiness, Rlimit, RlimitResource, SchedPolicy, Seals, Signal, StatusFlag, StatusFlags, ThreadMemPolicy, ThreadStack, Tid, Uname, UnixSocket,
         Unmapped, WaitEnd, Watched,
     },
+    random::{Random, RandomStream},
     shm::{PageSize, Shm, ShmRegion},
-    site::{At, Call, Point, Site, Sites, env as env_calls, fs as fs_calls, loader as loader_calls, os as os_calls, shm as shm_calls},
+    site::{At, Call, Point, Site, Sites, env as env_calls, fs as fs_calls, loader as loader_calls, os as os_calls, random as random_calls, shm as shm_calls},
     worker::{Worker, WorkerError, WorkerExit, WorkerMain, WorkerStart},
 };
 use crate::{Clock, KernelTooOld, Spawn};
@@ -134,6 +136,8 @@ pub trait World: Clone + Send + Sync + 'static {
     type Shm: Shm<Region: AsDescriptor<Self::Os> + AsDescriptor<Self::Fs>>;
     /// The dynamic linker: `dlopen`, `dlsym`, the link map.
     type Loader: Loader;
+    /// The randomness: `getrandom`, and the reproducible streams drawn from it.
+    type Random: Random;
     /// The world's client for one network service the program declares.
     type Endpoint<P: Port>: Endpoint<P>;
     /// The world's client for one data store the program declares.
@@ -157,6 +161,9 @@ pub trait World: Clone + Send + Sync + 'static {
 
     /// Returns the dynamic linker.
     fn loader(&self) -> &Self::Loader;
+
+    /// Returns the randomness.
+    fn random(&self) -> &Self::Random;
 
     /// Returns a client for service `port` at `addr`, the address the program's configuration
     /// holds: `w.endpoint(Pricing, addr)`.
