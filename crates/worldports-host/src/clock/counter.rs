@@ -3,8 +3,11 @@
 //! Discovery reads the machine's facts outside any `Kernel`: a clock holds no kernel, so a test
 //! that wants other answers replaces the clock.
 
+#[cfg(target_arch = "x86_64")]
 use core::time::Duration;
-use std::{fs, sync::OnceLock, thread};
+use std::sync::OnceLock;
+#[cfg(target_arch = "x86_64")]
+use std::{fs, thread};
 
 use worldports::{TickRate, TickRateError, Ticks};
 
@@ -122,10 +125,13 @@ fn fixed_point(ns: u128, ticks: u128) -> TickRate {
 }
 
 /// The longest a bracketed read may span, in ticks, before it is retried.
+#[cfg(target_arch = "x86_64")]
 const BRACKET: u64 = 400;
 /// The most retries one end of the window makes before the rate is unavailable.
+#[cfg(target_arch = "x86_64")]
 const RETRIES: u32 = 1_000;
 /// The window between the two bracketed reads.
+#[cfg(target_arch = "x86_64")]
 const WINDOW: Duration = Duration::from_millis(10);
 
 /// The rate from two bracketed reads of the counter against `CLOCK_MONOTONIC_RAW`, the kernel's

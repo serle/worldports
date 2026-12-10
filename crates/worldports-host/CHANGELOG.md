@@ -81,13 +81,19 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   against `CLOCK_MONOTONIC_RAW`), and checks `PR_GET_TSC` on every `tick_rate` call.
 - `Os` calls: `fcntl_setfl` (one `StatusFlag`), `eventfd` (`EventfdFlags`), `eventfd_read`,
   `eventfd_write` and their `_by` forms, `getpgrp`, `getpgid`, `setpgid`, `process_exists`,
-  `prctl_set_pdeathsig`, `prctl_set_name`, `umask`, `page_size`, and on x86-64 `cpu_features`,
+  `prctl_set_pdeathsig`, `prctl_set_name`, `umask`, `page_size` and `cpu_features`,
   each with its marker; the `Kernel` rows `eventfd2`, `read`, `write`, `openat`, `getpgid`,
   `getpgrp`, `setpgid` and `wait4`.
 - `CpuFeatures`, a set on one `Arch`, and `CpuFeature`, every x86-64 and AArch64 feature std's
   detection names (149, one byte; `X86Aes`, `Aarch64Aes`, `X86Sm4` and `Aarch64Sm4` for the two
   shared names); `CpuFeature::parse(Arch, &str)` with `UnknownFeature`;
-  `CpuFeatures::from_features(Arch, ..)` with `ForeignFeature`.
+  `CpuFeatures::from_features(Arch, ..)` with `ForeignFeature`; `CpuFeatures::leaf` (a CPUID
+  leaf) and `CpuFeatures::hwcap` (the `AT_HWCAP` and `AT_HWCAP2` words), and
+  `CpuFeatures::from_hwcap`, the AArch64 features those words report as std's detection reads
+  them. `LibcOs::cpu_features` reads CPUID on x86-64 and `getauxval(AT_HWCAP, AT_HWCAP2)` on
+  AArch64.
+- On AArch64, `SystemClock`'s `ticks` reads `CNTVCT_EL0`, `ticks_ordered` puts an `isb` before
+  it, and `tick_rate` reads `CNTFRQ_EL0`.
 - `Reach` and `reaches_real_device`: whether a world's storage reaches a real device, a claim of
   "simulated" bound to its type. `Kernel::REACH` (required) and `Fs::reach` (required);
   `RawCall::StdFile`, which `StdFs` asks before each call over `std::fs`.

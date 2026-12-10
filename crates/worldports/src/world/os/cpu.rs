@@ -38,12 +38,12 @@ pub struct ForeignFeature {
     pub machine: Arch,
 }
 
-/// Writes [`CpuFeature`] from one table: each variant, std's name for it, and on x86-64 where
-/// CPUID reports it.
+/// Writes [`CpuFeature`] from one table: each variant, std's name for it, and where the machine
+/// reports it: on x86-64 a CPUID bit, on AArch64 the `AT_HWCAP` and `AT_HWCAP2` bits it needs.
 macro_rules! cpu_features {
     (
         x86_64 { $($x:ident = $xname:literal at $leaf:literal, $sub:literal, $reg:ident, $bit:literal;)* }
-        aarch64 { $($a:ident = $aname:literal;)* }
+        aarch64 { $($a:ident = $aname:literal at [$($h:literal),*] [$($h2:literal),*];)* }
     ) => {
         /// A processor feature of any architecture, named as std's detection names it: one enum
         /// on every target, so a test on one machine can declare another's features.
@@ -58,7 +58,7 @@ macro_rules! cpu_features {
                 $x,
             )*
             $(
-                #[doc = concat!("`", $aname, "` (AArch64).")]
+                #[doc = concat!("`", $aname, "` (AArch64): `AT_HWCAP` bits `", stringify!([$($h),*]), "`, `AT_HWCAP2` bits `", stringify!([$($h2),*]), "`.")]
                 $a,
             )*
         }
@@ -104,6 +104,15 @@ macro_rules! cpu_features {
                 match self {
                     $(Self::$x => Some(($leaf, $sub, Reg::$reg as usize, $bit)),)*
                     $(Self::$a)|* => None,
+                }
+            }
+
+            /// Returns the `AT_HWCAP` and `AT_HWCAP2` bits an AArch64 feature needs, every one of
+            /// them: `None` for an x86-64 feature, `[0, 0]` for one std never reports on Linux.
+            const fn hwcap_bits(self) -> Option<[u64; 2]> {
+                match self {
+                    $(Self::$x)|* => None,
+                    $(Self::$a => Some([0 $(| 1 << $h)*, 0 $(| 1 << $h2)*]),)*
                 }
             }
         }
@@ -211,6 +220,47 @@ impl CpuFeatures {
     }
 }
 
+impl CpuFeatures {
+    /// Returns the `AT_HWCAP` and `AT_HWCAP2` words of the AArch64 features held: every bit a
+    /// held feature needs set, every other clear; `[0, 0]` on another architecture. What a
+    /// simulator answers for `getauxval(AT_HWCAP)` and `getauxval(AT_HWCAP2)`.
+    #[must_use]
+    pub fn hwcap(&self) -> [u64; 2] {
+        self.iter().filter_map(CpuFeature::hwcap_bits).fold([0; 2], |[a, b], [h, h2]| [a | h, b | h2])
+    }
+
+    /// Returns the AArch64 features the kernel's `AT_HWCAP` and `AT_HWCAP2` words report, as
+    /// std's detection on Linux reads them: a feature is held when every bit it needs is set,
+    /// and Advanced SIMD (and every feature built on it) only when half-precision floating point,
+    /// if present, has its SIMD form too.
+    #[must_use]
+    pub fn from_hwcap(hwcap: [u64; 2]) -> Self {
+        let [mut h, h2] = hwcap;
+        // std's rule: `fphp` without `asimdhp` disables Advanced SIMD.
+        if h & 1 << HWCAP_FPHP != 0 && h & 1 << HWCAP_ASIMDHP == 0 {
+            h &= !(1 << HWCAP_ASIMD);
+        }
+        let mut set = Self::empty(Arch::Aarch64);
+        for &feature in CpuFeature::ALL {
+            if let Some(bits @ [need, need2]) = feature.hwcap_bits()
+                && bits != [0, 0]
+                && h & need == need
+                && h2 & need2 == need2
+            {
+                set.bits[feature as usize / 64] |= 1 << (feature as usize % 64);
+            }
+        }
+        set
+    }
+}
+
+/// `AT_HWCAP`'s Advanced SIMD bit.
+const HWCAP_ASIMD: u32 = 1;
+/// `AT_HWCAP`'s half-precision floating-point bit.
+const HWCAP_FPHP: u32 = 9;
+/// `AT_HWCAP`'s half-precision Advanced SIMD bit.
+const HWCAP_ASIMDHP: u32 = 10;
+
 impl fmt::Debug for CpuFeatures {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("CpuFeatures")
@@ -240,6 +290,36 @@ mod tests {
         assert_eq!(CpuFeature::parse(Arch::X86_64, "sm4"), Ok(CpuFeature::X86Sm4));
         assert_eq!(CpuFeature::parse(Arch::Aarch64, "sm4"), Ok(CpuFeature::Aarch64Sm4));
         assert_eq!(CpuFeature::parse(Arch::X86_64, "sve2").map_err(|e| e.to_string()), Err("no X86_64 feature is named `sve2`".into()));
+    }
+
+    #[test]
+    fn the_hwcap_words_read_back_as_the_features_held() {
+        let declared = CpuFeatures::from_features(Arch::Aarch64, &[CpuFeature::Sve2, CpuFeature::Lse, CpuFeature::Aarch64Aes]).expect("AArch64's");
+        let [h, h2] = declared.hwcap();
+        assert_eq!((h, h2), (1 << 0 | 1 << 1 | 1 << 3 | 1 << 8 | 1 << 22, 1 << 1));
+        let read = CpuFeatures::from_hwcap([h, h2]);
+        assert!(declared.iter().all(|f| read.has(f)), "{read:?}");
+        // What the bits imply as well: Advanced SIMD, FP, SVE.
+        assert!(read.has(CpuFeature::Neon) && read.has(CpuFeature::Fp) && read.has(CpuFeature::Sve));
+        assert!(!read.has(CpuFeature::Sve2Aes) && !read.has(CpuFeature::PauthLr));
+        assert_eq!(CpuFeatures::from_features(Arch::X86_64, &[CpuFeature::Avx2]).expect("x86-64's").hwcap(), [0, 0]);
+    }
+
+    #[test]
+    fn half_precision_without_its_simd_form_disables_advanced_simd() {
+        let fp_fphp_asimd = 1 << 0 | 1 << 9 | 1 << 1;
+        let read = CpuFeatures::from_hwcap([fp_fphp_asimd, 0]);
+        assert!(read.has(CpuFeature::Fp16) && !read.has(CpuFeature::Neon));
+        assert!(CpuFeatures::from_hwcap([fp_fphp_asimd | 1 << 10, 0]).has(CpuFeature::Neon));
+    }
+
+    #[test]
+    fn every_feature_std_reports_round_trips_through_its_own_bits() {
+        for &f in CpuFeature::ALL.iter().filter(|f| f.arch() == Arch::Aarch64) {
+            let alone = CpuFeatures::from_features(Arch::Aarch64, &[f]).expect("AArch64's");
+            let reported = !matches!(f, CpuFeature::PauthLr | CpuFeature::Tme);
+            assert_eq!(CpuFeatures::from_hwcap(alone.hwcap()).has(f), reported, "{f}");
+        }
     }
 
     #[test]

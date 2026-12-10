@@ -22,7 +22,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[cfg(target_arch = "x86_64")]
 use super::{Arch, CpuFeatures};
 use super::{
     AsDescriptor, AsSocket, Descriptors, Env, Fd, ForkGuard, Fs, Leak, Library, LibraryFd, LoadedObject, Loader, Mapping, Net, NoThreads, Os, Pid, Reach, Scheduled, Shm, ShmRegion, Threads, Worker,
@@ -135,6 +134,13 @@ impl Fs for NoFs {
         unsafe { Reach::simulated_by::<Self>() }
     }
 }
+
+/// The architecture this build runs on.
+#[cfg(target_arch = "x86_64")]
+const NATIVE: Arch = Arch::X86_64;
+/// The architecture this build runs on.
+#[cfg(target_arch = "aarch64")]
+const NATIVE: Arch = Arch::Aarch64;
 
 /// The network of a world with none: every call answers `Unsupported`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -251,9 +257,8 @@ impl Os for NoOs {
         NonZeroUsize::new(4096).unwrap_or_else(|| unreachable!("4096 is not 0"))
     }
 
-    #[cfg(target_arch = "x86_64")]
     fn cpu_features(&self) -> CpuFeatures {
-        CpuFeatures::empty(Arch::X86_64)
+        CpuFeatures::empty(NATIVE)
     }
 
     fn futex_wait_by(&self, word: &AtomicU32, expected: u32, _deadline: Timestamp) -> Option<WaitEnd> {

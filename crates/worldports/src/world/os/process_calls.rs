@@ -210,7 +210,6 @@ macro_rules! process_calls {
         fn page_size(&self) -> NonZeroUsize;
         /// Returns the processor's features a program may use: those it has and the kernel
         /// enabled, as std's detection answers them.
-        #[cfg(target_arch = "x86_64")]
         fn cpu_features(&self) -> CpuFeatures;
     };
 }

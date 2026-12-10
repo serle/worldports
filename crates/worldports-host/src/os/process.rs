@@ -5,20 +5,20 @@ use core::{
     ffi::CStr,
     num::{NonZeroU64, NonZeroUsize},
 };
-#[cfg(target_arch = "x86_64")]
-use std::sync::OnceLock;
 use std::{
     io::{self, IoSliceMut},
     os::fd::{AsFd, BorrowedFd},
     path::Path,
+    sync::OnceLock,
     vec::Vec,
 };
 
 use super::LibcOs;
 use crate::{Kernel, linux::os as raw};
+use worldports::CpuFeatures;
 use worldports::{AccessMode, Clock, ExitStatus, Pid, RwFlags, StatusFlag, StatusFlags, Timestamp};
 #[cfg(target_arch = "x86_64")]
-use worldports::{Arch, CpuFeature, CpuFeatures};
+use worldports::{Arch, CpuFeature};
 
 /// The status flags `fcntl(F_GETFL)` answered, as the contract's set.
 pub(super) fn status_flags(bits: i32) -> StatusFlags {
@@ -98,13 +98,33 @@ macro_rules! detected {
 }
 
 /// The processor's features as std's detection answers them, read once per process.
-#[cfg(target_arch = "x86_64")]
 pub(super) fn cpu_features() -> CpuFeatures {
     static FEATURES: OnceLock<CpuFeatures> = OnceLock::new();
-    *FEATURES.get_or_init(|| {
-        let on: Vec<CpuFeature> = detection().into_iter().filter(|(_, on)| *on).map(|(f, _)| f).collect();
-        CpuFeatures::from_features(Arch::X86_64, &on).expect("invariant: the detection table holds x86-64 features only")
-    })
+    *FEATURES.get_or_init(detected_features)
+}
+
+/// The processor's features, from CPUID and `XGETBV` through std's detection.
+#[cfg(target_arch = "x86_64")]
+fn detected_features() -> CpuFeatures {
+    let on: Vec<CpuFeature> = detection().into_iter().filter(|(_, on)| *on).map(|(f, _)| f).collect();
+    CpuFeatures::from_features(Arch::X86_64, &on).expect("invariant: the detection table holds x86-64 features only")
+}
+
+/// The processor's features, from the kernel's `AT_HWCAP` and `AT_HWCAP2` words as std's
+/// detection reads them. glibc's `getauxval` answers the kernel's own words on AArch64.
+#[cfg(target_arch = "aarch64")]
+fn detected_features() -> CpuFeatures {
+    CpuFeatures::from_hwcap(hwcap())
+}
+
+/// The kernel's `AT_HWCAP` and `AT_HWCAP2` words.
+#[cfg(target_arch = "aarch64")]
+fn hwcap() -> [u64; 2] {
+    // SAFETY: `getauxval` reads the process's auxiliary vector and takes no pointer.
+    let hwcap = unsafe { libc::getauxval(libc::AT_HWCAP) };
+    // SAFETY: as above.
+    let hwcap2 = unsafe { libc::getauxval(libc::AT_HWCAP2) };
+    [hwcap, hwcap2]
 }
 
 /// Each feature, and whether std's detection reports it.
@@ -272,7 +292,6 @@ macro_rules! process_impl {
         fn page_size(&self) -> NonZeroUsize {
             process::page_size()
         }
-        #[cfg(target_arch = "x86_64")]
         #[inline]
         fn cpu_features(&self) -> CpuFeatures {
             process::cpu_features()
@@ -320,5 +339,35 @@ mod tests {
     fn the_umask_is_read_from_its_line() {
         assert_eq!(umask_of(b"Name:\tfeed\nUmask:\t0022\nState:\tR\n").ok(), Some(0o022));
         assert!(umask_of(b"Name:\tfeed\n").is_err());
+    }
+}
+
+#[cfg(all(test, target_arch = "aarch64"))]
+mod on_aarch64 {
+    use std::arch::is_aarch64_feature_detected;
+
+    use worldports::CpuFeature;
+
+    /// Writes the check of each feature against std's detection.
+    macro_rules! agrees {
+        ($features:expr; $($variant:ident = $name:tt),* $(,)?) => {
+            $(assert_eq!($features.has(CpuFeature::$variant), is_aarch64_feature_detected!($name), $name);)*
+        };
+    }
+
+    /// The `AT_HWCAP` read answers each feature as std's detection does on this machine: every
+    /// feature `is_aarch64_feature_detected!` names on stable.
+    #[test]
+    fn the_hwcap_read_agrees_with_std() {
+        let features = super::cpu_features();
+        agrees! { features;
+            Neon = "neon", Pmull = "pmull", Fp = "fp", Aarch64Aes = "aes", Bf16 = "bf16", Bti = "bti", Crc = "crc",
+            Dit = "dit", Dpb = "dpb", Dpb2 = "dpb2", Dotprod = "dotprod", F32mm = "f32mm", F64mm = "f64mm",
+            Fcma = "fcma", Fhm = "fhm", Flagm = "flagm", Fp16 = "fp16", Frintts = "frintts", I8mm = "i8mm",
+            Jsconv = "jsconv", Lse = "lse", Lse2 = "lse2", Mte = "mte", Paca = "paca", Pacg = "pacg", Rand = "rand",
+            Rcpc = "rcpc", Rcpc2 = "rcpc2", Rdm = "rdm", Sb = "sb", Sha2 = "sha2", Sha3 = "sha3", Aarch64Sm4 = "sm4",
+            Ssbs = "ssbs", Sve = "sve", Sve2 = "sve2", Sve2Aes = "sve2-aes", Sve2Bitperm = "sve2-bitperm",
+            Sve2Sha3 = "sve2-sha3", Sve2Sm4 = "sve2-sm4", Tme = "tme",
+        }
     }
 }

@@ -31,7 +31,6 @@ pub use self::resource::{LibcFd, LibcMapping};
 use self::typed::Outcome;
 use self::waits::wait_impl;
 use crate::{Fcntl, HostForkGuard, HostWorker, Kernel, Linux, Prctl, SystemClock, TypedCall, linux::os as raw, worker};
-#[cfg(target_arch = "x86_64")]
 use worldports::CpuFeatures;
 use worldports::{
     Advice, AsDescriptor, Call, CapSet, Clock, CloneVm, CpuSet, DiscardAdvice, DrvInfo, EventfdFlags, ExitStatus, HandBackError, IoasMapFlags, IommuOption, IovaRanges, MapFlags, Mapping, MbindFlags,

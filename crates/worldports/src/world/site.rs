@@ -27,7 +27,6 @@ use std::{
     vec::Vec,
 };
 
-#[cfg(target_arch = "x86_64")]
 use super::CpuFeatures;
 use super::{
     Advice, AsDescriptor, CapSet, CloneVm, CpuSet, DirEntry, DiscardAdvice, DrvInfo, EncryptionPolicy, Env, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileHandle, FileTimes, FlockOp, Fs,
@@ -399,7 +398,6 @@ calls! { Os = Os.os, os:
     Setpriority = "os.setpriority" => fn setpriority(pid: Option<Pid>, nice: i32) -> io::Result<()>;
     Umask = "os.umask" => fn umask() -> io::Result<u32>;
     PageSize = "os.page_size" => fn page_size() -> NonZeroUsize;
-    #[cfg(target_arch = "x86_64")]
     CpuFeatures = "os.cpu_features" => fn cpu_features() -> CpuFeatures;
     FutexWaitBy = "os.futex_wait_by" => fn futex_wait_by(word: &AtomicU32, expected: u32, deadline: Timestamp) -> Option<WaitEnd>;
     FutexWake = "os.futex_wake" => fn futex_wake(word: &AtomicU32, n: u32) -> u32;

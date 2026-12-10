@@ -2328,6 +2328,9 @@ pub fn worldports::CpuFeatures::from_features(worldports::Arch, &[worldports::Cp
 pub const fn worldports::CpuFeatures::has(&self, worldports::CpuFeature) -> bool
 pub fn worldports::CpuFeatures::iter(&self) -> impl core::iter::traits::iterator::Iterator<Item = worldports::CpuFeature>
 pub fn worldports::CpuFeatures::leaf(&self, u32, u32) -> [u32; 4]
+impl worldports::CpuFeatures
+pub fn worldports::CpuFeatures::from_hwcap([u64; 2]) -> Self
+pub fn worldports::CpuFeatures::hwcap(&self) -> [u64; 2]
 impl core::clone::Clone for worldports::CpuFeatures
 pub fn worldports::CpuFeatures::clone(&self) -> Self
 impl core::cmp::Eq for worldports::CpuFeatures

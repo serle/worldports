@@ -1,5 +1,6 @@
 [toolchain]
 channel = "1.100.1"
 components = ["clippy", "rustfmt"]
-# A bare-metal target with no `std`, for the `nostd` lane.
-targets = ["thumbv7em-none-eabihf"]
+# A bare-metal target with no `std`, for the `nostd` lane, and the AArch64 host for the `aarch64`
+# step: its counter and feature paths compile only there.
+targets = ["thumbv7em-none-eabihf", "aarch64-unknown-linux-gnu"]

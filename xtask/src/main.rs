@@ -140,6 +140,7 @@ fn ci() -> Lane {
     doc()?;
     features()?;
     nostd()?;
+    aarch64()?;
     cargo(&["deny", "--all-features", "check"])?;
     lines()?;
     package()?;
@@ -150,6 +151,26 @@ fn ci() -> Lane {
 /// by worldports without the feature fails to build.
 fn nostd() -> Lane {
     cargo(&["check", "--package", "nostd", "--target", "thumbv7em-none-eabihf"])
+}
+
+/// Lints both shipping crates for the AArch64 host, whose cycle counter (`CNTVCT_EL0`) and
+/// feature read (`AT_HWCAP`) compile only there. A check needs no cross linker.
+fn aarch64() -> Lane {
+    for krate in ["worldports", "worldports-host"] {
+        cargo(&[
+            "clippy",
+            "--package",
+            krate,
+            "--all-targets",
+            "--all-features",
+            "--target",
+            "aarch64-unknown-linux-gnu",
+            "--",
+            "-D",
+            "warnings",
+        ])?;
+    }
+    cargo(&["check", "--package", "worldports", "--no-default-features", "--target", "aarch64-unknown-linux-gnu"])
 }
 
 /// Builds and tests the `onedep` fixture on its own. In a workspace build the features of every
@@ -315,17 +336,31 @@ fn names() -> Lane {
     let mut hits = Vec::new();
     for file in files.lines() {
         let text = fs::read_to_string(root()?.join(file)).unwrap_or_default().to_lowercase();
-        hits.extend(words.iter().filter(|w| text.contains(w.as_str())).map(|w| format!("{file}: {w}")));
+        hits.extend(words.iter().filter(|w| mentions(&text, w)).map(|w| format!("{file}: {w}")));
     }
-    let history = git(&["log", "--all", "-p", "--format=%H %an <%ae> | %cn <%ce>%n%B"])?.replace(&pinned_source(), "").to_lowercase();
-    hits.extend(words.iter().filter(|w| history.contains(w.as_str())).map(|w| format!("history: {w}")));
-    for who in git(&["log", "--all", "--format=%ae%n%ce"])?.lines() {
+    // The history that can be published: `main` and the branch being pushed. A local branch
+    // that is never pushed is not scanned.
+    let history = git(&["log", "main", "HEAD", "-p", "--format=%H %an <%ae> | %cn <%ce>%n%B"])?
+        .replace(&pinned_source(), "")
+        .to_lowercase();
+    hits.extend(words.iter().filter(|w| mentions(&history, w)).map(|w| format!("history: {w}")));
+    for who in git(&["log", "main", "HEAD", "--format=%ae%n%ce"])?.lines() {
         if !who.ends_with("@users.noreply.github.com") {
             hits.push(format!("history: commit address {who}"));
         }
     }
     hits.dedup();
     if hits.is_empty() { Ok(()) } else { Err(Failure::Step(format!("refused words found: {hits:?}"))) }
+}
+
+/// Whether `text` names `word` with no letter either side: `acme-rs` and `acme_core` name `acme`,
+/// `acmes` does not.
+fn mentions(text: &str, word: &str) -> bool {
+    text.match_indices(word).any(|(at, _)| {
+        let before = text[..at].chars().next_back();
+        let after = text[at + word.len()..].chars().next();
+        !before.is_some_and(char::is_alphabetic) && !after.is_some_and(char::is_alphabetic)
+    })
 }
 
 fn walk(dir: &Path, visit: &mut impl FnMut(&Path) -> io::Result<()>) -> io::Result<()> {
