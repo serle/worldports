@@ -18,7 +18,7 @@ use std::{
     time::Duration,
 };
 
-use worldports::{ChildFd, Command, DeviceFloor, ExitStatus, Forked, OpenOptions, Pid, Processes, Reach, Signal, Stdio, Timestamp, prelude::*};
+use worldports::{ChildFd, Command, DeviceFloor, ExitStatus, Forked, OpenOptions, Pid, Processes, Reach, Signal, StatusFlag, Stdio, Timestamp, prelude::*};
 use worldports_host::{DeviceLinux, Host, Kernel, LibcChild, RawCall, SiteObserver, SystemClock};
 
 use crate::{alone, net_messages::in_a_child};
@@ -238,7 +238,8 @@ fn a_child_inherited_by_a_fork_answers_forked() {
 }
 
 /// The world's own stdin of each kind (an anonymous pipe, a socket, a named FIFO) reads without
-/// waiting: nothing yet, then the byte written.
+/// waiting: nothing yet, then the byte written. A FIFO's reopened description, read with no
+/// per-call no-wait flag, stays non-blocking: `fcntl_setfl` refuses to clear the flag.
 #[test]
 #[cfg_attr(miri, ignore = "fork")]
 fn the_worlds_own_stdin_of_each_kind_reads_without_waiting() {
@@ -296,5 +297,10 @@ fn stdin_reads(kind: Writer) -> bool {
     // SAFETY: `fds[1]` is the writer made above; one byte from a live buffer.
     let wrote = unsafe { libc::write(fds[1], b"x".as_ptr().cast(), 1) } == 1;
     let read = matches!(Host.processes().read(&input, &mut [0u8; 1]), Ok(Some(1)));
-    chosen && empty && wrote && read
+    let cleared = Host.os().fcntl_setfl(&input, StatusFlag::NonBlock, false).map_err(|e| e.kind());
+    let kept = match kind {
+        Writer::Fifo => cleared == Err(io::ErrorKind::InvalidInput),
+        Writer::Pipe | Writer::Socket => cleared.is_ok(),
+    };
+    chosen && empty && wrote && read && kept
 }

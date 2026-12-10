@@ -188,7 +188,7 @@ impl<K: Kernel> Fs for StdFs<K> {
             if flags.contains(RwFlags::ATOMIC) {
                 kernel::has(k, KernelFeature::AtomicWrite)?;
             }
-            k.pwritev2(file.as_fd(), bufs, at, flags)
+            k.pwritev2(file.as_fd(), bufs, Some(at), flags)
         })
     }
     #[inline]

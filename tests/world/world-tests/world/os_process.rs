@@ -7,7 +7,7 @@ use std::{
     ffi::{c_int, c_void},
     io,
     num::{NonZeroU64, NonZeroUsize},
-    os::fd::{AsFd, AsRawFd, BorrowedFd},
+    os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
     ptr,
     sync::{
         atomic::{self, AtomicU32, AtomicU64},
@@ -21,7 +21,7 @@ use worldports::{
     AccessMode, AsDescriptor, Clock, EventfdFlags, FileHandle, Interest, MapFlags, MemfdFlags, OpenOptions, Pid, PollEntry, Prot, Rlimit, RlimitResource, SchedPolicy, Signal, StatusFlag, StatusFlags,
     WaitEnd, Watched, World, prelude::*,
 };
-use worldports_host::{Host, LibcOs, parts};
+use worldports_host::{Host, LibcFd, LibcOs, parts};
 
 use crate::{alike, kernel::counted, shape};
 
@@ -451,13 +451,22 @@ fn the_machines_facts_answer_alike() {
     alike(&system, &thread::spawn(|| facts(&counted())).join().expect("over a kernel"));
 }
 
-/// A plain `eventfd_read` never waits, even on an eventfd whose `O_NONBLOCK` the program cleared.
+/// Makes a blocking eventfd outside the world.
+fn blocking_eventfd() -> OwnedFd {
+    // SAFETY: `eventfd` takes no pointer; a non-negative answer is a new descriptor, owned here.
+    let raw = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC) };
+    assert!(raw >= 0, "eventfd: {}", io::Error::last_os_error());
+    // SAFETY: `raw` is open and owned by nothing else.
+    unsafe { OwnedFd::from_raw_fd(raw) }
+}
+
+/// A plain `eventfd_read` never waits, even on a blocking eventfd made outside the world.
 #[test]
 #[cfg_attr(miri, ignore = "real system calls")]
 fn a_plain_eventfd_read_never_waits_on_a_blocking_eventfd() {
     let os = Host.os();
-    let fd = os.eventfd(0, EventfdFlags::default()).expect("eventfd");
-    os.fcntl_setfl(&fd, StatusFlag::NonBlock, false).expect("fcntl_setfl");
+    let fd = blocking_eventfd();
+    assert!(!os.fcntl_getfl(&fd).expect("fcntl_getfl").contains(StatusFlags::NONBLOCK), "made blocking");
     let (tx, rx) = mpsc::channel();
     let reader = thread::spawn(move || {
         let answer = Host.os().eventfd_read(&fd).map(|n| n.is_none());
@@ -469,4 +478,37 @@ fn a_plain_eventfd_read_never_waits_on_a_blocking_eventfd() {
     let fd = reader.join().expect("no panic");
     assert_eq!(os.eventfd_write(&fd, 3).expect("write"), Some(()));
     assert_eq!(os.eventfd_read(&fd).expect("read").map(NonZeroU64::get), Some(3));
+}
+
+/// An eventfd the world made, and its duplicates, stay non-blocking: `fcntl_setfl` refuses to
+/// clear the flag before any system call, and a memfd's is cleared as asked.
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn the_worlds_eventfd_stays_nonblocking() {
+    let os = Host.os();
+    let fd = os.eventfd(0, EventfdFlags::default()).expect("eventfd");
+    let dup = os.dup(&fd).expect("dup");
+    let cloexec = os.dup_cloexec(&fd).expect("dup_cloexec");
+    for d in [&fd, &dup, &cloexec] {
+        let refused = os.fcntl_setfl(d, StatusFlag::NonBlock, false).map_err(|e| e.kind());
+        assert_eq!(refused, Err(io::ErrorKind::InvalidInput));
+        assert!(os.fcntl_getfl(d).expect("fcntl_getfl").contains(StatusFlags::NONBLOCK));
+        os.fcntl_setfl(d, StatusFlag::NonBlock, true).expect("setting it is no change");
+        os.fcntl_setfl(d, StatusFlag::Append, false).expect("another flag is not refused");
+    }
+    let memfd = os.memfd_create(c"plain", MemfdFlags::CLOEXEC).expect("memfd_create");
+    os.fcntl_setfl(&memfd, StatusFlag::NonBlock, true).expect("set");
+    os.fcntl_setfl(&memfd, StatusFlag::NonBlock, false).expect("a memfd's flag is the program's");
+}
+
+/// A descriptor adopted from outside (`LibcFd::from`) is made non-blocking: a blocking eventfd
+/// adopted this way never makes `eventfd_write` wait.
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn an_adopted_descriptor_is_made_nonblocking() {
+    let os = Host.os();
+    let fd = LibcFd::from(blocking_eventfd());
+    assert!(os.fcntl_getfl(&fd).expect("fcntl_getfl").contains(StatusFlags::NONBLOCK));
+    assert_eq!(os.eventfd_write(&fd, u64::MAX - 1).expect("write"), Some(()));
+    assert_eq!(os.eventfd_write(&fd, 1).expect("a full count"), None, "nothing yet, at once");
 }

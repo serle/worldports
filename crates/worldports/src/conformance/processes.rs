@@ -13,10 +13,10 @@ use std::{
 
 use super::{
     Breach, Forker,
-    case::{Case, SOON, is_forked, nothing_yet_rescued},
+    case::{Case, SOON, blocking, is_forked, nothing_by_rescued, nothing_yet_rescued},
     child::in_child,
 };
-use crate::{ChildOf, ChildPipes, Clock, Command, CommandEnv, Event, ExitStatus, Interest, Os, Pgid, ProcessGroup, Processes, Signal, Signals, Stdio, Threads, Token, World};
+use crate::{ChildOf, ChildPipes, Clock, Command, CommandEnv, Event, ExitStatus, Interest, Os, Pgid, Pid, ProcessGroup, Processes, Signal, Signals, Stdio, Threads, Token, World};
 
 /// A command running `script` under `sh`, its standard streams as given.
 fn sh(script: &str, stdin: Stdio, stdout: Stdio) -> Command {
@@ -76,6 +76,13 @@ pub fn child_status<W: World>(w: &W) -> Result<(), Breach> {
     })
 }
 
+/// Returns a rescue that kills the child `pid`, ending its pipes: a pipe call a world left waiting
+/// then answers.
+fn killing<W: World>(w: &W, pid: Pid) -> impl Fn() + Send + Sync + 'static {
+    let signals = w.signals().clone();
+    move || drop(signals.kill(pid, Signal::KILL))
+}
+
 /// Checks the non-blocking rule of the child processes.
 ///
 /// `wait` on a running child, `read` on a quiet pipe made blocking and `write` on a full pipe made
@@ -92,7 +99,9 @@ pub fn processes_nothing_yet_is_none<W: World>(w: &W) -> Result<(), Breach> {
         return Err(case.breach("processes.spawn", "answered no pipe for a stream set to `Pipe`"));
     };
     case.nothing_yet("processes.wait", || p.wait(&child))?;
-    nothing_yet_rescued(w, &case, "processes.read", || p.read(&out, &mut [0u8; 16]), || {})?;
+    let pid = case.setup("processes.pid", p.pid(&child))?;
+    blocking(w, &case, &out)?;
+    nothing_yet_rescued(w, &case, "processes.read", || p.read(&out, &mut [0u8; 16]), killing(w, pid))?;
     let chunk = [0u8; 4096];
     let mut filled = false;
     for _ in 0..1024 {
@@ -106,15 +115,18 @@ pub fn processes_nothing_yet_is_none<W: World>(w: &W) -> Result<(), Breach> {
         }
     }
     case.ensure(filled, "processes.write", || "never answered `Ok(None)` on a pipe nobody reads".into())?;
-    nothing_yet_rescued(w, &case, "processes.write", || p.write(&input, &chunk), || {})?;
+    blocking(w, &case, &input)?;
+    nothing_yet_rescued(w, &case, "processes.write", || p.write(&input, &chunk), killing(w, pid))?;
     case.setup("signals.pidfd_send_signal", w.signals().pidfd_send_signal(&child, Signal::KILL))?;
     ended(w, &case, &child).map(drop)
 }
 
 /// Checks the child processes' `_by` forms with nothing to do.
 ///
-/// `wait_by` on a running child, `read_by` on a quiet pipe and `write_by` on a full one each answer
-/// `Ok(None)` at the deadline, and the child is still running after.
+/// `wait_by` on a running child, `read_by` on a quiet pipe and `write_by` on a full one, both
+/// pipes made blocking first, each answer `Ok(None)` at the deadline, and the child is still
+/// running after. A pipe call still waiting past its bound is freed by killing the child, so the
+/// case reports it instead of hanging.
 ///
 /// # Errors
 ///
@@ -126,10 +138,13 @@ pub fn wait_deadline<W: World>(w: &W) -> Result<(), Breach> {
         return Err(case.breach("processes.spawn", "answered no pipe for a stream set to `Pipe`"));
     };
     case.nothing_by("processes.wait_by", |by| p.wait_by(&child, by))?;
-    case.nothing_by("processes.read_by", |by| p.read_by(&out, &mut [0u8; 16], by))?;
+    let pid = case.setup("processes.pid", p.pid(&child))?;
+    blocking(w, &case, &out)?;
+    nothing_by_rescued(w, &case, "processes.read_by", |by| p.read_by(&out, &mut [0u8; 16], by), killing(w, pid))?;
     let chunk = [0u8; 4096];
     while let Ok(Some(_)) = p.write(&input, &chunk) {}
-    case.nothing_by("processes.write_by", |by| p.write_by(&input, &chunk, by))?;
+    blocking(w, &case, &input)?;
+    nothing_by_rescued(w, &case, "processes.write_by", |by| p.write_by(&input, &chunk, by), killing(w, pid))?;
     case.nothing_yet("processes.wait", || p.wait(&child))?;
     case.setup("signals.pidfd_send_signal", w.signals().pidfd_send_signal(&child, Signal::KILL))?;
     ended(w, &case, &child).map(drop)

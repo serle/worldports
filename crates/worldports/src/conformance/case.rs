@@ -2,7 +2,7 @@
 //! "at once" and "at the deadline", read on the world's own clock.
 
 use core::{fmt::Debug, time::Duration};
-use std::{format, io, string::String};
+use std::{format, io, string::String, sync::Arc};
 
 use super::Breach;
 use crate::{AsDescriptor, Clock, Forked, Os, StatusFlag, Threads, Timestamp, World};
@@ -100,13 +100,19 @@ impl<C: Clock> Case<C> {
     pub(super) fn nothing_by<T: Answer>(&self, call: &'static str, mut f: impl FnMut(Timestamp) -> T) -> Result<(), Breach> {
         let deadline = self.after(WAIT);
         let answer = f(deadline);
+        self.at_deadline(call, deadline, &answer)?;
+        let passed = self.clock.now();
+        self.nothing_yet(call, || f(passed))
+    }
+
+    /// Checks `answer`, just given by `call` with nothing to do and `deadline`: "nothing yet", no
+    /// sooner than the deadline and within [`LATE`] of it.
+    fn at_deadline<T: Answer>(&self, call: &'static str, deadline: Timestamp, answer: &T) -> Result<(), Breach> {
         let at = self.clock.now();
         self.ensure(answer.nothing_yet(), call, || format!("answered {answer:?} with nothing to do, not \"nothing yet\" at its deadline"))?;
         self.ensure(at >= deadline, call, || format!("answered \"nothing yet\" {:?} before its deadline", deadline.saturating_since(at)))?;
         let late = at.saturating_since(deadline);
-        self.ensure(late < LATE, call, || format!("answered \"nothing yet\" {late:?} after its deadline"))?;
-        let passed = self.clock.now();
-        self.nothing_yet(call, || f(passed))
+        self.ensure(late < LATE, call, || format!("answered \"nothing yet\" {late:?} after its deadline"))
     }
 }
 
@@ -123,18 +129,43 @@ pub(super) fn blocking<W: World>(w: &W, case: &Case<W::Clock>, fd: &(impl AsDesc
 /// Runs `call`, which must answer "nothing yet" at once; a world thread runs `rescue` if it is
 /// still waiting after [`RESCUE`], so a world that waits answers late instead of hanging.
 pub(super) fn nothing_yet_rescued<W: World, T: Answer>(w: &W, case: &Case<W::Clock>, call: &'static str, f: impl FnOnce() -> T, rescue: impl FnOnce() + Send + 'static) -> Result<(), Breach> {
-    let (threads, clock) = (w.threads().clone(), w.clock());
+    rescued(w, case, case.after(RESCUE), rescue, || case.nothing_yet(call, f))?
+}
+
+/// Runs `call` as [`Case::nothing_by`] does, on a descriptor whose `_by` form a broken world
+/// could leave waiting for ever: a world thread runs `rescue` if a try is still waiting
+/// [`RESCUE`] past the latest it may answer, so such a world answers late instead of hanging.
+pub(super) fn nothing_by_rescued<W: World, T: Answer, R: Fn() + Send + Sync + 'static>(
+    w: &W,
+    case: &Case<W::Clock>,
+    call: &'static str,
+    mut f: impl FnMut(Timestamp) -> T,
+    rescue: R,
+) -> Result<(), Breach> {
+    let rescue = Arc::new(rescue);
+    let deadline = case.after(WAIT);
+    let again = Arc::clone(&rescue);
+    let answer = rescued(w, case, deadline + LATE + RESCUE, move || again(), || f(deadline))?;
+    case.at_deadline(call, deadline, &answer)?;
+    let passed = case.clock.now();
+    rescued(w, case, case.after(RESCUE), move || rescue(), || case.nothing_yet(call, || f(passed)))?
+}
+
+/// Runs `f`, a world thread running `rescue` if `f` has not answered by `at`, and returns `f`'s
+/// answer once the thread has ended.
+fn rescued<W: World, T>(w: &W, case: &Case<W::Clock>, at: Timestamp, rescue: impl FnOnce() + Send + 'static, f: impl FnOnce() -> T) -> Result<T, Breach> {
+    let threads = w.threads().clone();
     let mut rescuer = case.setup(
         "threads.spawn",
         w.threads().spawn("case-rescue", move || {
-            if threads.park_by(clock.now() + RESCUE).is_none() {
+            if threads.park_by(at).is_none() {
                 rescue();
             }
         }),
     )?;
-    let answered = case.nothing_yet(call, f);
+    let answer = f();
     w.threads().unpark(&w.threads().thread_of(&rescuer));
     let joined = w.threads().join_by(&mut rescuer, case.after(SOON));
     case.ensure(matches!(joined, Ok(Some(Ok(())))), "threads.join_by", || format!("the rescuing thread ended {joined:?}"))?;
-    answered
+    Ok(answer)
 }

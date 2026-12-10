@@ -86,7 +86,7 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   `sleep_by_deadline`, `wall_time_is_wall`), the files (`fs_round_trip`,
   `fs_missing_is_not_found`, `fs_rename`, `rename_noreplace`, `positional_shared`), the
   randomness (`random_fills`), the system calls (`os_umask`, `os_page_size`, `process_identity`,
-  `eventfd_counter`, `setfl_nonblock`, `futex_deadline`, `spin_deadline`, `poll_shape`,
+  `eventfd_counter`, `setfl_nonblock`, `setfl_keeps_nonblocking`, `futex_deadline`, `spin_deadline`, `poll_shape`,
   `poller_level_and_edge`, `os_nothing_yet_is_none`, `os_deadline_is_none`), the network
   (`connect_refused`, `accept_shape`, `orderly_close`, `empty_recv_is_made`, `loopback_stream`,
   `unix_backlog_full`, `datagram_truncation`, `net_nothing_yet_is_none`,
@@ -314,6 +314,15 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
 
 ### Fixed
 
+- A listener or an eventfd the world made stays non-blocking: `Os::fcntl_setfl` refuses to turn
+  `NonBlock` off on one, or a duplicate of one, with `InvalidInput`, since an accept and an
+  eventfd write pass the kernel no per-call no-wait flag. Before, a program that made one
+  blocking saw the plain call wait, and its `_by` form wait for ever. `LibcFd::from` makes an
+  adopted descriptor non-blocking. A child's pipe ends read with `preadv2(RWF_NOWAIT)` and write
+  with `pwritev2(RWF_NOWAIT)`, so neither waits on a pipe made blocking; `Kernel::pwritev2` takes
+  `Option<u64>` (`None` is the file position), as `preadv2` does. The conformance case
+  `setfl_keeps_nonblocking` checks the refusal and the accepts' and eventfd write's `_by` forms,
+  and the pipe cases run on pipes made blocking.
 - `Processes::spawn` reads a child's PID through `PIDFD_GET_INFO`, with no `/proc`; a child
   whose PID cannot be read is killed and reaped, never left as a zombie.
 - A poller or `poll` asked only for `WRITABLE` is no longer woken, again and again, by a peer

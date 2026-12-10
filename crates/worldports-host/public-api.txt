@@ -458,7 +458,7 @@ pub fn worldports_host::DeviceLinux::pthread_getattr_np(&self) -> core::io::erro
 pub fn worldports_host::DeviceLinux::pthread_self(&self) -> worldports::world::os::types::Pthread
 pub fn worldports_host::DeviceLinux::pthread_sigmask(&self, worldports::world::signals::values::MaskHow, worldports::world::signals::values::SignalSet) -> core::io::error::Result<worldports::world::signals::values::SignalSet>
 pub fn worldports_host::DeviceLinux::pwrite(&self, std::os::fd::owned::BorrowedFd<'_>, &[u8], u64) -> core::io::error::Result<usize>
-pub fn worldports_host::DeviceLinux::pwritev2(&self, std::os::fd::owned::BorrowedFd<'_>, &[core::io::io_slice::IoSlice<'_>], u64, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
+pub fn worldports_host::DeviceLinux::pwritev2(&self, std::os::fd::owned::BorrowedFd<'_>, &[core::io::io_slice::IoSlice<'_>], core::option::Option<u64>, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
 pub fn worldports_host::DeviceLinux::rdma_dev_get(&self, &str) -> core::io::error::Result<worldports::world::net::facts::RdmaDev>
 pub fn worldports_host::DeviceLinux::rdma_sys_get(&self) -> core::io::error::Result<worldports::world::net::facts::RdmaSys>
 pub fn worldports_host::DeviceLinux::read(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8]) -> core::io::error::Result<usize>
@@ -588,7 +588,7 @@ impl<C: worldports_host::ProcessClock> core::cmp::PartialEq for worldports_host:
 pub fn worldports_host::Host<C>::eq(&self, &Self) -> bool
 impl<C: worldports_host::ProcessClock> core::hash::Hash for worldports_host::Host<C>
 pub fn worldports_host::Host<C>::hash<H: core::hash::Hasher>(&self, &mut H)
-pub struct worldports_host::HostDescriptor<'a>(_)
+pub struct worldports_host::HostDescriptor<'a>
 impl<'a> worldports_host::HostDescriptor<'a>
 pub const worldports_host::HostDescriptor<'a>::FOREIGN: Self
 pub fn worldports_host::HostDescriptor<'a>::fd(self) -> core::io::error::Result<std::os::fd::owned::BorrowedFd<'a>>
@@ -677,7 +677,7 @@ impl core::default::Default for worldports_host::LibcCondvar
 pub fn worldports_host::LibcCondvar::default() -> Self
 impl core::fmt::Debug for worldports_host::LibcCondvar
 pub fn worldports_host::LibcCondvar::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct worldports_host::LibcFd<K: worldports_host::Kernel>(_)
+pub struct worldports_host::LibcFd<K: worldports_host::Kernel>(_, _)
 impl core::convert::From<std::os::fd::owned::OwnedFd> for worldports_host::LibcFd
 pub fn worldports_host::LibcFd::from(std::os::fd::owned::OwnedFd) -> Self
 impl core::convert::From<worldports_host::LibcFd> for std::os::fd::owned::OwnedFd
@@ -1935,7 +1935,7 @@ pub fn worldports_host::Linux::pthread_getattr_np(&self) -> core::io::error::Res
 pub fn worldports_host::Linux::pthread_self(&self) -> worldports::world::os::types::Pthread
 pub fn worldports_host::Linux::pthread_sigmask(&self, worldports::world::signals::values::MaskHow, worldports::world::signals::values::SignalSet) -> core::io::error::Result<worldports::world::signals::values::SignalSet>
 pub fn worldports_host::Linux::pwrite(&self, std::os::fd::owned::BorrowedFd<'_>, &[u8], u64) -> core::io::error::Result<usize>
-pub fn worldports_host::Linux::pwritev2(&self, std::os::fd::owned::BorrowedFd<'_>, &[core::io::io_slice::IoSlice<'_>], u64, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
+pub fn worldports_host::Linux::pwritev2(&self, std::os::fd::owned::BorrowedFd<'_>, &[core::io::io_slice::IoSlice<'_>], core::option::Option<u64>, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::rdma_dev_get(&self, &str) -> core::io::error::Result<worldports::world::net::facts::RdmaDev>
 pub fn worldports_host::Linux::rdma_sys_get(&self) -> core::io::error::Result<worldports::world::net::facts::RdmaSys>
 pub fn worldports_host::Linux::read(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8]) -> core::io::error::Result<usize>
@@ -2618,7 +2618,7 @@ pub fn worldports_host::Kernel::pthread_getattr_np(&self) -> core::io::error::Re
 pub fn worldports_host::Kernel::pthread_self(&self) -> worldports::world::os::types::Pthread
 pub fn worldports_host::Kernel::pthread_sigmask(&self, worldports::world::signals::values::MaskHow, worldports::world::signals::values::SignalSet) -> core::io::error::Result<worldports::world::signals::values::SignalSet>
 pub fn worldports_host::Kernel::pwrite(&self, std::os::fd::owned::BorrowedFd<'_>, &[u8], u64) -> core::io::error::Result<usize>
-pub fn worldports_host::Kernel::pwritev2(&self, std::os::fd::owned::BorrowedFd<'_>, &[core::io::io_slice::IoSlice<'_>], u64, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
+pub fn worldports_host::Kernel::pwritev2(&self, std::os::fd::owned::BorrowedFd<'_>, &[core::io::io_slice::IoSlice<'_>], core::option::Option<u64>, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
 pub fn worldports_host::Kernel::rdma_dev_get(&self, &str) -> core::io::error::Result<worldports::world::net::facts::RdmaDev>
 pub fn worldports_host::Kernel::rdma_sys_get(&self) -> core::io::error::Result<worldports::world::net::facts::RdmaSys>
 pub fn worldports_host::Kernel::read(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8]) -> core::io::error::Result<usize>
@@ -2764,7 +2764,7 @@ pub fn worldports_host::DeviceLinux::pthread_getattr_np(&self) -> core::io::erro
 pub fn worldports_host::DeviceLinux::pthread_self(&self) -> worldports::world::os::types::Pthread
 pub fn worldports_host::DeviceLinux::pthread_sigmask(&self, worldports::world::signals::values::MaskHow, worldports::world::signals::values::SignalSet) -> core::io::error::Result<worldports::world::signals::values::SignalSet>
 pub fn worldports_host::DeviceLinux::pwrite(&self, std::os::fd::owned::BorrowedFd<'_>, &[u8], u64) -> core::io::error::Result<usize>
-pub fn worldports_host::DeviceLinux::pwritev2(&self, std::os::fd::owned::BorrowedFd<'_>, &[core::io::io_slice::IoSlice<'_>], u64, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
+pub fn worldports_host::DeviceLinux::pwritev2(&self, std::os::fd::owned::BorrowedFd<'_>, &[core::io::io_slice::IoSlice<'_>], core::option::Option<u64>, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
 pub fn worldports_host::DeviceLinux::rdma_dev_get(&self, &str) -> core::io::error::Result<worldports::world::net::facts::RdmaDev>
 pub fn worldports_host::DeviceLinux::rdma_sys_get(&self) -> core::io::error::Result<worldports::world::net::facts::RdmaSys>
 pub fn worldports_host::DeviceLinux::read(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8]) -> core::io::error::Result<usize>
@@ -2910,7 +2910,7 @@ pub fn worldports_host::Linux::pthread_getattr_np(&self) -> core::io::error::Res
 pub fn worldports_host::Linux::pthread_self(&self) -> worldports::world::os::types::Pthread
 pub fn worldports_host::Linux::pthread_sigmask(&self, worldports::world::signals::values::MaskHow, worldports::world::signals::values::SignalSet) -> core::io::error::Result<worldports::world::signals::values::SignalSet>
 pub fn worldports_host::Linux::pwrite(&self, std::os::fd::owned::BorrowedFd<'_>, &[u8], u64) -> core::io::error::Result<usize>
-pub fn worldports_host::Linux::pwritev2(&self, std::os::fd::owned::BorrowedFd<'_>, &[core::io::io_slice::IoSlice<'_>], u64, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
+pub fn worldports_host::Linux::pwritev2(&self, std::os::fd::owned::BorrowedFd<'_>, &[core::io::io_slice::IoSlice<'_>], core::option::Option<u64>, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::rdma_dev_get(&self, &str) -> core::io::error::Result<worldports::world::net::facts::RdmaDev>
 pub fn worldports_host::Linux::rdma_sys_get(&self) -> core::io::error::Result<worldports::world::net::facts::RdmaSys>
 pub fn worldports_host::Linux::read(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8]) -> core::io::error::Result<usize>

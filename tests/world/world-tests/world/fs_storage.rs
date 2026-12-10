@@ -279,7 +279,7 @@ unsafe impl Kernel for Seeing {
         self.entries.lock().unwrap_or_else(PoisonError::into_inner).push(call.entry());
         Ok(())
     }
-    fn pwritev2(&self, fd: BorrowedFd<'_>, bufs: &[IoSlice<'_>], at: u64, flags: RwFlags) -> std::io::Result<usize> {
+    fn pwritev2(&self, fd: BorrowedFd<'_>, bufs: &[IoSlice<'_>], at: Option<u64>, flags: RwFlags) -> std::io::Result<usize> {
         self.writes.lock().unwrap_or_else(PoisonError::into_inner).push(flags);
         Linux.pwritev2(fd, bufs, at, flags)
     }

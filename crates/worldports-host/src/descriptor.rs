@@ -38,16 +38,38 @@ use crate::Kernel;
 /// assert_eq!(MemFile.as_descriptor().fd().unwrap_err().raw_os_error(), Some(libc::EBADF));
 /// ```
 #[derive(Clone, Copy, Debug)]
-pub struct HostDescriptor<'a>(Option<BorrowedFd<'a>>);
+pub struct HostDescriptor<'a> {
+    fd: Option<BorrowedFd<'a>>,
+    stays: StaysNonblocking,
+}
+
+/// Whether the world keeps a descriptor non-blocking: one it made whose calls pass the kernel no
+/// per-call no-wait flag (a listener's `accept4`, an eventfd's `write`, a reopened standard
+/// input's `read`), so `fcntl_setfl` refuses to make it blocking.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StaysNonblocking {
+    /// Its calls never wait whatever its flags say, or the world did not make it.
+    No,
+    /// It stays non-blocking.
+    Yes,
+}
 
 impl<'a> HostDescriptor<'a> {
     /// A resource with no descriptor: a call given it fails with `EBADF`.
-    pub const FOREIGN: Self = Self(None);
+    pub const FOREIGN: Self = Self {
+        fd: None,
+        stays: StaysNonblocking::No,
+    };
 
     /// Returns the descriptor `fd`.
     #[must_use]
     pub const fn new(fd: BorrowedFd<'a>) -> Self {
-        Self(Some(fd))
+        Self::keeping(fd, StaysNonblocking::No)
+    }
+
+    /// The descriptor `fd`, kept non-blocking as `stays` says.
+    pub(crate) const fn keeping(fd: BorrowedFd<'a>, stays: StaysNonblocking) -> Self {
+        Self { fd: Some(fd), stays }
     }
 
     /// Returns the descriptor.
@@ -57,14 +79,19 @@ impl<'a> HostDescriptor<'a> {
     /// `EBADF` for a [`FOREIGN`](Self::FOREIGN) resource.
     #[inline]
     pub fn fd(self) -> io::Result<BorrowedFd<'a>> {
-        self.0.ok_or_else(|| io::Error::from_raw_os_error(libc::EBADF))
+        self.fd.ok_or_else(|| io::Error::from_raw_os_error(libc::EBADF))
+    }
+
+    /// Whether the world keeps the descriptor non-blocking.
+    pub(crate) const fn stays_nonblocking(self) -> StaysNonblocking {
+        self.stays
     }
 }
 
 /// The descriptor's number, or `foreign`: a call's detail as a kernel is told it.
 impl fmt::Display for HostDescriptor<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.0 {
+        match self.fd {
             Some(fd) => write!(f, "fd {}", fd.as_raw_fd()),
             None => f.write_str("foreign"),
         }
@@ -84,16 +111,22 @@ macro_rules! host_descriptors {
         }
         host_descriptors!(@each [$($g)*] $part; File, OwnedFd, BorrowedFd<'_>, UnixStream, UnixListener, UnixDatagram, TcpStream, TcpListener, UdpSocket, PipeReader, PipeWriter,
             crate::StdDir);
-        host_descriptors!(@kernel [$($g)*] $part; LibcFd, PosixRegion, LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener,
-            LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcRing, LibcChild, LibcPipeReader, LibcPipeWriter, LibcPidfd);
-        // A subscription names its eventfd only in the process that claimed it.
-        impl<R: Kernel, $($g)*> AsDescriptor<$part> for crate::LibcSubscription<R> {
+        host_descriptors!(@kernel [$($g)*] $part; PosixRegion, LibcTcpStream, LibcUdpSocket, LibcUnixStream,
+            LibcUnixSeqpacket, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcRing, LibcChild, LibcPipeWriter, LibcPidfd);
+        // A subscription names its eventfd only in the process that claimed it; an eventfd, a
+        // listener and a reader of its own description stay non-blocking.
+        host_descriptors!(@own [$($g)*] $part; LibcSubscription, LibcFd, LibcTcpListener, LibcUnixStreamListener, LibcUnixSeqpacketListener, LibcPipeReader);
+    };
+    (@own [$($g:tt)*] $part:ty; $res:ident $(, $rest:ident)*) => {
+        impl<R: Kernel, $($g)*> AsDescriptor<$part> for crate::$res<R> {
             #[inline]
             fn as_descriptor(&self) -> HostDescriptor<'_> {
                 self.host_descriptor()
             }
         }
+        host_descriptors!(@own [$($g)*] $part; $($rest),*);
     };
+    (@own [$($g:tt)*] $part:ty;) => {};
     (@each [$($g:tt)*] $part:ty; $res:ty $(, $rest:ty)*) => {
         impl<$($g)*> AsDescriptor<$part> for $res {
             #[inline]

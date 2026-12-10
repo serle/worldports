@@ -144,6 +144,7 @@ on_both!(
     process_identity,
     eventfd_counter,
     setfl_nonblock,
+    setfl_keeps_nonblocking,
     futex_deadline,
     spin_deadline,
     poll_shape,

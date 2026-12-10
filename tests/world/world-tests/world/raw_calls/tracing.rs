@@ -638,7 +638,7 @@ unsafe impl Kernel for Tracing {
         self.call(RawCall::Preadv2)?;
         Linux.preadv2(fd, bufs, at, flags)
     }
-    fn pwritev2(&self, fd: BorrowedFd<'_>, bufs: &[IoSlice<'_>], at: u64, flags: RwFlags) -> io::Result<usize> {
+    fn pwritev2(&self, fd: BorrowedFd<'_>, bufs: &[IoSlice<'_>], at: Option<u64>, flags: RwFlags) -> io::Result<usize> {
         self.call(RawCall::Pwritev2)?;
         Linux.pwritev2(fd, bufs, at, flags)
     }

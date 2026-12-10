@@ -8,10 +8,10 @@
 //!
 //! - Every `_by` call is checked against a deadline on the world's own clock: "nothing yet" no
 //!   sooner than the deadline, and soon after it.
-//! - The byte calls' non-blocking rule is checked on a descriptor made blocking first: a plain
-//!   call answers at once whatever the descriptor's own flags say. The calls with no per-call
-//!   flag (an accept, a pipe's read or write, an eventfd's write) are checked on the world's own
-//!   non-blocking descriptors.
+//! - The byte calls' non-blocking rule, a pipe's included, is checked on a descriptor made
+//!   blocking first: a plain call answers at once whatever the descriptor's own flags say. The
+//!   calls with no per-call flag (an accept, an eventfd's write) are checked on the world's own
+//!   listeners and eventfds, which `fcntl_setfl` refuses to make blocking.
 //! - The cases that fork take a [`Forker`], the caller's way to run a check in a forked copy of
 //!   the process, and fail when the child's check fails or the child ends any other way.
 //!
@@ -54,7 +54,7 @@ pub use self::{
     net::{CutIncoherence, accept_shape, connect_refused, datagram_truncation, empty_recv_is_made, fds_truncation, loopback_stream, orderly_close, unix_backlog_full},
     net_waits::{net_deadline_is_none, net_nothing_yet_is_none},
     os::{eventfd_counter, os_page_size, os_umask, process_identity, setfl_nonblock},
-    os_waits::{futex_deadline, os_deadline_is_none, os_nothing_yet_is_none, poll_shape, poller_level_and_edge, spin_deadline},
+    os_waits::{futex_deadline, os_deadline_is_none, os_nothing_yet_is_none, poll_shape, poller_level_and_edge, setfl_keeps_nonblocking, spin_deadline},
     processes::{child_after_fork, child_status, command_path, missing_program, pipe_broken, pipe_round_trip, process_group, processes_nothing_yet_is_none, readable_on_exit, wait_deadline},
     random::random_fills,
     ring::{push_hands_back, ring_cancel, ring_enter_deadline, ring_foreign_claim, ring_forked, ring_index_reuse, ring_no_buffers, ring_registered_descriptor},

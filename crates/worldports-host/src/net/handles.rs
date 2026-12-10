@@ -13,7 +13,7 @@ use std::{
 use worldports::{AsSocket, Clock, Fd, Leak};
 
 use super::LibcNet;
-use crate::{Kernel, LibcFd, Linux};
+use crate::{HostDescriptor, Kernel, LibcFd, Linux, descriptor::StaysNonblocking};
 
 /// Writes a handle: the type over `LibcFd<K>`, its `Debug`, `AsFd` and `Leak`, and whether it
 /// is a socket of `LibcNet`.
@@ -73,6 +73,21 @@ handles! {
 }
 
 impl<K: Kernel> Fd for LibcReceivedFd<K> {}
+
+/// Writes how `Host`'s parts read a listener: a descriptor the world keeps non-blocking, as
+/// `accept4(2)` takes no per-call no-wait flag.
+macro_rules! listeners {
+    ($($name:ident),*) => {$(
+        impl<K: Kernel> $name<K> {
+            /// The descriptor `Host`'s parts read, kept non-blocking.
+            pub(crate) fn host_descriptor(&self) -> HostDescriptor<'_> {
+                HostDescriptor::keeping(self.as_fd(), StaysNonblocking::Yes)
+            }
+        }
+    )*};
+}
+
+listeners!(LibcTcpListener, LibcUnixStreamListener, LibcUnixSeqpacketListener);
 
 /// std's sockets are sockets of `LibcNet`: a program that made one outside the world names it to
 /// the socket calls.

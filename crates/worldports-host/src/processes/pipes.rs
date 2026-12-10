@@ -6,27 +6,32 @@ use core::{
     sync::atomic::{AtomicU8, Ordering},
 };
 use std::{
-    io::{self, IoSliceMut},
+    io::{self, IoSlice, IoSliceMut},
     os::fd::{AsFd, BorrowedFd},
     path::Path,
     sync::OnceLock,
 };
 
-use crate::{Kernel, LibcFd, Linux};
+use crate::{HostDescriptor, Kernel, LibcFd, Linux, descriptor::StaysNonblocking};
 use worldports::{Leak, RwFlags, StatxMask};
 
 /// How a reader reads without waiting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 enum Kind {
-    /// Its own non-blocking description: `read(2)`.
+    /// A terminal or named FIFO reopened as its own non-blocking description, which has no
+    /// per-call no-wait flag: `read(2)`, and the world keeps the description non-blocking.
     Read,
-    /// A duplicate of a pipe's blocking description: `preadv2(2)` with `RWF_NOWAIT`.
+    /// A duplicate of the process's standard input, a pipe: `preadv2(2)` with `RWF_NOWAIT`, and
+    /// a reopen when the kernel refuses that (a named FIFO).
     Nowait,
     /// A duplicate of a socket: `recvfrom(2)` with `MSG_DONTWAIT`.
     Socket,
     /// A duplicate of a regular file, which never waits: `read(2)`.
     File,
+    /// A pipe the part made: `preadv2(2)` with `RWF_NOWAIT`, which never waits whatever the
+    /// description's own flags say.
+    Pipe,
 }
 
 impl Kind {
@@ -35,7 +40,8 @@ impl Kind {
             0 => Self::Read,
             1 => Self::Nowait,
             2 => Self::Socket,
-            _ => Self::File,
+            3 => Self::File,
+            _ => Self::Pipe,
         }
     }
 }
@@ -49,15 +55,16 @@ pub struct LibcPipeReader<K: Kernel = Linux> {
     reopened: OnceLock<LibcFd<K>>,
 }
 
-/// A non-blocking write end of a child's pipe.
+/// A non-blocking write end of a child's pipe: each write is `pwritev2(2)` with `RWF_NOWAIT`, so
+/// it never waits whatever the description's own flags say.
 pub struct LibcPipeWriter<K: Kernel = Linux> {
     fd: LibcFd<K>,
 }
 
 impl<K: Kernel> LibcPipeReader<K> {
-    /// A pipe end the part made non-blocking.
+    /// A pipe end the part made.
     pub(crate) const fn new(fd: LibcFd<K>) -> Self {
-        Self::of_kind(fd, Kind::Read)
+        Self::of_kind(fd, Kind::Pipe)
     }
 
     const fn of_kind(fd: LibcFd<K>, kind: Kind) -> Self {
@@ -84,12 +91,12 @@ impl<K: Kernel> LibcPipeReader<K> {
                 if k.fstatfs(zero)?.fs_type == PIPEFS_MAGIC {
                     Ok(Self::of_kind(LibcFd::new(k.dup_cloexec(zero)?, k.clone()), Kind::Nowait))
                 } else {
-                    Ok(Self::new(reopen(k)?))
+                    Ok(Self::of_kind(reopen(k)?, Kind::Read))
                 }
             }
             libc::S_IFSOCK => Ok(Self::of_kind(LibcFd::new(k.dup_cloexec(zero)?, k.clone()), Kind::Socket)),
             libc::S_IFREG | libc::S_IFBLK | libc::S_IFDIR => Ok(Self::of_kind(LibcFd::new(k.dup_cloexec(zero)?, k.clone()), Kind::File)),
-            _ => Ok(Self::new(reopen(k)?)),
+            _ => Ok(Self::of_kind(reopen(k)?, Kind::Read)),
         }
     }
 
@@ -100,6 +107,7 @@ impl<K: Kernel> LibcPipeReader<K> {
         let answer = match Kind::from_u8(self.kind.load(Ordering::Acquire)) {
             Kind::Read | Kind::File => k.read(self.fd().as_fd(), buf),
             Kind::Socket => k.recvfrom(self.fd.as_fd(), buf).map(|(n, _)| n),
+            Kind::Pipe => k.preadv2(self.fd.as_fd(), &mut [IoSliceMut::new(buf)], None, RwFlags::NOWAIT),
             Kind::Nowait => match k.preadv2(self.fd.as_fd(), &mut [IoSliceMut::new(buf)], None, RwFlags::NOWAIT) {
                 Err(e) if e.kind() == io::ErrorKind::Unsupported => {
                     if self.reopened.get().is_none() {
@@ -123,6 +131,17 @@ impl<K: Kernel> LibcPipeReader<K> {
     fn fd(&self) -> &LibcFd<K> {
         self.reopened.get().unwrap_or(&self.fd)
     }
+
+    /// The descriptor `Host`'s parts read: a reopened description, read with no per-call
+    /// no-wait flag, stays non-blocking.
+    pub(crate) fn host_descriptor(&self) -> HostDescriptor<'_> {
+        // `Acquire`: as `read`'s, so a reader that sees `Read` names the reopened description.
+        let stays = match Kind::from_u8(self.kind.load(Ordering::Acquire)) {
+            Kind::Read => StaysNonblocking::Yes,
+            Kind::Nowait | Kind::Socket | Kind::File | Kind::Pipe => StaysNonblocking::No,
+        };
+        HostDescriptor::keeping(self.fd().as_fd(), stays)
+    }
 }
 
 /// `PIPEFS_MAGIC`: the file system of anonymous pipes.
@@ -136,14 +155,14 @@ fn reopen<K: Kernel>(k: &K) -> io::Result<LibcFd<K>> {
 }
 
 impl<K: Kernel> LibcPipeWriter<K> {
-    /// A pipe end the part made non-blocking.
+    /// A pipe end the part made.
     pub(crate) const fn new(fd: LibcFd<K>) -> Self {
         Self { fd }
     }
 
     /// Writes what fits of `buf` without waiting: `None` when the pipe is full.
     pub(crate) fn write(&self, buf: &[u8]) -> io::Result<Option<usize>> {
-        match self.fd.kernel().write(self.fd.as_fd(), buf) {
+        match self.fd.kernel().pwritev2(self.fd.as_fd(), &[IoSlice::new(buf)], None, RwFlags::NOWAIT) {
             Ok(n) => Ok(Some(n)),
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => Ok(None),
             Err(e) => Err(e),

@@ -60,6 +60,9 @@ pub(super) fn status_bit(flag: StatusFlag) -> io::Result<i32> {
     }
 }
 
+/// Why `fcntl_setfl` refuses to clear `O_NONBLOCK` on a descriptor the world keeps non-blocking.
+pub(super) const KEPT_NONBLOCKING: &str = "the world keeps this descriptor non-blocking: a call on it has no per-call way not to wait";
+
 /// `name` in the 16 bytes `PR_SET_NAME` takes, or `InvalidInput` past 15 bytes, which the kernel
 /// would cut short silently.
 pub(super) fn thread_name(name: &CStr) -> io::Result<[u8; 16]> {
@@ -217,7 +220,11 @@ macro_rules! process_impl {
         #[track_caller]
         fn fcntl_setfl(&self, fd: &(impl AsDescriptor<Self> + ?Sized), flag: StatusFlag, on: bool) -> io::Result<()> {
             typed!(self, FcntlSetfl, ("{} {flag:?} {on}", fd.as_descriptor()), 'call: {
-                let fd = ok!('call, fd.as_descriptor().fd());
+                let d = fd.as_descriptor();
+                if flag == StatusFlag::NonBlock && !on && d.stays_nonblocking() == StaysNonblocking::Yes {
+                    break 'call Err(io::Error::new(io::ErrorKind::InvalidInput, process::KEPT_NONBLOCKING));
+                }
+                let fd = ok!('call, d.fd());
                 let old = ok!('call, self.kernel.fcntl(fd, Fcntl::GetFl));
                 let bit = ok!('call, process::status_bit(flag));
                 let new = if on { old | bit } else { old & !bit };
@@ -227,7 +234,7 @@ macro_rules! process_impl {
         #[inline]
         #[track_caller]
         fn eventfd(&self, initial: u32, flags: EventfdFlags) -> io::Result<LibcFd<K>> {
-            typed!(self, Eventfd, ("{initial} {flags:?}"), self.kernel.eventfd2(initial, flags).map(|fd| self.fd(fd)))
+            typed!(self, Eventfd, ("{initial} {flags:?}"), self.kernel.eventfd2(initial, flags).map(|fd| self.fd_keeping(fd, StaysNonblocking::Yes)))
         }
         #[inline]
         #[track_caller]

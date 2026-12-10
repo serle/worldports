@@ -160,7 +160,7 @@ const WAITS: [RawCall; 7] = [
 /// reads of the world's own stdin of the kinds this run's stdin is not. Of the signals part: the
 /// eventfd a slot gets on its first claim in the process, which an earlier run has made already.
 /// Of the ring: the Identify page of a namespace, which only an NVMe device answers.
-const UNSEEN: [(&str, RawCall); 26] = [
+const UNSEEN: [(&str, RawCall); 25] = [
     ("os.nvme_namespace", RawCall::NvmeIdentify),
     ("processes.fork_worker_by", RawCall::Getrlimit),
     ("signals.subscribe", RawCall::Eventfd2),
@@ -177,11 +177,10 @@ const UNSEEN: [(&str, RawCall); 26] = [
     ("processes.wait_by", RawCall::PidfdGetInfo),
     ("processes.read", RawCall::Close),
     ("processes.read", RawCall::Openat),
-    ("processes.read", RawCall::Preadv2),
     ("processes.read", RawCall::Recvfrom),
     ("processes.read_by", RawCall::Close),
     ("processes.read_by", RawCall::Openat),
-    ("processes.read_by", RawCall::Preadv2),
+    ("processes.read_by", RawCall::Read),
     ("processes.read_by", RawCall::Recvfrom),
     ("processes.stdin", RawCall::Close),
     ("processes.stdin", RawCall::DupCloexec),

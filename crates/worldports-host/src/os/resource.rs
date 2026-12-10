@@ -13,7 +13,7 @@ use std::{
     vec::Vec,
 };
 
-use crate::{IntoOwnedFd, IntoOwnedFdError, Kernel, Leaked, Linux};
+use crate::{Fcntl, HostDescriptor, IntoOwnedFd, IntoOwnedFdError, Kernel, Leaked, Linux, descriptor::StaysNonblocking};
 use worldports::{Fd, Leak, Mapping};
 
 /// A run [`LibcOs`](super::LibcOs) mapped: one `munmap` of the run, through its kernel, when
@@ -120,11 +120,16 @@ impl<K: Kernel> fmt::Debug for Closing<K> {
 }
 
 /// A descriptor [`LibcOs`](super::LibcOs) made: closed through its kernel when dropped.
-pub struct LibcFd<K: Kernel = Linux>(Closing<K>);
+pub struct LibcFd<K: Kernel = Linux>(Closing<K>, StaysNonblocking);
+
 impl<K: Kernel> LibcFd<K> {
     /// The descriptor, owned, closed through `kernel`.
     pub(crate) const fn new(fd: OwnedFd, kernel: K) -> Self {
-        Self(Closing::new(fd, kernel))
+        Self(Closing::new(fd, kernel), StaysNonblocking::No)
+    }
+    /// The descriptor, owned, closed through `kernel`, and kept non-blocking as `stays` says.
+    pub(crate) const fn keeping(fd: OwnedFd, kernel: K, stays: StaysNonblocking) -> Self {
+        Self(Closing::new(fd, kernel), stays)
     }
     /// Gives up the descriptor without closing it, with its kernel.
     pub(crate) fn into_parts(self) -> (OwnedFd, K) {
@@ -133,6 +138,10 @@ impl<K: Kernel> LibcFd<K> {
     /// The kernel it is closed through.
     pub(crate) const fn kernel(&self) -> &K {
         &self.0.kernel
+    }
+    /// The descriptor `Host`'s parts read, marked when the world keeps it non-blocking.
+    pub(crate) fn host_descriptor(&self) -> HostDescriptor<'_> {
+        HostDescriptor::keeping(self.as_fd(), self.1)
     }
     /// Tells the kernel the socket is kept ([`Kernel::leak`]), then forgets it, open.
     #[track_caller]
@@ -146,10 +155,20 @@ impl<K: Kernel> fmt::Debug for LibcFd<K> {
         write!(f, "LibcFd({:?})", self.0)
     }
 }
-/// A descriptor made outside the world, closed by [`Linux`] from here on.
+/// A descriptor made outside the world, closed by [`Linux`] from here on, and made non-blocking
+/// (`O_NONBLOCK` on its open file description, which any duplicate of it shares): an eventfd
+/// adopted this way would otherwise make the world's eventfd write wait, as that write passes the
+/// kernel no per-call no-wait flag.
 impl From<OwnedFd> for LibcFd {
     #[inline]
     fn from(fd: OwnedFd) -> Self {
+        // `F_GETFL` and an `F_SETFL` of `O_NONBLOCK` fail only on a closed descriptor, which an
+        // `OwnedFd` never is.
+        if let Ok(flags) = Linux.fcntl(fd.as_fd(), Fcntl::GetFl)
+            && flags & libc::O_NONBLOCK == 0
+        {
+            let _ = Linux.fcntl(fd.as_fd(), Fcntl::SetFl(flags | libc::O_NONBLOCK));
+        }
         Self::new(fd, Linux)
     }
 }

@@ -14,9 +14,10 @@ use std::{
 
 use super::{
     Breach,
-    case::{Case, SOON, blocking, nothing_yet_rescued},
+    case::{Case, SOON, nothing_by_rescued, nothing_yet_rescued},
+    net::{ip_of, loopback, socket_path},
 };
-use crate::{Clock, Event, EventfdFlags, Interest, Net, Os, PollEntry, Readiness, Threads, Token, WaitEnd, Watched, World};
+use crate::{AsDescriptor, Clock, Event, EventfdFlags, Fs, Interest, Net, Os, PollEntry, Readiness, StatusFlag, StatusFlags, Threads, Token, WaitEnd, Watched, World};
 
 /// Checks `futex_wait_by`: `None` at the deadline with the word unchanged, `Changed` at once on a
 /// word that differs, and `Woken` on a wake from another thread.
@@ -142,7 +143,8 @@ pub fn poller_level_and_edge<W: World>(w: &W) -> Result<(), Breach> {
 /// Checks the non-blocking rule of the system calls.
 ///
 /// `poll`, `poller_wait`, an empty `eventfd_read` and an `eventfd_write` on a full count each
-/// answer `Ok(None)` at once, on an eventfd made blocking first.
+/// answer `Ok(None)` at once, on the world's eventfd, which stays non-blocking
+/// ([`setfl_keeps_nonblocking`]).
 ///
 /// # Errors
 ///
@@ -150,7 +152,6 @@ pub fn poller_level_and_edge<W: World>(w: &W) -> Result<(), Breach> {
 pub fn os_nothing_yet_is_none<W: World>(w: &W) -> Result<(), Breach> {
     let (case, os) = (Case::new("nothing_yet_is_none", w.clock()), w.os());
     let fd = case.setup("os.eventfd", os.eventfd(0, EventfdFlags::empty()))?;
-    blocking(w, &case, &fd)?;
     let (late, theirs) = (w.clone(), case.setup("os.dup", os.dup(&fd))?);
     nothing_yet_rescued(w, &case, "os.eventfd_read", || os.eventfd_read(&fd), move || drop(late.os().eventfd_write(&theirs, 1)))?;
     let _ = os.eventfd_read(&fd);
@@ -169,8 +170,8 @@ pub fn os_nothing_yet_is_none<W: World>(w: &W) -> Result<(), Breach> {
 ///
 /// With nothing to do, each answers no sooner than its deadline on the world's clock, and at
 /// once for a deadline already passed: `poll_by`, `poller_wait_by` and `eventfd_read_by` on an
-/// eventfd made blocking first, `eventfd_write_by` on a full count,
-/// `futex_wait_by`, `spin_wait_by`, `spin_wait64_by` and `spin_until_by`.
+/// empty eventfd, `eventfd_write_by` on a full count, `futex_wait_by`, `spin_wait_by`,
+/// `spin_wait64_by` and `spin_until_by`.
 ///
 /// # Errors
 ///
@@ -178,7 +179,6 @@ pub fn os_nothing_yet_is_none<W: World>(w: &W) -> Result<(), Breach> {
 pub fn os_deadline_is_none<W: World>(w: &W) -> Result<(), Breach> {
     let (case, os) = (Case::new("deadline_is_none", w.clock()), w.os());
     let fd = case.setup("os.eventfd", os.eventfd(0, EventfdFlags::empty()))?;
-    blocking(w, &case, &fd)?;
     case.nothing_by("os.poll_by", |by| os.poll_by(&mut [PollEntry::new(&fd, Interest::READABLE)], by))?;
     case.nothing_by("os.eventfd_read_by", |by| os.eventfd_read_by(&fd, by))?;
     let p = case.setup("os.poller_create", os.poller_create())?;
@@ -193,4 +193,71 @@ pub fn os_deadline_is_none<W: World>(w: &W) -> Result<(), Breach> {
     case.nothing_by("os.spin_wait_by", |by| os.spin_wait_by(&word, 0, by))?;
     case.nothing_by("os.spin_wait64_by", |by| os.spin_wait64_by(&wide, 0, by))?;
     case.nothing_by("os.spin_until_by", |by| os.spin_until_by(&[Watched::U64(&wide)], by, || None::<u64>))
+}
+
+/// Checks that a listener and an eventfd the world made stay non-blocking, so the calls on them
+/// with no per-call no-wait flag end within their bounds.
+///
+/// `fcntl_setfl(NonBlock, false)` answers `InvalidInput` on a TCP, a Unix stream and a Unix
+/// sequenced-packet listener, an eventfd and a duplicate of it, and each still reads back
+/// `NONBLOCK`. Then `tcp_accept_by`, `unix_stream_accept_by` and `unix_seqpacket_accept_by` with
+/// nothing queued, and `eventfd_write_by` on a full count, each answer `Ok(None)` at the deadline
+/// and at once for one already passed. A call still waiting past its bound is freed by a world
+/// thread (a connect made, the count read), so the case reports it instead of hanging.
+///
+/// # Errors
+///
+/// The first rule broken, as a [`Breach`].
+pub fn setfl_keeps_nonblocking<W: World>(w: &W) -> Result<(), Breach> {
+    let (case, os, net) = (Case::new("setfl_keeps_nonblocking", w.clock()), w.os(), w.net());
+
+    let l = case.setup("net.tcp_listen", net.tcp_listen(loopback(), 4, &[]))?;
+    kept_nonblocking(w, &case, &l)?;
+    let (peer, at) = (net.clone(), ip_of(net, &case, &l)?);
+    let connect = move || drop(peer.tcp_connect_by(at, &[], peer.now() + SOON));
+    nothing_by_rescued(w, &case, "net.tcp_accept_by", |by| net.tcp_accept_by(&l, by).map(|r| r.map(|(_, from)| from)), connect)?;
+
+    let path = socket_path(w, &case)?;
+    let l = case.setup("net.unix_stream_listen", net.unix_stream_listen(&path, 4, &[]))?;
+    let (peer, theirs) = (net.clone(), path.clone());
+    let connect = move || drop(peer.unix_stream_connect(&theirs, &[]));
+    let accepts =
+        kept_nonblocking(w, &case, &l).and_then(|()| nothing_by_rescued(w, &case, "net.unix_stream_accept_by", |by| net.unix_stream_accept_by(&l, by).map(|r| r.map(|(_, from)| from)), connect));
+    let _ = w.fs().remove_file(&path);
+    accepts?;
+
+    let path = socket_path(w, &case)?;
+    let l = case.setup("net.unix_seqpacket_listen", net.unix_seqpacket_listen(&path, 4, &[]))?;
+    let (peer, theirs) = (net.clone(), path.clone());
+    let connect = move || drop(peer.unix_seqpacket_connect(&theirs, &[]));
+    let accepts = kept_nonblocking(w, &case, &l).and_then(|()| {
+        nothing_by_rescued(
+            w,
+            &case,
+            "net.unix_seqpacket_accept_by",
+            |by| net.unix_seqpacket_accept_by(&l, by).map(|r| r.map(|(_, from)| from)),
+            connect,
+        )
+    });
+    let _ = w.fs().remove_file(&path);
+    accepts?;
+
+    let full = case.setup("os.eventfd", os.eventfd(0, EventfdFlags::empty()))?;
+    kept_nonblocking(w, &case, &full)?;
+    let theirs = case.setup("os.dup", os.dup(&full))?;
+    kept_nonblocking(w, &case, &theirs)?;
+    case.setup("os.eventfd_write", os.eventfd_write(&full, u64::MAX - 1))?;
+    let late = w.clone();
+    nothing_by_rescued(w, &case, "os.eventfd_write_by", |by| os.eventfd_write_by(&full, 1, by), move || drop(late.os().eventfd_read(&theirs)))
+}
+
+/// Checks that `fcntl_setfl` refuses to make `fd`, a listener or eventfd the world made,
+/// blocking, and that it stays non-blocking.
+fn kept_nonblocking<W: World>(w: &W, case: &Case<W::Clock>, fd: &(impl AsDescriptor<W::Os> + ?Sized)) -> Result<(), Breach> {
+    let refused = w.os().fcntl_setfl(fd, StatusFlag::NonBlock, false).map_err(|e| e.kind());
+    case.ensure(matches!(refused, Err(ErrorKind::InvalidInput)), "os.fcntl_setfl", || {
+        format!("answered {refused:?} turning `NonBlock` off on a listener or eventfd the world made, not `InvalidInput`")
+    })?;
+    let flags = case.setup("os.fcntl_getfl", w.os().fcntl_getfl(fd))?;
+    case.ensure(flags.contains(StatusFlags::NONBLOCK), "os.fcntl_setfl", || format!("left {flags:?} after refusing, without `NONBLOCK`"))
 }

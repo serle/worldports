@@ -126,6 +126,7 @@ pub fn worldports::conformance::ring_forked<W: worldports::World>(&W, &impl worl
 pub fn worldports::conformance::ring_index_reuse<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::ring_no_buffers<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::ring_registered_descriptor<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::setfl_keeps_nonblocking<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::setfl_nonblock<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::signal_child<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::signals_coalesce<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>

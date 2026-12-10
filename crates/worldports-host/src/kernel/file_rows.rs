@@ -27,10 +27,11 @@ macro_rules! file_rows {
             admit!(self, Preadv2);
             raw_storage::preadv2(fd, bufs, at, flags.bits())
         }
-        /// `pwritev2(2)`: the bytes written.
+        /// `pwritev2(2)` at `at`, or (`None`, offset -1) the file's position: the bytes written.
+        /// `RwFlags::NOWAIT` on a full pipe answers `EAGAIN`.
         #[inline]
         #[track_caller]
-        fn pwritev2(&self, fd: BorrowedFd<'_>, bufs: &[IoSlice<'_>], at: u64, flags: RwFlags) -> io::Result<usize> {
+        fn pwritev2(&self, fd: BorrowedFd<'_>, bufs: &[IoSlice<'_>], at: Option<u64>, flags: RwFlags) -> io::Result<usize> {
             admit!(self, Pwritev2);
             raw_storage::pwritev2(fd, bufs, at, flags.bits())
         }

@@ -24,8 +24,13 @@ macro_rules! descriptor_calls {
             /// Turns one status flag of `fd` on or off, leaving the others as they are (`fcntl(2)`
             /// `F_GETFL`, then `F_SETFL`): a library's blocking channel made non-blocking, say.
             ///
+            /// A descriptor the world made whose calls pass the kernel no per-call no-wait flag
+            /// stays non-blocking, and so does a duplicate of one: a listener (an accept) and an
+            /// eventfd (its write), which on a blocking descriptor would wait.
+            ///
             /// # Errors
-            /// As `fcntl(2)`.
+            /// `InvalidInput` for turning [`StatusFlag::NonBlock`] off on such a descriptor; else
+            /// as `fcntl(2)`.
             fn fcntl_setfl(&self, fd: &(impl AsDescriptor<Self> + ?Sized), flag: StatusFlag, on: bool) -> io::Result<()>;
             /// Returns `fd`'s descriptor flags, `FD_CLOEXEC` (`fcntl(2)` `F_GETFD`).
             ///
@@ -42,7 +47,8 @@ macro_rules! descriptor_calls {
             // ------------------------------------------------------------------ the eventfd
 
             /// Creates an eventfd counting from `initial` (`eventfd(2)`), always non-blocking and
-            /// close-on-exec, so neither direction ever waits.
+            /// close-on-exec, so neither direction ever waits; [`Os::fcntl_setfl`] refuses to make
+            /// it blocking.
             ///
             /// # Errors
             /// As `eventfd(2)`: `EMFILE` past `RLIMIT_NOFILE`.
@@ -60,6 +66,9 @@ macro_rules! descriptor_calls {
             fn eventfd_read_by(&self, fd: &(impl AsDescriptor<Self> + ?Sized), deadline: Timestamp) -> io::Result<Option<NonZeroU64>>;
             /// Adds `n` to the count; `Ok(None)` when that would carry it past its maximum,
             /// `u64::MAX - 1`, until a reader makes room.
+            ///
+            /// The write passes the kernel no per-call no-wait flag: on an eventfd made outside
+            /// the world and left blocking, it waits while the count is within `n` of its maximum.
             ///
             /// # Errors
             /// `InvalidInput` for `n == u64::MAX`, as the kernel refuses it; else as `write(2)`.

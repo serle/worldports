@@ -12,6 +12,7 @@ use std::{io, os::fd::OwnedFd, vec, vec::Vec};
 use super::{IOV_MAX, LibcFd, LibcMapping, LibcOs, fixed_survivors, inside, runs};
 use crate::{
     Kernel,
+    descriptor::StaysNonblocking,
     linux::os::{MAP_FIXED_NOREPLACE, stack_range},
 };
 use worldports::{AsDescriptor, Clock, CloneVm, HandBackError, MapFlags, Mapping, Pid, Prot, ThreadStack, Unmapped};
@@ -241,6 +242,12 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
     #[inline(always)]
     pub(super) fn fd(&self, fd: OwnedFd) -> LibcFd<K> {
         LibcFd::new(fd, self.kernel.clone())
+    }
+    /// A descriptor this part's kernel made, closed through it, and kept non-blocking as
+    /// `stays` says.
+    #[inline(always)]
+    pub(super) fn fd_keeping(&self, fd: OwnedFd, stays: StaysNonblocking) -> LibcFd<K> {
+        LibcFd::keeping(fd, self.kernel.clone(), stays)
     }
     /// `madvise` of `range` of `map` with the advice's value.
     #[inline]

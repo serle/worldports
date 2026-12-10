@@ -33,7 +33,7 @@ pub use self::resource::{LibcFd, LibcMapping, LibcPidfd};
 use self::ring::ring_impl;
 use self::typed::Outcome;
 use self::waits::wait_impl;
-use crate::{EpollCtl, Fcntl, HostForkGuard, Kernel, Linux, Prctl, SystemClock, TypedCall, linux::os as raw};
+use crate::{EpollCtl, Fcntl, HostForkGuard, Kernel, Linux, Prctl, SystemClock, TypedCall, descriptor::StaysNonblocking, linux::os as raw};
 use worldports::CpuFeatures;
 use worldports::{
     Advice, AsDescriptor, Call, CapSet, Clock, CloneVm, Cns, CpuSet, DiscardAdvice, Event, EventfdFlags, ExitStatus, FixedFile, Group, HandBackError, IdentifyPage, Interest, IoasMapFlags,
@@ -451,16 +451,20 @@ impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
     #[track_caller]
     fn dup(&self, fd: &impl AsDescriptor<Self>) -> io::Result<LibcFd<K>> {
         typed!(self, Dup, ("{}", fd.as_descriptor()), 'call: {
-            let fd = ok!('call, fd.as_descriptor().fd());
-            self.kernel.dup(fd).map(|fd| self.fd(fd))
+            let d = fd.as_descriptor();
+            let fd = ok!('call, d.fd());
+            // A duplicate shares the description, so it stays non-blocking as its original does.
+            self.kernel.dup(fd).map(|fd| self.fd_keeping(fd, d.stays_nonblocking()))
         })
     }
     #[inline]
     #[track_caller]
     fn dup_cloexec(&self, fd: &impl AsDescriptor<Self>) -> io::Result<LibcFd<K>> {
         typed!(self, DupCloexec, ("{}", fd.as_descriptor()), 'call: {
-            let fd = ok!('call, fd.as_descriptor().fd());
-            self.kernel.dup_cloexec(fd).map(|fd| self.fd(fd))
+            let d = fd.as_descriptor();
+            let fd = ok!('call, d.fd());
+            // A duplicate shares the description, so it stays non-blocking as its original does.
+            self.kernel.dup_cloexec(fd).map(|fd| self.fd_keeping(fd, d.stays_nonblocking()))
         })
     }
     #[inline]

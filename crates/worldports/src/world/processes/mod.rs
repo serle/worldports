@@ -102,7 +102,7 @@ pub trait Processes: Descriptors + Clone + Send + Sync + Sized {
     fn pid(&self, child: &Self::Child) -> io::Result<Pid>;
 
     /// Reads what is waiting in `r` into `buf`: `Ok(None)` when nothing is, `Ok(Some(0))` at end
-    /// of file.
+    /// of file. It never waits, whatever the pipe's own status flags say.
     ///
     /// # Errors
     ///
@@ -125,7 +125,8 @@ pub trait Processes: Descriptors + Clone + Send + Sync + Sized {
     /// As `statx(2)` of descriptor 0, and the duplicate or reopen its kind takes.
     fn stdin(&self) -> io::Result<Self::PipeReader>;
 
-    /// Writes what fits of `buf` to `w`: `Ok(None)` when the pipe is full.
+    /// Writes what fits of `buf` to `w`: `Ok(None)` when the pipe is full. It never waits,
+    /// whatever the pipe's own status flags say.
     ///
     /// # Errors
     ///

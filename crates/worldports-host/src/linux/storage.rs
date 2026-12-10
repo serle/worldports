@@ -59,9 +59,10 @@ pub(crate) fn preadv2(fd: BorrowedFd<'_>, bufs: &mut [IoSliceMut<'_>], at: Optio
     bytes(unsafe { libc::preadv2(fd.as_raw_fd(), bufs.as_mut_ptr().cast(), n, at, flags) })
 }
 
-/// `pwritev2(2)` with the `RWF_*` flags: the bytes written.
-pub(crate) fn pwritev2(fd: BorrowedFd<'_>, bufs: &[IoSlice<'_>], at: u64, flags: c_int) -> io::Result<usize> {
-    let (at, n) = (offset(at)?, count(bufs.len())?);
+/// `pwritev2(2)` with the `RWF_*` flags, at `at` or (`None`) the file's position: the bytes
+/// written.
+pub(crate) fn pwritev2(fd: BorrowedFd<'_>, bufs: &[IoSlice<'_>], at: Option<u64>, flags: c_int) -> io::Result<usize> {
+    let (at, n) = (at.map_or(Ok(-1), offset)?, count(bufs.len())?);
     // SAFETY: `IoSlice` is ABI-compatible with `iovec` on Unix; each names a live buffer the
     // kernel only reads.
     bytes(unsafe { libc::pwritev2(fd.as_raw_fd(), bufs.as_ptr().cast(), n, at, flags) })

@@ -48,17 +48,18 @@ use crate::Timestamp;
 pub trait Net: Descriptors + Clone + Send + Sync + Sized + 'static {
     /// A TCP connection.
     type TcpStream: AsSocket<Self> + Leak + Send + Sync + 'static;
-    /// A TCP listener.
+    /// A TCP listener, which stays non-blocking: an accept passes the kernel no per-call no-wait
+    /// flag, so [`Os::fcntl_setfl`](crate::Os::fcntl_setfl) refuses to make it blocking.
     type TcpListener: AsSocket<Self> + Leak + Send + Sync + 'static;
     /// A UDP socket.
     type UdpSocket: AsSocket<Self> + Leak + Send + Sync + 'static;
     /// A Unix stream socket (`SOCK_STREAM`).
     type UnixStream: AsSocket<Self> + Leak + Send + Sync + 'static;
-    /// A Unix stream listener.
+    /// A Unix stream listener, which stays non-blocking as a TCP listener does.
     type UnixStreamListener: AsSocket<Self> + Leak + Send + Sync + 'static;
     /// A Unix sequenced-packet socket (`SOCK_SEQPACKET`), which carries descriptors.
     type UnixSeqpacket: AsSocket<Self> + Leak + Send + Sync + 'static;
-    /// A Unix sequenced-packet listener.
+    /// A Unix sequenced-packet listener, which stays non-blocking as a TCP listener does.
     type UnixSeqpacketListener: AsSocket<Self> + Leak + Send + Sync + 'static;
     /// A descriptor `recv_fds` took: of any kind.
     type ReceivedFd: Fd + AsDescriptor<Self>;

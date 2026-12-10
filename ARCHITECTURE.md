@@ -56,6 +56,9 @@ dev-dependency or by a lane.
 - A ring push writes no entry until every claim the operation carries is checked against the
   books, and a refused push hands the operation, its slot inside, back whole; a slot is the
   kernel's only from its push to its operation's final completion.
+- No plain call of `Host` waits: every call on a descriptor passes the kernel a per-call no-wait
+  flag (`MSG_DONTWAIT`, `RWF_NOWAIT`) or runs on a descriptor the world keeps non-blocking (a
+  listener, an eventfd, a reopened standard input), which `fcntl_setfl` refuses to make blocking.
 - A conformance case reaches the world only through the contract (no implementation, no `unsafe`), so a simulator outside the workspace runs it on its own world; a fork is the caller's `Forker`.
 - The contract never names an implementation: no item, doc or doc link in `crates/worldports`
   names worldports-host or a type of it (the `boundary` lane).
