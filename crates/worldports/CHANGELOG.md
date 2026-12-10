@@ -147,10 +147,11 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   `recv_from`), descriptors passed (`send_fds`, `recv_fds`), a received descriptor checked to be a
   socket (`received_socket`, `socket_of` and `SocketView`), `setsockopt` (`SockOpt`), `sock_info`
   (`SockInfo`, `TcpInfo`), `take_error`, `local_addr`, `peer_addr`, `shutdown`, `poll` and
-  `poll_by`, `stats`; each plain call a look answering `Ok(None)` for "nothing yet", each `_by`
-  form provided. The message, batch, error-queue and name calls (`send_msg`, `recv_msg`,
-  `send_batch`, `recv_batch`, `recv_errqueue`, `resolve_by`) are declared and answer
-  `Unsupported` for now. Their values: `NetAddr`, `IpFamily`, `Ecn`, `SendMeta`, `SendMsg`,
+  `poll_by`, `stats`, messages with their metadata (`send_msg`, `recv_msg`: destination and
+  source, ECN, GSO and GRO, receive stamps, truncation), batches (`send_batch`, `recv_batch`),
+  transmit stamps from the error queue (`recv_errqueue`), and name lookups with a deadline
+  (`resolve_by`); each plain call a look answering `Ok(None)` for "nothing yet", each `_by` form
+  provided. Their values: `NetAddr`, `IpFamily`, `Ecn`, `SendMeta`, `SendMsg`,
   `RecvMeta`, `RecvMsg`, `PhcTime`, `TxStamp`, `TimestampFlags`, `MtuDiscover`, `Shutdown`,
   `SocketKind`, `SocketDomain`, `NetStats`. The aliases `TcpOf` to `ReceivedSocketOf`, the call
   markers `net_calls`, and `NoNet`.
@@ -161,6 +162,11 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   `LibcUnixStreamListener`, `LibcUnixSeqpacket`, `LibcUnixSeqpacketListener`, `LibcReceivedFd`
   and `LibcReceivedSocket`. Every byte call passes `MSG_DONTWAIT`, so a blocking library socket
   never waits; every send passes `MSG_NOSIGNAL`.
+- The `Kernel` rows `sendmsg`, `recvmsg`, `sendmmsg`, `recvmmsg` (32 messages a call),
+  `recv_errqueue`, and the C library's `getaddrinfo_a`, `gai_suspend` and `gai_cancel` over
+  `NameLookup`, a lookup's block that glibc's notification and the caller each own a share of.
+  `NetStats::resolve_leaks` counts the blocks whose notification glibc never ran; in a child
+  forked from a process that has looked a name up, `resolve_by` answers `Forked`.
 
 ### Removed
 

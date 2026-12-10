@@ -67,6 +67,11 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         crate::kernel::timespec(deadline - self.clock.now())
     }
 
+    /// The time left to `deadline` on this part's clock: zero once it has passed.
+    pub(crate) fn left(&self, deadline: Timestamp) -> Duration {
+        deadline - self.clock.now()
+    }
+
     /// Whether `deadline` has passed on this part's clock.
     pub(crate) fn passed(&self, deadline: Timestamp) -> bool {
         self.clock.now() >= deadline

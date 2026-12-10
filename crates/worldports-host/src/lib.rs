@@ -35,6 +35,7 @@ pub use fork::HostForkGuard;
 pub use fs::{StdDir, StdFs};
 pub use host::Host;
 pub use kernel::{DeviceLinux, Fcntl, Kernel, Leaked, Linux, OfdCommand, Prctl, RAW_CALLS, RawCall, RawCalls, RefusedCall, SiteObserver, StartupError, TypedCall, running_kernel};
+pub use linux::net::NameLookup;
 pub use live::Live;
 pub use loader::DlLoader;
 pub use net::{LibcNet, LibcReceivedFd, LibcReceivedSocket, LibcTcpListener, LibcTcpStream, LibcUdpSocket, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcUnixStream, LibcUnixStreamListener};

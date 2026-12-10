@@ -82,7 +82,7 @@ fn set<T>(fd: BorrowedFd<'_>, level: c_int, name: c_int, value: &T) -> io::Resul
 }
 
 /// The socket's family: `AF_INET6` or anything else, read as `SO_DOMAIN`.
-fn is_v6(fd: BorrowedFd<'_>) -> io::Result<bool> {
+pub(super) fn is_v6(fd: BorrowedFd<'_>) -> io::Result<bool> {
     let mut v = [0u8; size_of::<c_int>()];
     getsockopt(fd, libc::SOL_SOCKET, SO_DOMAIN, &mut v)?;
     Ok(c_int::from_ne_bytes(v) == libc::AF_INET6)

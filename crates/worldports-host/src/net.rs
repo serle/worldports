@@ -3,6 +3,8 @@
 
 mod calls;
 mod handles;
+mod messages;
+mod resolve;
 
 use core::{fmt, ptr, time::Duration};
 use std::{
@@ -14,10 +16,10 @@ use std::{
 };
 
 pub use self::handles::{LibcReceivedFd, LibcReceivedSocket, LibcTcpListener, LibcTcpStream, LibcUdpSocket, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcUnixStream, LibcUnixStreamListener};
-use crate::{Kernel, LibcFd, LibcOs, Linux, SystemClock, TypedCall, os::counted};
+use crate::{Kernel, LibcFd, LibcOs, Linux, SystemClock, TypedCall, linux::net as raw_net, os::counted};
 use worldports::{
-    AsDescriptor, AsSocket, Call, Clock, FdsTruncated, HandBackError, Interest, IpFamily, Net, NetAddr, Readiness, Shutdown, SockInfo, SockOpt, SocketDomain, SocketKind, SocketView, Timestamp,
-    net_calls,
+    AsDescriptor, AsSocket, Call, Clock, FdsTruncated, HandBackError, Interest, IpFamily, Net, NetAddr, NetStats, Readiness, RecvMsg, SendMsg, Shutdown, SockInfo, SockOpt, SocketDomain, SocketKind,
+    SocketView, Timestamp, TxStamp, net_calls,
 };
 
 /// [`Host`](struct@crate::Host)'s network: sockets over kernel `K` ([`Linux`] by default), with
@@ -160,6 +162,17 @@ impl<C: Clock, K: Kernel> Net for LibcNet<C, K> {
     type ReceivedSocket = LibcReceivedSocket<K>;
 
     #[track_caller]
+    fn resolve_by(&self, host: &str, port: u16, deadline: Timestamp) -> io::Result<Option<Vec<SocketAddr>>> {
+        self.typed::<net_calls::ResolveBy, _>(&|f| write!(f, "{host}:{port}"), || self.resolved(host, port, deadline))
+    }
+
+    fn stats(&self) -> NetStats {
+        NetStats {
+            resolve_leaks: raw_net::resolve_leaks(),
+        }
+    }
+
+    #[track_caller]
     fn tcp_socket(&self, family: IpFamily, opts: &[SockOpt]) -> io::Result<LibcTcpStream<K>> {
         self.typed::<net_calls::TcpSocket, _>(&|f| write!(f, "{family:?} {opts:?}"), || {
             self.made(ip_domain(family == IpFamily::V6), SocketKind::Stream, opts, |_| Ok(())).map(LibcTcpStream)
@@ -286,6 +299,33 @@ impl<C: Clock, K: Kernel> Net for LibcNet<C, K> {
     fn recv_from(&self, s: &(impl AsSocket<Self> + ?Sized), buf: &mut [u8]) -> io::Result<Option<(usize, NetAddr)>> {
         let room = buf.len();
         self.typed::<net_calls::RecvFrom, _>(&|f| write!(f, "{} {room} bytes", s.as_descriptor()), || self.received(fd_of(s)?, buf))
+    }
+
+    #[track_caller]
+    fn send_msg(&self, s: &(impl AsSocket<Self> + ?Sized), msg: &SendMsg<'_>) -> io::Result<Option<usize>> {
+        self.typed::<net_calls::SendMsg, _>(&|f| write!(f, "{} {} bytes {:?}", s.as_descriptor(), msg.bytes.len(), msg.meta), || self.message_sent(fd_of(s)?, msg))
+    }
+
+    #[track_caller]
+    fn recv_msg(&self, s: &(impl AsSocket<Self> + ?Sized), msg: &mut RecvMsg<'_>) -> io::Result<Option<usize>> {
+        let room = msg.buf.len();
+        self.typed::<net_calls::RecvMsg, _>(&|f| write!(f, "{} {room} bytes", s.as_descriptor()), || self.message_received(fd_of(s)?, msg))
+    }
+
+    #[track_caller]
+    fn send_batch(&self, s: &(impl AsSocket<Self> + ?Sized), msgs: &[SendMsg<'_>]) -> io::Result<Option<usize>> {
+        self.typed::<net_calls::SendBatch, _>(&|f| write!(f, "{} {} messages", s.as_descriptor(), msgs.len()), || self.batch_sent(fd_of(s)?, msgs))
+    }
+
+    #[track_caller]
+    fn recv_batch(&self, s: &(impl AsSocket<Self> + ?Sized), msgs: &mut [RecvMsg<'_>]) -> io::Result<Option<usize>> {
+        let n = msgs.len();
+        self.typed::<net_calls::RecvBatch, _>(&|f| write!(f, "{} {n} messages", s.as_descriptor()), || self.batch_received(fd_of(s)?, msgs))
+    }
+
+    #[track_caller]
+    fn recv_errqueue(&self, s: &(impl AsSocket<Self> + ?Sized)) -> io::Result<Option<TxStamp>> {
+        self.typed::<net_calls::RecvErrqueue, _>(&|f| write!(f, "{}", s.as_descriptor()), || nothing_yet(self.kernel().recv_errqueue(fd_of(s)?)))
     }
 
     #[track_caller]

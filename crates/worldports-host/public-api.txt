@@ -86,7 +86,10 @@ pub worldports_host::RawCall::Fstat
 pub worldports_host::RawCall::Fstatfs
 pub worldports_host::RawCall::Ftruncate
 pub worldports_host::RawCall::FutexWait
+pub worldports_host::RawCall::GaiCancel
+pub worldports_host::RawCall::GaiSuspend
 pub worldports_host::RawCall::GetMempolicy
+pub worldports_host::RawCall::GetaddrinfoA
 pub worldports_host::RawCall::Geteuid
 pub worldports_host::RawCall::Getpeername
 pub worldports_host::RawCall::Getpgid
@@ -139,8 +142,11 @@ pub worldports_host::RawCall::PthreadSelf
 pub worldports_host::RawCall::Pwrite
 pub worldports_host::RawCall::Pwritev2
 pub worldports_host::RawCall::Read
+pub worldports_host::RawCall::RecvErrqueue
 pub worldports_host::RawCall::RecvFds
 pub worldports_host::RawCall::Recvfrom
+pub worldports_host::RawCall::Recvmmsg
+pub worldports_host::RawCall::Recvmsg
 pub worldports_host::RawCall::Renameat2
 pub worldports_host::RawCall::SchedGetaffinity
 pub worldports_host::RawCall::SchedGetcpu
@@ -149,6 +155,8 @@ pub worldports_host::RawCall::SchedSetaffinity
 pub worldports_host::RawCall::SchedSetscheduler
 pub worldports_host::RawCall::SchedYield
 pub worldports_host::RawCall::SendFds
+pub worldports_host::RawCall::Sendmmsg
+pub worldports_host::RawCall::Sendmsg
 pub worldports_host::RawCall::Sendto
 pub worldports_host::RawCall::SetMempolicy
 pub worldports_host::RawCall::Setpgid
@@ -261,7 +269,10 @@ pub fn worldports_host::DeviceLinux::for_worker() -> core::option::Option<Self>
 pub fn worldports_host::DeviceLinux::fstat(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::Metadata>
 pub fn worldports_host::DeviceLinux::fstatfs(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::StatFs>
 pub fn worldports_host::DeviceLinux::ftruncate(&self, std::os::fd::owned::BorrowedFd<'_>, u64) -> core::io::error::Result<()>
+pub fn worldports_host::DeviceLinux::gai_cancel(&self, &worldports_host::NameLookup) -> core::io::error::Result<bool>
+pub fn worldports_host::DeviceLinux::gai_suspend(&self, &worldports_host::NameLookup, core::time::Duration) -> core::io::error::Result<bool>
 pub fn worldports_host::DeviceLinux::get_mempolicy(&self) -> core::io::error::Result<worldports::world::os::types::ThreadMemPolicy>
+pub fn worldports_host::DeviceLinux::getaddrinfo_a(&self, &worldports_host::NameLookup) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::geteuid(&self) -> u32
 pub fn worldports_host::DeviceLinux::getpeername(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::net::values::NetAddr>
 pub fn worldports_host::DeviceLinux::getpgid(&self, worldports::world::os::ids::Pid) -> core::io::error::Result<worldports::world::os::ids::Pgid>
@@ -316,8 +327,11 @@ pub fn worldports_host::DeviceLinux::pthread_self(&self) -> worldports::world::o
 pub fn worldports_host::DeviceLinux::pwrite(&self, std::os::fd::owned::BorrowedFd<'_>, &[u8], u64) -> core::io::error::Result<usize>
 pub fn worldports_host::DeviceLinux::pwritev2(&self, std::os::fd::owned::BorrowedFd<'_>, &[core::io::io_slice::IoSlice<'_>], u64, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
 pub fn worldports_host::DeviceLinux::read(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8]) -> core::io::error::Result<usize>
+pub fn worldports_host::DeviceLinux::recv_errqueue(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::net::values::TxStamp>
 pub fn worldports_host::DeviceLinux::recv_fds(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<std::os::fd::owned::OwnedFd>)>
 pub fn worldports_host::DeviceLinux::recvfrom(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8]) -> core::io::error::Result<(usize, worldports::world::net::values::NetAddr)>
+pub fn worldports_host::DeviceLinux::recvmmsg(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [worldports::world::net::values::RecvMsg<'_>]) -> core::io::error::Result<usize>
+pub fn worldports_host::DeviceLinux::recvmsg(&self, std::os::fd::owned::BorrowedFd<'_>, &mut worldports::world::net::values::RecvMsg<'_>) -> core::io::error::Result<usize>
 pub fn worldports_host::DeviceLinux::renameat2(&self, std::os::fd::owned::BorrowedFd<'_>, &std::path::Path, std::os::fd::owned::BorrowedFd<'_>, &std::path::Path, worldports::world::storage::RenameFlags) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::sched_getaffinity(&self, core::option::Option<worldports::world::os::ids::Pid>) -> core::io::error::Result<worldports::world::os::types::CpuSet>
 pub fn worldports_host::DeviceLinux::sched_getcpu(&self) -> core::io::error::Result<u32>
@@ -326,6 +340,8 @@ pub fn worldports_host::DeviceLinux::sched_setaffinity(&self, core::option::Opti
 pub fn worldports_host::DeviceLinux::sched_setscheduler(&self, core::option::Option<worldports::world::os::ids::Pid>, worldports::world::os::types::SchedPolicy, i32) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::sched_yield(&self)
 pub fn worldports_host::DeviceLinux::send_fds(&self, std::os::fd::owned::BorrowedFd<'_>, &[std::os::fd::owned::BorrowedFd<'_>], &[u8]) -> core::io::error::Result<usize>
+pub fn worldports_host::DeviceLinux::sendmmsg(&self, std::os::fd::owned::BorrowedFd<'_>, &[worldports::world::net::values::SendMsg<'_>]) -> core::io::error::Result<usize>
+pub fn worldports_host::DeviceLinux::sendmsg(&self, std::os::fd::owned::BorrowedFd<'_>, &worldports::world::net::values::SendMsg<'_>) -> core::io::error::Result<usize>
 pub fn worldports_host::DeviceLinux::sendto(&self, std::os::fd::owned::BorrowedFd<'_>, &[u8], core::option::Option<core::net::socket_addr::SocketAddr>) -> core::io::error::Result<usize>
 pub fn worldports_host::DeviceLinux::set_mempolicy(&self, worldports::world::os::types::MemPolicy, worldports::world::os::types::MemPolicyFlags, &worldports::world::os::types::NodeMask) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::setpgid(&self, worldports::world::os::ids::Pid, worldports::world::os::ids::Pgid) -> core::io::error::Result<()>
@@ -622,15 +638,22 @@ pub fn worldports_host::LibcNet<C, K>::poll(&self, &impl worldports::world::desc
 pub fn worldports_host::LibcNet<C, K>::poll_by(&self, &impl worldports::world::descriptor::AsSocket<Self> + ?core::marker::Sized, worldports::world::os::poll::Interest, worldports::clock::timestamp::Timestamp) -> core::io::error::Result<core::option::Option<worldports::world::os::poll::Readiness>>
 pub fn worldports_host::LibcNet<C, K>::received_socket(&self, worldports_host::LibcReceivedFd<K>) -> core::result::Result<worldports_host::LibcReceivedSocket<K>, worldports::world::hand_back::HandBackError<worldports_host::LibcReceivedFd<K>>>
 pub fn worldports_host::LibcNet<C, K>::recv(&self, &impl worldports::world::descriptor::AsSocket<Self> + ?core::marker::Sized, &mut [u8]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports_host::LibcNet<C, K>::recv_batch(&self, &impl worldports::world::descriptor::AsSocket<Self> + ?core::marker::Sized, &mut [worldports::world::net::values::RecvMsg<'_>]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports_host::LibcNet<C, K>::recv_errqueue(&self, &impl worldports::world::descriptor::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<core::option::Option<worldports::world::net::values::TxStamp>>
 pub fn worldports_host::LibcNet<C, K>::recv_fds(&self, &worldports_host::LibcUnixSeqpacket<K>, &mut [u8], usize) -> core::io::error::Result<core::option::Option<(usize, alloc::vec::Vec<worldports_host::LibcReceivedFd<K>>)>>
 pub fn worldports_host::LibcNet<C, K>::recv_from(&self, &impl worldports::world::descriptor::AsSocket<Self> + ?core::marker::Sized, &mut [u8]) -> core::io::error::Result<core::option::Option<(usize, worldports::world::net::values::NetAddr)>>
+pub fn worldports_host::LibcNet<C, K>::recv_msg(&self, &impl worldports::world::descriptor::AsSocket<Self> + ?core::marker::Sized, &mut worldports::world::net::values::RecvMsg<'_>) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports_host::LibcNet<C, K>::resolve_by(&self, &str, u16, worldports::clock::timestamp::Timestamp) -> core::io::error::Result<core::option::Option<alloc::vec::Vec<core::net::socket_addr::SocketAddr>>>
 pub fn worldports_host::LibcNet<C, K>::send(&self, &impl worldports::world::descriptor::AsSocket<Self> + ?core::marker::Sized, &[u8]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports_host::LibcNet<C, K>::send_batch(&self, &impl worldports::world::descriptor::AsSocket<Self> + ?core::marker::Sized, &[worldports::world::net::values::SendMsg<'_>]) -> core::io::error::Result<core::option::Option<usize>>
 pub fn worldports_host::LibcNet<C, K>::send_fds(&self, &worldports_host::LibcUnixSeqpacket<K>, &[&(dyn worldports::world::descriptor::AsDescriptor<Self> + core::marker::Sync)], &[u8]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports_host::LibcNet<C, K>::send_msg(&self, &impl worldports::world::descriptor::AsSocket<Self> + ?core::marker::Sized, &worldports::world::net::values::SendMsg<'_>) -> core::io::error::Result<core::option::Option<usize>>
 pub fn worldports_host::LibcNet<C, K>::send_to(&self, &impl worldports::world::descriptor::AsSocket<Self> + ?core::marker::Sized, &[u8], core::net::socket_addr::SocketAddr) -> core::io::error::Result<core::option::Option<usize>>
 pub fn worldports_host::LibcNet<C, K>::setsockopt(&self, &impl worldports::world::descriptor::AsSocket<Self> + ?core::marker::Sized, worldports::world::net::values::SockOpt) -> core::io::error::Result<()>
 pub fn worldports_host::LibcNet<C, K>::shutdown(&self, &impl worldports::world::descriptor::AsSocket<Self> + ?core::marker::Sized, worldports::world::net::values::Shutdown) -> core::io::error::Result<()>
 pub fn worldports_host::LibcNet<C, K>::sock_info(&self, &impl worldports::world::descriptor::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::world::net::values::SockInfo>
 pub fn worldports_host::LibcNet<C, K>::socket_of<'a>(&self, &'a (dyn worldports::world::descriptor::AsDescriptor<Self> + core::marker::Sync)) -> core::io::error::Result<core::option::Option<worldports::world::net::SocketView<'a, Self>>>
+pub fn worldports_host::LibcNet<C, K>::stats(&self) -> worldports::world::net::values::NetStats
 pub fn worldports_host::LibcNet<C, K>::take_error(&self, &impl worldports::world::descriptor::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<core::option::Option<core::io::error::Error>>
 pub fn worldports_host::LibcNet<C, K>::tcp_accept(&self, &worldports_host::LibcTcpListener<K>) -> core::io::error::Result<core::option::Option<(worldports_host::LibcTcpStream<K>, worldports::world::net::values::NetAddr)>>
 pub fn worldports_host::LibcNet<C, K>::tcp_connect_start(&self, core::net::socket_addr::SocketAddr, &[worldports::world::net::values::SockOpt]) -> core::io::error::Result<worldports_host::LibcTcpStream<K>>
@@ -1139,7 +1162,10 @@ pub fn worldports_host::Linux::for_worker() -> core::option::Option<Self>
 pub fn worldports_host::Linux::fstat(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::Metadata>
 pub fn worldports_host::Linux::fstatfs(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::StatFs>
 pub fn worldports_host::Linux::ftruncate(&self, std::os::fd::owned::BorrowedFd<'_>, u64) -> core::io::error::Result<()>
+pub fn worldports_host::Linux::gai_cancel(&self, &worldports_host::NameLookup) -> core::io::error::Result<bool>
+pub fn worldports_host::Linux::gai_suspend(&self, &worldports_host::NameLookup, core::time::Duration) -> core::io::error::Result<bool>
 pub fn worldports_host::Linux::get_mempolicy(&self) -> core::io::error::Result<worldports::world::os::types::ThreadMemPolicy>
+pub fn worldports_host::Linux::getaddrinfo_a(&self, &worldports_host::NameLookup) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::geteuid(&self) -> u32
 pub fn worldports_host::Linux::getpeername(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::net::values::NetAddr>
 pub fn worldports_host::Linux::getpgid(&self, worldports::world::os::ids::Pid) -> core::io::error::Result<worldports::world::os::ids::Pgid>
@@ -1194,8 +1220,11 @@ pub fn worldports_host::Linux::pthread_self(&self) -> worldports::world::os::typ
 pub fn worldports_host::Linux::pwrite(&self, std::os::fd::owned::BorrowedFd<'_>, &[u8], u64) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::pwritev2(&self, std::os::fd::owned::BorrowedFd<'_>, &[core::io::io_slice::IoSlice<'_>], u64, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::read(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8]) -> core::io::error::Result<usize>
+pub fn worldports_host::Linux::recv_errqueue(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::net::values::TxStamp>
 pub fn worldports_host::Linux::recv_fds(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<std::os::fd::owned::OwnedFd>)>
 pub fn worldports_host::Linux::recvfrom(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8]) -> core::io::error::Result<(usize, worldports::world::net::values::NetAddr)>
+pub fn worldports_host::Linux::recvmmsg(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [worldports::world::net::values::RecvMsg<'_>]) -> core::io::error::Result<usize>
+pub fn worldports_host::Linux::recvmsg(&self, std::os::fd::owned::BorrowedFd<'_>, &mut worldports::world::net::values::RecvMsg<'_>) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::renameat2(&self, std::os::fd::owned::BorrowedFd<'_>, &std::path::Path, std::os::fd::owned::BorrowedFd<'_>, &std::path::Path, worldports::world::storage::RenameFlags) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::sched_getaffinity(&self, core::option::Option<worldports::world::os::ids::Pid>) -> core::io::error::Result<worldports::world::os::types::CpuSet>
 pub fn worldports_host::Linux::sched_getcpu(&self) -> core::io::error::Result<u32>
@@ -1204,6 +1233,8 @@ pub fn worldports_host::Linux::sched_setaffinity(&self, core::option::Option<wor
 pub fn worldports_host::Linux::sched_setscheduler(&self, core::option::Option<worldports::world::os::ids::Pid>, worldports::world::os::types::SchedPolicy, i32) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::sched_yield(&self)
 pub fn worldports_host::Linux::send_fds(&self, std::os::fd::owned::BorrowedFd<'_>, &[std::os::fd::owned::BorrowedFd<'_>], &[u8]) -> core::io::error::Result<usize>
+pub fn worldports_host::Linux::sendmmsg(&self, std::os::fd::owned::BorrowedFd<'_>, &[worldports::world::net::values::SendMsg<'_>]) -> core::io::error::Result<usize>
+pub fn worldports_host::Linux::sendmsg(&self, std::os::fd::owned::BorrowedFd<'_>, &worldports::world::net::values::SendMsg<'_>) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::sendto(&self, std::os::fd::owned::BorrowedFd<'_>, &[u8], core::option::Option<core::net::socket_addr::SocketAddr>) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::set_mempolicy(&self, worldports::world::os::types::MemPolicy, worldports::world::os::types::MemPolicyFlags, &worldports::world::os::types::NodeMask) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::setpgid(&self, worldports::world::os::ids::Pid, worldports::world::os::ids::Pgid) -> core::io::error::Result<()>
@@ -1255,6 +1286,14 @@ pub fn worldports_host::ManualClock::sleep_by(&self, worldports::clock::timestam
 pub fn worldports_host::ManualClock::sleep_by_async(&self, worldports::clock::timestamp::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<>
 impl worldports::world::threads::Scheduled<worldports::world::threads::none::NoThreads> for worldports_host::ManualClock
 impl<C2: worldports::clock::Clock, K2: worldports_host::Kernel> worldports::world::threads::Scheduled<worldports_host::LibcThreads<C2, K2>> for worldports_host::ManualClock
+pub struct worldports_host::NameLookup
+impl worldports_host::NameLookup
+pub fn worldports_host::NameLookup::host(&self) -> &core::ffi::c_str::CStr
+pub fn worldports_host::NameLookup::port(&self) -> u16
+impl core::fmt::Debug for worldports_host::NameLookup
+pub fn worldports_host::NameLookup::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Send for worldports_host::NameLookup
+impl core::marker::Sync for worldports_host::NameLookup
 pub struct worldports_host::Parts<C: worldports::clock::Clock, F: worldports::world::fs::Fs, E: worldports::world::env::Env, O: worldports::world::os::Os, N: worldports::world::net::Net, S: worldports::world::shm::Shm, L: worldports::world::loader::Loader, R: worldports::world::random::Random, Th: worldports::world::threads::Threads, X: worldports_host::SiteObserver>
 pub worldports_host::Parts::cache: worldports_host::Cache
 pub worldports_host::Parts::clock: C
@@ -1671,7 +1710,10 @@ pub fn worldports_host::Kernel::for_worker() -> core::option::Option<Self>
 pub fn worldports_host::Kernel::fstat(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::Metadata>
 pub fn worldports_host::Kernel::fstatfs(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::StatFs>
 pub fn worldports_host::Kernel::ftruncate(&self, std::os::fd::owned::BorrowedFd<'_>, u64) -> core::io::error::Result<()>
+pub fn worldports_host::Kernel::gai_cancel(&self, &worldports_host::NameLookup) -> core::io::error::Result<bool>
+pub fn worldports_host::Kernel::gai_suspend(&self, &worldports_host::NameLookup, core::time::Duration) -> core::io::error::Result<bool>
 pub fn worldports_host::Kernel::get_mempolicy(&self) -> core::io::error::Result<worldports::world::os::types::ThreadMemPolicy>
+pub fn worldports_host::Kernel::getaddrinfo_a(&self, &worldports_host::NameLookup) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::geteuid(&self) -> u32
 pub fn worldports_host::Kernel::getpeername(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::net::values::NetAddr>
 pub fn worldports_host::Kernel::getpgid(&self, worldports::world::os::ids::Pid) -> core::io::error::Result<worldports::world::os::ids::Pgid>
@@ -1726,8 +1768,11 @@ pub fn worldports_host::Kernel::pthread_self(&self) -> worldports::world::os::ty
 pub fn worldports_host::Kernel::pwrite(&self, std::os::fd::owned::BorrowedFd<'_>, &[u8], u64) -> core::io::error::Result<usize>
 pub fn worldports_host::Kernel::pwritev2(&self, std::os::fd::owned::BorrowedFd<'_>, &[core::io::io_slice::IoSlice<'_>], u64, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
 pub fn worldports_host::Kernel::read(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8]) -> core::io::error::Result<usize>
+pub fn worldports_host::Kernel::recv_errqueue(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::net::values::TxStamp>
 pub fn worldports_host::Kernel::recv_fds(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<std::os::fd::owned::OwnedFd>)>
 pub fn worldports_host::Kernel::recvfrom(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8]) -> core::io::error::Result<(usize, worldports::world::net::values::NetAddr)>
+pub fn worldports_host::Kernel::recvmmsg(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [worldports::world::net::values::RecvMsg<'_>]) -> core::io::error::Result<usize>
+pub fn worldports_host::Kernel::recvmsg(&self, std::os::fd::owned::BorrowedFd<'_>, &mut worldports::world::net::values::RecvMsg<'_>) -> core::io::error::Result<usize>
 pub fn worldports_host::Kernel::renameat2(&self, std::os::fd::owned::BorrowedFd<'_>, &std::path::Path, std::os::fd::owned::BorrowedFd<'_>, &std::path::Path, worldports::world::storage::RenameFlags) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::sched_getaffinity(&self, core::option::Option<worldports::world::os::ids::Pid>) -> core::io::error::Result<worldports::world::os::types::CpuSet>
 pub fn worldports_host::Kernel::sched_getcpu(&self) -> core::io::error::Result<u32>
@@ -1736,6 +1781,8 @@ pub fn worldports_host::Kernel::sched_setaffinity(&self, core::option::Option<wo
 pub fn worldports_host::Kernel::sched_setscheduler(&self, core::option::Option<worldports::world::os::ids::Pid>, worldports::world::os::types::SchedPolicy, i32) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::sched_yield(&self)
 pub fn worldports_host::Kernel::send_fds(&self, std::os::fd::owned::BorrowedFd<'_>, &[std::os::fd::owned::BorrowedFd<'_>], &[u8]) -> core::io::error::Result<usize>
+pub fn worldports_host::Kernel::sendmmsg(&self, std::os::fd::owned::BorrowedFd<'_>, &[worldports::world::net::values::SendMsg<'_>]) -> core::io::error::Result<usize>
+pub fn worldports_host::Kernel::sendmsg(&self, std::os::fd::owned::BorrowedFd<'_>, &worldports::world::net::values::SendMsg<'_>) -> core::io::error::Result<usize>
 pub fn worldports_host::Kernel::sendto(&self, std::os::fd::owned::BorrowedFd<'_>, &[u8], core::option::Option<core::net::socket_addr::SocketAddr>) -> core::io::error::Result<usize>
 pub fn worldports_host::Kernel::set_mempolicy(&self, worldports::world::os::types::MemPolicy, worldports::world::os::types::MemPolicyFlags, &worldports::world::os::types::NodeMask) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::setpgid(&self, worldports::world::os::ids::Pid, worldports::world::os::ids::Pgid) -> core::io::error::Result<()>
@@ -1778,7 +1825,10 @@ pub fn worldports_host::DeviceLinux::for_worker() -> core::option::Option<Self>
 pub fn worldports_host::DeviceLinux::fstat(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::Metadata>
 pub fn worldports_host::DeviceLinux::fstatfs(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::StatFs>
 pub fn worldports_host::DeviceLinux::ftruncate(&self, std::os::fd::owned::BorrowedFd<'_>, u64) -> core::io::error::Result<()>
+pub fn worldports_host::DeviceLinux::gai_cancel(&self, &worldports_host::NameLookup) -> core::io::error::Result<bool>
+pub fn worldports_host::DeviceLinux::gai_suspend(&self, &worldports_host::NameLookup, core::time::Duration) -> core::io::error::Result<bool>
 pub fn worldports_host::DeviceLinux::get_mempolicy(&self) -> core::io::error::Result<worldports::world::os::types::ThreadMemPolicy>
+pub fn worldports_host::DeviceLinux::getaddrinfo_a(&self, &worldports_host::NameLookup) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::geteuid(&self) -> u32
 pub fn worldports_host::DeviceLinux::getpeername(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::net::values::NetAddr>
 pub fn worldports_host::DeviceLinux::getpgid(&self, worldports::world::os::ids::Pid) -> core::io::error::Result<worldports::world::os::ids::Pgid>
@@ -1833,8 +1883,11 @@ pub fn worldports_host::DeviceLinux::pthread_self(&self) -> worldports::world::o
 pub fn worldports_host::DeviceLinux::pwrite(&self, std::os::fd::owned::BorrowedFd<'_>, &[u8], u64) -> core::io::error::Result<usize>
 pub fn worldports_host::DeviceLinux::pwritev2(&self, std::os::fd::owned::BorrowedFd<'_>, &[core::io::io_slice::IoSlice<'_>], u64, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
 pub fn worldports_host::DeviceLinux::read(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8]) -> core::io::error::Result<usize>
+pub fn worldports_host::DeviceLinux::recv_errqueue(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::net::values::TxStamp>
 pub fn worldports_host::DeviceLinux::recv_fds(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<std::os::fd::owned::OwnedFd>)>
 pub fn worldports_host::DeviceLinux::recvfrom(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8]) -> core::io::error::Result<(usize, worldports::world::net::values::NetAddr)>
+pub fn worldports_host::DeviceLinux::recvmmsg(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [worldports::world::net::values::RecvMsg<'_>]) -> core::io::error::Result<usize>
+pub fn worldports_host::DeviceLinux::recvmsg(&self, std::os::fd::owned::BorrowedFd<'_>, &mut worldports::world::net::values::RecvMsg<'_>) -> core::io::error::Result<usize>
 pub fn worldports_host::DeviceLinux::renameat2(&self, std::os::fd::owned::BorrowedFd<'_>, &std::path::Path, std::os::fd::owned::BorrowedFd<'_>, &std::path::Path, worldports::world::storage::RenameFlags) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::sched_getaffinity(&self, core::option::Option<worldports::world::os::ids::Pid>) -> core::io::error::Result<worldports::world::os::types::CpuSet>
 pub fn worldports_host::DeviceLinux::sched_getcpu(&self) -> core::io::error::Result<u32>
@@ -1843,6 +1896,8 @@ pub fn worldports_host::DeviceLinux::sched_setaffinity(&self, core::option::Opti
 pub fn worldports_host::DeviceLinux::sched_setscheduler(&self, core::option::Option<worldports::world::os::ids::Pid>, worldports::world::os::types::SchedPolicy, i32) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::sched_yield(&self)
 pub fn worldports_host::DeviceLinux::send_fds(&self, std::os::fd::owned::BorrowedFd<'_>, &[std::os::fd::owned::BorrowedFd<'_>], &[u8]) -> core::io::error::Result<usize>
+pub fn worldports_host::DeviceLinux::sendmmsg(&self, std::os::fd::owned::BorrowedFd<'_>, &[worldports::world::net::values::SendMsg<'_>]) -> core::io::error::Result<usize>
+pub fn worldports_host::DeviceLinux::sendmsg(&self, std::os::fd::owned::BorrowedFd<'_>, &worldports::world::net::values::SendMsg<'_>) -> core::io::error::Result<usize>
 pub fn worldports_host::DeviceLinux::sendto(&self, std::os::fd::owned::BorrowedFd<'_>, &[u8], core::option::Option<core::net::socket_addr::SocketAddr>) -> core::io::error::Result<usize>
 pub fn worldports_host::DeviceLinux::set_mempolicy(&self, worldports::world::os::types::MemPolicy, worldports::world::os::types::MemPolicyFlags, &worldports::world::os::types::NodeMask) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::setpgid(&self, worldports::world::os::ids::Pid, worldports::world::os::ids::Pgid) -> core::io::error::Result<()>
@@ -1885,7 +1940,10 @@ pub fn worldports_host::Linux::for_worker() -> core::option::Option<Self>
 pub fn worldports_host::Linux::fstat(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::Metadata>
 pub fn worldports_host::Linux::fstatfs(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::StatFs>
 pub fn worldports_host::Linux::ftruncate(&self, std::os::fd::owned::BorrowedFd<'_>, u64) -> core::io::error::Result<()>
+pub fn worldports_host::Linux::gai_cancel(&self, &worldports_host::NameLookup) -> core::io::error::Result<bool>
+pub fn worldports_host::Linux::gai_suspend(&self, &worldports_host::NameLookup, core::time::Duration) -> core::io::error::Result<bool>
 pub fn worldports_host::Linux::get_mempolicy(&self) -> core::io::error::Result<worldports::world::os::types::ThreadMemPolicy>
+pub fn worldports_host::Linux::getaddrinfo_a(&self, &worldports_host::NameLookup) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::geteuid(&self) -> u32
 pub fn worldports_host::Linux::getpeername(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::net::values::NetAddr>
 pub fn worldports_host::Linux::getpgid(&self, worldports::world::os::ids::Pid) -> core::io::error::Result<worldports::world::os::ids::Pgid>
@@ -1940,8 +1998,11 @@ pub fn worldports_host::Linux::pthread_self(&self) -> worldports::world::os::typ
 pub fn worldports_host::Linux::pwrite(&self, std::os::fd::owned::BorrowedFd<'_>, &[u8], u64) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::pwritev2(&self, std::os::fd::owned::BorrowedFd<'_>, &[core::io::io_slice::IoSlice<'_>], u64, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::read(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8]) -> core::io::error::Result<usize>
+pub fn worldports_host::Linux::recv_errqueue(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::net::values::TxStamp>
 pub fn worldports_host::Linux::recv_fds(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<std::os::fd::owned::OwnedFd>)>
 pub fn worldports_host::Linux::recvfrom(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8]) -> core::io::error::Result<(usize, worldports::world::net::values::NetAddr)>
+pub fn worldports_host::Linux::recvmmsg(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [worldports::world::net::values::RecvMsg<'_>]) -> core::io::error::Result<usize>
+pub fn worldports_host::Linux::recvmsg(&self, std::os::fd::owned::BorrowedFd<'_>, &mut worldports::world::net::values::RecvMsg<'_>) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::renameat2(&self, std::os::fd::owned::BorrowedFd<'_>, &std::path::Path, std::os::fd::owned::BorrowedFd<'_>, &std::path::Path, worldports::world::storage::RenameFlags) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::sched_getaffinity(&self, core::option::Option<worldports::world::os::ids::Pid>) -> core::io::error::Result<worldports::world::os::types::CpuSet>
 pub fn worldports_host::Linux::sched_getcpu(&self) -> core::io::error::Result<u32>
@@ -1950,6 +2011,8 @@ pub fn worldports_host::Linux::sched_setaffinity(&self, core::option::Option<wor
 pub fn worldports_host::Linux::sched_setscheduler(&self, core::option::Option<worldports::world::os::ids::Pid>, worldports::world::os::types::SchedPolicy, i32) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::sched_yield(&self)
 pub fn worldports_host::Linux::send_fds(&self, std::os::fd::owned::BorrowedFd<'_>, &[std::os::fd::owned::BorrowedFd<'_>], &[u8]) -> core::io::error::Result<usize>
+pub fn worldports_host::Linux::sendmmsg(&self, std::os::fd::owned::BorrowedFd<'_>, &[worldports::world::net::values::SendMsg<'_>]) -> core::io::error::Result<usize>
+pub fn worldports_host::Linux::sendmsg(&self, std::os::fd::owned::BorrowedFd<'_>, &worldports::world::net::values::SendMsg<'_>) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::sendto(&self, std::os::fd::owned::BorrowedFd<'_>, &[u8], core::option::Option<core::net::socket_addr::SocketAddr>) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::set_mempolicy(&self, worldports::world::os::types::MemPolicy, worldports::world::os::types::MemPolicyFlags, &worldports::world::os::types::NodeMask) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::setpgid(&self, worldports::world::os::ids::Pid, worldports::world::os::ids::Pgid) -> core::io::error::Result<()>

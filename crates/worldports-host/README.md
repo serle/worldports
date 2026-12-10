@@ -380,6 +380,12 @@ Most of `Host`'s calls are the `std` call or the system call itself. These diffe
   closed peer is `BrokenPipe`, never a `SIGPIPE`. A Unix connect to a full backlog answers
   `Ok(None)`, and its `_by` form tries again each millisecond until the deadline; a TCP connect
   by a deadline waits for the socket to be writable, then reads `SO_ERROR`.
+- **`send_batch` and `recv_batch`** carry at most 32 messages a call, on the stack; the count
+  they answer says how many went.
+- **`resolve_by`** is glibc's `getaddrinfo_a`, waited for with `gai_suspend` until the deadline,
+  then cancelled. A lookup glibc has already started finishes in its own thread, and glibc's
+  completion notification (one thread per lookup) frees it. In a child forked from a process that
+  has looked a name up, `resolve_by` answers `Forked` rather than risk glibc's resolver lock.
 - **`poll`** converts each entry to the kernel's `pollfd` on the stack, for up to 64 entries; a
   larger set makes one allocation per call.
 - **The loader** answers only the library tokens it handed out (from `open`, `in_process` or

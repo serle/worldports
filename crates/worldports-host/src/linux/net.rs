@@ -2,7 +2,9 @@
 //! close-on-exec, every byte call `MSG_DONTWAIT`, every send `MSG_NOSIGNAL`.
 
 mod fds;
+mod msg;
 mod opts;
+mod resolve;
 
 use core::{ffi::c_int, mem, ptr};
 use std::{
@@ -18,27 +20,44 @@ use std::{
 };
 
 pub(crate) use self::fds::{recv_fds, send_fds};
+pub(crate) use self::msg::{recv_errqueue, recvmmsg, recvmsg, sendmmsg, sendmsg};
 pub(crate) use self::opts::{SO_DOMAIN, setsockopt};
+pub use self::resolve::NameLookup;
+pub(crate) use self::resolve::{leaks as resolve_leaks, let_go, release};
 use super::os::{check, owned};
 use worldports::{NetAddr, Shutdown, SocketDomain, SocketKind};
 
 /// The byte offset of `sun_path` in a `sockaddr_un`: the length of an unnamed Unix address.
 const SUN_PATH: usize = mem::offset_of!(libc::sockaddr_un, sun_path);
 
-/// A `sockaddr_*` the kernel reads and writes: plain integers, valid for any bytes.
+/// A C value the kernel reads and writes: plain integers, valid for any bytes.
 ///
 /// # Safety
-/// The implementor is `repr(C)`, has no padding the kernel reads as meaningful, and every byte
-/// pattern of its size is a valid value.
-unsafe trait SockAddr: Copy {}
+/// The implementor is `repr(C)` (or an integer), and every byte pattern of its size is a valid
+/// value.
+unsafe trait Plain: Copy {}
 
-// SAFETY: `sockaddr_in`, `sockaddr_in6` and `sockaddr_un` are libc's `repr(C)` structs of integers
-// and integer arrays.
-unsafe impl SockAddr for libc::sockaddr_in {}
-// SAFETY: as above.
-unsafe impl SockAddr for libc::sockaddr_in6 {}
-// SAFETY: as above.
-unsafe impl SockAddr for libc::sockaddr_un {}
+/// Marks libc's structs of integers and integer arrays as [`Plain`].
+macro_rules! plain {
+    ($($ty:ty),*) => {$(
+        // SAFETY: an integer, or libc's `repr(C)` struct of integers and integer arrays.
+        unsafe impl Plain for $ty {}
+    )*};
+}
+
+plain!(
+    u8,
+    u16,
+    c_int,
+    libc::sockaddr_in,
+    libc::sockaddr_in6,
+    libc::sockaddr_un,
+    libc::cmsghdr,
+    libc::in_pktinfo,
+    libc::in6_pktinfo,
+    libc::timespec,
+    libc::sock_extended_err
+);
 
 /// A socket address as the kernel reads and writes it: a `sockaddr_storage` and the length used.
 pub(crate) struct RawAddr {
@@ -58,7 +77,7 @@ impl RawAddr {
     }
 
     /// Copies the address `v` (a `sockaddr_*`) into the storage, `len` bytes of it used.
-    fn put<T: SockAddr>(&mut self, v: &T, len: usize) {
+    fn put<T: Plain>(&mut self, v: &T, len: usize) {
         const { assert!(size_of::<T>() <= size_of::<libc::sockaddr_storage>()) };
         // SAFETY: `v` is a live `T`, and the storage has room for one (asserted above); the two
         // do not overlap.
@@ -67,11 +86,21 @@ impl RawAddr {
     }
 
     /// Reads the storage as the address `T` (a `sockaddr_*`) the kernel wrote.
-    fn get<T: SockAddr>(&self) -> T {
+    fn get<T: Plain>(&self) -> T {
         const { assert!(size_of::<T>() <= size_of::<libc::sockaddr_storage>() && align_of::<T>() <= align_of::<libc::sockaddr_storage>()) };
         // SAFETY: the storage is larger than and aligned for `T` (asserted above), and a
-        // `SockAddr` is valid for any bytes.
+        // `Plain` value is valid for any bytes.
         unsafe { (&raw const self.storage).cast::<T>().read() }
+    }
+
+    /// The address in `bytes`, as a resolver answered it: at most a `sockaddr_storage`.
+    fn from_bytes(bytes: &[u8]) -> Self {
+        let mut raw = Self::room();
+        let n = bytes.len().min(size_of::<libc::sockaddr_storage>());
+        // SAFETY: `n` bytes fit the storage and are readable from `bytes`; the two do not overlap.
+        unsafe { ptr::copy_nonoverlapping(bytes.as_ptr(), (&raw mut raw.storage).cast::<u8>(), n) };
+        raw.len = socklen(n);
+        raw
     }
 
     /// The address `addr`, encoded: `ENAMETOOLONG` for a Unix path past `sun_path`.

@@ -75,6 +75,65 @@ macro_rules! net_rows {
             admit!(self, RecvFds);
             raw_net::recv_fds(socket, buf, max_fds)
         }
+        /// `sendmsg(2)` of `msg` with its metadata as control messages: the bytes sent.
+        #[inline]
+        #[track_caller]
+        fn sendmsg(&self, fd: BorrowedFd<'_>, msg: &SendMsg<'_>) -> io::Result<usize> {
+            admit!(self, Sendmsg);
+            raw_net::sendmsg(fd, msg)
+        }
+        /// `recvmsg(2)` into `msg.buf`, filling `msg.meta`: the bytes written.
+        #[inline]
+        #[track_caller]
+        fn recvmsg(&self, fd: BorrowedFd<'_>, msg: &mut RecvMsg<'_>) -> io::Result<usize> {
+            admit!(self, Recvmsg);
+            raw_net::recvmsg(fd, msg)
+        }
+        /// `sendmmsg(2)` of the first 32 of `msgs`: the count of messages sent.
+        #[inline]
+        #[track_caller]
+        fn sendmmsg(&self, fd: BorrowedFd<'_>, msgs: &[SendMsg<'_>]) -> io::Result<usize> {
+            admit!(self, Sendmmsg);
+            raw_net::sendmmsg(fd, msgs)
+        }
+        /// `recvmmsg(2)` into the first 32 of `msgs`, filling each one's `meta`: the count of
+        /// messages received.
+        #[inline]
+        #[track_caller]
+        fn recvmmsg(&self, fd: BorrowedFd<'_>, msgs: &mut [RecvMsg<'_>]) -> io::Result<usize> {
+            admit!(self, Recvmmsg);
+            raw_net::recvmmsg(fd, msgs)
+        }
+        /// `recvmsg(2)` with `MSG_ERRQUEUE`: the next transmit stamp.
+        #[inline]
+        #[track_caller]
+        fn recv_errqueue(&self, fd: BorrowedFd<'_>) -> io::Result<TxStamp> {
+            admit!(self, RecvErrqueue);
+            raw_net::recv_errqueue(fd)
+        }
+        /// `getaddrinfo_a(3)` of `lookup`, `GAI_NOWAIT`: hands it to glibc's resolver, which
+        /// notifies the lookup's second owner when it is done. A C library call, not a system call.
+        #[inline]
+        #[track_caller]
+        fn getaddrinfo_a(&self, lookup: &NameLookup) -> io::Result<()> {
+            admit!(self, GetaddrinfoA);
+            lookup.start()
+        }
+        /// `gai_suspend(3)`: waits up to `timeout` for `lookup`, `true` once it is done. The one
+        /// row that waits.
+        #[inline]
+        #[track_caller]
+        fn gai_suspend(&self, lookup: &NameLookup, timeout: Duration) -> io::Result<bool> {
+            admit!(self, GaiSuspend);
+            lookup.suspend(timeout)
+        }
+        /// `gai_cancel(3)` of `lookup`: `true` when it was cancelled, so no notification will come.
+        #[inline]
+        #[track_caller]
+        fn gai_cancel(&self, lookup: &NameLookup) -> io::Result<bool> {
+            admit!(self, GaiCancel);
+            Ok(lookup.cancel())
+        }
         /// `getsockname(2)` of `fd`.
         #[inline]
         #[track_caller]

@@ -20,6 +20,7 @@ use core::{
     num::NonZeroUsize,
     ops::Range,
     ptr::NonNull,
+    time::Duration,
 };
 use std::{
     io::{self, IoSlice, IoSliceMut},
@@ -32,8 +33,8 @@ use std::{
 use worldports::{
     CapSet, CloneVm, CpuSet, DrvInfo, EncryptionKey, EncryptionPolicy, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileTimes, GetrandomFlags, IoasMapFlags, IommuOption, IovaRanges,
     KernelVersion, KeyStatus, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NetAddr, NodeMask, PageScan, PageScanReport, Pgid, Pid,
-    Prot, Pthread, Reach, RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, Shutdown, Signal, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy,
-    ThreadStack, Tid, Uname, WallClockId, WallTime,
+    Prot, Pthread, Reach, RecvMsg, RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, SendMsg, Shutdown, Signal, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags,
+    ThreadMemPolicy, ThreadStack, Tid, TxStamp, Uname, WallClockId, WallTime,
 };
 
 pub use self::device::DeviceLinux;
@@ -51,7 +52,7 @@ pub use self::raw_calls::{RAW_CALLS, RawCalls};
 pub use self::running::StartupError;
 pub use self::running::running_kernel;
 pub(crate) use self::running::{backstop, check_of, seeded_on};
-use crate::linux::{fs as raw_fs, net as raw_net, os as raw, shm as raw_shm, storage as raw_storage};
+use crate::linux::{fs as raw_fs, net as raw_net, net::NameLookup, os as raw, shm as raw_shm, storage as raw_storage};
 pub use crate::linux::{fs::OfdCommand, os::Fcntl, os::Prctl};
 
 /// The error a refused real call answers: `Unsupported`, naming the call.

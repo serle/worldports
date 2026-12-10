@@ -8,6 +8,7 @@ use core::{
     num::NonZeroUsize,
     ops::Range,
     ptr::NonNull,
+    time::Duration,
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -25,10 +26,10 @@ use std::{
 use worldports::{
     CapSet, CloneVm, CpuSet, DrvInfo, EncryptionKey, EncryptionPolicy, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileTimes, GetrandomFlags, IoasMapFlags, IommuOption, IovaRanges,
     KeyStatus, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NetAddr, NodeMask, PageScan, PageScanReport, Pgid, Pid, Prot, Pthread,
-    Reach, RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, Shutdown, Signal, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Tid,
-    Uname, WallClockId, WallTime,
+    Reach, RecvMsg, RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, SendMsg, Shutdown, Signal, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy,
+    ThreadStack, Tid, TxStamp, Uname, WallClockId, WallTime,
 };
-use worldports_host::{Fcntl, Kernel, Leaked, Linux, Prctl, RawCall, SiteObserver, TypedCall};
+use worldports_host::{Fcntl, Kernel, Leaked, Linux, NameLookup, Prctl, RawCall, SiteObserver, TypedCall};
 
 thread_local! {
     /// The typed calls under way on this thread, innermost last.
@@ -479,6 +480,46 @@ unsafe impl Kernel for Tracing {
         self.saw(RawCall::Recvfrom);
         self.fault(RawCall::Recvfrom)?;
         Linux.recvfrom(fd, buf)
+    }
+    fn sendmsg(&self, fd: BorrowedFd<'_>, msg: &SendMsg<'_>) -> io::Result<usize> {
+        self.saw(RawCall::Sendmsg);
+        self.fault(RawCall::Sendmsg)?;
+        Linux.sendmsg(fd, msg)
+    }
+    fn recvmsg(&self, fd: BorrowedFd<'_>, msg: &mut RecvMsg<'_>) -> io::Result<usize> {
+        self.saw(RawCall::Recvmsg);
+        self.fault(RawCall::Recvmsg)?;
+        Linux.recvmsg(fd, msg)
+    }
+    fn sendmmsg(&self, fd: BorrowedFd<'_>, msgs: &[SendMsg<'_>]) -> io::Result<usize> {
+        self.saw(RawCall::Sendmmsg);
+        self.fault(RawCall::Sendmmsg)?;
+        Linux.sendmmsg(fd, msgs)
+    }
+    fn recvmmsg(&self, fd: BorrowedFd<'_>, msgs: &mut [RecvMsg<'_>]) -> io::Result<usize> {
+        self.saw(RawCall::Recvmmsg);
+        self.fault(RawCall::Recvmmsg)?;
+        Linux.recvmmsg(fd, msgs)
+    }
+    fn recv_errqueue(&self, fd: BorrowedFd<'_>) -> io::Result<TxStamp> {
+        self.saw(RawCall::RecvErrqueue);
+        self.fault(RawCall::RecvErrqueue)?;
+        Linux.recv_errqueue(fd)
+    }
+    fn getaddrinfo_a(&self, lookup: &NameLookup) -> io::Result<()> {
+        self.saw(RawCall::GetaddrinfoA);
+        self.fault(RawCall::GetaddrinfoA)?;
+        Linux.getaddrinfo_a(lookup)
+    }
+    fn gai_suspend(&self, lookup: &NameLookup, timeout: Duration) -> io::Result<bool> {
+        self.saw(RawCall::GaiSuspend);
+        self.fault(RawCall::GaiSuspend)?;
+        Linux.gai_suspend(lookup, timeout)
+    }
+    fn gai_cancel(&self, lookup: &NameLookup) -> io::Result<bool> {
+        self.saw(RawCall::GaiCancel);
+        self.fault(RawCall::GaiCancel)?;
+        Linux.gai_cancel(lookup)
     }
     fn getsockname(&self, fd: BorrowedFd<'_>) -> io::Result<NetAddr> {
         self.saw(RawCall::Getsockname);

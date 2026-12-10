@@ -12,13 +12,12 @@ use std::{
 use worldports::{FdsTruncated, Interest, IpFamily, MemfdFlags, NetAddr, ReceivedFdOf, Shutdown, SockOpt, SocketDomain, SocketKind, Timestamp, World, conformance::fds_truncation, prelude::*};
 use worldports_host::{Host, parts};
 
-use crate::{alike, kernel::counted, shape};
+use crate::{alike, kernel::counted, net_messages, shape};
 
 /// The calls of `Net` that reach no `Kernel` method under their own entry: the waits (each asks
-/// `Kernel::admits_real` first), the process-wide count, the `_by` forms, which make the plain
-/// call's typed call between their waits, and the calls `LibcNet` answers with the contract's
-/// default, `Unsupported`.
-pub(crate) const NOT_KERNEL_CALLS: [&str; 26] = [
+/// `Kernel::admits_real` first), the process-wide count, and the `_by` forms, which make the plain
+/// call's typed call between their waits.
+pub(crate) const NOT_KERNEL_CALLS: [&str; 20] = [
     "net.poll",
     "net.poll_by",
     "net.stats",
@@ -39,12 +38,6 @@ pub(crate) const NOT_KERNEL_CALLS: [&str; 26] = [
     "net.send_fds_by",
     "net.recv_fds_by",
     "net.recv_errqueue_by",
-    "net.resolve_by",
-    "net.recv_errqueue",
-    "net.send_msg",
-    "net.recv_msg",
-    "net.send_batch",
-    "net.recv_batch",
 ];
 
 /// Whether catalogue entry `e` reaches no `Kernel` method under its own entry.
@@ -53,12 +46,12 @@ pub(crate) fn not_a_kernel_call(e: &str) -> bool {
 }
 
 /// A deadline five seconds ahead on the world's clock.
-fn soon<W: World>(w: &W) -> Timestamp {
+pub(crate) fn soon<W: World>(w: &W) -> Timestamp {
     w.clock().now() + Duration::from_secs(5)
 }
 
 /// The IP address of a socket's `NetAddr`.
-fn ip(a: &NetAddr) -> SocketAddr {
+pub(crate) fn ip(a: &NetAddr) -> SocketAddr {
     match a {
         NetAddr::Ip(a) => *a,
         other => panic!("an IP address, not {other:?}"),
@@ -189,10 +182,12 @@ pub(crate) fn sockets<W: World>(w: &W, dir: &Path) -> Vec<String> {
     out.extend(udp(w));
     out.extend(unix_stream(w, &dir.join("stream.sock")));
     out.extend(seqpacket(w, &dir.join("seqpacket.sock")));
+    out.extend(net_messages::messages(w));
+    out.extend(net_messages::names(w));
     out
 }
 
-/// Doors: every socket call of `Net` but the message, batch, error-queue and name calls.
+/// Doors: every call of `Net`.
 #[test]
 #[cfg_attr(miri, ignore = "real sockets")]
 fn sockets_answer_alike() {

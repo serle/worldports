@@ -14,6 +14,7 @@ mod kernel;
 mod loader;
 mod mixed;
 mod net;
+mod net_messages;
 mod net_rewrap;
 mod os_ipc;
 mod os_memory;

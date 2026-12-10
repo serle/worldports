@@ -11,7 +11,7 @@ use self::tracing::{RELEASE, Stopped, Tracing};
 use crate::{alone, kernel::every_call, net::not_a_kernel_call};
 
 /// The call methods that answer an `io::Result`, which [`Tracing`] can refuse.
-const FAILABLE: [RawCall; 88] = [
+const FAILABLE: [RawCall; 96] = [
     RawCall::Pread,
     RawCall::Pwrite,
     RawCall::Preadv2,
@@ -91,6 +91,14 @@ const FAILABLE: [RawCall; 88] = [
     RawCall::Connect,
     RawCall::Sendto,
     RawCall::Recvfrom,
+    RawCall::Sendmsg,
+    RawCall::Recvmsg,
+    RawCall::Sendmmsg,
+    RawCall::Recvmmsg,
+    RawCall::RecvErrqueue,
+    RawCall::GetaddrinfoA,
+    RawCall::GaiSuspend,
+    RawCall::GaiCancel,
     RawCall::Getsockname,
     RawCall::Getpeername,
     RawCall::Shutdown,
