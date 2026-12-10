@@ -24,8 +24,8 @@ use std::{
 
 use super::{Arch, CpuFeatures};
 use super::{
-    AsDescriptor, AsSocket, Descriptors, Env, Fd, ForkGuard, Fs, Leak, Library, LibraryFd, LoadedObject, Loader, Mapping, Net, NoThreads, Os, Pid, Reach, Scheduled, Shm, ShmRegion, Threads, Worker,
-    WorkerExit, loader::Issuer,
+    AsDescriptor, AsSocket, Descriptors, Env, Fd, ForkGuard, Fs, Leak, Library, LibraryFd, LoadedObject, Loader, Mapping, Net, NoProcesses, NoThreads, Os, Pid, Reach, Scheduled, Shm, ShmRegion,
+    Threads, loader::Issuer,
 };
 use super::{Pgid, Pthread, Tid, WaitEnd, Watched};
 use crate::{Timestamp, WallClockId, WallTime};
@@ -37,7 +37,7 @@ pub struct Never(Infallible);
 
 impl Never {
     /// Answers anything: a `Never` does not exist, so this is never called.
-    const fn absurd<T>(&self) -> T {
+    pub(crate) const fn absurd<T>(&self) -> T {
         match self.0 {}
     }
 }
@@ -81,20 +81,6 @@ impl ShmRegion for Never {
 
     fn len(&self) -> usize {
         self.absurd()
-    }
-}
-
-impl Worker for Never {
-    fn pid(&self) -> Pid {
-        self.absurd()
-    }
-
-    fn wait(&self, _deadline: Option<Timestamp>) -> io::Result<Option<WorkerExit>> {
-        self.absurd()
-    }
-
-    fn output(&self) -> impl io::Read + use<'_> {
-        self.absurd::<io::Empty>()
     }
 }
 
@@ -164,8 +150,8 @@ impl Net for NoNet {
     }
 }
 
-/// std's files, sockets and pipes are descriptors of the network stand-in, so a world of real parts
-/// takes `NoNet` with no impl of its own. The raw descriptor types are not: the contract's
+/// std's files, sockets and pipes are descriptors of the network and processes stand-ins, so a
+/// world of real parts takes `NoNet` or `NoProcesses` with no impl of its own. The raw descriptor types are not: the contract's
 /// signatures name none.
 macro_rules! std_descriptors {
     ($part:ty; $($res:ty),*) => {$(
@@ -177,6 +163,7 @@ macro_rules! std_descriptors {
 }
 
 std_descriptors!(NoNet; File, UnixStream, UnixListener, UnixDatagram, TcpStream, TcpListener, UdpSocket, PipeReader, PipeWriter);
+std_descriptors!(NoProcesses; File, UnixStream, UnixListener, UnixDatagram, TcpStream, TcpListener, UdpSocket, PipeReader, PipeWriter);
 
 /// The environment of a world with none: no variables, no arguments, and `/` as the current
 /// directory.
@@ -226,7 +213,6 @@ impl Os for NoOs {
     type Pidfd = Never;
     type Poller = Never;
     type ForkGuard = Self;
-    type Worker = Never;
 
     fn clock_gettime(&self, _clock: WallClockId) -> WallTime {
         WallTime::EPOCH

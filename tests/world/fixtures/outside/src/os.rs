@@ -15,8 +15,7 @@ use std::{
 };
 
 use worldports::{
-    Arch, CpuFeatures, Fd, ForkGuard, HandBackError, Leak, MapFlags, Mapping, MemfdFlags, Os, Pgid, Pid, Prot, Pthread, Tid, Timestamp, Unmapped, WaitEnd, WallClockId, WallTime, Watched, Worker,
-    WorkerExit,
+    Arch, CpuFeatures, Fd, ForkGuard, HandBackError, Leak, MapFlags, Mapping, MemfdFlags, Os, Pgid, Pid, Prot, Pthread, Tid, Timestamp, Unmapped, WaitEnd, WallClockId, WallTime, Watched,
 };
 
 use crate::{Token, descriptor::Open};
@@ -89,40 +88,12 @@ impl ForkGuard for NeverForked {
     }
 }
 
-/// The bench starts no worker: `fork_worker` keeps the contract's default (`Unavailable`), so no
-/// value of this type exists.
-#[derive(Debug)]
-pub enum NoWorker {}
-
-impl NoWorker {
-    pub(crate) const fn token(&self) -> Token {
-        match *self {}
-    }
-}
-
-impl Worker for NoWorker {
-    fn pid(&self) -> Pid {
-        match *self {}
-    }
-
-    fn wait(&self, _deadline: Option<Timestamp>) -> io::Result<Option<WorkerExit>> {
-        match *self {}
-    }
-
-    fn output(&self) -> impl io::Read + use<'_> {
-        match *self {}
-        #[expect(unreachable_code, reason = "names the reader's type for an uninhabited worker")]
-        io::empty()
-    }
-}
-
 impl Os for MemOs {
     type Mapping = HeapMapping;
     type Fd = MemFd;
     type Pidfd = MemFd;
     type Poller = MemFd;
     type ForkGuard = NeverForked;
-    type Worker = NoWorker;
 
     fn mmap_anon(&self, len: usize, _prot: Prot, _flags: MapFlags) -> io::Result<HeapMapping> {
         Ok(HeapMapping {

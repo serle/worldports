@@ -174,7 +174,7 @@ impl<W: World> Drop for Leave<'_, W> {
 /// The call markers and each view's one method, from one list per part. A part's `unsafe fn`s
 /// get an `unsafe` view, which passes its caller's obligation on to the part's method unchanged.
 macro_rules! calls {
-    ($Part:ident = $Assoc:ident . $accessor:ident, $module:ident: $( $( #[$attr:meta] )* $Marker:ident = $entry:literal => fn $m:ident $( [ $( $g:tt )* ] )? ( $( $a:ident : $t:ty ),* ) -> $ret:ty ; )*
+    ($Part:ident = $Assoc:ident . $accessor:ident, $module:ident: $( $( #[$attr:meta] )* $Marker:ident = $entry:literal => fn $m:ident $( [ $( $g:tt )* ] )? $( ::<$tf:ident> )? ( $( $a:ident : $t:ty ),* ) -> $ret:ty ; )*
         $( ; unsafe: $( $UMarker:ident = $uentry:literal => fn $um:ident ( $( $ua:ident : $ut:ty ),* ) -> $uret:ty ; )* )?
     ) => {
         #[doc(hidden)]
@@ -210,7 +210,7 @@ macro_rules! calls {
                 #[track_caller]
                 pub fn $m $( < $( $g )* > )? (self, $( $a: $t ),*) -> $ret {
                     let _leave = self.enter();
-                    self.world.$accessor().$m($( $a ),*)
+                    self.world.$accessor().$m $( ::<$tf> )? ($( $a ),*)
                 }
             }
         )*
@@ -424,7 +424,9 @@ calls! { Os = Os.os, os:
 }
 
 mod net_calls;
+mod processes_calls;
 pub use self::net_calls::net;
+pub use self::processes_calls::processes;
 
 calls! { Loader = Loader.loader, loader:
     InProcess = "loader.in_process" => fn in_process(soname: &CStr) -> Option<Library>;
@@ -446,14 +448,25 @@ calls! { Loader = Loader.loader, loader:
 
 #[cfg(all(test, feature = "macros"))]
 mod tests {
-    use super::{World, env, fs, loader, net, os, random, shm, threads};
+    use super::{World, env, fs, loader, net, os, processes, random, shm, threads};
     use crate::{Port, Table};
 
     /// `sites!` checks a row's call against its own list, since a proc macro cannot read this
     /// crate: the list and the markers must name the same calls.
     #[test]
     fn the_macros_calls_are_the_markers() {
-        let mut markers: Vec<&str> = [fs::ENTRIES, shm::ENTRIES, env::ENTRIES, os::ENTRIES, net::ENTRIES, loader::ENTRIES, random::ENTRIES, threads::ENTRIES].concat();
+        let mut markers: Vec<&str> = [
+            fs::ENTRIES,
+            shm::ENTRIES,
+            env::ENTRIES,
+            os::ENTRIES,
+            net::ENTRIES,
+            processes::ENTRIES,
+            loader::ENTRIES,
+            random::ENTRIES,
+            threads::ENTRIES,
+        ]
+        .concat();
         let mut listed: Vec<&str> = worldports_macros::call_entries!().to_vec();
         markers.sort_unstable();
         listed.sort_unstable();
@@ -464,7 +477,7 @@ mod tests {
     /// below are `World`'s accessors, which `accessors` compiles against.
     #[test]
     fn the_macros_part_names_are_the_worlds() {
-        const PARTS: [&str; 11] = ["clock", "fs", "env", "os", "net", "shm", "loader", "random", "threads", "endpoint", "store"];
+        const PARTS: [&str; 12] = ["clock", "fs", "env", "os", "net", "processes", "shm", "loader", "random", "threads", "endpoint", "store"];
         let mut listed: Vec<&str> = worldports_macros::part_names!().to_vec();
         listed.sort_unstable();
         let mut parts = PARTS.to_vec();
@@ -477,7 +490,7 @@ mod tests {
     /// they were. Adding one means adding it to both by hand.
     #[expect(dead_code, reason = "compiled for its names, never called")]
     fn accessors<W: World, P: Port, T: Table>(w: &W) {
-        let _ = (w.clock(), w.fs(), w.env(), w.os(), w.net(), w.shm(), w.loader(), w.random(), w.threads());
+        let _ = (w.clock(), w.fs(), w.env(), w.os(), w.net(), w.processes(), w.shm(), w.loader(), w.random(), w.threads());
         let _ = (W::endpoint::<P>, W::store::<T>);
     }
 }

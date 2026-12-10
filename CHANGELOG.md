@@ -69,9 +69,35 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
 - The `Kernel` rows `unix_pair`, `unix_bind`, `unix_connect` and `unix_accept` are `socket`,
   `socketpair`, `bind`, `listen`, `accept4`, `connect`, `sendto`, `recvfrom`, `getsockname`,
   `getpeername`, `shutdown`, `setsockopt` and `getsockopt`; `send_fds` and `recv_fds` never wait.
+- Workers moved from `Os` to the `Processes` part: `Os::fork_worker(data, fds)` is
+  `Processes::fork_worker_by::<M>(&WorkerRequest, deadline)`, answering the worker as a child
+  (`Processes::Child`) and its output as a pipe (`ChildPipes`), or `Ok(None)` when the deadline
+  passed before it was asked for. `WorkerMain` is over a `Processes` and names the world its
+  `main` is given (`type World`, built fresh in the worker); a request's descriptors are found at
+  the numbers it gives them (`ChildFd`), and its `drop_within` bounds the child's drop.
 
 ### Added
 
+- The `Processes` part: `World::processes`, and `Processes` with `spawn(&Command, &[ChildFd])`,
+  `wait`/`wait_by` (answering `ExitStatus`), `pid`, the pipes' `read`/`read_by` and
+  `write`/`write_by`, the process's own `stdin` (a non-blocking reader of whatever kind it is),
+  `exit`, and `fork_worker_by`. `Command` is plain data: the program (searched on `PATH`), its
+  arguments, `CommandEnv`, directory, `Stdio` streams (`Inherit`, `Null`, `Pipe`),
+  `ProcessGroup`, a parent-death `Signal` and `drop_within`; `ChildPipes`, `WorkerRequest`. A
+  child dropped while it runs is killed and reaped within its bound. The aliases `ChildOf`,
+  `PipeReaderOf`, `PipeWriterOf` and `InheritedFdOf`; the stand-in `NoProcesses`; the call
+  markers `processes.*` and their `RAW_CALLS` rows.
+- `Signal`, a signal's number shown by its name (`TERM`, `RTMIN+2`), and read back from it with or
+  without `SIG`.
+- worldports-host: `LibcProcesses` (a cast of `LibcOs`, zero-sized over `Linux`) with
+  `LibcChild` (a pidfd, reaped once however many threads wait), `LibcPipeReader`,
+  `LibcPipeWriter` and `SpawnPlan`; the `processes` key of `parts!` and `Parts`' `processes`
+  slot. The spawn is `pidfd_spawn`, or a written-out `clone` with `CLONE_PIDFD` for a command
+  with a parent-death signal. `Kernel` rows `pidfd_spawn`, `pidfd_getpid`, `pipe2`, `waitid`,
+  `pidfd_get_info`, `pidfd_send_signal` and `exit`.
+- The device floor's `PidfsIdentity` and `PidfdExitInfo`: below 6.9, `Fs::statx` of a pidfd is
+  `Unsupported` with `BelowFloor`, for every pidfd would name one inode; below 6.15, a worker's
+  wait is, at once, for the fork server reaps it and only the pidfd's exit information tells.
 - `WallTime`, the calendar time: nanoseconds since the Unix epoch in an `i64` (1677 to 2262),
   RFC 3339 text with nine fraction digits, `FromStr`, serde's `Deserialize` (feature `serde`);
   `ParseWallTimeError`; `WallClockId` (`Realtime`, `Tai`).
@@ -196,6 +222,8 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
 
 ### Removed
 
+- `Worker`, `WorkerExit`, `WorkerOf`, `Os::Worker` and `Os::fork_worker` (`Processes`), and
+  worldports-host's `HostWorker`.
 - `Timestamp::EPOCH`, `Timestamp::parse_rfc3339`, its `FromStr`, RFC 3339 `Display` and serde
   `Deserialize` (all on `WallTime` now); `ParseTimestampError` (`ParseWallTimeError`).
 - `Os::getrandom` (`Random::fill`).

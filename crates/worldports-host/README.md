@@ -272,10 +272,10 @@ assert_eq!(value.len(), 4096); // the page is given back, still mapped
 - **The waits are not kernel methods:** `futex_wait_by`, `poll`, `poll_by` and the spins ask the
   kernel's `admits_real` first, and wait for real only if it admits them; a kernel that models
   time refuses them (`Unsupported`, or a panic naming the call where the wait has no error), and
-  its simulator overrides them in its own `Os`. `futex_wake`, the fork guard and `fork_worker` go
+  its simulator overrides them in its own `Os`. `futex_wake`, the fork guard and `fork_worker_by` go
   to the system directly.
 - **Workers** start only over a kernel a worker can rebuild from nothing (`Kernel::for_worker`,
-  `Linux`); over any other, `fork_worker` answers `Unavailable`.
+  `Linux`); over any other, `fork_worker_by` answers `Unavailable`.
 - **A forgotten override is the real call:** a wrapper that means to fake a call must override it.
   `RAW_CALLS` lists the methods each typed call, and each resource's release, may call, so a
   simulator's tests can check it overrides every one of the calls it models.
@@ -313,29 +313,41 @@ one thread, so a worker starts safely from a program with many. The program's ow
 binary, a test harness) places its constructor once:
 
 ```rust
-use worldports::{WorkerMain, WorkerStart, prelude::*};
-use worldports_host::Host;
+use std::time::Duration;
+
+use worldports::{Processes, WorkerMain, WorkerRequest, WorkerStart, prelude::*};
+use worldports_host::{Host, LibcProcesses};
 
 worldports_host::enable_workers!();
 
 /// Runs in the worker: prints the symbol it was given.
 struct Quote;
 
-impl<O: Os> WorkerMain<O> for Quote {
-    fn main(start: WorkerStart<O>) {
+impl WorkerMain<LibcProcesses> for Quote {
+    type World = Host;
+    fn main(_w: &Host, start: WorkerStart<LibcProcesses>) {
         println!("{} 6050.25", String::from_utf8_lossy(start.data()));
     }
 }
 
-let worker = Host.os().fork_worker::<Quote>(b"SPX", &[]).expect("a worker");
-let mut out = String::new();
-std::io::Read::read_to_string(&mut worker.output(), &mut out)?;
-assert_eq!(out, "SPX 6050.25\n");
+let p = Host.processes();
+let soon = Host.clock().now() + Duration::from_secs(5);
+let (worker, pipes) = p.fork_worker_by::<Quote>(&WorkerRequest::new(b"SPX"), soon).expect("a worker").expect("in time");
+let out = pipes.stdout.expect("a worker's output");
+let (mut text, mut buf) = (Vec::new(), [0u8; 64]);
+while let Some(n) = p.read_by(&out, &mut buf, soon)?.filter(|&n| n > 0) {
+    text.extend_from_slice(&buf[..n]);
+}
+assert_eq!(text, b"SPX 6050.25\n");
+p.wait_by(&worker, soon)?;
 # Ok::<(), std::io::Error>(())
 ```
 
-The worker runs `Quote::main`; no value of `Quote` is made, here or in the worker. Without the
-constructor, `fork_worker` answers `WorkerError::Unavailable`.
+The worker runs `Quote::main` in a `Host` it builds fresh; no value of `Quote` is made, here or in
+the worker. Without the constructor, `fork_worker_by` answers `WorkerError::Unavailable`. A worker
+is a child like any other: `wait_by` reports how it ended, and dropping it kills and reaps it within
+the request's `drop_within`. A worker's descriptors are found at the numbers its request gave
+them.
 
 The worker is forked from the server, which was forked before `main`, so it sees the program's
 statics as they were at start-up: a `OnceLock` the program set after start-up is unset in the
@@ -409,15 +421,23 @@ Most of `Host`'s calls are the `std` call or the system call itself. These diffe
   `dl_iterate_phdr` lock), and the first use of a once-per-process value another thread was
   computing at the fork (the kernel check, the default huge page size): call `Host::checked()`
   before starting threads.
-- **`fork_worker`** asks the fork server for the worker; the worker's parent is the server, and its
-  standard input is `/dev/null`.
+- **`fork_worker_by`** asks the fork server for the worker; the worker's parent is the server, so
+  its status is read from its pidfd's exit information (`PIDFD_GET_INFO`, Linux 6.15), not
+  `waitid`, and its standard input is `/dev/null`. The deadline is checked before the request is
+  sent; the request itself does not wait on it.
+- **`spawn`** is `pidfd_spawn`; a command with a parent-death signal takes a written-out `clone`
+  with `CLONE_PIDFD` that sets the signal before `execve`. The `PATH` search reads the world's
+  environment, and a program not found is `NotFound` before anything runs.
+- **`stdin`** reads the process's own standard input without blocking by its kind: a pipe is read
+  with `RWF_NOWAIT`, a socket and a file as they are, and anything else (a terminal) through a
+  non-blocking description of its own, so descriptor 0's flags stay as they were.
 - **Linking `worldports-host`** adds no constructor before `main` and registers no
   `pthread_atfork` handler: a release binary that uses `Host`'s files and system calls has the
   same `.init_array` as one on `std` alone. The fork guard detects a fork through a page of its
   own, without handlers. `enable_workers!` adds the fork server's constructor, which registers
   childsafe's handlers before `main`; without it they are registered at the first use of a
   `ChildSafe` lock or of the fork generation.
-- **In debug builds,** the first `fs()`, `os()`, `net()`, `shm()` or `loader()` checks the kernel once (one
+- **In debug builds,** the first `fs()`, `os()`, `net()`, `processes()`, `shm()` or `loader()` checks the kernel once (one
   `uname`, cached) and panics on a kernel older than Linux 7.0. Release builds make no check.
 
 ## Platform

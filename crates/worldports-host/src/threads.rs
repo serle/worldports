@@ -6,10 +6,10 @@ mod join;
 mod join_tests;
 mod lock;
 #[cfg(all(test, worldports_loom))]
-mod loom_models;
+pub(crate) mod loom_models;
 #[cfg(test)]
 mod tests;
-mod word;
+pub(crate) mod word;
 
 use core::{
     fmt, hint,
@@ -22,11 +22,11 @@ use std::{format, io, os::fd::BorrowedFd, path::PathBuf, thread};
 use self::join::Pidfd;
 pub use self::join::{LibcJoinHandle, LibcThread};
 pub use self::lock::{LibcBarrier, LibcCondvar, LibcMutex, LibcMutexGuard};
-use self::lock::{Until, Wake};
+pub(crate) use self::lock::{Until, Wake};
 #[cfg(feature = "tokio")]
 use crate::TokioClock;
 use crate::{
-    DlLoader, Kernel, LibcNet, LibcOs, LibcRandom, Linux, ManualClock, PosixShm, StdEnv, StdFs, SystemClock, TypedCall,
+    DlLoader, Kernel, LibcNet, LibcOs, LibcProcesses, LibcRandom, Linux, ManualClock, PosixShm, StdEnv, StdFs, SystemClock, TypedCall,
     kernel::{RawCall, refused},
     linux::os as raw,
 };
@@ -339,6 +339,7 @@ scheduled_by_real_threads! {
     [] DlLoader,
     [C: Clock, K: Kernel,] LibcOs<C, K>,
     [C: Clock, K: Kernel,] LibcNet<C, K>,
+    [C: Clock, K: Kernel,] LibcProcesses<C, K>,
     [K: Kernel,] PosixShm<K>,
     [K: Kernel,] LibcRandom<K>,
     [C: Clock, K: Kernel,] LibcThreads<C, K>,

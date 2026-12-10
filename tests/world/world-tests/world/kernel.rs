@@ -22,15 +22,16 @@ use std::{
         atomic::{AtomicBool, AtomicU32, Ordering},
     },
     thread,
+    time::Duration,
 };
 
 use worldports::{
-    DiscardAdvice, GetrandomFlags, HandBackError, IoasMapFlags, IommuOption, Leak, MapFlags, Mapping, MemfdFlags, MlockAllFlags, Net, Os, PageSize, Point, ProcessAdvice, Prot, Random, Reach, Rlimit,
-    RlimitResource, Shm, ShmRegion, Site, SocketKind, Uname, WallClockId, WorkerError, WorkerMain, WorkerStart, World, os_calls,
+    Clock, DiscardAdvice, GetrandomFlags, HandBackError, IoasMapFlags, IommuOption, Leak, MapFlags, Mapping, MemfdFlags, MlockAllFlags, Net, Os, PageSize, Point, ProcessAdvice, Processes, Prot,
+    Random, Reach, Rlimit, RlimitResource, Shm, ShmRegion, Site, SocketKind, Uname, WallClockId, WorkerError, WorkerMain, WorkerRequest, WorkerStart, World, os_calls,
 };
-use worldports_host::{Cache, Host, IntoOwnedFd, Kernel, Leaked, LibcOs, Linux, ManualClock, PosixShm, RawCall, SiteObserver, SystemClock, TypedCall, parts};
+use worldports_host::{Cache, Host, IntoOwnedFd, Kernel, Leaked, LibcOs, LibcProcesses, Linux, ManualClock, PosixShm, RawCall, SiteObserver, SystemClock, TypedCall, parts};
 
-use crate::{every_part, fs_storage, net, net_facts, os_memory, os_poller, os_process, random, raw_calls::catalogue, threads};
+use crate::{every_part, fs_storage, net, net_facts, os_memory, os_poller, os_process, processes, random, raw_calls::catalogue, threads};
 
 const PAGE: usize = 4096;
 
@@ -120,7 +121,8 @@ pub(crate) fn counted() -> Host<SystemClock, Counting> {
 /// The calls that do not reach a [`Kernel`] method of their own: the draws derived from
 /// `random.fill`, the threads' locks, park and barrier, the waits and spins (each asks `Kernel::admits_real` first), the machine's
 /// facts read once, and the workers.
-pub(crate) const NOT_KERNEL_CALLS: [&str; 22] = [
+pub(crate) const NOT_KERNEL_CALLS: [&str; 23] = [
+    "processes.pid",
     "random.next_u64",
     "random.stream",
     "threads.park_by",
@@ -213,7 +215,7 @@ fn every_typed_call_announces_itself_and_closes() {
     }
     let missing: Vec<_> = catalogue()
         .into_iter()
-        .filter(|e| !net::not_a_kernel_call(e) && !net_facts::NEEDS_A_CLOCK.contains(e) && !calls.contains_key(e))
+        .filter(|e| !net::not_a_kernel_call(e) && !net_facts::NEEDS_A_CLOCK.contains(e) && *e != processes::ENDS_THE_PROCESS && !calls.contains_key(e))
         .collect();
     assert!(missing.is_empty(), "never announced: {missing:?}");
     let strays: Vec<_> = calls.keys().filter(|e| !catalogue().contains(e)).collect();
@@ -225,7 +227,7 @@ fn every_typed_call_announces_itself_and_closes() {
 
 /// Makes every typed call of `Host`'s parts at least once: every conformance case, then
 /// [`the_rest`].
-pub(crate) fn every_call<K: Kernel>(w: &Host<SystemClock, K>) {
+pub(crate) fn every_call<K: Kernel + Default>(w: &Host<SystemClock, K>) {
     os_memory::mappings(w);
     os_memory::files(w);
     os_memory::policy(w);
@@ -247,6 +249,7 @@ pub(crate) fn every_call<K: Kernel>(w: &Host<SystemClock, K>) {
     threads::spawns(w);
     fs_storage::storage(w);
     every_part::every_part(w);
+    processes::calls(w);
     static RUN: AtomicU32 = AtomicU32::new(0);
     let run = RUN.fetch_add(1, Ordering::Relaxed);
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("kernel-{}-{run}", process::id()));
@@ -526,8 +529,9 @@ fn a_kept_or_handed_out_resource_is_told_to_its_kernel() {
 
 /// Exits at once.
 struct Quits;
-impl<O: Os> WorkerMain<O> for Quits {
-    fn main(_: WorkerStart<O>) {
+impl WorkerMain<LibcProcesses<SystemClock, Counting>> for Quits {
+    type World = Host<SystemClock, Counting>;
+    fn main(_: &Self::World, _: WorkerStart<LibcProcesses<SystemClock, Counting>>) {
         process::exit(0);
     }
 }
@@ -537,7 +541,8 @@ impl<O: Os> WorkerMain<O> for Quits {
 #[cfg_attr(miri, ignore = "the fork server")]
 fn a_kernel_with_state_starts_no_worker() {
     let w = counted();
-    assert!(matches!(w.os().fork_worker::<Quits>(&[], &[]), Err(WorkerError::Unavailable(_))));
+    let soon = w.clock().now() + Duration::from_secs(5);
+    assert!(matches!(w.processes().fork_worker_by::<Quits>(&WorkerRequest::new(&[]), soon), Err(WorkerError::Unavailable(_))));
 }
 
 /// Over `Linux` the world is the zero-sized `Host` it was.

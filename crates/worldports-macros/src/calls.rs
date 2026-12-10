@@ -6,11 +6,11 @@ use proc_macro2::TokenStream;
 use quote::quote;
 
 /// The parts a site's call belongs to, in the order the errors list them.
-pub(crate) const PARTS: &[&str] = &["fs", "shm", "env", "os", "net", "loader", "random", "threads"];
+pub(crate) const PARTS: &[&str] = &["fs", "shm", "env", "os", "net", "processes", "loader", "random", "threads"];
 
 /// Every part name, the unlabelled ones included: a library's name is never one of them, so a
 /// site's first segment says whether it names a part's call or a library's site.
-pub(crate) const PART_NAMES: &[&str] = &["fs", "shm", "env", "os", "net", "loader", "random", "threads", "clock", "endpoint", "store"];
+pub(crate) const PART_NAMES: &[&str] = &["fs", "shm", "env", "os", "net", "processes", "loader", "random", "threads", "clock", "endpoint", "store"];
 
 /// The calls of each part a site may label, the `unsafe` ones included.
 pub(crate) const CALLS: &[(&str, &[&str])] = &[
@@ -240,6 +240,10 @@ pub(crate) const CALLS: &[(&str, &[&str])] = &[
             "poll",
             "poll_by",
         ],
+    ),
+    (
+        "processes",
+        &["spawn", "wait", "wait_by", "pid", "read", "read_by", "stdin", "write", "write_by", "exit", "fork_worker_by"],
     ),
     (
         "loader",

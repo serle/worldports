@@ -230,8 +230,9 @@ and only the program's `main` (through the default) names the real one.
 | `clock()` | `Clock` | the time, sleeps and deadlines, and the cycle counter |
 | `fs()` | `Fs` | whole files, file handles, positional and per-call-flagged I/O, directory descriptors, durability and writeback, renames without overwrite, file times, attributes and flags, encryption facts, locks, extended attributes |
 | `env()` | `Env` | environment variables, read only |
-| `os()` | `Os` | mappings and huge pages, memory policy, memfds and seals, descriptors, processes, limits, scheduling, futex waits and polls, devices, fork detection and worker processes |
+| `os()` | `Os` | mappings and huge pages, memory policy, memfds and seals, descriptors, the process's own identity, limits, scheduling, futex waits and polls, devices, and fork detection |
 | `net()` | `Net` | TCP, UDP and Unix sockets, the bytes and descriptors they carry, their options and facts, and readiness |
+| `processes()` | `Processes` | programs started as child processes, worker processes, their pipes and how they ended, the process's own standard input, and `exit` |
 | `shm()` | `Shm` | named shared-memory regions |
 | `loader()` | `Loader` | `dlopen`, symbols, and what an address belongs to |
 | `random()` | `Random` | the kernel's randomness, and reproducible streams drawn from a seed |
@@ -284,34 +285,64 @@ fn best_bid<W: World>(w: &W) -> Result<f64, Forked> {
 assert_eq!(best_bid(&worldports_host::Host), Ok(6050.25));
 ```
 
-### Starting a worker process
+### Running a program and starting a worker
 
-**What it does:** runs a function in a fresh process with bytes and descriptors the caller hands
-it, and returns a handle to wait for it and read its output.
-**Use this when:** work must run in a process of its own (a crash to contain, a fresh address
-space), started safely from a program with many threads.
+**What it does:** runs a program, or a function of this program, in a child process, with the
+streams, environment and descriptors the caller gives it, and reports how it ended.
+**Use this when:** work must run in a process of its own (another program, a crash to contain, a
+fresh address space), started safely from a program with many threads.
 
-A worker's program is a type that implements `WorkerMain`, whose associated function `main` is
-the worker's entry. `w.os().fork_worker::<Quote>(data, &[&fd])` starts it: no value of `Quote` is
-made, here or in the worker, so nothing crosses the fork but `data` and the descriptors. A closure
+A `Command` is plain data: the program (found on `PATH` when it has no `/`), its arguments, its
+environment, directory, streams (`Stdio::Inherit`, `Null` or `Pipe`), process group and a
+parent-death signal. `w.processes().spawn(&cmd, &pass)` starts it and answers the child and the
+parent's ends of its pipes; each `ChildFd` in `pass` is found by the child at its number. A pipe is
+read and written with the waiting rule: `read` answers `Ok(None)` for "nothing yet", `read_by`
+waits until a deadline. `wait_by` answers the child's `ExitStatus`, and a child dropped while it
+runs is killed and reaped within the command's `drop_within`.
+
+```rust
+use std::{io, time::Duration};
+
+use worldports::{ChildOf, Command, ExitStatus, Processes, Stdio, prelude::*};
+
+/// Runs `true`, and answers how it ended.
+fn ends<W: World>(w: &W) -> io::Result<Option<ExitStatus>> {
+    let mut cmd = Command::new("true");
+    cmd.stdout = Stdio::Null;
+    let (child, _pipes): (ChildOf<W>, _) = w.processes().spawn(&cmd, &[])?;
+    w.processes().wait_by(&child, w.clock().now() + Duration::from_secs(5))
+}
+
+assert_eq!(ends(&worldports_host::Host)?, Some(ExitStatus::Exited(0)));
+# Ok::<(), io::Error>(())
+```
+
+A worker runs a function of this program instead. Its program is a type that implements
+`WorkerMain`, whose `main` is the worker's entry, given the world it names and what the request
+carried. `w.processes().fork_worker_by::<Quote>(&req, deadline)` starts it: no value of `Quote` is
+made, here or in the worker, so nothing crosses but the request's bytes and descriptors. A closure
 is not a type a program can name, so it is refused when it is compiled.
 
 ```rust
-use worldports::{WorkerError, WorkerMain, WorkerOf, WorkerStart, prelude::*};
+use std::time::Duration;
+
+use worldports::{Processes, WorkerError, WorkerMain, WorkerRequest, WorkerStart, prelude::*};
+use worldports_host::{Host, LibcProcesses};
 
 /// Prints the symbol it was given.
 struct Quote;
 
-impl<O: Os> WorkerMain<O> for Quote {
-    fn main(start: WorkerStart<O>) {
+impl WorkerMain<LibcProcesses> for Quote {
+    type World = Host;
+    fn main(_w: &Host, start: WorkerStart<LibcProcesses>) {
         println!("{} 6050.25", String::from_utf8_lossy(start.data()));
     }
 }
 
-fn quote_in_a_worker<W: World>(w: &W) -> Result<WorkerOf<W>, WorkerError> {
-    w.os().fork_worker::<Quote>(b"SPX", &[])
-}
-# let _ = quote_in_a_worker::<worldports_host::Host>;
+let soon = Host.clock().now() + Duration::from_secs(5);
+let started = Host.processes().fork_worker_by::<Quote>(&WorkerRequest::new(b"SPX"), soon);
+// This program placed no fork server (`worldports_host::enable_workers!`): nothing ran.
+assert!(matches!(started, Err(WorkerError::Unavailable(_))));
 ```
 
 A world that starts no worker answers `WorkerError::Unavailable`, and `may_have_run()` says

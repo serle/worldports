@@ -11,7 +11,13 @@ use self::tracing::{RELEASE, Stopped, Tracing};
 use crate::{alone, kernel::every_call, net::not_a_kernel_call};
 
 /// The call methods that answer an `io::Result`, which [`Tracing`] can refuse.
-const FAILABLE: [RawCall; 110] = [
+const FAILABLE: [RawCall; 116] = [
+    RawCall::PidfdSpawn,
+    RawCall::PidfdGetpid,
+    RawCall::Pipe2,
+    RawCall::Waitid,
+    RawCall::PidfdGetInfo,
+    RawCall::PidfdSendSignal,
     RawCall::Pread,
     RawCall::Pwrite,
     RawCall::Preadv2,
@@ -131,14 +137,33 @@ const WAITS: [RawCall; 6] = [RawCall::Ppoll, RawCall::EpollWait, RawCall::FutexW
 /// The raw calls of a row that no test makes on this machine: a huge-page mapping's page size
 /// for `mmap_anon_at`, the huge-page memfd of `shm.create`, the task look of a plain
 /// `threads.join` of a thread that could not open its pidfd, and a card's clock, which the
-/// loopback has none of.
-const UNSEEN: [(&str, RawCall); 6] = [
+/// loopback has none of. Of the processes part: the end of the process itself; a worker, which a
+/// tracing kernel cannot start, and the exit information only a worker's wait reads; and the
+/// reads of the world's own stdin of the kinds this run's stdin is not.
+const UNSEEN: [(&str, RawCall); 23] = [
     ("os.mmap_anon_at", RawCall::DefaultHugePage),
     ("shm.create", RawCall::MemfdCreate),
     ("threads.join", RawCall::Openat),
     ("net.phc_open", RawCall::PhcOpen),
     ("net.phc_gettime", RawCall::PhcGettime),
     ("net.phc_offset", RawCall::PhcOffset),
+    ("processes.exit", RawCall::Exit),
+    ("processes.fork_worker_by", RawCall::Close),
+    ("processes.fork_worker_by", RawCall::Fcntl),
+    ("processes.wait", RawCall::PidfdGetInfo),
+    ("processes.wait_by", RawCall::PidfdGetInfo),
+    ("processes.read", RawCall::Close),
+    ("processes.read", RawCall::Openat),
+    ("processes.read", RawCall::Preadv2),
+    ("processes.read", RawCall::Recvfrom),
+    ("processes.read_by", RawCall::Close),
+    ("processes.read_by", RawCall::Openat),
+    ("processes.read_by", RawCall::Preadv2),
+    ("processes.read_by", RawCall::Recvfrom),
+    ("processes.stdin", RawCall::Close),
+    ("processes.stdin", RawCall::DupCloexec),
+    ("processes.stdin", RawCall::Openat),
+    ("processes.stdin", RawCall::Preadv2),
 ];
 
 /// Every raw call `Linux` is asked for under a typed call is in that call's row, every one asked
@@ -241,6 +266,7 @@ fn the_table_covers_the_catalogue_and_names_kernel_methods() {
         include_str!("../../../../crates/worldports-host/src/kernel/net_rows.rs"),
         include_str!("../../../../crates/worldports-host/src/kernel/fact_rows.rs"),
         include_str!("../../../../crates/worldports-host/src/kernel/file_rows.rs"),
+        include_str!("../../../../crates/worldports-host/src/kernel/spawn_rows.rs"),
     ]
     .into_iter()
     .flat_map(str::lines)
@@ -268,12 +294,19 @@ pub(crate) fn catalogue() -> Vec<&'static str> {
     let sources = [
         include_str!("../../../../crates/worldports/src/world/site.rs"),
         include_str!("../../../../crates/worldports/src/world/site/net_calls.rs"),
+        include_str!("../../../../crates/worldports/src/world/site/processes_calls.rs"),
     ];
     sources
         .iter()
         .flat_map(|source| source.split('"'))
         .filter(|s| {
-            (s.starts_with("os.") || s.starts_with("net.") || s.starts_with("shm.") || s.starts_with("random.") || s.starts_with("threads.") || FS_KERNEL_CALLS.contains(s))
+            (s.starts_with("os.")
+                || s.starts_with("net.")
+                || s.starts_with("shm.")
+                || s.starts_with("random.")
+                || s.starts_with("threads.")
+                || s.starts_with("processes.")
+                || FS_KERNEL_CALLS.contains(s))
                 && s[s.find('.').unwrap_or(0) + 1..].bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
         })
         .collect()

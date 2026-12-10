@@ -8,7 +8,7 @@ use core::{
 use std::{
     fs::{self, FileType},
     io::{self, IoSlice, IoSliceMut},
-    os::fd::{AsFd, BorrowedFd, OwnedFd},
+    os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd},
     path::{Path, PathBuf},
     string::String,
     vec::Vec,
@@ -347,7 +347,17 @@ impl<K: Kernel> Fs for StdFs<K> {
     #[track_caller]
     fn statx(&self, fd: &impl AsDescriptor<Self>, mask: StatxMask) -> io::Result<Statx> {
         let fd = fd.as_descriptor().fd()?;
-        self.typed::<fs_calls::Statx, _>(&|f| write!(f, "{mask:?}"), |k| k.statx(fd, mask))
+        self.typed::<fs_calls::Statx, _>(&|f| write!(f, "{mask:?}"), |k| {
+            // Below pidfs, every pidfd's `statx` names one anonymous inode: two processes would
+            // read as the same one, so a pidfd's identity is refused rather than answered.
+            if let Err(below) = kernel::has(k, KernelFeature::PidfsIdentity)
+                && k.admits_real(RawCall::StdFile)
+                && is_pidfd(fd)
+            {
+                return Err(below);
+            }
+            k.statx(fd, mask)
+        })
     }
     #[inline]
     fn set_len(&self, fd: &impl AsDescriptor<Self>, len: u64) -> io::Result<()> {
@@ -407,4 +417,10 @@ fn kind_of(t: FileType) -> FileKind {
     } else {
         FileKind::Other
     }
+}
+
+/// Answers whether `fd` is a pidfd, by the name `/proc` gives it (the same with and without
+/// pidfs).
+fn is_pidfd(fd: BorrowedFd<'_>) -> bool {
+    fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd())).is_ok_and(|link| link.as_os_str() == "anon_inode:[pidfd]")
 }

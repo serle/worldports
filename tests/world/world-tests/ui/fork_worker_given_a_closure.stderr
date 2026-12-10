@@ -1,16 +1,16 @@
 error[E0061]: this method takes 2 arguments but 3 arguments were supplied
- --> ui/fork_worker_given_a_closure.rs:5:23
+ --> ui/fork_worker_given_a_closure.rs:6:30
   |
-5 |     let _ = Host.os().fork_worker(|_: WorkerStart<_>| println!("SPX"), b"", &[]);
-  |                       ^^^^^^^^^^^ ----------------------------------- unexpected argument #1 of type `{closure@$DIR/ui/fork_worker_given_a_closure.rs:5:35: 5:54}`
+6 |     let _ = Host.processes().fork_worker_by(|_: WorkerStart<_>| println!("SPX"), &WorkerRequest::new(b""), soon);
+  |                              ^^^^^^^^^^^^^^ ----------------------------------- unexpected argument #1 of type `{closure@$DIR/ui/fork_worker_given_a_closure.rs:6:45: 6:64}`
   |
 note: method defined here
- --> $WORKSPACE/crates/worldports/src/world/os/mod.rs
+ --> $WORKSPACE/crates/worldports/src/world/processes/mod.rs
   |
-  |     fn fork_worker<M: WorkerMain<Self>>(&self, data: &[u8], fds: &[&dyn AsDescriptor<Self>]) -> Result<Self::Worker, WorkerError> {
-  |        ^^^^^^^^^^^
+  |     fn fork_worker_by<M: WorkerMain<Self>>(&self, req: &WorkerRequest<'_, Self>, deadline: Timestamp) -> Result<Option<(Self::Child...
+  |        ^^^^^^^^^^^^^^
 help: remove the extra argument
   |
-5 -     let _ = Host.os().fork_worker(|_: WorkerStart<_>| println!("SPX"), b"", &[]);
-5 +     let _ = Host.os().fork_worker(b"", &[]);
+6 -     let _ = Host.processes().fork_worker_by(|_: WorkerStart<_>| println!("SPX"), &WorkerRequest::new(b""), soon);
+6 +     let _ = Host.processes().fork_worker_by(&WorkerRequest::new(b""), soon);
   |

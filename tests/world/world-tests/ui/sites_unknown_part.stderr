@@ -1,4 +1,4 @@
-error: `disk` is not a part a site labels; a site labels a call of one of: fs, shm, env, os, net, loader, random, threads
+error: `disk` is not a part a site labels; a site labels a call of one of: fs, shm, env, os, net, processes, loader, random, threads
  --> ui/sites_unknown_part.rs:2:18
   |
 2 |     quotes.save: disk.sync_all,

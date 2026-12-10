@@ -130,6 +130,10 @@ impl<K: Kernel> LibcFd<K> {
     pub(crate) fn into_parts(self) -> (OwnedFd, K) {
         self.0.into_parts()
     }
+    /// The kernel it is closed through.
+    pub(crate) const fn kernel(&self) -> &K {
+        &self.0.kernel
+    }
     /// Tells the kernel the socket is kept ([`Kernel::leak`]), then forgets it, open.
     #[track_caller]
     pub(crate) fn leak_socket(self) {

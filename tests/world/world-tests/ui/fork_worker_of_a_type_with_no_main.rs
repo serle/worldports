@@ -1,9 +1,10 @@
-use worldports::{Os, World};
+use worldports::{Clock, Processes, World, WorkerRequest};
 use worldports_host::Host;
 
 /// A type that is not a worker's program.
 struct Quote;
 
 fn main() {
-    let _ = Host.os().fork_worker::<Quote>(b"SPX", &[]);
+    let soon = Host.clock().now();
+    let _ = Host.processes().fork_worker_by::<Quote>(&WorkerRequest::new(b"SPX"), soon);
 }

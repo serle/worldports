@@ -25,11 +25,11 @@ pub use self::{
     fs::{MemDir, MemFile, MemFs},
     loader::MemLoader,
     net::Offline,
-    os::{HeapMapping, MemFd, MemOs, NeverForked, NoWorker},
+    os::{HeapMapping, MemFd, MemOs, NeverForked},
     random::SeededRandom,
     shm::{HeapRegion, MemShm},
 };
-use worldports::{KernelTooOld, KernelVersion, NoNet, NoThreads, Port, Scheduled, Table, Threads, Timestamp, World};
+use worldports::{KernelTooOld, KernelVersion, NoNet, NoProcesses, NoThreads, Port, Scheduled, Table, Threads, Timestamp, World};
 
 /// A whole world of its own, built from the contract alone.
 ///
@@ -112,6 +112,7 @@ impl World for Bench {
     type Env = MapEnv;
     type Os = MemOs;
     type Net = NoNet;
+    type Processes = NoProcesses;
     type Shm = MemShm;
     type Loader = MemLoader;
     type Random = SeededRandom;
@@ -137,6 +138,10 @@ impl World for Bench {
 
     fn net(&self) -> &NoNet {
         &NoNet
+    }
+
+    fn processes(&self) -> &NoProcesses {
+        &NoProcesses
     }
 
     fn shm(&self) -> &MemShm {

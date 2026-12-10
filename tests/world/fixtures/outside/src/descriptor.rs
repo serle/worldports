@@ -92,17 +92,20 @@ macro_rules! bench_descriptors {
 
 bench_descriptors! {
     parts: [MemFs, crate::MemOs, crate::MemShm],
-    resources: [crate::MemFile, crate::MemDir, crate::HeapMapping, crate::MemFd, crate::HeapRegion, crate::NoWorker]
+    resources: [crate::MemFile, crate::MemDir, crate::HeapMapping, crate::MemFd, crate::HeapRegion]
 }
 
-/// The bench has no network: each of its resources is a descriptor of the stand-in, which refuses
-/// every call.
+/// The bench has no network and starts no process: each of its resources is a descriptor of the
+/// two stand-ins, which refuse every call.
 macro_rules! no_net {
     ($($res:ty),*) => {$(
         impl worldports::AsDescriptor<worldports::NoNet> for $res {
             fn as_descriptor(&self) {}
         }
+        impl worldports::AsDescriptor<worldports::NoProcesses> for $res {
+            fn as_descriptor(&self) {}
+        }
     )*};
 }
 
-no_net!(crate::MemFile, crate::MemDir, crate::HeapMapping, crate::MemFd, crate::HeapRegion, crate::NoWorker);
+no_net!(crate::MemFile, crate::MemDir, crate::HeapMapping, crate::MemFd, crate::HeapRegion);

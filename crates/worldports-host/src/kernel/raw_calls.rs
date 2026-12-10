@@ -35,7 +35,8 @@ impl RawCalls {
 /// Every typed call of `Host`'s parts that reaches its [`Kernel`](crate::Kernel), and every
 /// release, with the methods each may call, on any path (an error path's `close` included).
 ///
-/// The files part's storage calls reach it; its whole-file and path calls are `std::fs`'s.
+/// The files part's storage calls reach it; its whole-file and path calls are `std::fs`'s, as is
+/// the spawn's search of `PATH`.
 ///
 /// A simulator that models a typed call must override every method of its row, or that method
 /// reaches the real kernel, unless its [`admits_real`](crate::Kernel::admits_real) refuses it:
@@ -43,7 +44,7 @@ impl RawCalls {
 /// calls `munmap` or `close` directly. The pure waits (`os.poll`, `os.poll_by`, `net.poll`,
 /// `net.poll_by`, `futex_wait_by`, the spins, and the threads' locks, park and barrier), the
 /// network's `_by` forms (each makes its plain call's typed call between waits), `net.stats`, the
-/// fork guard and `fork_worker` are not here: they reach no `Kernel` method under their own
+/// fork guard and `processes.pid` are not here: they reach no `Kernel` method under their own
 /// entry, and each wait asks `admits_real` before it waits.
 /// `threads.spawn` makes no kernel call itself: the thread it starts opens its own pidfd
 /// (`gettid`, `pidfd_open_thread`, and `close` when its handle is already gone), outside any
@@ -207,6 +208,27 @@ pub const RAW_CALLS: &[RawCalls] = &[
     RawCalls::new("os.uname", &[RawCall::Uname]),
     RawCalls::new("os.waitpid_wall", &[RawCall::Wait4]),
     RawCalls::new("os.waitpid_wall_by", &[RawCall::Close, RawCall::PidfdOpen, RawCall::Wait4]),
+    RawCalls::new("processes.exit", &[RawCall::Exit]),
+    RawCalls::new("processes.fork_worker_by", &[RawCall::Close, RawCall::Fcntl]),
+    RawCalls::new("processes.read", &[RawCall::Close, RawCall::Openat, RawCall::Preadv2, RawCall::Read, RawCall::Recvfrom]),
+    RawCalls::new("processes.read_by", &[RawCall::Close, RawCall::Openat, RawCall::Preadv2, RawCall::Read, RawCall::Recvfrom]),
+    RawCalls::new(
+        "processes.spawn",
+        &[
+            RawCall::Close,
+            RawCall::Fcntl,
+            RawCall::Openat,
+            RawCall::PidfdGetpid,
+            RawCall::PidfdSendSignal,
+            RawCall::PidfdSpawn,
+            RawCall::Pipe2,
+        ],
+    ),
+    RawCalls::new("processes.stdin", &[RawCall::Close, RawCall::DupCloexec, RawCall::Openat, RawCall::Preadv2, RawCall::Statx]),
+    RawCalls::new("processes.wait", &[RawCall::PidfdGetInfo, RawCall::Waitid]),
+    RawCalls::new("processes.wait_by", &[RawCall::PidfdGetInfo, RawCall::Waitid]),
+    RawCalls::new("processes.write", &[RawCall::Write]),
+    RawCalls::new("processes.write_by", &[RawCall::Write]),
     RawCalls::new("random.fill", &[RawCall::Getrandom]),
     RawCalls::new("shm.create", &[RawCall::Close, RawCall::Ftruncate, RawCall::MemfdCreate, RawCall::Mmap, RawCall::ShmOpen]),
     RawCalls::new("shm.open", &[RawCall::Close, RawCall::Fstat, RawCall::Mmap, RawCall::ShmOpen]),
@@ -219,5 +241,6 @@ pub const RAW_CALLS: &[RawCalls] = &[
     RawCalls::new("LibcFd::drop", &[RawCall::Close]),
     RawCalls::new("PosixRegion::drop", &[RawCall::Close, RawCall::Munmap]),
     RawCalls::new("LibcJoinHandle::drop", &[RawCall::Close]),
+    RawCalls::new("LibcChild::drop", &[RawCall::Close, RawCall::PidfdGetInfo, RawCall::PidfdSendSignal, RawCall::Waitid]),
     RawCalls::new("LibcThreads::spawn thread", &[RawCall::Close, RawCall::Gettid, RawCall::PidfdOpenThread]),
 ];

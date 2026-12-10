@@ -18,6 +18,7 @@ mod loader;
 mod net;
 mod open_options;
 mod os;
+mod processes;
 mod random;
 mod reach;
 mod shm;
@@ -26,7 +27,6 @@ mod stand_in;
 mod storage;
 mod tables;
 mod threads;
-mod worker;
 
 use core::any::Any;
 use std::{mem, net::SocketAddr, sync::OnceLock};
@@ -51,19 +51,20 @@ pub use self::{
     os::{
         AccessMode, Advice, Cap, CapSet, CloneVm, CpuSet, DiscardAdvice, Event, EventfdFlags, ExitStatus, Fd, FdsTruncated, GetrandomFlags, Interest, IoasMapFlags, IommuOption, IovaRanges, MapFlags,
         Mapping, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Os, PageCategories, PageRegion, PageScan, PageScanReport, Pgid, Pid, PollEntry,
-        ProcessAdvice, Prot, Pthread, Readiness, Rlimit, RlimitResource, SchedPolicy, Seals, Signal, StatusFlag, StatusFlags, ThreadMemPolicy, ThreadStack, Tid, Token, Uname, Unmapped, WaitEnd,
-        Watched,
+        ProcessAdvice, Prot, Pthread, Readiness, Rlimit, RlimitResource, SchedPolicy, Seals, Signal, StatusFlag, StatusFlags, ThreadMemPolicy, ThreadStack, Tid, Token, Uname, UnknownSignal, Unmapped,
+        WaitEnd, Watched,
     },
+    processes::{ChildFd, ChildPipes, Command, CommandEnv, NoProcesses, ProcessGroup, Processes, Stdio, WorkerError, WorkerMain, WorkerRequest, WorkerStart},
     random::{NoRandom, Random, RandomStream},
     reach::{Reach, reaches_real_device},
     shm::{PageSize, Shm, ShmRegion},
     site::{
-        At, Call, Point, Site, Sites, env as env_calls, fs as fs_calls, loader as loader_calls, net as net_calls, os as os_calls, random as random_calls, shm as shm_calls, threads as threads_calls,
+        At, Call, Point, Site, Sites, env as env_calls, fs as fs_calls, loader as loader_calls, net as net_calls, os as os_calls, processes as processes_calls, random as random_calls,
+        shm as shm_calls, threads as threads_calls,
     },
     stand_in::{Never, NoEnv, NoFs, NoLoader, NoNet, NoOs, NoShm},
     storage::{EncryptionKey, EncryptionPolicy, FileFlags, FileTime, FileTimes, KeyStatus, RenameFlags, RwFlags, StatxAttributes, SyncRangeFlags},
     threads::{AtomicFlag, AtomicPointer, AtomicWord, NoBarrier, NoCondvar, NoJoinHandle, NoMutex, NoThread, NoThreads, Scheduled, Threads, Word},
-    worker::{Worker, WorkerError, WorkerExit, WorkerMain, WorkerStart},
 };
 use crate::{Clock, KernelTooOld};
 
@@ -135,13 +136,20 @@ pub type BarrierOf<W> = <<W as World>::Threads as Threads>::Barrier;
 pub type JoinHandleOf<W, R> = <<W as World>::Threads as Threads>::JoinHandle<R>;
 /// A world's thread, to unpark.
 pub type ThreadOf<W> = <<W as World>::Threads as Threads>::Thread;
-/// A world's worker type: a process started by `Os::fork_worker`.
-pub type WorkerOf<W> = <<W as World>::Os as Os>::Worker;
+/// A world's child process, from `Processes::spawn` or `Processes::fork_worker_by`.
+pub type ChildOf<W> = <<W as World>::Processes as Processes>::Child;
+/// A world's pipe read end (or its own standard input).
+pub type PipeReaderOf<W> = <<W as World>::Processes as Processes>::PipeReader;
+/// A world's pipe write end.
+pub type PipeWriterOf<W> = <<W as World>::Processes as Processes>::PipeWriter;
+/// A worker's copy of a descriptor its request passed.
+pub type InheritedFdOf<W> = <<W as World>::Processes as Processes>::InheritedFd;
 
 /// Everything outside a program's own memory that it touches, as one value.
 ///
-/// The clock, the files, the environment, the system calls, the network, shared memory, the
-/// dynamic loader, randomness, threads, and the program's own network services and data stores.
+/// The clock, the files, the environment, the system calls, the network, child processes, shared
+/// memory, the dynamic loader, randomness, threads, and the program's own network services and
+/// data stores.
 ///
 /// A program stores one `w: W` at its root, with a production world as the default, and reaches
 /// the outside only through it: `w.clock().now()`, `w.fs().read(path)`, `w.env().var(key)`.
@@ -174,31 +182,38 @@ pub type WorkerOf<W> = <<W as World>::Os as Os>::Worker;
 /// ```
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a world: it does not implement `World`",
-    label = "a world names its clock, files, environment, system calls, network, shared memory, loader, randomness and threads"
+    label = "a world names its clock, files, environment, system calls, network, processes, shared memory, loader, randomness and threads"
 )]
 pub trait World: Clone + Send + Sync + 'static {
     /// The clock: reading time and sleeping.
     type Clock: Clock + Scheduled<Self::Threads>;
     /// The files: everything named by a path, open files and directories, durability, locks.
-    type Fs: Fs<File: AsDescriptor<Self::Os> + AsDescriptor<Self::Net>, Dir: AsDescriptor<Self::Os>> + Scheduled<Self::Threads>;
+    type Fs: Fs<File: AsDescriptor<Self::Os> + AsDescriptor<Self::Net> + AsDescriptor<Self::Processes>, Dir: AsDescriptor<Self::Os>> + Scheduled<Self::Threads>;
     /// The environment variables.
     type Env: Env + Scheduled<Self::Threads>;
     /// The system calls: kernel objects other than file contents.
-    type Os: Os<Fd: AsDescriptor<Self::Fs> + AsDescriptor<Self::Net>, Pidfd: AsDescriptor<Self::Fs> + AsDescriptor<Self::Net>> + Scheduled<Self::Threads>;
+    type Os: Os<Fd: AsDescriptor<Self::Fs> + AsDescriptor<Self::Net> + AsDescriptor<Self::Processes>, Pidfd: AsDescriptor<Self::Fs> + AsDescriptor<Self::Net>> + Scheduled<Self::Threads>;
     /// The network: sockets, the bytes they carry, their options, name lookups.
     type Net: Net<
-            TcpStream: AsDescriptor<Self::Os>,
-            TcpListener: AsDescriptor<Self::Os>,
-            UdpSocket: AsDescriptor<Self::Os>,
-            UnixStream: AsDescriptor<Self::Os>,
-            UnixStreamListener: AsDescriptor<Self::Os>,
-            UnixSeqpacket: AsDescriptor<Self::Os> + AsDescriptor<Self::Fs>,
-            UnixSeqpacketListener: AsDescriptor<Self::Os>,
+            TcpStream: AsDescriptor<Self::Os> + AsDescriptor<Self::Processes>,
+            TcpListener: AsDescriptor<Self::Os> + AsDescriptor<Self::Processes>,
+            UdpSocket: AsDescriptor<Self::Os> + AsDescriptor<Self::Processes>,
+            UnixStream: AsDescriptor<Self::Os> + AsDescriptor<Self::Processes>,
+            UnixStreamListener: AsDescriptor<Self::Os> + AsDescriptor<Self::Processes>,
+            UnixSeqpacket: AsDescriptor<Self::Os> + AsDescriptor<Self::Processes> + AsDescriptor<Self::Fs>,
+            UnixSeqpacketListener: AsDescriptor<Self::Os> + AsDescriptor<Self::Processes>,
             ReceivedFd: AsDescriptor<Self::Os> + AsDescriptor<Self::Fs>,
-            ReceivedSocket: AsDescriptor<Self::Os>,
+            ReceivedSocket: AsDescriptor<Self::Os> + AsDescriptor<Self::Processes>,
+        > + Scheduled<Self::Threads>;
+    /// The child processes: programs and workers, their pipes, and how they ended.
+    type Processes: Processes<
+            Child: AsDescriptor<Self::Os> + AsDescriptor<Self::Net>,
+            PipeReader: AsDescriptor<Self::Os> + AsDescriptor<Self::Net>,
+            PipeWriter: AsDescriptor<Self::Os> + AsDescriptor<Self::Net>,
+            InheritedFd: AsDescriptor<Self::Os> + AsDescriptor<Self::Net> + AsDescriptor<Self::Fs>,
         > + Scheduled<Self::Threads>;
     /// Named shared-memory regions.
-    type Shm: Shm<Region: AsDescriptor<Self::Os> + AsDescriptor<Self::Fs> + AsDescriptor<Self::Net>> + Scheduled<Self::Threads>;
+    type Shm: Shm<Region: AsDescriptor<Self::Os> + AsDescriptor<Self::Fs> + AsDescriptor<Self::Net> + AsDescriptor<Self::Processes>> + Scheduled<Self::Threads>;
     /// The dynamic linker: `dlopen`, `dlsym`, the link map.
     type Loader: Loader + Scheduled<Self::Threads>;
     /// The randomness: `getrandom`, and the reproducible streams drawn from it.
@@ -227,6 +242,9 @@ pub trait World: Clone + Send + Sync + 'static {
 
     /// Returns the network.
     fn net(&self) -> &Self::Net;
+
+    /// Returns the child processes.
+    fn processes(&self) -> &Self::Processes;
 
     /// Returns the shared memory.
     fn shm(&self) -> &Self::Shm;

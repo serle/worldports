@@ -31,13 +31,12 @@ pub(crate) use self::resource::{IOV_MAX, fixed_survivors, inside, runs};
 pub use self::resource::{LibcFd, LibcMapping};
 use self::typed::Outcome;
 use self::waits::wait_impl;
-use crate::{EpollCtl, Fcntl, HostForkGuard, HostWorker, Kernel, Linux, Prctl, SystemClock, TypedCall, linux::os as raw, worker};
+use crate::{EpollCtl, Fcntl, HostForkGuard, Kernel, Linux, Prctl, SystemClock, TypedCall, linux::os as raw};
 use worldports::CpuFeatures;
 use worldports::{
     Advice, AsDescriptor, Call, CapSet, Clock, CloneVm, CpuSet, DiscardAdvice, Event, EventfdFlags, ExitStatus, HandBackError, Interest, IoasMapFlags, IommuOption, IovaRanges, MapFlags, Mapping,
     MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Os, PageScan, PageScanReport, Pgid, Pid, PollEntry, ProcessAdvice, Prot, Pthread, Rlimit,
-    RlimitResource, SchedPolicy, Seals, Signal, StatusFlag, StatusFlags, ThreadMemPolicy, ThreadStack, Tid, Timestamp, Token, Uname, Unmapped, WaitEnd, WallClockId, WallTime, Watched, WorkerError,
-    WorkerMain, os_calls,
+    RlimitResource, SchedPolicy, Seals, Signal, StatusFlag, StatusFlags, ThreadMemPolicy, ThreadStack, Tid, Timestamp, Token, Uname, Unmapped, WaitEnd, WallClockId, WallTime, Watched, os_calls,
 };
 
 pub use self::owned::{IntoOwnedFd, IntoOwnedFdError};
@@ -149,7 +148,6 @@ impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
     type Pidfd = LibcFd<K>;
     type Poller = LibcPoller<K>;
     type ForkGuard = HostForkGuard;
-    type Worker = HostWorker<C>;
 
     /// Returns a guard dated to this process: [`HostForkGuard::new`], which panics on the first
     /// guard of a process when the kernel refuses its token's page.
@@ -188,14 +186,6 @@ impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
             ("{p:?} {}", fd.as_descriptor()),
             self.poller_changed(p, EpollCtl::Delete, fd, Interest::empty(), Token(0))
         )
-    }
-
-    /// Forks a worker through the fork server. Only a kernel a worker can rebuild from nothing
-    /// ([`Kernel::for_worker`]: [`Linux`]) starts one; over any other the answer is
-    /// [`WorkerError::Unavailable`].
-    #[inline]
-    fn fork_worker<M: WorkerMain<Self>>(&self, data: &[u8], fds: &[&dyn AsDescriptor<Self>]) -> Result<HostWorker<C>, WorkerError> {
-        worker::fork_worker::<C, K, M>(self.clock.clone(), data, fds)
     }
 
     wait_impl!();

@@ -12,9 +12,9 @@ use std::{
     },
 };
 
-use worldports::{AsDescriptor, Clock, Descriptors, LibraryFd, NoNet};
+use worldports::{AsDescriptor, Clock, Descriptors, LibraryFd, NoNet, NoProcesses};
 
-use crate::{HostWorker, Kernel};
+use crate::Kernel;
 
 /// What `Host`'s parts read from a resource: its descriptor, or [`FOREIGN`](Self::FOREIGN) for
 /// a resource with no descriptor (a test double's in-memory file in a world that pairs it with
@@ -85,13 +85,7 @@ macro_rules! host_descriptors {
         host_descriptors!(@each [$($g)*] $part; File, OwnedFd, BorrowedFd<'_>, UnixStream, UnixListener, UnixDatagram, TcpStream, TcpListener, UdpSocket, PipeReader, PipeWriter,
             crate::StdDir);
         host_descriptors!(@kernel [$($g)*] $part; LibcFd, PosixRegion, LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener,
-            LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller);
-        impl<W: Clock, $($g)*> AsDescriptor<$part> for HostWorker<W> {
-            #[inline]
-            fn as_descriptor(&self) -> HostDescriptor<'_> {
-                HostDescriptor::new(self.as_fd())
-            }
-        }
+            LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcChild, LibcPipeReader, LibcPipeWriter);
     };
     (@each [$($g:tt)*] $part:ty; $res:ty $(, $rest:ty)*) => {
         impl<$($g)*> AsDescriptor<$part> for $res {
@@ -119,6 +113,7 @@ host_descriptors!([K: Kernel] crate::StdFs<K>);
 host_descriptors!([C: Clock, K: Kernel] crate::LibcOs<C, K>);
 host_descriptors!([K: Kernel] crate::PosixShm<K>);
 host_descriptors!([C: Clock, K: Kernel] crate::LibcNet<C, K>);
+host_descriptors!([C: Clock, K: Kernel] crate::LibcProcesses<C, K>);
 
 /// Writes `AsDescriptor` of a contract stand-in for every resource type of `Host`'s own, so a
 /// world of `Host`'s parts takes the stand-in in one line (`parts! { net: NoNet }`); the contract
@@ -129,10 +124,6 @@ macro_rules! stand_in_descriptors {
             #[inline]
             fn as_descriptor(&self) {}
         })*
-        impl<W: Clock> AsDescriptor<$part> for HostWorker<W> {
-            #[inline]
-            fn as_descriptor(&self) {}
-        }
     };
 }
 
@@ -141,4 +132,10 @@ impl AsDescriptor<NoNet> for crate::StdDir {
     fn as_descriptor(&self) {}
 }
 
-stand_in_descriptors!(NoNet; [LibcFd, PosixRegion, LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller]);
+impl AsDescriptor<NoProcesses> for crate::StdDir {
+    #[inline]
+    fn as_descriptor(&self) {}
+}
+
+stand_in_descriptors!(NoNet; [LibcFd, PosixRegion, LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcChild, LibcPipeReader, LibcPipeWriter]);
+stand_in_descriptors!(NoProcesses; [LibcFd, PosixRegion, LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcChild, LibcPipeReader, LibcPipeWriter]);

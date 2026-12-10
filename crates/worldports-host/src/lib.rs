@@ -20,10 +20,10 @@ mod loader;
 mod net;
 mod os;
 mod parts;
+mod processes;
 mod random;
 mod shm;
 mod threads;
-mod worker;
 
 pub use cache::Cache;
 #[cfg(feature = "tokio")]
@@ -44,10 +44,10 @@ pub use net::{
 };
 pub use os::{IntoOwnedFd, IntoOwnedFdError, LibcFd, LibcMapping, LibcOs, LibcPoller};
 pub use parts::Parts;
+pub use processes::{LibcChild, LibcPipeReader, LibcPipeWriter, LibcProcesses, SpawnPlan};
 pub use random::LibcRandom;
 pub use shm::{PosixRegion, PosixShm};
 pub use threads::{LibcBarrier, LibcCondvar, LibcJoinHandle, LibcMutex, LibcMutexGuard, LibcThread, LibcThreads};
-pub use worker::HostWorker;
 
 #[doc(hidden)]
 pub use forkserver as __forkserver;

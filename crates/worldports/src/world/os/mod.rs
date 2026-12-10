@@ -17,6 +17,7 @@ mod memory_calls;
 mod poll;
 mod process_calls;
 mod resource;
+mod signal;
 mod status;
 mod types;
 mod wait_calls;
@@ -42,13 +43,14 @@ use self::memory_calls::memory_calls;
 pub use self::poll::{Event, Interest, PollEntry, Readiness, Token, WaitEnd};
 use self::process_calls::process_calls;
 pub use self::resource::{Fd, FdsTruncated, Mapping};
+pub use self::signal::{Signal, UnknownSignal};
 pub use self::status::{AccessMode, EventfdFlags, StatusFlag, StatusFlags};
 pub use self::types::{
     Cap, CapSet, CpuSet, GetrandomFlags, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Prot, Pthread, Rlimit, RlimitResource,
-    SchedPolicy, Seals, Signal, ThreadMemPolicy, ThreadStack, Uname, Unmapped, Watched,
+    SchedPolicy, Seals, ThreadMemPolicy, ThreadStack, Uname, Unmapped, Watched,
 };
 use self::wait_calls::wait_calls;
-use super::{AsDescriptor, Descriptors, ForkGuard, HandBackError, Leak, Worker, WorkerError, WorkerMain};
+use super::{AsDescriptor, Descriptors, ForkGuard, HandBackError, Leak};
 use crate::{Timestamp, WallClockId, WallTime};
 
 /// Kernel objects other than file contents: mappings, memory policy, descriptors, processes'
@@ -86,9 +88,6 @@ pub trait Os: Send + Sync + Sized + Clone + Descriptors {
     type Poller: AsDescriptor<Self> + Leak + Send + Sync + 'static;
     /// What a long-lived object keeps to know it is in a forked child: [`Os::fork_guard`].
     type ForkGuard: ForkGuard;
-    /// A process started by [`Os::fork_worker`]; its descriptor (a pidfd, on Linux) can be
-    /// polled for the worker's end.
-    type Worker: Worker + AsDescriptor<Self>;
 
     memory_calls!();
     descriptor_calls!();
@@ -96,20 +95,9 @@ pub trait Os: Send + Sync + Sized + Clone + Descriptors {
     wait_calls!();
     device_calls!();
 
-    // ------------------------------------------------------------------ fork detection and workers
+    // ------------------------------------------------------------------ fork detection
 
     /// Returns a guard dated to this process (to this world, in a simulator): a long-lived object
     /// keeps it from construction and checks it before using what it owns.
     fn fork_guard(&self) -> Self::ForkGuard;
-
-    /// Starts a worker process that runs `M`'s [`WorkerMain::main`] with `data` and its own
-    /// copies of `fds`, and returns it: `os.fork_worker::<Quote>(b"SPX", &[&file])`.
-    ///
-    /// # Errors
-    ///
-    /// [`WorkerError`]; [`WorkerError::may_have_run`] says whether the request may be made again.
-    fn fork_worker<M: WorkerMain<Self>>(&self, data: &[u8], fds: &[&dyn AsDescriptor<Self>]) -> Result<Self::Worker, WorkerError> {
-        let _ = (data, fds);
-        Err(WorkerError::Unavailable(unsupported()))
-    }
 }

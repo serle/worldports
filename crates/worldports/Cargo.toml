@@ -28,8 +28,9 @@ macros = ["std", "dep:worldports-macros"]
 ## Links every `sites!` table into the binary, where `Sites::linked()` reads them. A simulator
 ## turns it on in its own dependency on worldports; a release build of a program never should.
 site_tables = ["std", "dep:linkme"]
-## `Deserialize` for `Timestamp`, from RFC 3339 text.
-serde = ["dep:serde"]
+## `Deserialize` for `Timestamp` and `WallTime` from RFC 3339 text, and for `Command` from its
+## YAML form.
+serde = ["std", "dep:serde", "serde/derive", "serde/std"]
 
 [dependencies]
 serde = { workspace = true, optional = true }

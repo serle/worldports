@@ -19,8 +19,8 @@ use super::word::{self, Futex, Word32};
 
 /// A futex word: the word, and the queue its waiters sleep in.
 #[derive(Default)]
-struct Word {
-    v: AtomicU32,
+pub(crate) struct Word {
+    pub(crate) v: AtomicU32,
     sleep: Mutex<Queue>,
     woken: Condvar,
 }
@@ -51,13 +51,13 @@ impl Word32 for Word {
 
 /// A deadline a thread of the model fires.
 #[derive(Default)]
-struct Deadline {
+pub(crate) struct Deadline {
     passed: AtomicBool,
 }
 
 /// The emulated futex of one waiter: `deadline` is `None` for a waiter with no deadline.
-struct Emulated<'a> {
-    deadline: Option<&'a Deadline>,
+pub(crate) struct Emulated<'a> {
+    pub(crate) deadline: Option<&'a Deadline>,
 }
 
 impl Futex for Emulated<'_> {
@@ -95,7 +95,7 @@ impl Futex for Emulated<'_> {
 }
 
 /// Fires `deadline`, waking every sleeper on `words`.
-fn fire(deadline: &Deadline, words: &[&Word]) {
+pub(crate) fn fire(deadline: &Deadline, words: &[&Word]) {
     deadline.passed.store(true, Ordering::SeqCst);
     for w in words {
         let _held = w.sleep.lock().expect("no model thread panics");

@@ -446,49 +446,6 @@ impl MemfdFlags {
     }
 }
 
-/// A signal (`signal(7)`'s numbers).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[repr(transparent)]
-pub struct Signal(i32);
-
-impl Signal {
-    /// `SIGKILL`.
-    pub const KILL: Self = Self(9);
-    /// `SIGTERM`.
-    pub const TERM: Self = Self(15);
-    /// `SIGSTOP`: a stop signal, refused when aimed at a participant.
-    pub const STOP: Self = Self(0x13);
-    /// `SIGCONT`.
-    pub const CONT: Self = Self(0x12);
-    /// `SIGBUS`.
-    pub const BUS: Self = Self(7);
-    /// `SIGSEGV`.
-    pub const SEGV: Self = Self(11);
-    /// `SIGUSR1`.
-    pub const USR1: Self = Self(10);
-    /// `SIGUSR2`.
-    pub const USR2: Self = Self(12);
-    /// `SIGCHLD`.
-    pub const CHLD: Self = Self(0x11);
-    /// Signals 0: no signal, only the checks (`kill(pid, 0)`).
-    pub const NONE: Self = Self(0);
-    /// Returns the signal numbered `n`.
-    #[must_use]
-    pub const fn from_raw(n: i32) -> Self {
-        Self(n)
-    }
-    /// Returns its number.
-    #[must_use]
-    pub const fn raw(self) -> i32 {
-        self.0
-    }
-    /// Checks whether it stops a process (`SIGSTOP`, `SIGTSTP`, `SIGTTIN`, `SIGTTOU`).
-    #[must_use]
-    pub const fn stops(self) -> bool {
-        matches!(self.0, 0x13..=0x16)
-    }
-}
-
 /// A capability (`capabilities(7)`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]

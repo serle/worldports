@@ -29,7 +29,7 @@ use worldports::{
     NetAddr, NodeMask, PageScan, PageScanReport, Pgid, PhcOffset, PhcTime, Pid, Prot, Pthread, RdmaDev, RdmaSys, Reach, RecvMsg, RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, SendMsg,
     Shutdown, Signal, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Tid, TxStamp, Uname, WallClockId, WallTime,
 };
-use worldports_host::{EpollCtl, Fcntl, Kernel, Leaked, Linux, NameLookup, Prctl, RawCall, SiteObserver, TypedCall};
+use worldports_host::{EpollCtl, Fcntl, Kernel, Leaked, Linux, NameLookup, Prctl, RawCall, SiteObserver, SpawnPlan, TypedCall};
 
 thread_local! {
     /// The typed calls under way on this thread, innermost last.
@@ -336,6 +336,40 @@ unsafe impl Kernel for Tracing {
         self.saw(RawCall::Wait4);
         self.fault(RawCall::Wait4)?;
         Linux.wait4(pid)
+    }
+    fn pidfd_spawn(&self, plan: &SpawnPlan<'_>) -> io::Result<OwnedFd> {
+        self.saw(RawCall::PidfdSpawn);
+        self.fault(RawCall::PidfdSpawn)?;
+        Linux.pidfd_spawn(plan)
+    }
+    fn pidfd_getpid(&self, pidfd: BorrowedFd<'_>) -> io::Result<Pid> {
+        self.saw(RawCall::PidfdGetpid);
+        self.fault(RawCall::PidfdGetpid)?;
+        Linux.pidfd_getpid(pidfd)
+    }
+    fn pipe2(&self) -> io::Result<(OwnedFd, OwnedFd)> {
+        self.saw(RawCall::Pipe2);
+        self.fault(RawCall::Pipe2)?;
+        Linux.pipe2()
+    }
+    fn waitid(&self, pidfd: BorrowedFd<'_>) -> io::Result<Option<ExitStatus>> {
+        self.saw(RawCall::Waitid);
+        self.fault(RawCall::Waitid)?;
+        Linux.waitid(pidfd)
+    }
+    fn pidfd_get_info(&self, pidfd: BorrowedFd<'_>) -> io::Result<Option<ExitStatus>> {
+        self.saw(RawCall::PidfdGetInfo);
+        self.fault(RawCall::PidfdGetInfo)?;
+        Linux.pidfd_get_info(pidfd)
+    }
+    fn pidfd_send_signal(&self, pidfd: BorrowedFd<'_>, signal: Signal) -> io::Result<()> {
+        self.saw(RawCall::PidfdSendSignal);
+        self.fault(RawCall::PidfdSendSignal)?;
+        Linux.pidfd_send_signal(pidfd, signal)
+    }
+    fn exit(&self, code: u8) -> ! {
+        self.saw(RawCall::Exit);
+        Linux.exit(code)
     }
     fn uname(&self) -> io::Result<Uname> {
         self.saw(RawCall::Uname);

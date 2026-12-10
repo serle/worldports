@@ -18,7 +18,10 @@ use std::{
     time::Duration,
 };
 
-use worldports::{AtomicOf, AtomicWord, Clock, Env, Fs, Loader, MutexOf, Net, NoEnv, NoFs, NoLoader, NoNet, NoOs, NoRandom, NoShm, NoThreads, Os, Port, Random, Shm, Table, Threads, Timestamp, World};
+use worldports::{
+    AtomicOf, AtomicWord, Clock, Command, Env, Fs, Loader, MutexOf, Net, NoEnv, NoFs, NoLoader, NoNet, NoOs, NoProcesses, NoRandom, NoShm, NoThreads, Os, Port, Processes, Random, Shm, Table, Threads,
+    Timestamp, World,
+};
 use worldports_host::{Host, ManualClock, Parts, SystemClock, TokioClock, parts};
 
 use crate::{
@@ -125,6 +128,7 @@ impl World for Nothing {
     type Env = NoEnv;
     type Os = NoOs;
     type Net = NoNet;
+    type Processes = NoProcesses;
     type Shm = NoShm;
     type Loader = NoLoader;
     type Random = NoRandom;
@@ -146,6 +150,9 @@ impl World for Nothing {
     }
     fn net(&self) -> &NoNet {
         &NoNet
+    }
+    fn processes(&self) -> &NoProcesses {
+        &NoProcesses
     }
     fn shm(&self) -> &NoShm {
         &NoShm
@@ -174,6 +181,8 @@ fn the_stand_ins_refuse_or_answer_empty() {
     assert!(unsupported(w.fs().read("/spx.close").map(drop)));
     assert!(unsupported(w.os().umask().map(drop)));
     assert!(unsupported(w.net().unix_stream_pair().map(drop)));
+    assert!(unsupported(w.processes().spawn(&Command::new("true"), &[]).map(drop)));
+    assert!(unsupported(w.processes().stdin().map(drop)));
     assert!(unsupported(w.shm().unlink("spx")));
     assert!(unsupported(w.random().fill(&mut [0; 8])));
     assert!(unsupported(w.threads().spawn("spx", || ()).map(drop)));

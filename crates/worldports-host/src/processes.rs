@@ -1,0 +1,295 @@
+//! `Host`'s processes, `LibcProcesses`: children started with `pidfd_spawn(3)`, workers from the
+//! fork server, their non-blocking pipes, and the waits on a pidfd.
+
+mod child;
+#[cfg(all(test, worldports_loom))]
+mod loom_models;
+mod pipes;
+mod reap;
+mod spawn;
+mod worker;
+
+use core::{fmt, ptr};
+use std::{
+    env, io,
+    os::fd::{AsFd, BorrowedFd},
+    vec::Vec,
+};
+
+pub use self::child::LibcChild;
+use self::child::NOT_YET_REAPED;
+pub use self::pipes::{LibcPipeReader, LibcPipeWriter};
+use self::reap::Claim;
+pub use self::spawn::SpawnPlan;
+use self::spawn::{Streams, passed_numbers, program_path};
+use crate::{
+    Kernel, LibcFd, LibcOs, Linux, SystemClock, TypedCall,
+    kernel::RawCall,
+    threads::{Until, Wake},
+};
+use worldports::{Call, ChildFd, ChildPipes, Clock, Command, ExitStatus, Pid, Processes, Signal, Timestamp, WorkerError, WorkerMain, WorkerRequest, processes_calls};
+
+/// [`Host`](struct@crate::Host)'s processes: children over kernel `K` ([`Linux`] by default),
+/// with the world's clock `C`, on which a wait's deadline is read.
+///
+/// It is the system calls part, [`LibcOs`], seen as the processes part. A child is started with
+/// `pidfd_spawn(3)` (or, with a parent-death signal, a written-out `clone(2)` start that sets it
+/// before `execve`), every descriptor but its standard streams and the passed ones closed, every
+/// signal at its default and an empty mask. Its handle is its pidfd; one waiter at a time reaps
+/// it, and every later wait answers the kept status. Pipe ends are non-blocking on the parent's
+/// side only. Zero-sized over [`SystemClock`] and [`Linux`].
+///
+/// ```
+/// use std::time::Duration;
+///
+/// use worldports::{Command, ExitStatus, Processes, Stdio, prelude::*};
+/// use worldports_host::Host;
+///
+/// let p = Host.processes();
+/// let deadline = Host.clock().now() + Duration::from_secs(10);
+/// let cmd = Command {
+///     args: vec!["SPX 5912.25".into()],
+///     stdout: Stdio::Pipe,
+///     ..Command::new("echo")
+/// };
+/// let (child, pipes) = p.spawn(&cmd, &[])?;
+/// let out = pipes.stdout.expect("a piped stdout");
+/// let mut buf = [0u8; 32];
+/// let n = p.read_by(&out, &mut buf, deadline)?.expect("printed in time");
+/// assert_eq!(&buf[..n], b"SPX 5912.25\n");
+/// assert_eq!(p.wait_by(&child, deadline)?, Some(ExitStatus::Exited(0)));
+/// # Ok::<(), std::io::Error>(())
+/// ```
+#[derive(Clone, Copy, Default)]
+#[repr(transparent)]
+pub struct LibcProcesses<C: Clock = SystemClock, K: Kernel = Linux> {
+    os: LibcOs<C, K>,
+}
+
+/// [`LibcProcesses`](struct@LibcProcesses) over [`SystemClock`] and [`Linux`], as a value:
+/// `processes: LibcProcesses`.
+#[expect(non_upper_case_globals, reason = "the value reads as the type it is: `processes: LibcProcesses`")]
+pub const LibcProcesses: LibcProcesses = LibcProcesses {
+    os: LibcOs::with_kernel(SystemClock, Linux),
+};
+
+const _: () = assert!(size_of::<LibcProcesses>() == 0, "`LibcProcesses` is zero-sized over the system clock and Linux");
+
+impl<C: Clock> LibcProcesses<C> {
+    /// Returns the processes part on [`Linux`] reading deadlines on `clock`: what `parts!` builds
+    /// from the world's clock.
+    #[inline]
+    #[must_use]
+    pub const fn reading(clock: C) -> Self {
+        Self { os: LibcOs::reading(clock) }
+    }
+}
+
+impl<C: Clock, K: Kernel> LibcProcesses<C, K> {
+    /// Returns the processes part over `kernel`, reading deadlines on `clock`.
+    #[inline]
+    #[must_use]
+    pub const fn with_kernel(clock: C, kernel: K) -> Self {
+        Self {
+            os: LibcOs::with_kernel(clock, kernel),
+        }
+    }
+
+    /// Returns the kernel this part calls.
+    #[inline]
+    #[must_use]
+    pub const fn kernel(&self) -> &K {
+        self.os.kernel()
+    }
+
+    /// The system calls part this one is a view of.
+    const fn os(&self) -> &LibcOs<C, K> {
+        &self.os
+    }
+
+    /// Lends the system calls part `os` as the processes part over its clock and kernel, for as
+    /// long as it lives.
+    #[inline]
+    pub(crate) const fn lend(os: &LibcOs<C, K>) -> &Self {
+        // SAFETY: `LibcProcesses<C, K>` is `#[repr(transparent)]` over its one field, a
+        // `LibcOs<C, K>`, so a valid, aligned reference to one is a reference to the other, for
+        // the same lifetime.
+        unsafe { &*ptr::from_ref(os).cast::<Self>() }
+    }
+
+    /// Makes typed call `M` (`processes.spawn`): tells the kernel it starts, runs `body`, tells
+    /// the kernel how it ended. The detail is written only when the kernel asks.
+    #[inline(always)]
+    #[track_caller]
+    fn typed<M: Call, T>(&self, detail: &dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result, body: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+        let info = TypedCall::new(M::ENTRY, detail);
+        self.kernel().enter(&info)?;
+        let answer = body();
+        self.kernel().leave(&info, answer.as_ref().map(drop));
+        answer
+    }
+
+    /// Starts `cmd`: finds its program, opens its streams, and spawns it with them and `pass`.
+    fn spawned(&self, cmd: &Command, pass: &[ChildFd<'_, Self>]) -> io::Result<(LibcChild<K>, ChildPipes<Self>)> {
+        passed_numbers(pass)?;
+        let k = self.kernel();
+        let vars = cmd.env.resolve(env::vars_os().collect());
+        let path = program_path(k, &cmd.program, &vars)?;
+        let streams = Streams::open(k, cmd)?;
+        let mut fds: Vec<(BorrowedFd<'_>, u32)> = streams.child.iter().map(|(fd, n)| (fd.as_fd(), *n)).collect();
+        for p in pass {
+            fds.push((p.fd.as_descriptor().fd()?, p.number));
+        }
+        let plan = SpawnPlan {
+            command: cmd,
+            path,
+            env: vars,
+            fds: &fds,
+        };
+        let pidfd = LibcFd::new(k.pidfd_spawn(&plan)?, k.clone());
+        let pid = match k.pidfd_getpid(pidfd.as_fd()) {
+            Ok(pid) => pid,
+            Err(e) => {
+                // A child with no number cannot be handed back: it is ended, not left running.
+                let _ = k.pidfd_send_signal(pidfd.as_fd(), Signal::KILL);
+                return Err(e);
+            }
+        };
+        let child = LibcChild::new(pidfd, pid, cmd.drop_within);
+        let pipes = ChildPipes {
+            stdin: streams.stdin.map(LibcPipeWriter::new),
+            stdout: streams.stdout.map(LibcPipeReader::new),
+            stderr: streams.stderr.map(LibcPipeReader::new),
+        };
+        Ok((child, pipes))
+    }
+
+    /// Waits for `child` until `deadline`: one waiter asks the kernel while the others sleep on
+    /// its reap word; between looks, a wait for the pidfd to be readable (the child ended), then
+    /// short pauses while its status is not yet readable (a worker the server has not reaped).
+    fn waited(&self, child: &LibcChild<K>, deadline: Timestamp) -> io::Result<Option<ExitStatus>> {
+        child.unforked()?;
+        let (mut ended, mut last) = (false, false);
+        loop {
+            match reap::claim(&child.state, &child.status) {
+                Claim::Reaped(s) => return Ok(Some(s)),
+                Claim::Busy => {
+                    self.os.admit_wait(RawCall::FutexWait)?;
+                    if !reap::sleep_while_reaping(&Until { os: &self.os, deadline }, &child.state) {
+                        return Ok(None);
+                    }
+                    continue;
+                }
+                Claim::Won => {
+                    let answer = child.ask();
+                    reap::settle(&Wake, &child.state, &child.status, answer.as_ref().ok().copied().flatten());
+                    if let Some(s) = answer? {
+                        return Ok(Some(s));
+                    }
+                }
+            }
+            if last || self.os.passed(deadline) {
+                return Ok(None);
+            }
+            if ended {
+                self.os.pause(deadline, NOT_YET_REAPED)?;
+            } else {
+                // A wait that timed out takes one more look, then answers: on a clock that does
+                // not move with real time, the deadline is never seen to pass.
+                ended = self.os.wait_ready(child.as_fd(), libc::POLLIN, deadline)?;
+                last = !ended;
+            }
+        }
+    }
+}
+
+impl<C: Clock, K: Kernel> fmt::Debug for LibcProcesses<C, K> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("LibcProcesses")
+    }
+}
+
+impl<C: Clock, K: Kernel> Processes for LibcProcesses<C, K> {
+    type Child = LibcChild<K>;
+    type PipeReader = LibcPipeReader<K>;
+    type PipeWriter = LibcPipeWriter<K>;
+    type InheritedFd = LibcFd<K>;
+
+    #[track_caller]
+    fn spawn(&self, cmd: &Command, pass: &[ChildFd<'_, Self>]) -> io::Result<(LibcChild<K>, ChildPipes<Self>)> {
+        self.typed::<processes_calls::Spawn, _>(&|f| write!(f, "{:?} {} passed", cmd.program, pass.len()), || self.spawned(cmd, pass))
+    }
+
+    #[track_caller]
+    fn wait(&self, child: &LibcChild<K>) -> io::Result<Option<ExitStatus>> {
+        self.typed::<processes_calls::Wait, _>(&|f| write!(f, "{child:?}"), || {
+            child.unforked()?;
+            child.look()
+        })
+    }
+
+    #[track_caller]
+    fn wait_by(&self, child: &LibcChild<K>, deadline: Timestamp) -> io::Result<Option<ExitStatus>> {
+        self.typed::<processes_calls::WaitBy, _>(&|f| write!(f, "{child:?} by {deadline}"), || self.waited(child, deadline))
+    }
+
+    #[track_caller]
+    fn pid(&self, child: &LibcChild<K>) -> io::Result<Pid> {
+        // The number was read once, at the spawn: no kernel call, so no announcement.
+        child.unforked()?;
+        Ok(child.pid())
+    }
+
+    #[track_caller]
+    fn read(&self, r: &LibcPipeReader<K>, buf: &mut [u8]) -> io::Result<Option<usize>> {
+        let len = buf.len();
+        self.typed::<processes_calls::Read, _>(&|f| write!(f, "{r:?} {len} bytes"), || r.read(buf))
+    }
+
+    #[track_caller]
+    fn read_by(&self, r: &LibcPipeReader<K>, buf: &mut [u8], deadline: Timestamp) -> io::Result<Option<usize>> {
+        let len = buf.len();
+        self.typed::<processes_calls::ReadBy, _>(&|f| write!(f, "{r:?} {len} bytes by {deadline}"), || {
+            self.os.look_until(r.as_fd(), libc::POLLIN, deadline, || r.read(buf))
+        })
+    }
+
+    #[track_caller]
+    fn stdin(&self) -> io::Result<LibcPipeReader<K>> {
+        self.typed::<processes_calls::Stdin, _>(&|_| Ok(()), || LibcPipeReader::stdin(self.kernel()))
+    }
+
+    #[track_caller]
+    fn write(&self, w: &LibcPipeWriter<K>, buf: &[u8]) -> io::Result<Option<usize>> {
+        let len = buf.len();
+        self.typed::<processes_calls::Write, _>(&|f| write!(f, "{w:?} {len} bytes"), || w.write(buf))
+    }
+
+    #[track_caller]
+    fn write_by(&self, w: &LibcPipeWriter<K>, buf: &[u8], deadline: Timestamp) -> io::Result<Option<usize>> {
+        let len = buf.len();
+        self.typed::<processes_calls::WriteBy, _>(&|f| write!(f, "{w:?} {len} bytes by {deadline}"), || {
+            self.os.look_until(w.as_fd(), libc::POLLOUT, deadline, || w.write(buf))
+        })
+    }
+
+    #[track_caller]
+    fn exit(&self, code: u8) -> ! {
+        let detail = |f: &mut fmt::Formatter<'_>| write!(f, "{code}");
+        let info = TypedCall::new(processes_calls::Exit::ENTRY, &detail);
+        // The process ends whatever the kernel answers: an exit has no error to return.
+        let _ = self.kernel().enter(&info);
+        self.kernel().exit(code)
+    }
+
+    #[track_caller]
+    fn fork_worker_by<M: WorkerMain<Self>>(&self, req: &WorkerRequest<'_, Self>, deadline: Timestamp) -> Result<Option<(LibcChild<K>, ChildPipes<Self>)>, WorkerError> {
+        let detail = |f: &mut fmt::Formatter<'_>| write!(f, "{} bytes {} fds by {deadline}", req.data.len(), req.fds.len());
+        let info = TypedCall::new(processes_calls::ForkWorkerBy::ENTRY, &detail);
+        self.kernel().enter(&info).map_err(WorkerError::Refused)?;
+        let answer = self.worker::<M>(req, deadline);
+        let error = answer.as_ref().err().map(|e| io::Error::other(e.to_string()));
+        self.kernel().leave(&info, error.as_ref().map_or(Ok(()), Err));
+        answer
+    }
+}

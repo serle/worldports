@@ -4,6 +4,7 @@
 
 use core::{any::Any, fmt, num::NonZeroUsize, ptr::NonNull};
 use std::os::fd::BorrowedFd;
+use worldports::Pid;
 
 /// The typed call a part is making, as [`Kernel::enter`](super::Kernel::enter) and
 /// [`Kernel::leave`](super::Kernel::leave) see it: its catalogue entry and a description of its
@@ -69,6 +70,14 @@ pub enum Leaked<'a> {
         len: usize,
         /// Its descriptor.
         fd: BorrowedFd<'a>,
+    },
+    /// A child process (`LibcChild`): kept by `leak`, or left running by a drop that could not
+    /// confirm its end within its bound. Nobody reaps it.
+    Child {
+        /// The number it had at its start.
+        pid: Pid,
+        /// Its pidfd, still open.
+        pidfd: BorrowedFd<'a>,
     },
     /// A thread whose handle (`LibcJoinHandle`) was kept: the thread runs on, detached.
     Thread {

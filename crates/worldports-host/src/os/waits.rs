@@ -189,7 +189,7 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
 
     /// Repeats `look` until it answers `Some`, waiting for `fd` to be ready for `events` between
     /// two looks, until `deadline`, where the last look answers.
-    pub(super) fn look_until<T>(&self, fd: BorrowedFd<'_>, events: i16, deadline: Timestamp, mut look: impl FnMut() -> io::Result<Option<T>>) -> io::Result<Option<T>> {
+    pub(crate) fn look_until<T>(&self, fd: BorrowedFd<'_>, events: i16, deadline: Timestamp, mut look: impl FnMut() -> io::Result<Option<T>>) -> io::Result<Option<T>> {
         loop {
             if let Some(v) = look()? {
                 return Ok(Some(v));

@@ -16,7 +16,8 @@ use std::{
 };
 
 use worldports::{
-    BelowFloor, Clock, Descriptors, DeviceFloor, FallocateFlags, Fs, KernelFeature, KernelVersion, LibraryFd, Never, OpenOptions, Reach, RwFlags, Scheduled, Threads, Tid, World, reaches_real_device,
+    BelowFloor, Clock, Descriptors, DeviceFloor, FallocateFlags, Fs, KernelFeature, KernelVersion, LibraryFd, Never, OpenOptions, Os, Reach, RwFlags, Scheduled, StatxMask, Threads, Tid, World,
+    reaches_real_device,
 };
 use worldports_host::{DeviceLinux, Host, Kernel, Linux, RawCall, SiteObserver, SystemClock, foreign_part, parts};
 
@@ -135,6 +136,14 @@ fn device_floor() {
     let zeroes = w.fs().fallocate(&f, FallocateFlags::WRITE_ZEROES, 0, 4096);
     assert_eq!(below(zeroes), Some((KernelFeature::WriteZeroes, six_eight)));
     assert_eq!(w.fs().write_at_with(&f, &[IoSlice::new(b"5912.25")], 0, RwFlags::default()).expect("a plain write"), 7);
+    let pidfd = w.os().pidfd_open(w.os().getpid()).expect("pidfd_open");
+    let identity = w.fs().statx(&pidfd, StatxMask::INO).map(drop);
+    assert_eq!(below(identity), Some((KernelFeature::PidfsIdentity, six_eight)), "a pidfd names no process below pidfs");
+    assert!(w.fs().statx(&f, StatxMask::INO).is_ok(), "a file's statx is answered");
+    assert!(
+        Host.fs().statx(&Host.os().pidfd_open(Host.os().getpid()).expect("pidfd_open"), StatxMask::INO).is_ok(),
+        "on the floor it is answered"
+    );
     let _ = std_fs::remove_file(&path);
 
     let ran = Arc::new(AtomicU32::new(0));
