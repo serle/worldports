@@ -1,1 +1,4 @@
 /target
+
+# Design notes are private: never committed or pushed.
+/.notes/
