@@ -245,6 +245,23 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   `ClonedExit`, `PollFd` and `PollFlags`.
 - `UnixSocket`, `Os::UnixSocket` and `LibcSocket` (`Net`'s socket types).
 
+### Fixed
+
+- `Processes::spawn` reads a child's PID through `PIDFD_GET_INFO`, with no `/proc`; a child
+  whose PID cannot be read is killed and reaped, never left as a zombie.
+- A poller or `poll` asked only for `WRITABLE` is no longer woken, again and again, by a peer
+  that has half-closed: the closed read side is asked only beside `READABLE`.
+- A passed descriptor number at or above the soft `RLIMIT_NOFILE` is refused with
+  `InvalidInput` before anything is built, and the written-out start closes each run of unused
+  numbers with one `close_range`.
+- Every signal, glibc's two internal ones included, is blocked around a `CLONE_VM` start; the
+  child's stack has a guard page.
+- The world's own stdin tells an anonymous pipe from a named FIFO by its file system.
+- A name lookup is read only once glibc has dequeued it, which orders its result on a weak
+  memory model.
+- A wait for a worker whose server has not reaped it ends on a clock that does not move with
+  real time.
+
 ## [0.2.0] - 2026-12-10
 
 > **Status: experimental.** Expect breaking changes in any 0.x release until 1.0.

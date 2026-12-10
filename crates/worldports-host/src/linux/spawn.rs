@@ -28,9 +28,6 @@ unsafe extern "C" {
         argv: *const *const c_char,
         envp: *const *const c_char,
     ) -> c_int;
-    /// glibc 2.39's `pidfd_getpid(3)`: the PID behind a pidfd, from its `fdinfo`.
-    #[link_name = "pidfd_getpid"]
-    fn glibc_pidfd_getpid(pidfd: c_int) -> libc::pid_t;
 }
 
 /// Starts `plan`'s program and answers its pidfd, close-on-exec: through `pidfd_spawn(3)`, or,
@@ -59,11 +56,17 @@ fn spawn_posix(prepared: &Prepared) -> io::Result<OwnedFd> {
     unsafe { owned(pidfd) }
 }
 
-/// `pidfd_getpid(3)`.
+/// The PID behind a pidfd, in this process's namespace: `ioctl(PIDFD_GET_INFO)`, which needs no
+/// `/proc` (glibc's `pidfd_getpid(3)` reads `/proc/self/fdinfo`).
 pub(crate) fn pidfd_getpid(pidfd: BorrowedFd<'_>) -> io::Result<Pid> {
-    // SAFETY: `pidfd_getpid` reads the descriptor's `fdinfo` and no memory of the caller's.
-    let pid = check(unsafe { glibc_pidfd_getpid(pidfd.as_raw_fd()) })?;
-    Pid::from_raw(pid).ok_or_else(|| io::Error::from_raw_os_error(libc::ESRCH))
+    let mut info = [0u8; PIDFD_INFO_SIZE];
+    info[..8].copy_from_slice(&PIDFD_INFO_PID.to_ne_bytes());
+    // SAFETY: `info` is a live, writable `struct pidfd_info` of the size the request number
+    // states, which is all the kernel writes.
+    check(unsafe { libc::ioctl(pidfd.as_raw_fd(), PIDFD_GET_INFO, info.as_mut_ptr()) })?;
+    let mut pid = [0; 4];
+    pid.copy_from_slice(&info[PID..PID + 4]);
+    Pid::from_raw(c_int::from_ne_bytes(pid)).ok_or_else(|| io::Error::from_raw_os_error(libc::ESRCH))
 }
 
 /// `pipe2(2)`, close-on-exec: the read end, then the write end.
@@ -128,6 +131,10 @@ fn waitid_with(pidfd: BorrowedFd<'_>, options: c_int) -> io::Result<Option<ExitS
     }))
 }
 
+/// `PIDFD_INFO_PID`: the PIDs, which the kernel fills whatever is asked.
+const PIDFD_INFO_PID: u64 = 1;
+/// `pid`'s offset in `struct pidfd_info`.
+const PID: usize = 16;
 /// `PIDFD_INFO_EXIT`: ask for, and find in the answer's mask, the exit information.
 const PIDFD_INFO_EXIT: u64 = 1 << 3;
 /// The first version's size of `struct pidfd_info`, which holds `exit_code`.

@@ -45,7 +45,7 @@ impl<C: Clock, K: Kernel> LibcProcesses<C, K> {
                 "a worker cannot rebuild this kernel: only a kernel with no state (`Kernel::for_worker`) starts workers",
             )));
         }
-        super::spawn::passed_numbers(req.fds).map_err(WorkerError::Refused)?;
+        super::spawn::passed_numbers(self.kernel(), req.fds).map_err(WorkerError::Refused)?;
         let server = forkserver::server().map_err(|e| match e {
             forkserver::StartError::Forked => WorkerError::Forked,
             e => WorkerError::Unavailable(io::Error::other(e)),

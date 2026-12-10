@@ -78,12 +78,13 @@ impl<K: Kernel> LibcPipeReader<K> {
         let mode = u32::from(k.statx(zero, StatxMask::MODE)?.mode) & libc::S_IFMT;
         match mode {
             libc::S_IFIFO => {
-                let dup = LibcFd::new(k.dup_cloexec(zero)?, k.clone());
-                // An anonymous pipe reads with `RWF_NOWAIT`; a named FIFO refuses it, and is
-                // reopened as a description of its own.
-                match k.preadv2(dup.as_fd(), &mut [], None, RwFlags::NOWAIT) {
-                    Err(e) if e.kind() == io::ErrorKind::Unsupported => Ok(Self::new(reopen(k)?)),
-                    _ => Ok(Self::of_kind(dup, Kind::Nowait)),
+                // An anonymous pipe (on pipefs) reads with `RWF_NOWAIT`; a named FIFO refuses it,
+                // and is reopened as a description of its own. A zero-length read cannot tell
+                // them apart: it answers 0 before the flag is checked.
+                if k.fstatfs(zero)?.fs_type == PIPEFS_MAGIC {
+                    Ok(Self::of_kind(LibcFd::new(k.dup_cloexec(zero)?, k.clone()), Kind::Nowait))
+                } else {
+                    Ok(Self::new(reopen(k)?))
                 }
             }
             libc::S_IFSOCK => Ok(Self::of_kind(LibcFd::new(k.dup_cloexec(zero)?, k.clone()), Kind::Socket)),
@@ -95,7 +96,8 @@ impl<K: Kernel> LibcPipeReader<K> {
     /// Reads into `buf` without waiting: `None` when nothing is there.
     pub(crate) fn read(&self, buf: &mut [u8]) -> io::Result<Option<usize>> {
         let k = self.fd.kernel();
-        let answer = match Kind::from_u8(self.kind.load(Ordering::Relaxed)) {
+        // `Acquire`: a reader that sees `Read` sees the reopened description stored before it.
+        let answer = match Kind::from_u8(self.kind.load(Ordering::Acquire)) {
             Kind::Read | Kind::File => k.read(self.fd().as_fd(), buf),
             Kind::Socket => k.recvfrom(self.fd.as_fd(), buf).map(|(n, _)| n),
             Kind::Nowait => match k.preadv2(self.fd.as_fd(), &mut [IoSliceMut::new(buf)], None, RwFlags::NOWAIT) {
@@ -104,7 +106,7 @@ impl<K: Kernel> LibcPipeReader<K> {
                         // A second reader racing here opens a description that is dropped.
                         let _ = self.reopened.set(reopen(k)?);
                     }
-                    self.kind.store(Kind::Read as u8, Ordering::Relaxed);
+                    self.kind.store(Kind::Read as u8, Ordering::Release);
                     k.read(self.fd().as_fd(), buf)
                 }
                 answer => answer,
@@ -122,6 +124,9 @@ impl<K: Kernel> LibcPipeReader<K> {
         self.reopened.get().unwrap_or(&self.fd)
     }
 }
+
+/// `PIPEFS_MAGIC`: the file system of anonymous pipes.
+const PIPEFS_MAGIC: u64 = 0x5049_5045;
 
 /// `openat` of `/proc/self/fd/0`, read-only, non-blocking, never the controlling terminal: a
 /// description of its own, so descriptor 0's stays as it is.

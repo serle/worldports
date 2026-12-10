@@ -1,9 +1,13 @@
 //! The written-out start of a command with a parent-death signal: `clone(2)` with
 //! `CLONE_PIDFD | CLONE_VM | CLONE_VFORK`, the child setting the signal itself before `execve`.
 //!
-//! The child shares the parent's memory until `execve`, so it makes raw system calls only, on a
-//! stack of its own, and allocates nothing. The parent blocks every signal around the clone, so
-//! the child starts with all of them blocked and no handler of the program's can run in it.
+//! The child shares the parent's memory until `execve`, so it makes system calls only, through
+//! glibc's `syscall(3)`, on a stack of its own, and allocates nothing. Those calls write `errno`
+//! in the parent thread's TLS, which the child shares (there is no `CLONE_SETTLS`): harmless,
+//! since the parent reads no `errno` after a start that succeeded, and both are
+//! async-signal-safe. The parent blocks every signal around the clone, glibc's internal ones
+//! included, so the child starts with all of them blocked and no handler of the program's can run
+//! in it.
 
 use core::{
     ffi::{c_char, c_int, c_long, c_uint, c_void},
@@ -16,7 +20,10 @@ use std::{
 };
 
 use super::{Prepared, reap_ended};
-use crate::linux::{os::owned, signal::Blocked};
+use crate::linux::{
+    os::{check, owned, page_size},
+    signal::Blocked,
+};
 use worldports::Signal;
 
 /// The child's stack: raw system calls in a few frames need far less.
@@ -30,8 +37,8 @@ struct ChildPlan {
     cwd: *const c_char,
     moves: *const [c_int; 2],
     moves_len: usize,
-    closes: *const c_int,
-    closes_len: usize,
+    gaps: *const [c_int; 2],
+    gaps_len: usize,
     close_from: c_int,
     group: Option<libc::pid_t>,
     signal: c_int,
@@ -75,7 +82,16 @@ fn setup(plan: &ChildPlan) -> Result<(), c_int> {
         sys(unsafe { libc::syscall(libc::SYS_rt_sigaction, c_long::from(n), default.as_ptr(), ptr::null::<u8>(), 8usize) })?;
     }
     // SAFETY: `prctl(PR_SET_PDEATHSIG)` reads no memory.
-    sys(unsafe { libc::syscall(libc::SYS_prctl, c_long::from(libc::PR_SET_PDEATHSIG), c_long::from(plan.signal), 0, 0, 0) })?;
+    sys(unsafe {
+        libc::syscall(
+            libc::SYS_prctl,
+            c_long::from(libc::PR_SET_PDEATHSIG),
+            c_long::from(plan.signal),
+            c_long::from(0),
+            c_long::from(0),
+            c_long::from(0),
+        )
+    })?;
     // SAFETY: `getppid` reads no memory.
     let parent = sys(unsafe { libc::syscall(libc::SYS_getppid) })?;
     if parent != c_long::from(plan.parent) {
@@ -90,30 +106,30 @@ fn setup(plan: &ChildPlan) -> Result<(), c_int> {
     }
     // SAFETY: the parent's plan holds `moves_len` moves, live while it is suspended.
     let moves = unsafe { slice::from_raw_parts(plan.moves, plan.moves_len) };
-    // SAFETY: and `closes_len` numbers, live as long.
-    let closes = unsafe { slice::from_raw_parts(plan.closes, plan.closes_len) };
+    // SAFETY: and `gaps_len` ranges, live as long.
+    let gaps = unsafe { slice::from_raw_parts(plan.gaps, plan.gaps_len) };
     for &[source, target] in moves {
         if source == target {
             // SAFETY: `fcntl(F_SETFD, 0)` reads no memory; it clears close-on-exec.
-            sys(unsafe { libc::syscall(libc::SYS_fcntl, c_long::from(target), c_long::from(libc::F_SETFD), 0) })?;
+            sys(unsafe { libc::syscall(libc::SYS_fcntl, c_long::from(target), c_long::from(libc::F_SETFD), c_long::from(0)) })?;
         } else {
             // SAFETY: `dup3` reads no memory.
-            sys(unsafe { libc::syscall(libc::SYS_dup3, c_long::from(source), c_long::from(target), 0) })?;
+            sys(unsafe { libc::syscall(libc::SYS_dup3, c_long::from(source), c_long::from(target), c_long::from(0)) })?;
         }
     }
-    for &n in closes {
-        // SAFETY: `close` reads no memory; a number not open answers `EBADF`, which is fine.
-        let _ = unsafe { libc::syscall(libc::SYS_close, c_long::from(n)) };
+    for &[lo, hi] in gaps {
+        // SAFETY: `close_range` reads no memory; numbers not open in the range are skipped.
+        sys(unsafe { libc::syscall(libc::SYS_close_range, c_long::from(lo), c_long::from(hi), c_long::from(0)) })?;
     }
     // SAFETY: `close_range` reads no memory.
-    sys(unsafe { libc::syscall(libc::SYS_close_range, c_long::from(plan.close_from), c_long::from(c_uint::MAX), 0) })?;
+    sys(unsafe { libc::syscall(libc::SYS_close_range, c_long::from(plan.close_from), c_long::from(c_uint::MAX), c_long::from(0)) })?;
     if !plan.cwd.is_null() {
         // SAFETY: `cwd` is the parent's live, NUL-terminated C string.
         sys(unsafe { libc::syscall(libc::SYS_chdir, plan.cwd) })?;
     }
     if let Some(group) = plan.group {
         // SAFETY: `setpgid` reads no memory.
-        sys(unsafe { libc::syscall(libc::SYS_setpgid, 0, c_long::from(group)) })?;
+        sys(unsafe { libc::syscall(libc::SYS_setpgid, c_long::from(0), c_long::from(group)) })?;
     }
     let empty = 0u64;
     // SAFETY: `empty` is a live kernel signal set (8 bytes); no old mask is asked for.
@@ -124,29 +140,40 @@ fn setup(plan: &ChildPlan) -> Result<(), c_int> {
     Err(libc::EIO)
 }
 
-/// A mapping for the child's stack, unmapped when dropped.
-struct Stack(*mut c_void);
+/// A mapping for the child's stack, with a guard page below it that faults on an overflow rather
+/// than letting it write into the parent's memory; unmapped when dropped.
+struct Stack {
+    base: *mut c_void,
+    len: usize,
+}
 
 impl Stack {
     fn new() -> io::Result<Self> {
+        let len = STACK + page_size();
         // SAFETY: an anonymous private mapping at an address the kernel chooses touches nothing
         // of the caller's.
-        let p = unsafe {
+        let base = unsafe {
             libc::mmap(
                 ptr::null_mut(),
-                STACK,
+                len,
                 libc::PROT_READ | libc::PROT_WRITE,
                 libc::MAP_PRIVATE | libc::MAP_ANONYMOUS | libc::MAP_STACK,
                 -1,
                 0,
             )
         };
-        if p == libc::MAP_FAILED { Err(io::Error::last_os_error()) } else { Ok(Self(p)) }
+        if base == libc::MAP_FAILED {
+            return Err(io::Error::last_os_error());
+        }
+        let stack = Self { base, len };
+        // SAFETY: the lowest page is this mapping's own, and nothing uses it yet.
+        check(unsafe { libc::mprotect(base, page_size(), libc::PROT_NONE) })?;
+        Ok(stack)
     }
 
     /// The stack's highest address, 16-byte aligned (the mapping is page-aligned).
     fn top(&self) -> *mut c_void {
-        self.0.cast::<u8>().wrapping_add(STACK).cast()
+        self.base.cast::<u8>().wrapping_add(self.len).cast()
     }
 }
 
@@ -155,7 +182,7 @@ impl Drop for Stack {
         // SAFETY: the mapping is this value's, and the child that used it has called `execve`
         // or exited (`CLONE_VFORK`), so nothing runs on it.
         unsafe {
-            libc::munmap(self.0, STACK);
+            libc::munmap(self.base, self.len);
         }
     }
 }
@@ -169,8 +196,8 @@ pub(super) fn spawn(prepared: &Prepared, signal: Signal) -> io::Result<OwnedFd> 
         cwd: prepared.cwd().map_or(ptr::null(), |c| c.as_ptr()),
         moves: prepared.moves().as_ptr(),
         moves_len: prepared.moves().len(),
-        closes: prepared.closes().as_ptr(),
-        closes_len: prepared.closes().len(),
+        gaps: prepared.gaps().as_ptr(),
+        gaps_len: prepared.gaps().len(),
         close_from: prepared.close_from(),
         group: prepared.group(),
         signal: signal.raw(),
@@ -183,7 +210,8 @@ pub(super) fn spawn(prepared: &Prepared, signal: Signal) -> io::Result<OwnedFd> 
     let blocked = Blocked::all()?;
     // SAFETY: the child runs `child(&plan)` on `stack`, which nothing else uses; the parent's
     // thread is suspended until the child calls `execve` or exits (`CLONE_VFORK`), so `plan` and
-    // `stack` outlive it, and the child touches only them, through raw system calls. `pidfd` is
+    // `stack` outlive it, and the child touches only them and the thread's `errno`, through
+    // `syscall(3)`. `pidfd` is
     // live for the pidfd the kernel writes (`CLONE_PIDFD`'s parent-TID slot). `SIGCHLD` as the
     // exit signal lets `waitid` reap a child that ends before `execve`.
     let pid = unsafe {

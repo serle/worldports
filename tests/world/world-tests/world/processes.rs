@@ -96,7 +96,7 @@ fn a_program_found_on_the_path_runs_and_its_end_is_reported() {
 #[test]
 fn a_reaped_child_answers_its_kept_status_and_a_running_one_answers_none() {
     let p = Host.processes();
-    let (child, _) = p.spawn(&sh("sleep 5"), &[]).expect("spawn");
+    let (child, _) = p.spawn(&sh("exec sleep 5"), &[]).expect("spawn");
     assert_eq!(p.wait(&child).expect("wait"), None);
     let near = Host.clock().now() + Duration::from_millis(30);
     assert_eq!(p.wait_by(&child, near).expect("wait_by"), None, "the deadline passes first");

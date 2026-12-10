@@ -34,8 +34,12 @@ fn events_of(interest: Interest) -> io::Result<i16> {
     if interest.intersects(Interest::EDGE | Interest::ONESHOT) {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "`EDGE` and `ONESHOT` are a poller's, not `poll`'s"));
     }
-    let mut events = libc::POLLRDHUP;
-    for (asked, bit) in [(Interest::READABLE, libc::POLLIN), (Interest::WRITABLE, libc::POLLOUT), (Interest::PRIORITY, libc::POLLPRI)] {
+    let mut events = 0;
+    for (asked, bit) in [
+        (Interest::READABLE, libc::POLLIN | libc::POLLRDHUP),
+        (Interest::WRITABLE, libc::POLLOUT),
+        (Interest::PRIORITY, libc::POLLPRI),
+    ] {
         if interest.contains(asked) {
             events |= bit;
         }
@@ -307,7 +311,7 @@ mod tests {
     use super::{events_of, readiness_of};
     use worldports::{Interest, Readiness};
 
-    /// Each interest asks its own `poll` bit, with `POLLRDHUP` always; the poller's modifiers are
+    /// Each interest asks its own `poll` bit, with `POLLRDHUP` only beside a read; the poller's modifiers are
     /// refused; each reported bit reads back as its readiness.
     #[test]
     fn interest_and_readiness_map_to_polls_bits() {
@@ -316,6 +320,7 @@ mod tests {
             events_of(Interest::READABLE | Interest::WRITABLE | Interest::PRIORITY).ok(),
             Some(libc::POLLIN | libc::POLLOUT | libc::POLLPRI | libc::POLLRDHUP)
         );
+        assert_eq!(events_of(Interest::WRITABLE).ok(), Some(libc::POLLOUT));
         assert!(events_of(Interest::READABLE | Interest::EDGE).is_err());
         assert!(events_of(Interest::ONESHOT).is_err());
         assert_eq!(readiness_of(libc::POLLIN | libc::POLLHUP), Readiness::READABLE | Readiness::HANGUP);

@@ -172,9 +172,10 @@ fn wraps(addr: NonNull<u8>, len: usize) -> io::Result<()> {
 ///   `madvise`, `mlock`, `mbind`, …) may have applied to part of their range when they answer
 ///   `Err`, as Linux's do over several mappings or a hole; the typed parts rely on no answer of
 ///   theirs, so a fault model may apply part of one and then fail it.
-/// - **Own descriptors:** every `OwnedFd` answered (`eventfd2`, `memfd_create`, `memfd_secret`, `dup`,
-///   `dup_cloexec`, `pidfd_open`, `pidfd_spawn`, `pipe2`, `socket`, `socketpair`, `accept4`,
-///   `recv_fds`, `shm_open`, `phc_open`) is a descriptor nothing else owns, and `close` closes
+/// - **Own descriptors:** every `OwnedFd` answered, by every row that answers one (`eventfd2`,
+///   `epoll_create1`, `openat`, `memfd_create`, `memfd_secret`, `dup`, `dup_cloexec`,
+///   `pidfd_open`, `pidfd_spawn`, `pipe2`, `socket`, `socketpair`, `accept4`, `recv_fds`,
+///   `shm_open`, `phc_open`, among them), is a descriptor nothing else owns, and `close` closes
 ///   only the descriptor it is given.
 /// - **True facts:** `fstat` and `fstatfs` describe the descriptor they are given (a region is
 ///   mapped at `fstat`'s size; a hugetlbfs file's page is `fstatfs`'s block size), `ftruncate`

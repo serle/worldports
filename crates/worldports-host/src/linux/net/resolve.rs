@@ -41,6 +41,8 @@ const GAI_NOWAIT: c_int = 1;
 const EAI_INPROGRESS: c_int = -100;
 /// `gai_cancel`'s answer for a lookup it removed from glibc's queue.
 const EAI_CANCELED: c_int = -101;
+/// `gai_cancel`'s answer for a lookup no longer in glibc's queue: done, and dequeued.
+const EAI_ALLDONE: c_int = -103;
 /// glibc's `EAI_ADDRFAMILY`: the host has no address of the family asked.
 const EAI_ADDRFAMILY: c_int = -9;
 
@@ -56,8 +58,9 @@ unsafe extern "C" {
 ///
 /// Only `LibcNet` makes one; a [`Kernel`](crate::Kernel) receives it to start, wait for or
 /// cancel the lookup. A simulator models a lookup at `Net::resolve_by`, from the host and port.
-/// The block is freed once glibc's own status for it (`gai_error`) says it is no longer running,
-/// or once `gai_cancel` answers that it cancelled it (the `Kernel`'s **Lookups** promise). No
+/// The block is freed once glibc's own status for it (`gai_error`) says it is no longer running
+/// and `gai_cancel` answers that it is dequeued (`EAI_ALLDONE`), or once `gai_cancel` answers
+/// that it cancelled it (the `Kernel`'s **Lookups** promise). No
 /// other answer is trusted with its memory: a lookup whose start answered `Err` is held until its
 /// status ends, for good if it never started, counted in `NetStats::resolve_leaks`.
 pub struct NameLookup {
@@ -160,13 +163,23 @@ impl NameLookup {
         unsafe { gai_error(self.cb()) }
     }
 
-    /// Whether glibc is still running the lookup.
+    /// Whether glibc is still running the lookup, or may still be writing it: a status that is
+    /// no longer running is trusted only once `gai_cancel` answers `EAI_ALLDONE`. glibc stores the
+    /// result, then the status, with no barrier between them, and takes its mutex only to
+    /// dequeue the request; `gai_cancel` answers under that mutex, after the dequeue, so its
+    /// answer orders every store of the lookup's before the reads that follow, on a weak memory
+    /// model as on x86.
     pub(crate) fn running(&self) -> bool {
-        self.status() == EAI_INPROGRESS
+        // SAFETY: `cb` is this block's request; a done request is not in glibc's queue, so
+        // `gai_cancel` finds nothing to cancel and only answers.
+        self.status() == EAI_INPROGRESS || unsafe { gai_cancel(self.cb()) } != EAI_ALLDONE
     }
 
     /// The addresses glibc answered, in its order, once the lookup is done.
     pub(crate) fn answers(&self) -> io::Result<Vec<SocketAddr>> {
+        if self.running() {
+            return Err(io::Error::new(io::ErrorKind::WouldBlock, "the lookup is still running"));
+        }
         match self.status() {
             0 => {}
             e => return Err(gai(e, Errno::Elsewhere)),

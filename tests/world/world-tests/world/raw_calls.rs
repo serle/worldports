@@ -146,7 +146,8 @@ const WAITS: [RawCall; 6] = [RawCall::Ppoll, RawCall::EpollWait, RawCall::FutexW
 /// tracing kernel cannot start, and the exit information only a worker's wait reads; and the
 /// reads of the world's own stdin of the kinds this run's stdin is not. Of the signals part: the
 /// eventfd a slot gets on its first claim in the process, which an earlier run has made already.
-const UNSEEN: [(&str, RawCall); 24] = [
+const UNSEEN: [(&str, RawCall); 25] = [
+    ("processes.fork_worker_by", RawCall::Getrlimit),
     ("signals.subscribe", RawCall::Eventfd2),
     ("os.mmap_anon_at", RawCall::DefaultHugePage),
     ("shm.create", RawCall::MemfdCreate),
@@ -170,7 +171,7 @@ const UNSEEN: [(&str, RawCall); 24] = [
     ("processes.stdin", RawCall::Close),
     ("processes.stdin", RawCall::DupCloexec),
     ("processes.stdin", RawCall::Openat),
-    ("processes.stdin", RawCall::Preadv2),
+    ("processes.stdin", RawCall::Fstatfs),
 ];
 
 /// Every raw call `Linux` is asked for under a typed call is in that call's row, every one asked

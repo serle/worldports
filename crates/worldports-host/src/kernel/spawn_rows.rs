@@ -12,7 +12,8 @@ macro_rules! spawn_rows {
             admit!(self, PidfdSpawn);
             raw_spawn::spawn(plan)
         }
-        /// `pidfd_getpid(3)`.
+        /// The PID behind `pidfd`, as `pidfd_getpid(3)` answers it, read by `ioctl(PIDFD_GET_INFO)`
+        /// with no `/proc`.
         #[inline]
         #[track_caller]
         fn pidfd_getpid(&self, pidfd: BorrowedFd<'_>) -> io::Result<Pid> {

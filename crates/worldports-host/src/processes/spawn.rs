@@ -18,7 +18,7 @@ use crate::{
     Fcntl, Kernel, LibcFd,
     kernel::{RawCall, refused},
 };
-use worldports::{ChildFd, Command, Processes, Stdio};
+use worldports::{ChildFd, Command, Processes, RlimitResource, Stdio};
 
 /// A start `Kernel::pidfd_spawn` makes: the command, the program's path, the child's whole
 /// environment and each descriptor the child gets at its number.
@@ -127,16 +127,29 @@ pub(crate) fn nonblocking<K: Kernel>(k: &K, fd: BorrowedFd<'_>) -> io::Result<()
     k.fcntl(fd, Fcntl::SetFl(flags | libc::O_NONBLOCK)).map(drop)
 }
 
-/// The numbers of `pass`, checked: each at least 3 and none given twice.
+/// The numbers of `pass`, checked: each at least 3, below the soft `RLIMIT_NOFILE` (no
+/// descriptor can sit at or above it, and the start's cost grows with the highest number), and
+/// none given twice.
 ///
 /// # Errors
 ///
-/// `InvalidInput` for a number below 3 or given twice.
-pub(crate) fn passed_numbers<P: Processes>(pass: &[ChildFd<'_, P>]) -> io::Result<()> {
+/// `InvalidInput` for a number below 3, at or above the limit, or given twice; the limit's read
+/// error.
+pub(crate) fn passed_numbers<P: Processes, K: Kernel>(k: &K, pass: &[ChildFd<'_, P>]) -> io::Result<()> {
+    if pass.is_empty() {
+        return Ok(());
+    }
+    let limit = k.getrlimit(RlimitResource::Nofile)?.soft.unwrap_or(u64::MAX);
     let mut seen = BTreeSet::new();
     for p in pass {
         if p.number < 3 || !seen.insert(p.number) {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "a passed descriptor's number is below 3 or given twice"));
+        }
+        if u64::from(p.number) >= limit {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("a passed descriptor's number, {}, is not below the soft RLIMIT_NOFILE, {limit}", p.number),
+            ));
         }
     }
     Ok(())

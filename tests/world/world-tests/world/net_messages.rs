@@ -4,7 +4,7 @@
 use std::{
     io,
     net::{IpAddr, Ipv4Addr, SocketAddr},
-    thread,
+    panic, thread,
     time::{Duration, Instant},
 };
 
@@ -135,21 +135,40 @@ fn names_resolve_and_free_their_lookups() {
     }
 }
 
-/// Runs `child` in a forked child and answers whether it returned `true`.
+/// Runs `child` in a forked child and answers whether it returned `true` and exited 0: a panic
+/// in the child, or any other end, reads as `false`.
 pub(crate) fn in_a_child(child: fn() -> bool) -> bool {
-    // SAFETY: the child makes one lookup call and exits with `_exit`, running no destructor of
-    // the parent's state; glibc's `malloc` has its own fork handlers.
+    // SAFETY: the child runs `child` and exits with `_exit`, running no destructor of the
+    // parent's state; glibc's `malloc` has its own fork handlers.
     let pid = unsafe { libc::fork() };
     assert!(pid >= 0, "fork");
     if pid == 0 {
-        let ok = child();
+        // The child's only thread is the test's: a panic left to unwind would reach libtest's
+        // catch, which ends that thread and the process with status 0.
+        let code = match panic::catch_unwind(child) {
+            Ok(true) => 0,
+            Ok(false) => 1,
+            Err(_) => 2,
+        };
         // SAFETY: ends the child at once.
-        unsafe { libc::_exit(i32::from(!ok)) };
+        unsafe { libc::_exit(code) };
     }
     let mut status = 0;
     // SAFETY: `status` is a writable `int`; `pid` is this process's child.
     assert_eq!(unsafe { libc::waitpid(pid, &raw mut status, 0) }, pid);
     libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0
+}
+
+/// A child that panics reads as a failure, not a pass.
+#[test]
+#[cfg_attr(miri, ignore = "fork")]
+fn a_panicking_forked_child_reads_as_failure() {
+    if !crate::alone() {
+        return;
+    }
+    assert!(!in_a_child(|| panic!("in the child")));
+    assert!(!in_a_child(|| false));
+    assert!(in_a_child(|| true));
 }
 
 /// In a child forked from a process that has looked a name up, a lookup answers `Forked` at once.

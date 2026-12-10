@@ -140,8 +140,10 @@ pub trait Processes: Descriptors + Clone + Send + Sync + Sized {
     fn exit(&self, code: u8) -> !;
 
     /// Starts a worker that runs `M`'s [`WorkerMain::main`] with the request, and answers it as
-    /// a child with its output pipe: `Ok(None)` when no answer came by `deadline`, in which case
-    /// a worker may have run and the request must not be repeated blindly.
+    /// a child with its output pipe: `Ok(None)` when the deadline passed before the request was
+    /// sent, in which case a worker may have run and the request must not be repeated blindly. A
+    /// world states how far the deadline bounds the exchange after the request is sent: on the
+    /// host it does not, so a fork server that has stopped holds the call.
     ///
     /// # Errors
     ///

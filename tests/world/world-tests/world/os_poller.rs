@@ -3,7 +3,7 @@
 
 use std::{io, sync::OnceLock, thread, time::Duration};
 
-use worldports::{Event, EventfdFlags, Forked, Interest, Readiness, Token, World, prelude::*};
+use worldports::{Event, EventfdFlags, Forked, Interest, PollEntry, Readiness, Shutdown, Token, World, prelude::*};
 use worldports_host::{Host, LibcPoller, parts};
 
 use crate::{alike, kernel::counted, net::soon, net_messages::in_a_child};
@@ -105,9 +105,40 @@ fn a_poller_in_a_forked_child_answers_forked() {
     POLLER.get_or_init(|| Host.os().poller_create().expect("poller_create"));
     assert!(in_a_child(|| {
         let p = POLLER.get().expect("made in the parent");
-        let e = Host.os().poller_wait(p, &mut [Event::EMPTY; 1]).expect_err("refused");
-        e.get_ref().is_some_and(|e| e.is::<Forked>())
+        let forked = |e: io::Error| e.get_ref().is_some_and(|e| e.is::<Forked>());
+        let Ok(fd) = Host.os().eventfd(0, EventfdFlags::empty()) else { return false };
+        let added = Host.os().poller_add(p, &fd, Interest::READABLE, Token(2)).is_err_and(forked);
+        added && Host.os().poller_wait(p, &mut [Event::EMPTY; 1]).is_err_and(forked)
     }));
     let p = POLLER.get().expect("made");
     assert_eq!(Host.os().poller_wait(p, &mut [Event::EMPTY; 1]).map(|e| e.map(<[Event]>::len)).ok(), Some(None));
+}
+
+/// A write interest on a full socket whose peer has half-closed is not woken, by a poller or by
+/// `poll`: the closed read side is asked only beside a read.
+fn write_only_after_half_close<W: World>(w: &W) -> Vec<String> {
+    let (net, os) = (w.net(), w.os());
+    let (a, b) = net.unix_stream_pair().expect("unix_stream_pair");
+    let chunk = [0u8; 64 * 1024];
+    while net.send(&a, &chunk).expect("send").is_some() {}
+    net.shutdown(&b, Shutdown::Write).expect("shutdown");
+    let p = os.poller_create().expect("poller_create");
+    os.poller_add(&p, &a, Interest::WRITABLE, Token(1)).expect("poller_add");
+    let mut events = [Event::EMPTY; 4];
+    let mut wakes = 0;
+    let until = w.clock().now() + Duration::from_millis(20);
+    while wakes < 1000 && os.poller_wait_by(&p, &mut events, until).expect("poller_wait_by").is_some() {
+        wakes += 1;
+    }
+    let mut entries = [PollEntry::new(&a, Interest::WRITABLE)];
+    let polled = os.poll_by(&mut entries, w.clock().now() + Duration::from_millis(20)).expect("poll_by");
+    vec![format!("poller wakes {wakes}"), format!("poll {polled:?}")]
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "sockets")]
+fn a_write_interest_is_not_woken_by_a_half_closed_peer() {
+    let host = write_only_after_half_close(&Host);
+    alike(&host, &write_only_after_half_close(&parts! {}));
+    assert_eq!(host, ["poller wakes 0", "poll None"]);
 }

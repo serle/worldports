@@ -13,6 +13,7 @@ use core::{fmt, ptr};
 use std::{
     env, io,
     os::fd::{AsFd, BorrowedFd},
+    time::Instant,
     vec::Vec,
 };
 
@@ -27,7 +28,7 @@ use crate::{
     kernel::RawCall,
     threads::{Until, Wake},
 };
-use worldports::{Call, ChildFd, ChildPipes, Clock, Command, ExitStatus, Pid, Processes, Signal, Timestamp, WorkerError, WorkerMain, WorkerRequest, processes_calls};
+use worldports::{Call, ChildFd, ChildPipes, Clock, Command, ExitStatus, Pid, Processes, Timestamp, WorkerError, WorkerMain, WorkerRequest, processes_calls};
 
 /// [`Host`](struct@crate::Host)'s processes: children over kernel `K` ([`Linux`] by default),
 /// with the world's clock `C`, on which a wait's deadline is read.
@@ -37,7 +38,9 @@ use worldports::{Call, ChildFd, ChildPipes, Clock, Command, ExitStatus, Pid, Pro
 /// before `execve`), every descriptor but its standard streams and the passed ones closed, every
 /// signal at its default and an empty mask. Its handle is its pidfd; one waiter at a time reaps
 /// it, and every later wait answers the kept status. Pipe ends are non-blocking on the parent's
-/// side only. Zero-sized over [`SystemClock`] and [`Linux`].
+/// side only. A worker is forked by the process's fork server: `fork_worker_by`'s deadline is
+/// read before the request is sent, and the exchange with the server after it is not bounded by
+/// it. Zero-sized over [`SystemClock`] and [`Linux`].
 ///
 /// ```
 /// use std::time::Duration;
@@ -131,8 +134,8 @@ impl<C: Clock, K: Kernel> LibcProcesses<C, K> {
 
     /// Starts `cmd`: finds its program, opens its streams, and spawns it with them and `pass`.
     fn spawned(&self, cmd: &Command, pass: &[ChildFd<'_, Self>]) -> io::Result<(LibcChild<K>, ChildPipes<Self>)> {
-        passed_numbers(pass)?;
         let k = self.kernel();
+        passed_numbers(k, pass)?;
         let vars = cmd.env.resolve(env::vars_os().collect());
         let path = program_path(k, &cmd.program, &vars)?;
         let streams = Streams::open(k, cmd)?;
@@ -150,8 +153,9 @@ impl<C: Clock, K: Kernel> LibcProcesses<C, K> {
         let pid = match k.pidfd_getpid(pidfd.as_fd()) {
             Ok(pid) => pid,
             Err(e) => {
-                // A child with no number cannot be handed back: it is ended, not left running.
-                let _ = k.pidfd_send_signal(pidfd.as_fd(), Signal::KILL);
+                // A child with no number cannot be handed back: it is ended and reaped, not left
+                // running or as a zombie.
+                child::kill_and_reap(k, pidfd.as_fd(), cmd.drop_within);
                 return Err(e);
             }
         };
@@ -170,6 +174,10 @@ impl<C: Clock, K: Kernel> LibcProcesses<C, K> {
     fn waited(&self, child: &LibcChild<K>, deadline: Timestamp) -> io::Result<Option<ExitStatus>> {
         child.unforked()?;
         let (mut ended, mut last) = (false, false);
+        // The pauses are also counted on the machine's clock, against the span the deadline left
+        // at the start: on a clock that does not move with real time, the world's deadline is
+        // never seen to pass while a worker's server does not reap it.
+        let (span, started) = (self.os.left(deadline), Instant::now());
         loop {
             match reap::claim(&child.state, &child.status) {
                 Claim::Reaped(s) => return Ok(Some(s)),
@@ -193,6 +201,7 @@ impl<C: Clock, K: Kernel> LibcProcesses<C, K> {
             }
             if ended {
                 self.os.pause(deadline, NOT_YET_REAPED)?;
+                last = started.elapsed() >= span;
             } else {
                 // A wait that timed out takes one more look, then answers: on a clock that does
                 // not move with real time, the deadline is never seen to pass.

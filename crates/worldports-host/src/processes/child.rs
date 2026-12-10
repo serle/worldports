@@ -128,6 +128,34 @@ impl<K: Kernel> LibcChild<K> {
     }
 }
 
+/// Ends a child that was never handed out: `SIGKILL`, then `waitid` looks until it is reaped or
+/// `within` has passed on the machine's clock. Answers whether it was reaped.
+pub(crate) fn kill_and_reap<K: Kernel>(k: &K, pidfd: BorrowedFd<'_>, within: Duration) -> bool {
+    if !k.admits_real(RawCall::Ppoll) {
+        return false;
+    }
+    let _ = k.pidfd_send_signal(pidfd, Signal::KILL);
+    let started = Instant::now();
+    loop {
+        match k.waitid(pidfd) {
+            Ok(Some(_)) => return true,
+            Ok(None) => {}
+            Err(_) => return false,
+        }
+        let left = within.saturating_sub(started.elapsed());
+        if left.is_zero() {
+            return false;
+        }
+        let step = kernel::timespec(left.min(NOT_YET_REAPED));
+        let mut one = [libc::pollfd {
+            fd: pidfd.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        }];
+        let _ = raw::poll(&mut one, Some(&step));
+    }
+}
+
 impl<K: Kernel> Drop for LibcChild<K> {
     fn drop(&mut self) {
         if self.guard.is_forked() {

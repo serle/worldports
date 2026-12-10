@@ -75,11 +75,12 @@ impl<K: Kernel> Drop for LibcPoller<K> {
 }
 
 /// The `epoll` events of `interest`: the edge and one-shot modifiers as the kernel's bits, and a
-/// closed peer's write side always asked.
+/// closed peer's write side asked with a read interest only, so a write interest whose peer has
+/// half-closed is not woken again and again.
 fn epoll_events(interest: Interest) -> u32 {
-    let mut events = libc::EPOLLRDHUP.cast_unsigned();
+    let mut events = 0;
     for (asked, bit) in [
-        (Interest::READABLE, libc::EPOLLIN),
+        (Interest::READABLE, libc::EPOLLIN | libc::EPOLLRDHUP),
         (Interest::WRITABLE, libc::EPOLLOUT),
         (Interest::PRIORITY, libc::EPOLLPRI),
         (Interest::EDGE, libc::EPOLLET),
@@ -156,6 +157,7 @@ mod tests {
     fn interest_and_readiness_convert_to_and_from_the_kernels_bits() {
         let events = epoll_events(Interest::READABLE | Interest::EDGE);
         assert_eq!(events, (libc::EPOLLIN | libc::EPOLLET | libc::EPOLLRDHUP).cast_unsigned());
+        assert_eq!(epoll_events(Interest::WRITABLE), libc::EPOLLOUT.cast_unsigned());
         assert_eq!(readiness((libc::EPOLLOUT | libc::EPOLLHUP).cast_unsigned()), Readiness::WRITABLE | Readiness::HANGUP);
     }
 }

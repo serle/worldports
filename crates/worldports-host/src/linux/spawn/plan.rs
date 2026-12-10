@@ -33,8 +33,9 @@ pub(crate) struct Prepared {
     /// `(source, target)`: each descriptor the child gets, at its number. No source is another
     /// move's target.
     moves: Vec<[c_int; 2]>,
-    /// The numbers from 3 to the highest target that are no target: closed in the child.
-    closes: Vec<c_int>,
+    /// The runs of numbers from 3 to the highest target that are no target, each `[low, high]`
+    /// inclusive: closed in the child.
+    gaps: Vec<[c_int; 2]>,
     /// Every number from here up is closed in the child.
     close_from: c_int,
     /// The group to join (`0`: a new one led by the child), or none.
@@ -81,6 +82,7 @@ impl Prepared {
             .map(|&(_, n)| c_int::try_from(n).map_err(|_| io::Error::from_raw_os_error(libc::EBADF)))
             .collect::<io::Result<_>>()?;
         let highest = targets.last().copied().unwrap_or(2).max(2);
+        let above = highest.checked_add(1).ok_or_else(|| io::Error::from_raw_os_error(libc::EBADF))?;
         let mut clear = Vec::new();
         let mut moves = Vec::with_capacity(plan.fds.len());
         for &(fd, n) in plan.fds {
@@ -88,7 +90,7 @@ impl Prepared {
             let mut source = fd.as_raw_fd();
             if source != target && targets.contains(&source) {
                 // SAFETY: `F_DUPFD_CLOEXEC` reads no memory.
-                let raw = unsafe { libc::fcntl(source, libc::F_DUPFD_CLOEXEC, highest + 1) };
+                let raw = unsafe { libc::fcntl(source, libc::F_DUPFD_CLOEXEC, above) };
                 // SAFETY: its answer is a new descriptor nobody else owns.
                 let dup = unsafe { owned(raw) }?;
                 source = dup.as_raw_fd();
@@ -96,7 +98,14 @@ impl Prepared {
             }
             moves.push([source, target]);
         }
-        let closes = (3..highest).filter(|n| !targets.contains(n)).collect();
+        let mut gaps = Vec::with_capacity(targets.len());
+        let mut next = 3;
+        for &t in &targets {
+            if t > next {
+                gaps.push([next, t - 1]);
+            }
+            next = t + 1;
+        }
         let group = match cmd.process_group {
             ProcessGroup::New => Some(0),
             ProcessGroup::Join(g) => Some(g.as_raw()),
@@ -110,8 +119,8 @@ impl Prepared {
             _env: env,
             cwd,
             moves,
-            closes,
-            close_from: highest + 1,
+            gaps,
+            close_from: above,
             group,
             _clear: clear,
         })
@@ -137,8 +146,8 @@ impl Prepared {
         &self.moves
     }
 
-    pub(crate) fn closes(&self) -> &[c_int] {
-        &self.closes
+    pub(crate) fn gaps(&self) -> &[[c_int; 2]] {
+        &self.gaps
     }
 
     pub(crate) const fn close_from(&self) -> c_int {
@@ -158,7 +167,9 @@ impl Prepared {
             // SAFETY: `actions` is initialised; the call copies two numbers.
             spawn_check(unsafe { libc::posix_spawn_file_actions_adddup2(actions.as_mut_ptr(), source, target) })?;
         }
-        for &n in &self.closes {
+        // `posix_spawn` has no action that closes a range: one close per number of each gap,
+        // bounded by the soft `RLIMIT_NOFILE` every number was checked against.
+        for n in self.gaps.iter().flat_map(|&[lo, hi]| lo..=hi) {
             // SAFETY: as above; a number not open in the child is ignored there.
             spawn_check(unsafe { libc::posix_spawn_file_actions_addclose(actions.as_mut_ptr(), n) })?;
         }

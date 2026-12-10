@@ -3,7 +3,7 @@
 //! the one write a handler makes.
 
 use core::{
-    ffi::{c_int, c_void},
+    ffi::{c_int, c_long, c_void},
     mem::{self, MaybeUninit},
     ptr::{self, NonNull},
     sync::atomic::AtomicU32,
@@ -147,29 +147,27 @@ pub(crate) fn tgkill(tgid: c_int, tid: c_int, sig: Signal) -> io::Result<()> {
     check(c_int::try_from(r).unwrap_or(-1)).map(drop)
 }
 
-/// The calling thread's signal mask, every signal blocked until dropped, then restored.
-pub(crate) struct Blocked(MaybeUninit<libc::sigset_t>);
+/// The calling thread's signal mask, every signal blocked until dropped, then restored: by raw
+/// `rt_sigprocmask`, so glibc's two internal signals (32 and 33, which its `sigfillset` and
+/// `pthread_sigmask` leave out) are blocked too, as glibc's own spawn blocks them.
+pub(crate) struct Blocked(u64);
 
 impl Blocked {
     /// Blocks every signal in the calling thread.
     pub(crate) fn all() -> io::Result<Self> {
-        let mut all = MaybeUninit::<libc::sigset_t>::uninit();
-        let mut old = MaybeUninit::<libc::sigset_t>::uninit();
-        // SAFETY: `all` is live and writable; the call fills it.
-        unsafe {
-            libc::sigfillset(all.as_mut_ptr());
-        }
-        // SAFETY: `all` was filled above and `old` is live and writable for the saved mask.
-        let err = unsafe { libc::pthread_sigmask(libc::SIG_SETMASK, all.as_ptr(), old.as_mut_ptr()) };
-        if err == 0 { Ok(Self(old)) } else { Err(io::Error::from_raw_os_error(err)) }
+        let all = u64::MAX;
+        let mut old = 0u64;
+        // SAFETY: `all` and `old` are live kernel signal sets (8 bytes), `old` writable.
+        let r = unsafe { libc::syscall(libc::SYS_rt_sigprocmask, c_long::from(libc::SIG_SETMASK), &raw const all, &raw mut old, 8usize) };
+        if r == 0 { Ok(Self(old)) } else { Err(io::Error::last_os_error()) }
     }
 }
 
 impl Drop for Blocked {
     fn drop(&mut self) {
-        // SAFETY: `all` filled the saved mask; restoring it reads only that set.
+        // SAFETY: the saved set is a live kernel signal set (8 bytes); no old mask is asked for.
         unsafe {
-            libc::pthread_sigmask(libc::SIG_SETMASK, self.0.as_ptr(), ptr::null_mut());
+            libc::syscall(libc::SYS_rt_sigprocmask, c_long::from(libc::SIG_SETMASK), &raw const self.0, ptr::null_mut::<u64>(), 8usize);
         }
     }
 }
