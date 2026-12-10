@@ -7,7 +7,6 @@
 
 use core::{
     ffi::{c_char, c_int, c_long, c_uint, c_void},
-    mem::MaybeUninit,
     ptr, slice,
     sync::atomic::{AtomicI32, Ordering},
 };
@@ -17,7 +16,7 @@ use std::{
 };
 
 use super::{Prepared, reap_ended};
-use crate::linux::os::owned;
+use crate::linux::{os::owned, signal::Blocked};
 use worldports::Signal;
 
 /// The child's stack: raw system calls in a few frames need far less.
@@ -157,32 +156,6 @@ impl Drop for Stack {
         // or exited (`CLONE_VFORK`), so nothing runs on it.
         unsafe {
             libc::munmap(self.0, STACK);
-        }
-    }
-}
-
-/// The calling thread's signal mask, every signal blocked until dropped, then restored.
-struct Blocked(MaybeUninit<libc::sigset_t>);
-
-impl Blocked {
-    fn all() -> io::Result<Self> {
-        let mut all = MaybeUninit::<libc::sigset_t>::uninit();
-        let mut old = MaybeUninit::<libc::sigset_t>::uninit();
-        // SAFETY: `all` is live and writable; the call fills it.
-        unsafe {
-            libc::sigfillset(all.as_mut_ptr());
-        }
-        // SAFETY: `all` was filled above and `old` is live and writable for the saved mask.
-        let err = unsafe { libc::pthread_sigmask(libc::SIG_SETMASK, all.as_ptr(), old.as_mut_ptr()) };
-        if err == 0 { Ok(Self(old)) } else { Err(io::Error::from_raw_os_error(err)) }
-    }
-}
-
-impl Drop for Blocked {
-    fn drop(&mut self) {
-        // SAFETY: `all` filled the saved mask; restoring it reads only that set.
-        unsafe {
-            libc::pthread_sigmask(libc::SIG_SETMASK, self.0.as_ptr(), ptr::null_mut());
         }
     }
 }

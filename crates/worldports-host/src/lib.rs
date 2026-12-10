@@ -23,6 +23,7 @@ mod parts;
 mod processes;
 mod random;
 mod shm;
+mod signals;
 mod threads;
 
 pub use cache::Cache;
@@ -42,11 +43,12 @@ pub use loader::DlLoader;
 pub use net::{
     LibcNet, LibcPhc, LibcReceivedFd, LibcReceivedSocket, LibcTcpListener, LibcTcpStream, LibcUdpSocket, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcUnixStream, LibcUnixStreamListener,
 };
-pub use os::{IntoOwnedFd, IntoOwnedFdError, LibcFd, LibcMapping, LibcOs, LibcPoller};
+pub use os::{IntoOwnedFd, IntoOwnedFdError, LibcFd, LibcMapping, LibcOs, LibcPidfd, LibcPoller};
 pub use parts::Parts;
 pub use processes::{LibcChild, LibcPipeReader, LibcPipeWriter, LibcProcesses, SpawnPlan};
 pub use random::LibcRandom;
 pub use shm::{PosixRegion, PosixShm};
+pub use signals::{LibcSignals, LibcSubscription};
 pub use threads::{LibcBarrier, LibcCondvar, LibcJoinHandle, LibcMutex, LibcMutexGuard, LibcThread, LibcThreads};
 
 #[doc(hidden)]

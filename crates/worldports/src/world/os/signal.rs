@@ -105,8 +105,6 @@ named! {
 }
 
 impl Signal {
-    /// Signals 0: no signal, only the checks (`kill(pid, 0)`).
-    pub const NONE: Self = Self(0);
     /// The first real-time signal a program may use: glibc's `SIGRTMIN`, after the two the C
     /// library keeps for its threads, as `kill -l` numbers them. 32 and 33 show as numbers.
     const RTMIN: i32 = 34;

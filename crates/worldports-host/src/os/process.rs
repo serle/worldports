@@ -263,7 +263,7 @@ macro_rules! process_impl {
         #[inline]
         #[track_caller]
         fn process_exists(&self, pid: Pid) -> io::Result<bool> {
-            typed!(self, ProcessExists, ("{pid:?}"), match self.kernel.kill(pid, Signal::NONE) {
+            typed!(self, ProcessExists, ("{pid:?}"), match self.kernel.kill(pid, Signal::from_raw(0)) {
                 Ok(()) => Ok(true),
                 Err(e) if e.raw_os_error() == Some(libc::EPERM) => Ok(true),
                 Err(e) if e.raw_os_error() == Some(libc::ESRCH) => Ok(false),

@@ -19,8 +19,8 @@ use std::{
 };
 
 use worldports::{
-    AtomicOf, AtomicWord, Clock, Command, Env, Fs, Loader, MutexOf, Net, NoEnv, NoFs, NoLoader, NoNet, NoOs, NoProcesses, NoRandom, NoShm, NoThreads, Os, Port, Processes, Random, Shm, Table, Threads,
-    Timestamp, World,
+    AtomicOf, AtomicWord, Clock, Command, Env, Fs, Loader, MutexOf, Net, NoEnv, NoFs, NoLoader, NoNet, NoOs, NoProcesses, NoRandom, NoShm, NoSignals, NoThreads, Os, Port, Processes, Random, Shm,
+    Table, Threads, Timestamp, World,
 };
 use worldports_host::{Host, ManualClock, Parts, SystemClock, TokioClock, parts};
 
@@ -129,6 +129,7 @@ impl World for Nothing {
     type Os = NoOs;
     type Net = NoNet;
     type Processes = NoProcesses;
+    type Signals = NoSignals;
     type Shm = NoShm;
     type Loader = NoLoader;
     type Random = NoRandom;
@@ -153,6 +154,9 @@ impl World for Nothing {
     }
     fn processes(&self) -> &NoProcesses {
         &NoProcesses
+    }
+    fn signals(&self) -> &NoSignals {
+        &NoSignals
     }
     fn shm(&self) -> &NoShm {
         &NoShm

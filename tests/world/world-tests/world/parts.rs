@@ -5,7 +5,7 @@ use std::{cell::RefCell, ffi::OsString, sync::OnceLock, time::Duration};
 use crate::mixed::MixFs;
 use outside::{MapEnv, MemLoader};
 use worldports::{Clock, Env, Fs, Issuer, Library, Loader, Scheduled, Threads, World};
-use worldports_host::{Cache, DlLoader, Host, LibcNet, LibcOs, LibcProcesses, LibcRandom, LibcThreads, ManualClock, Parts, PosixShm, StdEnv, StdFs, SystemClock, parts};
+use worldports_host::{Cache, DlLoader, Host, LibcNet, LibcOs, LibcProcesses, LibcRandom, LibcSignals, LibcThreads, ManualClock, Parts, PosixShm, StdEnv, StdFs, SystemClock, parts};
 
 #[test]
 fn each_key_replaces_one_part_and_leaves_the_others_as_hosts() {
@@ -43,6 +43,7 @@ fn the_macro_writes_the_full_literal() {
         os: LibcOs::reading(clock.clone()),
         net: LibcNet::reading(clock.clone()),
         processes: LibcProcesses::reading(clock.clone()),
+        signals: LibcSignals::reading(clock.clone()),
         shm: PosixShm,
         loader: DlLoader,
         random: LibcRandom,

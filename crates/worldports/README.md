@@ -233,6 +233,7 @@ and only the program's `main` (through the default) names the real one.
 | `os()` | `Os` | mappings and huge pages, memory policy, memfds and seals, descriptors, the process's own identity, limits, scheduling, futex waits and polls, devices, and fork detection |
 | `net()` | `Net` | TCP, UDP and Unix sockets, the bytes and descriptors they carry, their options and facts, and readiness |
 | `processes()` | `Processes` | programs started as child processes, worker processes, their pipes and how they ended, the process's own standard input, and `exit` |
+| `signals()` | `Signals` | subscribing to a signal as a descriptor a wait can hold, and sending signals to a child, a process, a group or an own thread; the thread's mask and a program's own actions |
 | `shm()` | `Shm` | named shared-memory regions |
 | `loader()` | `Loader` | `dlopen`, symbols, and what an address belongs to |
 | `random()` | `Random` | the kernel's randomness, and reproducible streams drawn from a seed |
@@ -347,6 +348,38 @@ assert!(matches!(started, Err(WorkerError::Unavailable(_))));
 
 A world that starts no worker answers `WorkerError::Unavailable`, and `may_have_run()` says
 whether the worker may have run.
+
+### Learning that a signal arrived
+
+**What it does:** turns a signal (`SIGTERM`, `SIGHUP`) into a *subscription*, a descriptor that
+becomes readable each time the signal arrives, so a signal is one more thing one wait can hold.
+**Use this when:** the program must notice a signal without ending, such as the operator's
+`SIGTERM` at the end of the day.
+
+`w.signals().subscribe(sig)` takes the signal over: it no longer ends the program. `recv` answers
+how many deliveries arrived since the last take, at least one, or `Ok(None)`; `recv_by` waits
+until a deadline. Signals coalesce, so a program treats a count as "at least once". Every
+subscription to a signal sees every delivery.
+
+```rust
+use std::{io, time::Duration};
+
+use worldports::{Signal, Signals, prelude::*};
+
+/// Waits up to a second for a stop request while the SPX book is flushed.
+fn stop_requested<W: World>(w: &W) -> io::Result<bool> {
+    let term = w.signals().subscribe(Signal::USR2)?;
+    w.signals().raise(Signal::USR2)?; // the operator's request, sent by the program itself here
+    Ok(w.signals().recv_by(&term, w.clock().now() + Duration::from_secs(1))?.is_some())
+}
+
+assert!(stop_requested(&worldports_host::Host)?);
+# Ok::<(), io::Error>(())
+```
+
+A child is signalled through its own descriptor, `pidfd_send_signal(&child, sig)`, which cannot
+reach a process that took the child's number after it ended; `kill`, `killpg` and `tgkill` take a
+`Pid`, a `Pgid` and a `Tid`.
 
 ### Labelling a call
 

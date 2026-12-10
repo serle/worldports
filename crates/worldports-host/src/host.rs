@@ -9,7 +9,9 @@ use std::net::SocketAddr;
 
 use worldports::{DeviceFloor, KernelTooOld, Port, Scheduled, Table, World};
 
-use crate::{DeviceLinux, DlLoader, Kernel, LibcNet, LibcOs, LibcProcesses, LibcRandom, LibcThreads, Linux, Live, PosixShm, ProcessClock, StartupError, StdEnv, StdFs, SystemClock, kernel};
+use crate::{
+    DeviceLinux, DlLoader, Kernel, LibcNet, LibcOs, LibcProcesses, LibcRandom, LibcSignals, LibcThreads, Linux, Live, PosixShm, ProcessClock, StartupError, StdEnv, StdFs, SystemClock, kernel,
+};
 
 /// The production world: the real clock, files and environment. Zero-sized.
 ///
@@ -229,6 +231,7 @@ impl<C: ProcessClock + Scheduled<LibcThreads<C, K>>, K: Kernel> World for Host<C
     type Os = LibcOs<C, K>;
     type Net = LibcNet<C, K>;
     type Processes = LibcProcesses<C, K>;
+    type Signals = LibcSignals<C, K>;
     type Shm = PosixShm<K>;
     type Loader = DlLoader;
     type Random = LibcRandom<K>;
@@ -272,6 +275,13 @@ impl<C: ProcessClock + Scheduled<LibcThreads<C, K>>, K: Kernel> World for Host<C
     fn processes(&self) -> &LibcProcesses<C, K> {
         kernel::backstop();
         LibcProcesses::lend(&self.os)
+    }
+
+    #[inline]
+    #[track_caller]
+    fn signals(&self) -> &LibcSignals<C, K> {
+        kernel::backstop();
+        LibcSignals::lend(&self.os)
     }
 
     #[inline]

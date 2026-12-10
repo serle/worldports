@@ -4,7 +4,7 @@
 
 use core::{any::Any, fmt, num::NonZeroUsize, ptr::NonNull};
 use std::os::fd::BorrowedFd;
-use worldports::Pid;
+use worldports::{Pid, Signal};
 
 /// The typed call a part is making, as [`Kernel::enter`](super::Kernel::enter) and
 /// [`Kernel::leave`](super::Kernel::leave) see it: its catalogue entry and a description of its
@@ -78,6 +78,13 @@ pub enum Leaked<'a> {
         pid: Pid,
         /// Its pidfd, still open.
         pidfd: BorrowedFd<'a>,
+    },
+    /// A subscription to a signal (`LibcSubscription`): its slot stays claimed.
+    Subscription {
+        /// The signal it is subscribed to.
+        signal: Signal,
+        /// Its slot's eventfd, which the table never closes.
+        eventfd: BorrowedFd<'a>,
     },
     /// A thread whose handle (`LibcJoinHandle`) was kept: the thread runs on, detached.
     Thread {

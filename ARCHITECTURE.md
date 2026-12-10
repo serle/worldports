@@ -25,7 +25,7 @@ dev-dependency or by a lane.
 |---|---|
 | `prelude` | the traits a caller needs in scope, re-exported |
 | `clock` | `Clock`; `Timestamp` (the deadline clock, never a date), `WallTime` and `WallClockId` (the calendar), `Ticks` and `TickRate` (the cycle counter) |
-| `world` | `World` and its aliases; `descriptor` (`Descriptors`, `AsDescriptor`), `fs`, `env`, `os`, `shm`, `loader`, `random`, `threads` (`Threads`, `Scheduled`, the atomic traits, `NoThreads`), `stand_in` (`NoFs`, `NoEnv`, `NoOs`, `NoShm`, `NoLoader`, `Never`), `net`, `processes` (`Processes`, `Command`, `Stdio`, `ChildFd`, `ChildPipes`, `WorkerMain`, `WorkerRequest`, `WorkerStart`, `NoProcesses`), `fork`, `site` (the labelled views and call markers), `tables` (`sites!`, `Sites::linked()`), `flags`; `hand_back` (`HandBackError`, `Discard`), `fs_io` (`FileReader`, `FileWriter`) |
+| `world` | `World` and its aliases; `descriptor` (`Descriptors`, `AsDescriptor`), `fs`, `env`, `os`, `shm`, `loader`, `random`, `threads` (`Threads`, `Scheduled`, the atomic traits, `NoThreads`), `stand_in` (`NoFs`, `NoEnv`, `NoOs`, `NoShm`, `NoLoader`, `Never`), `net`, `processes` (`Processes`, `Command`, `Stdio`, `ChildFd`, `ChildPipes`, `WorkerMain`, `WorkerRequest`, `WorkerStart`, `NoProcesses`), `signals` (`Signals`, `SignalSet`, `SigAction`, `Disposition`, `AltStack`, `NoSignals`), `fork`, `site` (the labelled views and call markers), `tables` (`sites!`, `Sites::linked()`), `flags`; `hand_back` (`HandBackError`, `Discard`), `fs_io` (`FileReader`, `FileWriter`) |
 | `__private` | what the macros' expansions name: the proc macro, `linkme` and the link section (hidden) |
 | `kernel` | `KernelVersion`, `KernelTooOld`, the release parser |
 | `conformance` | checks of any world's answers against the contract's rules: `loader_coherence` |
@@ -40,6 +40,7 @@ dev-dependency or by a lane.
 | `threads` | `LibcThreads` (a cast of `LibcOs`), `LibcJoinHandle` and `LibcThread`; `word`, the mutex, condition variable and barrier algorithms written once over a futex, which the loom models (`--cfg worldports_loom`) run over an emulated one; `lock`, `LibcMutex`, `LibcCondvar`, `LibcBarrier`; the `Scheduled` impls of every host part |
 | `descriptor` | `HostDescriptor` and its `AsDescriptor` impls for every host resource and std descriptor type |
 | `fork` | `HostForkGuard` over childsafe |
+| `signals` | `LibcSignals` (a cast of `LibcOs`), `LibcSubscription`; `table`, the slot table's algorithm written once over words, which the loom models run over emulated ones; `handler`, the process's 64 slots, their guard on a wipe-on-fork page, and the handler, which makes only atomic operations and one `write(2)` per slot |
 | `processes` | `LibcProcesses` (a cast of `LibcOs`), `LibcChild`, `LibcPipeReader`, `LibcPipeWriter`, `SpawnPlan`; `reap`, a child's reap word written once over a futex, which the loom models run over an emulated one; `worker`, `enable_workers!` and the worker's trampoline over forkserver |
 | `kernel` | `Kernel` (an `unsafe trait`: one method per system call the typed parts make, defaulting to the real one, `admits_real`, and the hooks), `RawCall`, `RefusedCall`, `RAW_CALLS`, `Linux` and its own file calls, `TypedCall`, `Leaked`, `SiteObserver`; the running kernel, read once; the debug backstop |
 | `kept` | `Kept`, a set read and added to without a lock (the loader's tokens and names, `Cache`'s worlds and each world's values) |
@@ -70,7 +71,7 @@ dev-dependency or by a lane.
 - forktools never depends on worldports, and the contract names no childsafe or forkserver type.
 - A `Timestamp` and a `WallTime` never convert into each other: no wait takes a `WallTime`, and
   `Timestamp` has no calendar form.
-- `Host`, `StdFs`, `LibcOs`, `LibcNet`, `LibcProcesses`, `PosixShm`, `LibcRandom` and `LibcThreads` over `Linux` are zero-sized (`const` assertions beside each
+- `Host`, `StdFs`, `LibcOs`, `LibcNet`, `LibcProcesses`, `LibcSignals`, `PosixShm`, `LibcRandom` and `LibcThreads` over `Linux` are zero-sized (`const` assertions beside each
   type); a `Parts` world holds only its parts and its `Cache`.
 - `LibcOs` and `PosixShm` reach the kernel only through their `Kernel`, except the waits (each
   asks `Kernel::admits_real` first), `futex_wake`, the facts read once (`page_size`,
@@ -91,4 +92,10 @@ dev-dependency or by a lane.
   `Host::checked` only.
 - With `std`, both crates build on Linux (`x86_64`, `aarch64`) only: anything else is a
   `compile_error!`.
+- The signal handler reaches no `Kernel` and takes no lock: loads, compare-and-swaps and one
+  `write(2)` of an eventfd the table never closes in the process that made it; in a forked
+  child it touches nothing until the table is reset. Every `CLONE_VM` child starts with every
+  signal blocked.
+- `LibcSignals` reaches the kernel through its `Kernel` for every call but `recv_by`'s wait
+  (which asks `admits_real` first) and the table's guard page, mapped once per process.
 - A `tests/` package is never a normal or build dependency of a crate in `crates/`.

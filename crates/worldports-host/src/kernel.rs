@@ -14,6 +14,7 @@ mod process_rows;
 mod raw_call;
 mod raw_calls;
 mod running;
+mod signal_rows;
 mod spawn_rows;
 
 use core::{
@@ -33,10 +34,11 @@ use std::{
 };
 
 use worldports::{
-    CapSet, CloneVm, CpuSet, Dcb, EncryptionKey, EncryptionPolicy, EthtoolChannels, EthtoolDrvInfo, EthtoolRingParam, EthtoolTsInfo, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileTimes,
-    GetrandomFlags, Interface, IoasMapFlags, IommuOption, IovaRanges, KernelVersion, KeyStatus, Link, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags,
-    MsyncFlags, NetAddr, NodeMask, PageScan, PageScanReport, Pgid, PhcOffset, PhcTime, Pid, Prot, Pthread, RdmaDev, RdmaSys, Reach, RecvMsg, RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy,
-    SendMsg, Shutdown, Signal, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Tid, TxStamp, Uname, WallClockId, WallTime,
+    AltStack, CapSet, CloneVm, CpuSet, Dcb, EncryptionKey, EncryptionPolicy, EthtoolChannels, EthtoolDrvInfo, EthtoolRingParam, EthtoolTsInfo, EventfdFlags, ExitStatus, FallocateFlags, FileFlags,
+    FileTimes, GetrandomFlags, Interface, IoasMapFlags, IommuOption, IovaRanges, KernelVersion, KeyStatus, Link, MapFlags, MaskHow, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata,
+    MlockAllFlags, MoveFlags, MsyncFlags, NetAddr, NodeMask, PageScan, PageScanReport, Pgid, PhcOffset, PhcTime, Pid, Prot, Pthread, RdmaDev, RdmaSys, Reach, RecvMsg, RenameFlags, Rlimit,
+    RlimitResource, RwFlags, SchedPolicy, SendMsg, Shutdown, SigAction, Signal, SignalSet, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack,
+    Tid, TxStamp, Uname, WallClockId, WallTime,
 };
 
 pub use self::device::DeviceLinux;
@@ -55,9 +57,10 @@ pub use self::raw_calls::{RAW_CALLS, RawCalls};
 pub use self::running::StartupError;
 pub use self::running::running_kernel;
 pub(crate) use self::running::{backstop, check_of, seeded_on};
+use self::signal_rows::signal_rows;
 use self::spawn_rows::spawn_rows;
 use crate::SpawnPlan;
-use crate::linux::{fs as raw_fs, net as raw_net, net::NameLookup, os as raw, os::EpollCtl, shm as raw_shm, spawn as raw_spawn, storage as raw_storage};
+use crate::linux::{fs as raw_fs, net as raw_net, net::NameLookup, os as raw, os::EpollCtl, shm as raw_shm, signal as raw_signal, spawn as raw_spawn, storage as raw_storage};
 pub use crate::linux::{fs::OfdCommand, os::Fcntl, os::Prctl};
 
 /// The error a refused real call answers: `Unsupported`, naming the call.
@@ -169,7 +172,7 @@ fn wraps(addr: NonNull<u8>, len: usize) -> io::Result<()> {
 ///   `madvise`, `mlock`, `mbind`, …) may have applied to part of their range when they answer
 ///   `Err`, as Linux's do over several mappings or a hole; the typed parts rely on no answer of
 ///   theirs, so a fault model may apply part of one and then fail it.
-/// - **Own descriptors:** every `OwnedFd` answered (`memfd_create`, `memfd_secret`, `dup`,
+/// - **Own descriptors:** every `OwnedFd` answered (`eventfd2`, `memfd_create`, `memfd_secret`, `dup`,
 ///   `dup_cloexec`, `pidfd_open`, `pidfd_spawn`, `pipe2`, `socket`, `socketpair`, `accept4`,
 ///   `recv_fds`, `shm_open`, `phc_open`) is a descriptor nothing else owns, and `close` closes
 ///   only the descriptor it is given.
@@ -183,6 +186,10 @@ fn wraps(addr: NonNull<u8>, len: usize) -> io::Result<()> {
 /// - **A clock:** `phc_open` answering `Ok` names a PTP hardware clock, whose `PTP_SYS_OFFSET`
 ///   requests write only the structure they are given.
 /// - **As Linux:** `clone_vm` and `waitpid_wall` behave as Linux's, and `exit` does not return.
+/// - **Actions:** `sigaction` installs only the action it is given, and answers the action that
+///   was installed. `Signals` installs its own handler through it, and a subscription relies on
+///   the handler staying: an answer that names its handler when another is installed would let
+///   a delivery end the program while it is subscribed.
 ///
 /// An implementation that forwards each call to [`Linux`] (or to the method's default), and
 /// refuses with an `Err` instead of making the call, keeps all of these: a refusal has no effect
@@ -309,4 +316,5 @@ pub unsafe trait Kernel: SiteObserver + Clone + Send + Sync + 'static {
     fact_rows!();
     file_rows!();
     spawn_rows!();
+    signal_rows!();
 }

@@ -375,7 +375,6 @@ calls! { Os = Os.os, os:
     ProcessExists = "os.process_exists" => fn process_exists(pid: Pid) -> io::Result<bool>;
     PrctlSetPdeathsig = "os.prctl_set_pdeathsig" => fn prctl_set_pdeathsig(signal: Option<Signal>) -> io::Result<()>;
     PrctlSetName = "os.prctl_set_name" => fn prctl_set_name(name: &CStr) -> io::Result<()>;
-    Kill = "os.kill" => fn kill(pid: Pid, signal: Signal) -> io::Result<()>;
     PrctlSetMemoryMerge = "os.prctl_set_memory_merge" => fn prctl_set_memory_merge(on: bool) -> io::Result<()>;
     PrctlGetMemoryMerge = "os.prctl_get_memory_merge" => fn prctl_get_memory_merge() -> io::Result<bool>;
     PrctlSetThpDisable = "os.prctl_set_thp_disable" => fn prctl_set_thp_disable(on: bool) -> io::Result<()>;
@@ -425,8 +424,10 @@ calls! { Os = Os.os, os:
 
 mod net_calls;
 mod processes_calls;
+mod signals_calls;
 pub use self::net_calls::net;
 pub use self::processes_calls::processes;
+pub use self::signals_calls::signals;
 
 calls! { Loader = Loader.loader, loader:
     InProcess = "loader.in_process" => fn in_process(soname: &CStr) -> Option<Library>;
@@ -448,7 +449,7 @@ calls! { Loader = Loader.loader, loader:
 
 #[cfg(all(test, feature = "macros"))]
 mod tests {
-    use super::{World, env, fs, loader, net, os, processes, random, shm, threads};
+    use super::{World, env, fs, loader, net, os, processes, random, shm, signals, threads};
     use crate::{Port, Table};
 
     /// `sites!` checks a row's call against its own list, since a proc macro cannot read this
@@ -462,6 +463,7 @@ mod tests {
             os::ENTRIES,
             net::ENTRIES,
             processes::ENTRIES,
+            signals::ENTRIES,
             loader::ENTRIES,
             random::ENTRIES,
             threads::ENTRIES,
@@ -477,7 +479,7 @@ mod tests {
     /// below are `World`'s accessors, which `accessors` compiles against.
     #[test]
     fn the_macros_part_names_are_the_worlds() {
-        const PARTS: [&str; 12] = ["clock", "fs", "env", "os", "net", "processes", "shm", "loader", "random", "threads", "endpoint", "store"];
+        const PARTS: [&str; 13] = ["clock", "fs", "env", "os", "net", "processes", "signals", "shm", "loader", "random", "threads", "endpoint", "store"];
         let mut listed: Vec<&str> = worldports_macros::part_names!().to_vec();
         listed.sort_unstable();
         let mut parts = PARTS.to_vec();
@@ -490,7 +492,7 @@ mod tests {
     /// they were. Adding one means adding it to both by hand.
     #[expect(dead_code, reason = "compiled for its names, never called")]
     fn accessors<W: World, P: Port, T: Table>(w: &W) {
-        let _ = (w.clock(), w.fs(), w.env(), w.os(), w.net(), w.processes(), w.shm(), w.loader(), w.random(), w.threads());
+        let _ = (w.clock(), w.fs(), w.env(), w.os(), w.net(), w.processes(), w.signals(), w.shm(), w.loader(), w.random(), w.threads());
         let _ = (W::endpoint::<P>, W::store::<T>);
     }
 }

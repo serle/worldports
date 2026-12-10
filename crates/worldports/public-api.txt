@@ -704,7 +704,6 @@ pub unsafe fn worldports::prelude::Os::iommufd_map(&self, &impl worldports::AsDe
 pub unsafe fn worldports::prelude::Os::iommufd_option(&self, &impl worldports::AsDescriptor<Self>, worldports::IommuOption, u32, core::option::Option<u64>) -> core::io::error::Result<u64>
 pub unsafe fn worldports::prelude::Os::iommufd_unmap(&self, &impl worldports::AsDescriptor<Self>, u32, u64, u64) -> core::io::error::Result<u64>
 pub fn worldports::prelude::Os::kcmp_file(&self, &impl worldports::AsDescriptor<Self>, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<core::cmp::Ordering>
-pub fn worldports::prelude::Os::kill(&self, worldports::Pid, worldports::Signal) -> core::io::error::Result<()>
 pub fn worldports::prelude::Os::madvise(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::Advice) -> core::io::error::Result<()>
 pub fn worldports::prelude::Os::madvise_collapse(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
 pub fn worldports::prelude::Os::madvise_guard_install(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
@@ -812,7 +811,6 @@ pub unsafe fn worldports::NoOs::iommufd_map(&self, &impl worldports::AsDescripto
 pub unsafe fn worldports::NoOs::iommufd_option(&self, &impl worldports::AsDescriptor<Self>, worldports::IommuOption, u32, core::option::Option<u64>) -> core::io::error::Result<u64>
 pub unsafe fn worldports::NoOs::iommufd_unmap(&self, &impl worldports::AsDescriptor<Self>, u32, u64, u64) -> core::io::error::Result<u64>
 pub fn worldports::NoOs::kcmp_file(&self, &impl worldports::AsDescriptor<Self>, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<core::cmp::Ordering>
-pub fn worldports::NoOs::kill(&self, worldports::Pid, worldports::Signal) -> core::io::error::Result<()>
 pub fn worldports::NoOs::madvise(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::Advice) -> core::io::error::Result<()>
 pub fn worldports::NoOs::madvise_collapse(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
 pub fn worldports::NoOs::madvise_guard_install(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
@@ -937,6 +935,36 @@ impl worldports::ShmRegion for worldports::Never
 pub fn worldports::Never::as_ptr(&self) -> *mut u8
 pub fn worldports::Never::is_empty(&self) -> bool
 pub fn worldports::Never::len(&self) -> usize
+pub trait worldports::prelude::Signals: worldports::Descriptors + core::clone::Clone + core::marker::Send + core::marker::Sync + core::marker::Sized
+pub type worldports::prelude::Signals::Subscription: worldports::AsDescriptor<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub fn worldports::prelude::Signals::disposition(&self, worldports::Signal) -> core::io::error::Result<worldports::Disposition>
+pub fn worldports::prelude::Signals::ignore(&self, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::prelude::Signals::kill(&self, worldports::Pid, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::prelude::Signals::killpg(&self, worldports::Pgid, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::prelude::Signals::pidfd_send_signal(&self, &impl worldports::AsPidfd<Self> + ?core::marker::Sized, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::prelude::Signals::pthread_sigmask(&self, worldports::MaskHow, worldports::SignalSet) -> core::io::error::Result<worldports::SignalSet>
+pub fn worldports::prelude::Signals::raise(&self, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::prelude::Signals::recv(&self, &Self::Subscription) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroU32>>
+pub fn worldports::prelude::Signals::recv_by(&self, &Self::Subscription, worldports::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroU32>>
+pub unsafe fn worldports::prelude::Signals::sigaction(&self, worldports::Signal, worldports::SigAction) -> core::io::error::Result<worldports::SigAction>
+pub unsafe fn worldports::prelude::Signals::sigaltstack(&self, core::option::Option<worldports::AltStack<'_>>) -> core::io::error::Result<()>
+pub fn worldports::prelude::Signals::subscribe(&self, worldports::Signal) -> core::io::error::Result<Self::Subscription>
+pub fn worldports::prelude::Signals::tgkill(&self, worldports::Tid, worldports::Signal) -> core::io::error::Result<()>
+impl worldports::Signals for worldports::NoSignals
+pub type worldports::NoSignals::Subscription = worldports::Never
+pub fn worldports::NoSignals::disposition(&self, worldports::Signal) -> core::io::error::Result<worldports::Disposition>
+pub fn worldports::NoSignals::ignore(&self, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::NoSignals::kill(&self, worldports::Pid, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::NoSignals::killpg(&self, worldports::Pgid, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::NoSignals::pidfd_send_signal(&self, &impl worldports::AsPidfd<Self> + ?core::marker::Sized, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::NoSignals::pthread_sigmask(&self, worldports::MaskHow, worldports::SignalSet) -> core::io::error::Result<worldports::SignalSet>
+pub fn worldports::NoSignals::raise(&self, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::NoSignals::recv(&self, &worldports::Never) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroU32>>
+pub fn worldports::NoSignals::recv_by(&self, &worldports::Never, worldports::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroU32>>
+pub unsafe fn worldports::NoSignals::sigaction(&self, worldports::Signal, worldports::SigAction) -> core::io::error::Result<worldports::SigAction>
+pub unsafe fn worldports::NoSignals::sigaltstack(&self, core::option::Option<worldports::AltStack<'_>>) -> core::io::error::Result<()>
+pub fn worldports::NoSignals::subscribe(&self, worldports::Signal) -> core::io::error::Result<worldports::Never>
+pub fn worldports::NoSignals::tgkill(&self, worldports::Tid, worldports::Signal) -> core::io::error::Result<()>
 pub trait worldports::prelude::Threads: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
 pub type worldports::prelude::Threads::Atomic<V: worldports::Word>: worldports::AtomicWord<V>
 pub type worldports::prelude::Threads::AtomicBool: worldports::AtomicFlag
@@ -1000,10 +1028,11 @@ pub type worldports::prelude::World::Env: worldports::Env + worldports::Schedule
 pub type worldports::prelude::World::Fs: worldports::Fs<Fileworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Net> + worldports::AsDescriptor<Self::Processes>, Dirworldports::AsDescriptor<Self::Os>> + worldports::Scheduled<Self::Threads>
 pub type worldports::prelude::World::Loader: worldports::Loader + worldports::Scheduled<Self::Threads>
 pub type worldports::prelude::World::Net: worldports::Net<TcpStreamworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Processes>, TcpListenerworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Processes>, UdpSocketworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Processes>, UnixStreamworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Processes>, UnixStreamListenerworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Processes>, UnixSeqpacketworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Processes> + worldports::AsDescriptor<Self::Fs>, UnixSeqpacketListenerworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Processes>, ReceivedFdworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Fs>, ReceivedSocketworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Processes>> + worldports::Scheduled<Self::Threads>
-pub type worldports::prelude::World::Os: worldports::Os<Fdworldports::AsDescriptor<Self::Fs> + worldports::AsDescriptor<Self::Net> + worldports::AsDescriptor<Self::Processes>, Pidfdworldports::AsDescriptor<Self::Fs> + worldports::AsDescriptor<Self::Net>> + worldports::Scheduled<Self::Threads>
-pub type worldports::prelude::World::Processes: worldports::Processes<Childworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Net>, PipeReaderworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Net>, PipeWriterworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Net>, InheritedFdworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Net> + worldports::AsDescriptor<Self::Fs>> + worldports::Scheduled<Self::Threads>
+pub type worldports::prelude::World::Os: worldports::Os<Fdworldports::AsDescriptor<Self::Fs> + worldports::AsDescriptor<Self::Net> + worldports::AsDescriptor<Self::Processes>, Pidfdworldports::AsPidfd<Self::Signals> + worldports::AsDescriptor<Self::Fs> + worldports::AsDescriptor<Self::Net>> + worldports::Scheduled<Self::Threads>
+pub type worldports::prelude::World::Processes: worldports::Processes<Childworldports::AsDescriptor<Self::Os> + worldports::AsPidfd<Self::Signals> + worldports::AsDescriptor<Self::Net>, PipeReaderworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Net>, PipeWriterworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Net>, InheritedFdworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Net> + worldports::AsDescriptor<Self::Fs>> + worldports::Scheduled<Self::Threads>
 pub type worldports::prelude::World::Random: worldports::Random + worldports::Scheduled<Self::Threads>
 pub type worldports::prelude::World::Shm: worldports::Shm<Regionworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Fs> + worldports::AsDescriptor<Self::Net> + worldports::AsDescriptor<Self::Processes>> + worldports::Scheduled<Self::Threads>
+pub type worldports::prelude::World::Signals: worldports::Signals<Subscriptionworldports::AsDescriptor<Self::Os>> + worldports::Scheduled<Self::Threads>
 pub type worldports::prelude::World::Store<T: worldports::Table>: worldports::Store<T>
 pub type worldports::prelude::World::Threads: worldports::Threads + worldports::Scheduled<Self::Threads>
 pub fn worldports::prelude::World::at<C: worldports::Call>(&self, worldports::Site<C>) -> worldports::At<'_, Self, C>
@@ -1022,6 +1051,7 @@ pub fn worldports::prelude::World::processes(&self) -> &Self::Processes
 pub fn worldports::prelude::World::random(&self) -> &Self::Random
 pub fn worldports::prelude::World::reach_point(&self, &'static str, core::option::Option<&mut dyn core::any::Any>)
 pub fn worldports::prelude::World::shm(&self) -> &Self::Shm
+pub fn worldports::prelude::World::signals(&self) -> &Self::Signals
 pub fn worldports::prelude::World::store<T: worldports::Table>(&self, T, &str) -> Self::Store
 pub fn worldports::prelude::World::threads(&self) -> &Self::Threads
 pub macro worldports::sites!
@@ -1314,6 +1344,22 @@ impl core::hash::Hash for worldports::DiscardAdvice
 pub fn worldports::DiscardAdvice::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::DiscardAdvice
 impl core::marker::StructuralPartialEq for worldports::DiscardAdvice
+pub enum worldports::Disposition
+pub worldports::Disposition::Default
+pub worldports::Disposition::Handled
+pub worldports::Disposition::Ignore
+pub worldports::Disposition::Subscribed
+impl core::clone::Clone for worldports::Disposition
+pub fn worldports::Disposition::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Disposition
+impl core::cmp::PartialEq for worldports::Disposition
+pub fn worldports::Disposition::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::Disposition
+pub fn worldports::Disposition::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::Disposition
+pub fn worldports::Disposition::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::Disposition
+impl core::marker::StructuralPartialEq for worldports::Disposition
 pub enum worldports::Ecn
 pub worldports::Ecn::Ce
 pub worldports::Ecn::Ect0
@@ -1495,6 +1541,21 @@ impl core::fmt::Debug for worldports::LockKind
 pub fn worldports::LockKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for worldports::LockKind
 impl core::marker::StructuralPartialEq for worldports::LockKind
+pub enum worldports::MaskHow
+pub worldports::MaskHow::Block
+pub worldports::MaskHow::Set
+pub worldports::MaskHow::Unblock
+impl core::clone::Clone for worldports::MaskHow
+pub fn worldports::MaskHow::clone(&self) -> Self
+impl core::cmp::Eq for worldports::MaskHow
+impl core::cmp::PartialEq for worldports::MaskHow
+pub fn worldports::MaskHow::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::MaskHow
+pub fn worldports::MaskHow::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::MaskHow
+pub fn worldports::MaskHow::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::MaskHow
+impl core::marker::StructuralPartialEq for worldports::MaskHow
 #[non_exhaustive] pub enum worldports::MemPolicy
 pub worldports::MemPolicy::Bind
 pub worldports::MemPolicy::Default
@@ -1692,6 +1753,16 @@ impl core::hash::Hash for worldports::Shutdown
 pub fn worldports::Shutdown::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::Shutdown
 impl core::marker::StructuralPartialEq for worldports::Shutdown
+pub enum worldports::SigHandler
+pub worldports::SigHandler::Action(fn(i32, *mut core::ffi::c_void, *mut core::ffi::c_void))
+pub worldports::SigHandler::Default
+pub worldports::SigHandler::Handler(fn(i32))
+pub worldports::SigHandler::Ignore
+impl core::clone::Clone for worldports::SigHandler
+pub fn worldports::SigHandler::clone(&self) -> Self
+impl core::fmt::Debug for worldports::SigHandler
+pub fn worldports::SigHandler::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports::SigHandler
 #[non_exhaustive] pub enum worldports::SockOpt
 pub worldports::SockOpt::Broadcast(bool)
 pub worldports::SockOpt::BusyPoll(core::time::Duration)
@@ -1883,6 +1954,12 @@ impl core::fmt::Debug for worldports::WorkerError
 pub fn worldports::WorkerError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for worldports::WorkerError
 pub fn worldports::WorkerError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct worldports::AltStack<'a>
+impl<'a> worldports::AltStack<'a>
+pub const fn worldports::AltStack<'a>::as_mut_slice(&mut self) -> &mut [u8]
+pub const fn worldports::AltStack<'a>::new(&'a mut [u8]) -> Self
+impl<'a> core::fmt::Debug for worldports::AltStack<'a>
+pub fn worldports::AltStack<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct worldports::At<'w, W, C: worldports::Call>
 impl<W: worldports::World, T: 'static> worldports::At<'_, W, worldports::Point<T>>
 pub fn worldports::At<'_, W, worldports::Point<T>>::reach_with(self, &mut T)
@@ -2212,8 +2289,6 @@ impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::
 pub unsafe fn worldports::At<'_, W, os::IommufdUnmap>::iommufd_unmap(self, &impl worldports::AsDescriptor<P>, u32, u64, u64) -> core::io::error::Result<u64>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::KcmpFile>
 pub fn worldports::At<'_, W, os::KcmpFile>::kcmp_file(self, &impl worldports::AsDescriptor<P>, &impl worldports::AsDescriptor<P>) -> core::io::error::Result<core::cmp::Ordering>
-impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Kill>
-pub fn worldports::At<'_, W, os::Kill>::kill(self, worldports::Pid, worldports::Signal) -> core::io::error::Result<()>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Madvise>
 pub fn worldports::At<'_, W, os::Madvise>::madvise(self, &<P as worldports::Os>::Mapping, core::ops::range::Range<usize>, worldports::Advice) -> core::io::error::Result<()>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::MadviseCollapse>
@@ -2380,6 +2455,32 @@ impl<W: worldports::World<Shm = P>, P: worldports::Shm> worldports::At<'_, W, sh
 pub fn worldports::At<'_, W, shm::Open>::open(self, &str) -> core::io::error::Result<<P as worldports::Shm>::Region>
 impl<W: worldports::World<Shm = P>, P: worldports::Shm> worldports::At<'_, W, shm::Unlink>
 pub fn worldports::At<'_, W, shm::Unlink>::unlink(self, &str) -> core::io::error::Result<()>
+impl<W: worldports::World<Signals = P>, P: worldports::Signals> worldports::At<'_, W, signals::Disposition>
+pub fn worldports::At<'_, W, signals::Disposition>::disposition(self, worldports::Signal) -> core::io::error::Result<worldports::Disposition>
+impl<W: worldports::World<Signals = P>, P: worldports::Signals> worldports::At<'_, W, signals::Ignore>
+pub fn worldports::At<'_, W, signals::Ignore>::ignore(self, worldports::Signal) -> core::io::error::Result<()>
+impl<W: worldports::World<Signals = P>, P: worldports::Signals> worldports::At<'_, W, signals::Kill>
+pub fn worldports::At<'_, W, signals::Kill>::kill(self, worldports::Pid, worldports::Signal) -> core::io::error::Result<()>
+impl<W: worldports::World<Signals = P>, P: worldports::Signals> worldports::At<'_, W, signals::Killpg>
+pub fn worldports::At<'_, W, signals::Killpg>::killpg(self, worldports::Pgid, worldports::Signal) -> core::io::error::Result<()>
+impl<W: worldports::World<Signals = P>, P: worldports::Signals> worldports::At<'_, W, signals::PidfdSendSignal>
+pub fn worldports::At<'_, W, signals::PidfdSendSignal>::pidfd_send_signal(self, &impl worldports::AsPidfd<P> + ?core::marker::Sized, worldports::Signal) -> core::io::error::Result<()>
+impl<W: worldports::World<Signals = P>, P: worldports::Signals> worldports::At<'_, W, signals::PthreadSigmask>
+pub fn worldports::At<'_, W, signals::PthreadSigmask>::pthread_sigmask(self, worldports::MaskHow, worldports::SignalSet) -> core::io::error::Result<worldports::SignalSet>
+impl<W: worldports::World<Signals = P>, P: worldports::Signals> worldports::At<'_, W, signals::Raise>
+pub fn worldports::At<'_, W, signals::Raise>::raise(self, worldports::Signal) -> core::io::error::Result<()>
+impl<W: worldports::World<Signals = P>, P: worldports::Signals> worldports::At<'_, W, signals::Recv>
+pub fn worldports::At<'_, W, signals::Recv>::recv(self, &<P as worldports::Signals>::Subscription) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroU32>>
+impl<W: worldports::World<Signals = P>, P: worldports::Signals> worldports::At<'_, W, signals::RecvBy>
+pub fn worldports::At<'_, W, signals::RecvBy>::recv_by(self, &<P as worldports::Signals>::Subscription, worldports::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroU32>>
+impl<W: worldports::World<Signals = P>, P: worldports::Signals> worldports::At<'_, W, signals::Sigaction>
+pub unsafe fn worldports::At<'_, W, signals::Sigaction>::sigaction(self, worldports::Signal, worldports::SigAction) -> core::io::error::Result<worldports::SigAction>
+impl<W: worldports::World<Signals = P>, P: worldports::Signals> worldports::At<'_, W, signals::Sigaltstack>
+pub unsafe fn worldports::At<'_, W, signals::Sigaltstack>::sigaltstack(self, core::option::Option<worldports::AltStack<'_>>) -> core::io::error::Result<()>
+impl<W: worldports::World<Signals = P>, P: worldports::Signals> worldports::At<'_, W, signals::Subscribe>
+pub fn worldports::At<'_, W, signals::Subscribe>::subscribe(self, worldports::Signal) -> core::io::error::Result<<P as worldports::Signals>::Subscription>
+impl<W: worldports::World<Signals = P>, P: worldports::Signals> worldports::At<'_, W, signals::Tgkill>
+pub fn worldports::At<'_, W, signals::Tgkill>::tgkill(self, worldports::Tid, worldports::Signal) -> core::io::error::Result<()>
 impl<W: worldports::World<Threads = P>, P: worldports::Threads> worldports::At<'_, W, threads::BarrierWaitBy>
 pub fn worldports::At<'_, W, threads::BarrierWaitBy>::barrier_wait_by(self, &<P as worldports::Threads>::Barrier, worldports::Timestamp) -> core::option::Option<bool>
 impl<W: worldports::World<Threads = P>, P: worldports::Threads> worldports::At<'_, W, threads::CondvarNotifyAll>
@@ -3609,6 +3710,7 @@ pub fn worldports::Never::is_empty(&self) -> bool
 pub fn worldports::Never::len(&self) -> usize
 impl<P: worldports::Descriptors + ?core::marker::Sized> worldports::AsDescriptor<P> for worldports::Never
 pub fn worldports::Never::as_descriptor(&self) -> <P as worldports::Descriptors>::Descriptor
+impl<P: worldports::Descriptors + ?core::marker::Sized> worldports::AsPidfd<P> for worldports::Never
 impl<P: worldports::Descriptors + ?core::marker::Sized> worldports::AsSocket<P> for worldports::Never
 pub struct worldports::NoBarrier(_)
 impl core::clone::Clone for worldports::NoBarrier
@@ -3929,7 +4031,6 @@ pub unsafe fn worldports::NoOs::iommufd_map(&self, &impl worldports::AsDescripto
 pub unsafe fn worldports::NoOs::iommufd_option(&self, &impl worldports::AsDescriptor<Self>, worldports::IommuOption, u32, core::option::Option<u64>) -> core::io::error::Result<u64>
 pub unsafe fn worldports::NoOs::iommufd_unmap(&self, &impl worldports::AsDescriptor<Self>, u32, u64, u64) -> core::io::error::Result<u64>
 pub fn worldports::NoOs::kcmp_file(&self, &impl worldports::AsDescriptor<Self>, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<core::cmp::Ordering>
-pub fn worldports::NoOs::kill(&self, worldports::Pid, worldports::Signal) -> core::io::error::Result<()>
 pub fn worldports::NoOs::madvise(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::Advice) -> core::io::error::Result<()>
 pub fn worldports::NoOs::madvise_collapse(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
 pub fn worldports::NoOs::madvise_guard_install(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
@@ -4085,6 +4186,33 @@ pub fn worldports::NoShm::create(&self, &str, usize, worldports::PageSize) -> co
 pub fn worldports::NoShm::open(&self, &str) -> core::io::error::Result<Self::Region>
 pub fn worldports::NoShm::unlink(&self, &str) -> core::io::error::Result<()>
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoShm
+pub struct worldports::NoSignals
+impl core::clone::Clone for worldports::NoSignals
+pub fn worldports::NoSignals::clone(&self) -> Self
+impl core::default::Default for worldports::NoSignals
+pub fn worldports::NoSignals::default() -> Self
+impl core::fmt::Debug for worldports::NoSignals
+pub fn worldports::NoSignals::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports::NoSignals
+impl worldports::Descriptors for worldports::NoSignals
+pub type worldports::NoSignals::Descriptor<'a> = ()
+pub fn worldports::NoSignals::library_descriptor(&worldports::LibraryFd<'_>)
+impl worldports::Signals for worldports::NoSignals
+pub type worldports::NoSignals::Subscription = worldports::Never
+pub fn worldports::NoSignals::disposition(&self, worldports::Signal) -> core::io::error::Result<worldports::Disposition>
+pub fn worldports::NoSignals::ignore(&self, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::NoSignals::kill(&self, worldports::Pid, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::NoSignals::killpg(&self, worldports::Pgid, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::NoSignals::pidfd_send_signal(&self, &impl worldports::AsPidfd<Self> + ?core::marker::Sized, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::NoSignals::pthread_sigmask(&self, worldports::MaskHow, worldports::SignalSet) -> core::io::error::Result<worldports::SignalSet>
+pub fn worldports::NoSignals::raise(&self, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::NoSignals::recv(&self, &worldports::Never) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroU32>>
+pub fn worldports::NoSignals::recv_by(&self, &worldports::Never, worldports::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroU32>>
+pub unsafe fn worldports::NoSignals::sigaction(&self, worldports::Signal, worldports::SigAction) -> core::io::error::Result<worldports::SigAction>
+pub unsafe fn worldports::NoSignals::sigaltstack(&self, core::option::Option<worldports::AltStack<'_>>) -> core::io::error::Result<()>
+pub fn worldports::NoSignals::subscribe(&self, worldports::Signal) -> core::io::error::Result<worldports::Never>
+pub fn worldports::NoSignals::tgkill(&self, worldports::Tid, worldports::Signal) -> core::io::error::Result<()>
+impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoSignals
 pub struct worldports::NoThread
 impl core::clone::Clone for worldports::NoThread
 pub fn worldports::NoThread::clone(&self) -> Self
@@ -4693,6 +4821,49 @@ pub fn worldports::SendMsg<'a>::clone(&self) -> Self
 impl<'a> core::fmt::Debug for worldports::SendMsg<'a>
 pub fn worldports::SendMsg<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Copy for worldports::SendMsg<'a>
+pub struct worldports::SigAction
+pub worldports::SigAction::flags: worldports::SigActionFlags
+pub worldports::SigAction::handler: worldports::SigHandler
+pub worldports::SigAction::mask: worldports::SignalSet
+impl worldports::SigAction
+pub const fn worldports::SigAction::new(worldports::SigHandler) -> Self
+impl core::clone::Clone for worldports::SigAction
+pub fn worldports::SigAction::clone(&self) -> Self
+impl core::fmt::Debug for worldports::SigAction
+pub fn worldports::SigAction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports::SigAction
+#[repr(transparent)] pub struct worldports::SigActionFlags(_)
+impl worldports::SigActionFlags
+pub const worldports::SigActionFlags::NOCLDSTOP: Self
+pub const worldports::SigActionFlags::NOCLDWAIT: Self
+pub const worldports::SigActionFlags::NODEFER: Self
+pub const worldports::SigActionFlags::ONSTACK: Self
+pub const worldports::SigActionFlags::RESETHAND: Self
+pub const worldports::SigActionFlags::RESTART: Self
+pub const fn worldports::SigActionFlags::bits(self) -> u32
+pub const fn worldports::SigActionFlags::contains(self, Self) -> bool
+pub const fn worldports::SigActionFlags::empty() -> Self
+pub const fn worldports::SigActionFlags::from_bits_retain(u32) -> Self
+pub const fn worldports::SigActionFlags::from_bits_truncate(u32) -> Self
+pub const fn worldports::SigActionFlags::intersects(self, Self) -> bool
+pub const fn worldports::SigActionFlags::is_empty(self) -> bool
+pub const fn worldports::SigActionFlags::union(self, Self) -> Self
+impl core::clone::Clone for worldports::SigActionFlags
+pub fn worldports::SigActionFlags::clone(&self) -> Self
+impl core::cmp::Eq for worldports::SigActionFlags
+impl core::cmp::PartialEq for worldports::SigActionFlags
+pub fn worldports::SigActionFlags::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::SigActionFlags
+pub fn worldports::SigActionFlags::default() -> Self
+impl core::fmt::Debug for worldports::SigActionFlags
+pub fn worldports::SigActionFlags::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::SigActionFlags
+pub fn worldports::SigActionFlags::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::SigActionFlags
+impl core::marker::StructuralPartialEq for worldports::SigActionFlags
+impl core::ops::bit::BitOr for worldports::SigActionFlags
+pub type worldports::SigActionFlags::Output = worldports::SigActionFlags
+pub fn worldports::SigActionFlags::bitor(self, Self) -> Self
 #[repr(transparent)] pub struct worldports::Signal(_)
 impl worldports::Signal
 pub const worldports::Signal::ABRT: Self
@@ -4728,7 +4899,6 @@ pub const worldports::Signal::XCPU: Self
 pub const worldports::Signal::XFSZ: Self
 pub const fn worldports::Signal::name(self) -> core::option::Option<&'static str>
 impl worldports::Signal
-pub const worldports::Signal::NONE: Self
 pub const fn worldports::Signal::from_raw(i32) -> Self
 pub const fn worldports::Signal::raw(self) -> i32
 pub const fn worldports::Signal::stops(self) -> bool
@@ -4743,11 +4913,39 @@ impl core::fmt::Display for worldports::Signal
 pub fn worldports::Signal::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::hash::Hash for worldports::Signal
 pub fn worldports::Signal::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::iter::traits::collect::FromIterator<worldports::Signal> for worldports::SignalSet
+pub fn worldports::SignalSet::from_iter<I: core::iter::traits::collect::IntoIterator<Item = worldports::Signal>>(I) -> Self
 impl core::marker::Copy for worldports::Signal
 impl core::marker::StructuralPartialEq for worldports::Signal
 impl core::str::traits::FromStr for worldports::Signal
 pub type worldports::Signal::Err = worldports::UnknownSignal
 pub fn worldports::Signal::from_str(&str) -> core::result::Result<Self, worldports::UnknownSignal>
+pub struct worldports::SignalSet(_)
+impl worldports::SignalSet
+pub const worldports::SignalSet::EMPTY: Self
+pub const worldports::SignalSet::FULL: Self
+pub const fn worldports::SignalSet::bits(self) -> u64
+pub const fn worldports::SignalSet::contains(self, worldports::Signal) -> bool
+pub const fn worldports::SignalSet::from_bits(u64) -> Self
+pub const fn worldports::SignalSet::is_empty(self) -> bool
+pub fn worldports::SignalSet::iter(self) -> impl core::iter::traits::iterator::Iterator<Item = worldports::Signal>
+pub const fn worldports::SignalSet::with(self, worldports::Signal) -> Self
+pub const fn worldports::SignalSet::without(self, worldports::Signal) -> Self
+impl core::clone::Clone for worldports::SignalSet
+pub fn worldports::SignalSet::clone(&self) -> Self
+impl core::cmp::Eq for worldports::SignalSet
+impl core::cmp::PartialEq for worldports::SignalSet
+pub fn worldports::SignalSet::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::SignalSet
+pub fn worldports::SignalSet::default() -> Self
+impl core::fmt::Debug for worldports::SignalSet
+pub fn worldports::SignalSet::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::SignalSet
+pub fn worldports::SignalSet::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::iter::traits::collect::FromIterator<worldports::Signal> for worldports::SignalSet
+pub fn worldports::SignalSet::from_iter<I: core::iter::traits::collect::IntoIterator<Item = worldports::Signal>>(I) -> Self
+impl core::marker::Copy for worldports::SignalSet
+impl core::marker::StructuralPartialEq for worldports::SignalSet
 pub struct worldports::Site<C: worldports::Call>
 impl<C: worldports::Call> worldports::Site<C>
 pub const fn worldports::Site<C>::name(&self) -> &'static str
@@ -5427,6 +5625,7 @@ impl<P: worldports::Descriptors + ?core::marker::Sized> worldports::AsDescriptor
 pub fn worldports::Never::as_descriptor(&self) -> <P as worldports::Descriptors>::Descriptor
 pub trait worldports::AsPidfd<P: worldports::Descriptors + ?core::marker::Sized>: worldports::AsDescriptor<P>
 impl<P: worldports::Descriptors + ?core::marker::Sized, R: worldports::AsPidfd<P> + ?core::marker::Sized> worldports::AsPidfd<P> for &R
+impl<P: worldports::Descriptors + ?core::marker::Sized> worldports::AsPidfd<P> for worldports::Never
 pub trait worldports::AsSocket<P: worldports::Descriptors + ?core::marker::Sized>: worldports::AsDescriptor<P>
 impl<N: worldports::Net> worldports::AsSocket<N> for worldports::SocketView<'_, N>
 impl<P: worldports::Descriptors + ?core::marker::Sized, R: worldports::AsSocket<P> + ?core::marker::Sized> worldports::AsSocket<P> for &R
@@ -5754,6 +5953,9 @@ pub fn worldports::NoProcesses::library_descriptor(&worldports::LibraryFd<'_>)
 impl worldports::Descriptors for worldports::NoShm
 pub type worldports::NoShm::Descriptor<'a> = ()
 pub fn worldports::NoShm::library_descriptor(&worldports::LibraryFd<'_>)
+impl worldports::Descriptors for worldports::NoSignals
+pub type worldports::NoSignals::Descriptor<'a> = ()
+pub fn worldports::NoSignals::library_descriptor(&worldports::LibraryFd<'_>)
 pub trait worldports::Discard: worldports::world::hand_back::sealed::Sealed
 pub trait worldports::Endpoint<P: worldports::Port>: core::marker::Send + core::marker::Sync
 pub fn worldports::Endpoint::call(&self, <P as worldports::Port>::Req) -> impl core::future::future::Future<Output = core::result::Result<<P as worldports::Port>::Resp, worldports::CallError>> + core::marker::Send
@@ -6135,7 +6337,6 @@ pub unsafe fn worldports::Os::iommufd_map(&self, &impl worldports::AsDescriptor<
 pub unsafe fn worldports::Os::iommufd_option(&self, &impl worldports::AsDescriptor<Self>, worldports::IommuOption, u32, core::option::Option<u64>) -> core::io::error::Result<u64>
 pub unsafe fn worldports::Os::iommufd_unmap(&self, &impl worldports::AsDescriptor<Self>, u32, u64, u64) -> core::io::error::Result<u64>
 pub fn worldports::Os::kcmp_file(&self, &impl worldports::AsDescriptor<Self>, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<core::cmp::Ordering>
-pub fn worldports::Os::kill(&self, worldports::Pid, worldports::Signal) -> core::io::error::Result<()>
 pub fn worldports::Os::madvise(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::Advice) -> core::io::error::Result<()>
 pub fn worldports::Os::madvise_collapse(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
 pub fn worldports::Os::madvise_guard_install(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
@@ -6243,7 +6444,6 @@ pub unsafe fn worldports::NoOs::iommufd_map(&self, &impl worldports::AsDescripto
 pub unsafe fn worldports::NoOs::iommufd_option(&self, &impl worldports::AsDescriptor<Self>, worldports::IommuOption, u32, core::option::Option<u64>) -> core::io::error::Result<u64>
 pub unsafe fn worldports::NoOs::iommufd_unmap(&self, &impl worldports::AsDescriptor<Self>, u32, u64, u64) -> core::io::error::Result<u64>
 pub fn worldports::NoOs::kcmp_file(&self, &impl worldports::AsDescriptor<Self>, &impl worldports::AsDescriptor<Self>) -> core::io::error::Result<core::cmp::Ordering>
-pub fn worldports::NoOs::kill(&self, worldports::Pid, worldports::Signal) -> core::io::error::Result<()>
 pub fn worldports::NoOs::madvise(&self, &Self::Mapping, core::ops::range::Range<usize>, worldports::Advice) -> core::io::error::Result<()>
 pub fn worldports::NoOs::madvise_collapse(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
 pub fn worldports::NoOs::madvise_guard_install(&self, &Self::Mapping, core::ops::range::Range<usize>) -> core::io::error::Result<()>
@@ -6366,6 +6566,7 @@ impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoNet
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoProcesses
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoRandom
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoShm
+impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoSignals
 pub trait worldports::Shm: core::marker::Send + core::marker::Sync + core::marker::Sized + core::clone::Clone + worldports::Descriptors
 pub type worldports::Shm::Region: worldports::ShmRegion + worldports::AsDescriptor<Self>
 pub fn worldports::Shm::create(&self, &str, usize, worldports::PageSize) -> core::io::error::Result<Self::Region>
@@ -6384,6 +6585,36 @@ impl worldports::ShmRegion for worldports::Never
 pub fn worldports::Never::as_ptr(&self) -> *mut u8
 pub fn worldports::Never::is_empty(&self) -> bool
 pub fn worldports::Never::len(&self) -> usize
+pub trait worldports::Signals: worldports::Descriptors + core::clone::Clone + core::marker::Send + core::marker::Sync + core::marker::Sized
+pub type worldports::Signals::Subscription: worldports::AsDescriptor<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub fn worldports::Signals::disposition(&self, worldports::Signal) -> core::io::error::Result<worldports::Disposition>
+pub fn worldports::Signals::ignore(&self, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::Signals::kill(&self, worldports::Pid, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::Signals::killpg(&self, worldports::Pgid, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::Signals::pidfd_send_signal(&self, &impl worldports::AsPidfd<Self> + ?core::marker::Sized, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::Signals::pthread_sigmask(&self, worldports::MaskHow, worldports::SignalSet) -> core::io::error::Result<worldports::SignalSet>
+pub fn worldports::Signals::raise(&self, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::Signals::recv(&self, &Self::Subscription) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroU32>>
+pub fn worldports::Signals::recv_by(&self, &Self::Subscription, worldports::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroU32>>
+pub unsafe fn worldports::Signals::sigaction(&self, worldports::Signal, worldports::SigAction) -> core::io::error::Result<worldports::SigAction>
+pub unsafe fn worldports::Signals::sigaltstack(&self, core::option::Option<worldports::AltStack<'_>>) -> core::io::error::Result<()>
+pub fn worldports::Signals::subscribe(&self, worldports::Signal) -> core::io::error::Result<Self::Subscription>
+pub fn worldports::Signals::tgkill(&self, worldports::Tid, worldports::Signal) -> core::io::error::Result<()>
+impl worldports::Signals for worldports::NoSignals
+pub type worldports::NoSignals::Subscription = worldports::Never
+pub fn worldports::NoSignals::disposition(&self, worldports::Signal) -> core::io::error::Result<worldports::Disposition>
+pub fn worldports::NoSignals::ignore(&self, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::NoSignals::kill(&self, worldports::Pid, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::NoSignals::killpg(&self, worldports::Pgid, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::NoSignals::pidfd_send_signal(&self, &impl worldports::AsPidfd<Self> + ?core::marker::Sized, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::NoSignals::pthread_sigmask(&self, worldports::MaskHow, worldports::SignalSet) -> core::io::error::Result<worldports::SignalSet>
+pub fn worldports::NoSignals::raise(&self, worldports::Signal) -> core::io::error::Result<()>
+pub fn worldports::NoSignals::recv(&self, &worldports::Never) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroU32>>
+pub fn worldports::NoSignals::recv_by(&self, &worldports::Never, worldports::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroU32>>
+pub unsafe fn worldports::NoSignals::sigaction(&self, worldports::Signal, worldports::SigAction) -> core::io::error::Result<worldports::SigAction>
+pub unsafe fn worldports::NoSignals::sigaltstack(&self, core::option::Option<worldports::AltStack<'_>>) -> core::io::error::Result<()>
+pub fn worldports::NoSignals::subscribe(&self, worldports::Signal) -> core::io::error::Result<worldports::Never>
+pub fn worldports::NoSignals::tgkill(&self, worldports::Tid, worldports::Signal) -> core::io::error::Result<()>
 pub trait worldports::Store<T: worldports::Table>: core::marker::Send + core::marker::Sync
 pub fn worldports::Store::delete(&self, &<T as worldports::Table>::Key) -> impl core::future::future::Future<Output = core::result::Result<(), worldports::StoreError>> + core::marker::Send
 pub fn worldports::Store::get(&self, &<T as worldports::Table>::Key) -> impl core::future::future::Future<Output = core::result::Result<core::option::Option<<T as worldports::Table>::Row>, worldports::StoreError>> + core::marker::Send
@@ -6483,10 +6714,11 @@ pub type worldports::World::Env: worldports::Env + worldports::Scheduled<Self::T
 pub type worldports::World::Fs: worldports::Fs<Fileworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Net> + worldports::AsDescriptor<Self::Processes>, Dirworldports::AsDescriptor<Self::Os>> + worldports::Scheduled<Self::Threads>
 pub type worldports::World::Loader: worldports::Loader + worldports::Scheduled<Self::Threads>
 pub type worldports::World::Net: worldports::Net<TcpStreamworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Processes>, TcpListenerworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Processes>, UdpSocketworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Processes>, UnixStreamworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Processes>, UnixStreamListenerworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Processes>, UnixSeqpacketworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Processes> + worldports::AsDescriptor<Self::Fs>, UnixSeqpacketListenerworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Processes>, ReceivedFdworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Fs>, ReceivedSocketworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Processes>> + worldports::Scheduled<Self::Threads>
-pub type worldports::World::Os: worldports::Os<Fdworldports::AsDescriptor<Self::Fs> + worldports::AsDescriptor<Self::Net> + worldports::AsDescriptor<Self::Processes>, Pidfdworldports::AsDescriptor<Self::Fs> + worldports::AsDescriptor<Self::Net>> + worldports::Scheduled<Self::Threads>
-pub type worldports::World::Processes: worldports::Processes<Childworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Net>, PipeReaderworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Net>, PipeWriterworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Net>, InheritedFdworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Net> + worldports::AsDescriptor<Self::Fs>> + worldports::Scheduled<Self::Threads>
+pub type worldports::World::Os: worldports::Os<Fdworldports::AsDescriptor<Self::Fs> + worldports::AsDescriptor<Self::Net> + worldports::AsDescriptor<Self::Processes>, Pidfdworldports::AsPidfd<Self::Signals> + worldports::AsDescriptor<Self::Fs> + worldports::AsDescriptor<Self::Net>> + worldports::Scheduled<Self::Threads>
+pub type worldports::World::Processes: worldports::Processes<Childworldports::AsDescriptor<Self::Os> + worldports::AsPidfd<Self::Signals> + worldports::AsDescriptor<Self::Net>, PipeReaderworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Net>, PipeWriterworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Net>, InheritedFdworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Net> + worldports::AsDescriptor<Self::Fs>> + worldports::Scheduled<Self::Threads>
 pub type worldports::World::Random: worldports::Random + worldports::Scheduled<Self::Threads>
 pub type worldports::World::Shm: worldports::Shm<Regionworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Fs> + worldports::AsDescriptor<Self::Net> + worldports::AsDescriptor<Self::Processes>> + worldports::Scheduled<Self::Threads>
+pub type worldports::World::Signals: worldports::Signals<Subscriptionworldports::AsDescriptor<Self::Os>> + worldports::Scheduled<Self::Threads>
 pub type worldports::World::Store<T: worldports::Table>: worldports::Store<T>
 pub type worldports::World::Threads: worldports::Threads + worldports::Scheduled<Self::Threads>
 pub fn worldports::World::at<C: worldports::Call>(&self, worldports::Site<C>) -> worldports::At<'_, Self, C>
@@ -6505,6 +6737,7 @@ pub fn worldports::World::processes(&self) -> &Self::Processes
 pub fn worldports::World::random(&self) -> &Self::Random
 pub fn worldports::World::reach_point(&self, &'static str, core::option::Option<&mut dyn core::any::Any>)
 pub fn worldports::World::shm(&self) -> &Self::Shm
+pub fn worldports::World::signals(&self) -> &Self::Signals
 pub fn worldports::World::store<T: worldports::Table>(&self, T, &str) -> Self::Store
 pub fn worldports::World::threads(&self) -> &Self::Threads
 pub fn worldports::makedev(u32, u32) -> u64
@@ -6530,6 +6763,7 @@ pub type worldports::PipeWriterOf<W> = <<W as worldports::World>::Processes as w
 pub type worldports::ReceivedFdOf<W> = <<W as worldports::World>::Net as worldports::Net>::ReceivedFd
 pub type worldports::ReceivedSocketOf<W> = <<W as worldports::World>::Net as worldports::Net>::ReceivedSocket
 pub type worldports::RegionOf<W> = <<W as worldports::World>::Shm as worldports::Shm>::Region
+pub type worldports::SubscriptionOf<W> = <<W as worldports::World>::Signals as worldports::Signals>::Subscription
 pub type worldports::TcpListenerOf<W> = <<W as worldports::World>::Net as worldports::Net>::TcpListener
 pub type worldports::TcpOf<W> = <<W as worldports::World>::Net as worldports::Net>::TcpStream
 pub type worldports::ThreadOf<W> = <<W as worldports::World>::Threads as worldports::Threads>::Thread

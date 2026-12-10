@@ -437,7 +437,7 @@ Most of `Host`'s calls are the `std` call or the system call itself. These diffe
   own, without handlers. `enable_workers!` adds the fork server's constructor, which registers
   childsafe's handlers before `main`; without it they are registered at the first use of a
   `ChildSafe` lock or of the fork generation.
-- **In debug builds,** the first `fs()`, `os()`, `net()`, `processes()`, `shm()` or `loader()` checks the kernel once (one
+- **In debug builds,** the first `fs()`, `os()`, `net()`, `processes()`, `signals()`, `shm()` or `loader()` checks the kernel once (one
   `uname`, cached) and panics on a kernel older than Linux 7.0. Release builds make no check.
 
 ## Platform

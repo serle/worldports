@@ -28,6 +28,7 @@ mod processes;
 mod random;
 mod raw_calls;
 mod reach;
+mod signals;
 mod sites;
 mod threads;
 mod wall_time;

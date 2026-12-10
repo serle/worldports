@@ -29,7 +29,7 @@ pub use self::{
     random::SeededRandom,
     shm::{HeapRegion, MemShm},
 };
-use worldports::{KernelTooOld, KernelVersion, NoNet, NoProcesses, NoThreads, Port, Scheduled, Table, Threads, Timestamp, World};
+use worldports::{KernelTooOld, KernelVersion, NoNet, NoProcesses, NoSignals, NoThreads, Port, Scheduled, Table, Threads, Timestamp, World};
 
 /// A whole world of its own, built from the contract alone.
 ///
@@ -113,6 +113,7 @@ impl World for Bench {
     type Os = MemOs;
     type Net = NoNet;
     type Processes = NoProcesses;
+    type Signals = NoSignals;
     type Shm = MemShm;
     type Loader = MemLoader;
     type Random = SeededRandom;
@@ -142,6 +143,10 @@ impl World for Bench {
 
     fn processes(&self) -> &NoProcesses {
         &NoProcesses
+    }
+
+    fn signals(&self) -> &NoSignals {
+        &NoSignals
     }
 
     fn shm(&self) -> &MemShm {

@@ -185,6 +185,43 @@ impl<K: Kernel> IntoOwnedFd for LibcFd<K> {
     }
 }
 
+/// A process descriptor [`LibcOs`](super::LibcOs) opened (`pidfd_open(2)`): the one descriptor
+/// of `LibcOs` that signals take, and closed through its kernel when dropped.
+pub struct LibcPidfd<K: Kernel = Linux>(LibcFd<K>);
+impl<K: Kernel> LibcPidfd<K> {
+    /// The pidfd `fd`, owned, closed through `kernel`.
+    pub(crate) const fn new(fd: OwnedFd, kernel: K) -> Self {
+        Self(LibcFd::new(fd, kernel))
+    }
+}
+impl<K: Kernel> fmt::Debug for LibcPidfd<K> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "LibcPidfd({:?})", self.0.0)
+    }
+}
+impl<K: Kernel> Leak for LibcPidfd<K> {
+    /// Tells the kernel the descriptor is kept ([`Kernel::leak`]), then forgets it, open.
+    #[track_caller]
+    fn leak(self) {
+        self.0.leak();
+    }
+}
+impl<K: Kernel> AsFd for LibcPidfd<K> {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
+impl<K: Kernel> IntoOwnedFd for LibcPidfd<K> {
+    /// Gives up the descriptor once its kernel lets it go ([`Kernel::hand_over`]).
+    #[track_caller]
+    fn into_owned_fd(self) -> Result<OwnedFd, IntoOwnedFdError<Self>> {
+        match self.0.0.kernel.hand_over(self.as_fd()) {
+            Ok(()) => Ok(self.0.into_parts().0),
+            Err(_) => Err(IntoOwnedFdError::new(self)),
+        }
+    }
+}
+
 /// The most ranges one `process_madvise(2)` takes (`IOV_MAX`).
 pub(crate) const IOV_MAX: usize = 1024;
 

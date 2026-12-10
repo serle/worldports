@@ -12,8 +12,8 @@ use worldports::{
     conformance::{CutIncoherence, fds_truncation},
 };
 use worldports_host::{
-    HostDescriptor, Kernel, LibcChild, LibcFd, LibcNet, LibcOs, LibcPipeReader, LibcPipeWriter, LibcReceivedFd, LibcReceivedSocket, LibcTcpListener, LibcTcpStream, LibcUdpSocket, LibcUnixSeqpacket,
-    LibcUnixSeqpacketListener, LibcUnixStream, LibcUnixStreamListener, PosixRegion, StdDir, StdFs, parts,
+    HostDescriptor, Kernel, LibcChild, LibcFd, LibcNet, LibcOs, LibcPidfd, LibcPipeReader, LibcPipeWriter, LibcReceivedFd, LibcReceivedSocket, LibcSubscription, LibcTcpListener, LibcTcpStream,
+    LibcUdpSocket, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcUnixStream, LibcUnixStreamListener, PosixRegion, StdDir, StdFs, parts,
 };
 
 /// A network forwarding to `LibcNet` with a received descriptor type of its own, as a simulator
@@ -61,7 +61,14 @@ macro_rules! descriptors {
 
 descriptors! {
     sockets: [LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedSocket],
-    others: [File, StdDir, LibcFd, PosixRegion, Own, LibcChild, LibcPipeReader, LibcPipeWriter]
+    others: [File, StdDir, LibcFd, PosixRegion, Own, LibcChild, LibcPipeReader, LibcPipeWriter, LibcPidfd]
+}
+
+/// A subscription names its eventfd as `Host`'s parts read it: none in a forked child.
+impl<const R: bool> AsDescriptor<Wrapping<R>> for LibcSubscription {
+    fn as_descriptor(&self) -> HostDescriptor<'_> {
+        AsDescriptor::<LibcOs>::as_descriptor(self)
+    }
 }
 
 impl<C: Clock, K: Kernel> AsDescriptor<LibcOs<C, K>> for Own {

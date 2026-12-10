@@ -31,7 +31,7 @@ use worldports::{
 };
 use worldports_host::{Cache, Host, IntoOwnedFd, Kernel, Leaked, LibcOs, LibcProcesses, Linux, ManualClock, PosixShm, RawCall, SiteObserver, SystemClock, TypedCall, parts};
 
-use crate::{every_part, fs_storage, net, net_facts, os_memory, os_poller, os_process, processes, random, raw_calls::catalogue, threads};
+use crate::{every_part, fs_storage, net, net_facts, os_memory, os_poller, os_process, processes, random, raw_calls::catalogue, signals, threads};
 
 const PAGE: usize = 4096;
 
@@ -250,6 +250,7 @@ pub(crate) fn every_call<K: Kernel + Default>(w: &Host<SystemClock, K>) {
     fs_storage::storage(w);
     every_part::every_part(w);
     processes::calls(w);
+    signals::calls(w);
     static RUN: AtomicU32 = AtomicU32::new(0);
     let run = RUN.fetch_add(1, Ordering::Relaxed);
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("kernel-{}-{run}", process::id()));

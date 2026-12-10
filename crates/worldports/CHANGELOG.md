@@ -69,6 +69,8 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
 - The `Kernel` rows `unix_pair`, `unix_bind`, `unix_connect` and `unix_accept` are `socket`,
   `socketpair`, `bind`, `listen`, `accept4`, `connect`, `sendto`, `recvfrom`, `getsockname`,
   `getpeername`, `shutdown`, `setsockopt` and `getsockopt`; `send_fds` and `recv_fds` never wait.
+- `Os::kill` moved to `Signals::kill`; `Signal::NONE` is removed (`Os::process_exists` is the
+  check). `Os::clone_vm`'s helper starts with every signal blocked.
 - Workers moved from `Os` to the `Processes` part: `Os::fork_worker(data, fds)` is
   `Processes::fork_worker_by::<M>(&WorkerRequest, deadline)`, answering the worker as a child
   (`Processes::Child`) and its output as a pipe (`ChildPipes`), or `Ok(None)` when the deadline
@@ -78,6 +80,16 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
 
 ### Added
 
+- The `Signals` part: `World::signals`, and `Signals` with `subscribe` (a `Subscription` readable
+  while a delivery waits), `recv`/`recv_by` (a count, at least one), `disposition`, `ignore`,
+  `kill`, `killpg`, `pidfd_send_signal` (a child or a pidfd: `AsPidfd`), `tgkill`, `raise`,
+  `pthread_sigmask`, and the `unsafe` `sigaction` and `sigaltstack`; `SignalSet`, `MaskHow`,
+  `Disposition`, `SigAction`, `SigHandler`, `SigActionFlags`, `AltStack`, `SubscriptionOf`,
+  `NoSignals` and the `signals.*` call markers. On the host, `LibcSignals` (a view of `LibcOs`),
+  `LibcSubscription` over a process-wide table of 64 slots, the handler and its fork guard on a
+  wipe-on-fork page, the `parts!` key `signals`, the `Kernel` rows `sigaction`, `sigaltstack`,
+  `pthread_sigmask`, `killpg` and `tgkill`, and `Leaked::Subscription`.
+- `LibcPidfd`, `Host`'s `Os::Pidfd`: a pidfd is its own type, the descriptor signals take.
 - The `Processes` part: `World::processes`, and `Processes` with `spawn(&Command, &[ChildFd])`,
   `wait`/`wait_by` (answering `ExitStatus`), `pid`, the pipes' `read`/`read_by` and
   `write`/`write_by`, the process's own `stdin` (a non-blocking reader of whatever kind it is),

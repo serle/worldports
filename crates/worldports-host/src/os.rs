@@ -28,7 +28,7 @@ pub(crate) use self::calls::counted;
 use self::calls::{MADV_COLLAPSE, MADV_GUARD_INSTALL, MADV_POPULATE_READ, MADV_POPULATE_WRITE, run_of, stack_of, vec_of};
 use self::process::process_impl;
 pub(crate) use self::resource::{IOV_MAX, fixed_survivors, inside, runs};
-pub use self::resource::{LibcFd, LibcMapping};
+pub use self::resource::{LibcFd, LibcMapping, LibcPidfd};
 use self::typed::Outcome;
 use self::waits::wait_impl;
 use crate::{EpollCtl, Fcntl, HostForkGuard, Kernel, Linux, Prctl, SystemClock, TypedCall, linux::os as raw};
@@ -145,7 +145,7 @@ impl<C: Clock, K: Kernel> fmt::Debug for LibcOs<C, K> {
 impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
     type Mapping = LibcMapping<K>;
     type Fd = LibcFd<K>;
-    type Pidfd = LibcFd<K>;
+    type Pidfd = LibcPidfd<K>;
     type Poller = LibcPoller<K>;
     type ForkGuard = HostForkGuard;
 
@@ -495,13 +495,8 @@ impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
     }
     #[inline]
     #[track_caller]
-    fn pidfd_open(&self, pid: Pid) -> io::Result<LibcFd<K>> {
-        typed!(self, PidfdOpen, ("{pid:?}"), self.kernel.pidfd_open(pid).map(|fd| self.fd(fd)))
-    }
-    #[inline]
-    #[track_caller]
-    fn kill(&self, pid: Pid, signal: Signal) -> io::Result<()> {
-        typed!(self, Kill, ("{pid:?} {signal:?}"), self.kernel.kill(pid, signal))
+    fn pidfd_open(&self, pid: Pid) -> io::Result<LibcPidfd<K>> {
+        typed!(self, PidfdOpen, ("{pid:?}"), self.kernel.pidfd_open(pid).map(|fd| LibcPidfd::new(fd, self.kernel.clone())))
     }
     #[inline]
     #[track_caller]

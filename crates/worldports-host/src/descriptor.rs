@@ -12,7 +12,7 @@ use std::{
     },
 };
 
-use worldports::{AsDescriptor, Clock, Descriptors, LibraryFd, NoNet, NoProcesses};
+use worldports::{AsDescriptor, AsPidfd, Clock, Descriptors, LibraryFd, NoNet, NoProcesses, NoSignals};
 
 use crate::Kernel;
 
@@ -85,7 +85,14 @@ macro_rules! host_descriptors {
         host_descriptors!(@each [$($g)*] $part; File, OwnedFd, BorrowedFd<'_>, UnixStream, UnixListener, UnixDatagram, TcpStream, TcpListener, UdpSocket, PipeReader, PipeWriter,
             crate::StdDir);
         host_descriptors!(@kernel [$($g)*] $part; LibcFd, PosixRegion, LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener,
-            LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcChild, LibcPipeReader, LibcPipeWriter);
+            LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcChild, LibcPipeReader, LibcPipeWriter, LibcPidfd);
+        // A subscription names its eventfd only in the process that claimed it.
+        impl<R: Kernel, $($g)*> AsDescriptor<$part> for crate::LibcSubscription<R> {
+            #[inline]
+            fn as_descriptor(&self) -> HostDescriptor<'_> {
+                self.host_descriptor()
+            }
+        }
     };
     (@each [$($g:tt)*] $part:ty; $res:ty $(, $rest:ty)*) => {
         impl<$($g)*> AsDescriptor<$part> for $res {
@@ -114,6 +121,20 @@ host_descriptors!([C: Clock, K: Kernel] crate::LibcOs<C, K>);
 host_descriptors!([K: Kernel] crate::PosixShm<K>);
 host_descriptors!([C: Clock, K: Kernel] crate::LibcNet<C, K>);
 host_descriptors!([C: Clock, K: Kernel] crate::LibcProcesses<C, K>);
+host_descriptors!([C: Clock, K: Kernel] crate::LibcSignals<C, K>);
+
+/// Writes `AsPidfd` of `Host`'s process descriptors (a child, a pidfd of `Os`) for a signals
+/// part: the descriptors `pidfd_send_signal` takes.
+macro_rules! pidfds {
+    ($([$($g:tt)*] $part:ty),*) => {
+        $(
+            impl<R: Kernel, $($g)*> AsPidfd<$part> for crate::LibcChild<R> {}
+            impl<R: Kernel, $($g)*> AsPidfd<$part> for crate::LibcPidfd<R> {}
+        )*
+    };
+}
+
+pidfds!([C: Clock, K: Kernel] crate::LibcSignals<C, K>, [] NoSignals);
 
 /// Writes `AsDescriptor` of a contract stand-in for every resource type of `Host`'s own, so a
 /// world of `Host`'s parts takes the stand-in in one line (`parts! { net: NoNet }`); the contract
@@ -137,5 +158,11 @@ impl AsDescriptor<NoProcesses> for crate::StdDir {
     fn as_descriptor(&self) {}
 }
 
-stand_in_descriptors!(NoNet; [LibcFd, PosixRegion, LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcChild, LibcPipeReader, LibcPipeWriter]);
-stand_in_descriptors!(NoProcesses; [LibcFd, PosixRegion, LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcChild, LibcPipeReader, LibcPipeWriter]);
+impl AsDescriptor<NoSignals> for crate::StdDir {
+    #[inline]
+    fn as_descriptor(&self) {}
+}
+
+stand_in_descriptors!(NoNet; [LibcFd, PosixRegion, LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcChild, LibcPipeReader, LibcPipeWriter, LibcPidfd, LibcSubscription]);
+stand_in_descriptors!(NoProcesses; [LibcFd, PosixRegion, LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcChild, LibcPipeReader, LibcPipeWriter, LibcPidfd, LibcSubscription]);
+stand_in_descriptors!(NoSignals; [LibcFd, PosixRegion, LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcChild, LibcPipeReader, LibcPipeWriter, LibcPidfd, LibcSubscription]);

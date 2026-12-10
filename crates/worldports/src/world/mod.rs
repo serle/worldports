@@ -22,6 +22,7 @@ mod processes;
 mod random;
 mod reach;
 mod shm;
+mod signals;
 mod site;
 mod stand_in;
 mod storage;
@@ -58,9 +59,10 @@ pub use self::{
     random::{NoRandom, Random, RandomStream},
     reach::{Reach, reaches_real_device},
     shm::{PageSize, Shm, ShmRegion},
+    signals::{AltStack, Disposition, MaskHow, NoSignals, SigAction, SigActionFlags, SigHandler, SignalSet, Signals},
     site::{
         At, Call, Point, Site, Sites, env as env_calls, fs as fs_calls, loader as loader_calls, net as net_calls, os as os_calls, processes as processes_calls, random as random_calls,
-        shm as shm_calls, threads as threads_calls,
+        shm as shm_calls, signals as signals_calls, threads as threads_calls,
     },
     stand_in::{Never, NoEnv, NoFs, NoLoader, NoNet, NoOs, NoShm},
     storage::{EncryptionKey, EncryptionPolicy, FileFlags, FileTime, FileTimes, KeyStatus, RenameFlags, RwFlags, StatxAttributes, SyncRangeFlags},
@@ -144,11 +146,13 @@ pub type PipeReaderOf<W> = <<W as World>::Processes as Processes>::PipeReader;
 pub type PipeWriterOf<W> = <<W as World>::Processes as Processes>::PipeWriter;
 /// A worker's copy of a descriptor its request passed.
 pub type InheritedFdOf<W> = <<W as World>::Processes as Processes>::InheritedFd;
+/// A world's subscription to a signal.
+pub type SubscriptionOf<W> = <<W as World>::Signals as Signals>::Subscription;
 
 /// Everything outside a program's own memory that it touches, as one value.
 ///
-/// The clock, the files, the environment, the system calls, the network, child processes, shared
-/// memory, the dynamic loader, randomness, threads, and the program's own network services and
+/// The clock, the files, the environment, the system calls, the network, child processes, signals,
+/// shared memory, the dynamic loader, randomness, threads, and the program's own network services and
 /// data stores.
 ///
 /// A program stores one `w: W` at its root, with a production world as the default, and reaches
@@ -182,7 +186,7 @@ pub type InheritedFdOf<W> = <<W as World>::Processes as Processes>::InheritedFd;
 /// ```
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a world: it does not implement `World`",
-    label = "a world names its clock, files, environment, system calls, network, processes, shared memory, loader, randomness and threads"
+    label = "a world names its clock, files, environment, system calls, network, processes, signals, shared memory, loader, randomness and threads"
 )]
 pub trait World: Clone + Send + Sync + 'static {
     /// The clock: reading time and sleeping.
@@ -192,7 +196,8 @@ pub trait World: Clone + Send + Sync + 'static {
     /// The environment variables.
     type Env: Env + Scheduled<Self::Threads>;
     /// The system calls: kernel objects other than file contents.
-    type Os: Os<Fd: AsDescriptor<Self::Fs> + AsDescriptor<Self::Net> + AsDescriptor<Self::Processes>, Pidfd: AsDescriptor<Self::Fs> + AsDescriptor<Self::Net>> + Scheduled<Self::Threads>;
+    type Os: Os<Fd: AsDescriptor<Self::Fs> + AsDescriptor<Self::Net> + AsDescriptor<Self::Processes>, Pidfd: AsPidfd<Self::Signals> + AsDescriptor<Self::Fs> + AsDescriptor<Self::Net>>
+        + Scheduled<Self::Threads>;
     /// The network: sockets, the bytes they carry, their options, name lookups.
     type Net: Net<
             TcpStream: AsDescriptor<Self::Os> + AsDescriptor<Self::Processes>,
@@ -207,11 +212,13 @@ pub trait World: Clone + Send + Sync + 'static {
         > + Scheduled<Self::Threads>;
     /// The child processes: programs and workers, their pipes, and how they ended.
     type Processes: Processes<
-            Child: AsDescriptor<Self::Os> + AsDescriptor<Self::Net>,
+            Child: AsDescriptor<Self::Os> + AsPidfd<Self::Signals> + AsDescriptor<Self::Net>,
             PipeReader: AsDescriptor<Self::Os> + AsDescriptor<Self::Net>,
             PipeWriter: AsDescriptor<Self::Os> + AsDescriptor<Self::Net>,
             InheritedFd: AsDescriptor<Self::Os> + AsDescriptor<Self::Net> + AsDescriptor<Self::Fs>,
         > + Scheduled<Self::Threads>;
+    /// The signals: subscribing to them, and sending them.
+    type Signals: Signals<Subscription: AsDescriptor<Self::Os>> + Scheduled<Self::Threads>;
     /// Named shared-memory regions.
     type Shm: Shm<Region: AsDescriptor<Self::Os> + AsDescriptor<Self::Fs> + AsDescriptor<Self::Net> + AsDescriptor<Self::Processes>> + Scheduled<Self::Threads>;
     /// The dynamic linker: `dlopen`, `dlsym`, the link map.
@@ -245,6 +252,9 @@ pub trait World: Clone + Send + Sync + 'static {
 
     /// Returns the child processes.
     fn processes(&self) -> &Self::Processes;
+
+    /// Returns the signals.
+    fn signals(&self) -> &Self::Signals;
 
     /// Returns the shared memory.
     fn shm(&self) -> &Self::Shm;

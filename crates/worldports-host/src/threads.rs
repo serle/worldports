@@ -26,7 +26,7 @@ pub(crate) use self::lock::{Until, Wake};
 #[cfg(feature = "tokio")]
 use crate::TokioClock;
 use crate::{
-    DlLoader, Kernel, LibcNet, LibcOs, LibcProcesses, LibcRandom, Linux, ManualClock, PosixShm, StdEnv, StdFs, SystemClock, TypedCall,
+    DlLoader, Kernel, LibcNet, LibcOs, LibcProcesses, LibcRandom, LibcSignals, Linux, ManualClock, PosixShm, StdEnv, StdFs, SystemClock, TypedCall,
     kernel::{RawCall, refused},
     linux::os as raw,
 };
@@ -340,6 +340,7 @@ scheduled_by_real_threads! {
     [C: Clock, K: Kernel,] LibcOs<C, K>,
     [C: Clock, K: Kernel,] LibcNet<C, K>,
     [C: Clock, K: Kernel,] LibcProcesses<C, K>,
+    [C: Clock, K: Kernel,] LibcSignals<C, K>,
     [K: Kernel,] PosixShm<K>,
     [K: Kernel,] LibcRandom<K>,
     [C: Clock, K: Kernel,] LibcThreads<C, K>,

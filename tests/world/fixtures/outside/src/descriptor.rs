@@ -95,8 +95,8 @@ bench_descriptors! {
     resources: [crate::MemFile, crate::MemDir, crate::HeapMapping, crate::MemFd, crate::HeapRegion]
 }
 
-/// The bench has no network and starts no process: each of its resources is a descriptor of the
-/// two stand-ins, which refuse every call.
+/// The bench has no network, starts no process and catches no signal: each of its resources is
+/// a descriptor of the three stand-ins, which refuse every call.
 macro_rules! no_net {
     ($($res:ty),*) => {$(
         impl worldports::AsDescriptor<worldports::NoNet> for $res {
@@ -105,7 +105,13 @@ macro_rules! no_net {
         impl worldports::AsDescriptor<worldports::NoProcesses> for $res {
             fn as_descriptor(&self) {}
         }
+        impl worldports::AsDescriptor<worldports::NoSignals> for $res {
+            fn as_descriptor(&self) {}
+        }
     )*};
 }
 
 no_net!(crate::MemFile, crate::MemDir, crate::HeapMapping, crate::MemFd, crate::HeapRegion);
+
+/// A pidfd of the bench's `Os` names a process to the signals stand-in, which refuses to signal it.
+impl worldports::AsPidfd<worldports::NoSignals> for crate::MemFd {}

@@ -11,7 +11,12 @@ use self::tracing::{RELEASE, Stopped, Tracing};
 use crate::{alone, kernel::every_call, net::not_a_kernel_call};
 
 /// The call methods that answer an `io::Result`, which [`Tracing`] can refuse.
-const FAILABLE: [RawCall; 116] = [
+const FAILABLE: [RawCall; 121] = [
+    RawCall::Sigaction,
+    RawCall::Sigaltstack,
+    RawCall::PthreadSigmask,
+    RawCall::Killpg,
+    RawCall::Tgkill,
     RawCall::PidfdSpawn,
     RawCall::PidfdGetpid,
     RawCall::Pipe2,
@@ -139,8 +144,10 @@ const WAITS: [RawCall; 6] = [RawCall::Ppoll, RawCall::EpollWait, RawCall::FutexW
 /// `threads.join` of a thread that could not open its pidfd, and a card's clock, which the
 /// loopback has none of. Of the processes part: the end of the process itself; a worker, which a
 /// tracing kernel cannot start, and the exit information only a worker's wait reads; and the
-/// reads of the world's own stdin of the kinds this run's stdin is not.
-const UNSEEN: [(&str, RawCall); 23] = [
+/// reads of the world's own stdin of the kinds this run's stdin is not. Of the signals part: the
+/// eventfd a slot gets on its first claim in the process, which an earlier run has made already.
+const UNSEEN: [(&str, RawCall); 24] = [
+    ("signals.subscribe", RawCall::Eventfd2),
     ("os.mmap_anon_at", RawCall::DefaultHugePage),
     ("shm.create", RawCall::MemfdCreate),
     ("threads.join", RawCall::Openat),
@@ -267,6 +274,7 @@ fn the_table_covers_the_catalogue_and_names_kernel_methods() {
         include_str!("../../../../crates/worldports-host/src/kernel/fact_rows.rs"),
         include_str!("../../../../crates/worldports-host/src/kernel/file_rows.rs"),
         include_str!("../../../../crates/worldports-host/src/kernel/spawn_rows.rs"),
+        include_str!("../../../../crates/worldports-host/src/kernel/signal_rows.rs"),
     ]
     .into_iter()
     .flat_map(str::lines)
@@ -289,12 +297,13 @@ fn the_table_covers_the_catalogue_and_names_kernel_methods() {
     assert!(FAILABLE.iter().all(|c| named.contains(c.name())), "a failable call is a method");
 }
 
-/// The `os.`, `net.`, `shm.`, `random.` and `threads.` entries of the contract's catalogue, read from its call lists.
+/// The `os.`, `net.`, `shm.`, `random.`, `threads.`, `processes.` and `signals.` entries of the contract's catalogue, and the files part's kernel calls, read from its call lists.
 pub(crate) fn catalogue() -> Vec<&'static str> {
     let sources = [
         include_str!("../../../../crates/worldports/src/world/site.rs"),
         include_str!("../../../../crates/worldports/src/world/site/net_calls.rs"),
         include_str!("../../../../crates/worldports/src/world/site/processes_calls.rs"),
+        include_str!("../../../../crates/worldports/src/world/site/signals_calls.rs"),
     ];
     sources
         .iter()
@@ -306,6 +315,7 @@ pub(crate) fn catalogue() -> Vec<&'static str> {
                 || s.starts_with("random.")
                 || s.starts_with("threads.")
                 || s.starts_with("processes.")
+                || s.starts_with("signals.")
                 || FS_KERNEL_CALLS.contains(s))
                 && s[s.find('.').unwrap_or(0) + 1..].bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
         })

@@ -54,12 +54,6 @@ macro_rules! process_calls {
             /// # Errors
             /// `InvalidInput` for a name over 15 bytes, which the kernel would cut short silently.
             fn prctl_set_name(&self, name: &CStr) -> io::Result<()>;
-            /// Sends `signal` to one process (`kill(2)`). A stop signal aimed at a participant of a test
-            /// world is refused.
-            ///
-            /// # Errors
-            /// As `kill(2)`.
-            fn kill(&self, pid: Pid, signal: Signal) -> io::Result<()>;
             /// Lets KSM merge all of the process's anonymous memory, or stops it (`prctl(2)`
             /// `PR_SET_MEMORY_MERGE`).
             ///

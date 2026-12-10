@@ -27,7 +27,7 @@ use crate::{alike, kernel::counted, shape};
 
 const PAGE: usize = 4096;
 
-/// Identities: a PID, its parent, a thread id, a pidfd of itself, a null signal to itself, its
+/// Identities: a PID, its parent, a thread id, a pidfd of itself, a null signal to itself (through the signals part), its
 /// process group both ways, and whether it and the parent exist.
 pub(crate) fn identity<W: World>(w: &W) -> Vec<String> {
     let os = w.os();
@@ -36,7 +36,7 @@ pub(crate) fn identity<W: World>(w: &W) -> Vec<String> {
         format!("main thread is the process {}", os.gettid().as_raw() == me.as_raw()),
         format!("parent differs {}", os.getppid() != me),
         format!("pidfd {}", shape(&os.pidfd_open(me))),
-        format!("signal 0 {}", shape(&os.kill(me, Signal::NONE))),
+        format!("signal 0 {}", shape(&w.signals().kill(me, Signal::from_raw(0)))),
         format!("uid and euid agree {}", os.getuid() == os.geteuid()),
         format!("uname Linux {:?}", os.uname().map(|u| u.sysname)),
         format!("group both ways {:?}", os.getpgid(me).map(|g| g == os.getpgrp())),

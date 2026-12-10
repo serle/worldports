@@ -24,8 +24,8 @@ use std::{
 
 use super::{Arch, CpuFeatures};
 use super::{
-    AsDescriptor, AsSocket, Descriptors, Env, Fd, ForkGuard, Fs, Leak, Library, LibraryFd, LoadedObject, Loader, Mapping, Net, NoProcesses, NoThreads, Os, Pid, Reach, Scheduled, Shm, ShmRegion,
-    Threads, loader::Issuer,
+    AsDescriptor, AsPidfd, AsSocket, Descriptors, Env, Fd, ForkGuard, Fs, Leak, Library, LibraryFd, LoadedObject, Loader, Mapping, Net, NoProcesses, NoThreads, Os, Pid, Reach, Scheduled, Shm,
+    ShmRegion, Threads, loader::Issuer,
 };
 use super::{Pgid, Pthread, Tid, WaitEnd, Watched};
 use crate::{Timestamp, WallClockId, WallTime};
@@ -52,6 +52,8 @@ impl Leak for Never {}
 impl Fd for Never {}
 
 impl<P: Descriptors + ?Sized> AsSocket<P> for Never {}
+
+impl<P: Descriptors + ?Sized> AsPidfd<P> for Never {}
 
 impl<P: Descriptors + ?Sized> AsDescriptor<P> for Never {
     fn as_descriptor(&self) -> P::Descriptor<'_> {

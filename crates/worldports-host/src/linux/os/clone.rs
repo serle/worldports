@@ -8,10 +8,15 @@ use core::{
 use std::io;
 
 use super::check;
+use crate::linux::signal::Blocked;
 use worldports::{CloneVm, ExitStatus, Pid, Signal};
 
 /// `clone(2)` of `body(arg)` on the stack whose highest address is `top`, sharing the caller's
 /// memory (`CLONE_VM`) and what `flags` add.
+///
+/// The caller's thread blocks every signal around the clone, so the helper starts with all of
+/// them blocked and never unblocks: no handler of the program's can run on the memory it shares,
+/// the signal table's above all, and `SIGKILL` still ends it.
 ///
 /// # Safety
 ///
@@ -22,6 +27,7 @@ pub(crate) unsafe fn clone_vm(body: extern "C" fn(*mut c_void) -> c_int, top: *m
     let bits = c_int::try_from(flags.bits() & CloneVm::ALLOWED).map_err(|_| io::Error::from_raw_os_error(libc::EINVAL))? | libc::CLONE_VM;
     // The ABI wants the stack's top 16-byte aligned; rounding down stays inside the run.
     let top = top.wrapping_sub(top.addr() % 16);
+    let _blocked = Blocked::all()?;
     // SAFETY: the helper runs `body(arg)` on the run below `top`, which the caller owns and leaves
     // to the helper, and `body` is sound there (this fn's `# Safety`); the flags are `CLONE_VM` and
     // the masked ones, none of which the caller's memory model forbids.

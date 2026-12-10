@@ -84,6 +84,12 @@ macro_rules! foreign_part {
                     $crate::HostDescriptor::FOREIGN
                 }
             }
+            impl<C: $crate::__worldports::Clock, K: $crate::Kernel> $crate::__worldports::AsDescriptor<$crate::LibcSignals<C, K>> for $resource {
+                #[inline]
+                fn as_descriptor(&self) -> $crate::HostDescriptor<'_> {
+                    $crate::HostDescriptor::FOREIGN
+                }
+            }
             impl<K: $crate::Kernel> $crate::__worldports::AsDescriptor<$crate::PosixShm<K>> for $resource {
                 #[inline]
                 fn as_descriptor(&self) -> $crate::HostDescriptor<'_> {
@@ -107,6 +113,8 @@ macro_rules! foreign_part {
         $crate::foreign_part!(@host $part; [K: $crate::Kernel] $crate::LibcChild<K>);
         $crate::foreign_part!(@host $part; [K: $crate::Kernel] $crate::LibcPipeReader<K>);
         $crate::foreign_part!(@host $part; [K: $crate::Kernel] $crate::LibcPipeWriter<K>);
+        $crate::foreign_part!(@host $part; [K: $crate::Kernel] $crate::LibcPidfd<K>);
+        $crate::foreign_part!(@host $part; [K: $crate::Kernel] $crate::LibcSubscription<K>);
     };
     (@host $part:ty; [$($g:tt)*] $resource:ty) => {
         impl<$($g)*> $crate::__worldports::AsDescriptor<$part> for $resource {
