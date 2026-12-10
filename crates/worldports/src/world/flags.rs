@@ -6,7 +6,8 @@ use std::vec::Vec;
 
 use super::FileId;
 
-/// Writes a flag set: the newtype, its constants, `empty`, `bits`, `union`, `contains` and `|`.
+/// Writes a flag set: the newtype, its constants, `empty`, `bits`, `from_bits_retain`,
+/// `from_bits_truncate`, `union`, `contains`, `intersects`, `is_empty` and `|`.
 macro_rules! flag_set {
     ($(#[$m:meta])* $name:ident($int:ty) { $($(#[$cm:meta])* $c:ident = $v:expr;)* }) => {
         $(#[$m])*
@@ -29,6 +30,21 @@ macro_rules! flag_set {
             #[must_use]
             pub const fn from_bits_retain(bits: $int) -> Self {
                 Self(bits)
+            }
+            /// Creates the set from `bits`, dropping every bit no constant names.
+            #[must_use]
+            pub const fn from_bits_truncate(bits: $int) -> Self {
+                Self(bits & (0 $(| $v)*))
+            }
+            /// Returns whether no flag is set.
+            #[must_use]
+            pub const fn is_empty(self) -> bool {
+                self.0 == 0
+            }
+            /// Returns whether any flag of `other` is set here.
+            #[must_use]
+            pub const fn intersects(self, other: Self) -> bool {
+                self.0 & other.0 != 0
             }
             /// Returns the flags set in either set: `|` as a `const fn`.
             #[must_use]

@@ -6,14 +6,17 @@ use std::{
     cmp::Ordering,
     ffi::{c_int, c_void},
     io,
+    num::{NonZeroU64, NonZeroUsize},
     os::fd::{AsFd, AsRawFd, BorrowedFd},
     ptr,
     sync::atomic::{self, AtomicU32, AtomicU64},
     thread,
+    time::Duration,
 };
 
 use worldports::{
-    AsDescriptor, FileHandle, GetrandomFlags, MapFlags, MemfdFlags, OpenOptions, PollFd, PollFlags, Prot, Rlimit, RlimitResource, SchedPolicy, Signal, WaitResult, Watched, World, prelude::*,
+    AccessMode, AsDescriptor, Clock, EventfdFlags, FileHandle, GetrandomFlags, Interest, MapFlags, MemfdFlags, OpenOptions, Pid, PollEntry, Prot, Rlimit, RlimitResource, SchedPolicy, Signal,
+    StatusFlag, StatusFlags, WaitEnd, Watched, World, prelude::*,
 };
 use worldports_host::{Host, LibcOs, parts};
 
@@ -21,21 +24,26 @@ use crate::{alike, kernel::counted, shape};
 
 const PAGE: usize = 4096;
 
-/// Identities: a PID, its parent, a thread id, a pidfd of itself, a null signal to itself.
+/// Identities: a PID, its parent, a thread id, a pidfd of itself, a null signal to itself, its
+/// process group both ways, and whether it and the parent exist.
 pub(crate) fn identity<W: World>(w: &W) -> Vec<String> {
     let os = w.os();
     let me = os.getpid();
     vec![
-        format!("main thread is the process {}", os.gettid() == me),
+        format!("main thread is the process {}", os.gettid().as_raw() == me.as_raw()),
         format!("parent differs {}", os.getppid() != me),
         format!("pidfd {}", shape(&os.pidfd_open(me))),
         format!("signal 0 {}", shape(&os.kill(me, Signal::NONE))),
         format!("uid and euid agree {}", os.getuid() == os.geteuid()),
         format!("uname Linux {:?}", os.uname().map(|u| u.sysname)),
+        format!("group both ways {:?}", os.getpgid(me).map(|g| g == os.getpgrp())),
+        format!("into its own group {}", shape(&os.setpgid(me, os.getpgrp()))),
+        format!("exists {:?}, init exists {:?}", os.process_exists(me), os.process_exists(Pid::INIT)),
     ]
 }
 
-/// Doors: `os.getpid`, `os.getppid`, `os.gettid`, `os.pidfd_open`, `os.kill`, `os.geteuid`, `os.getuid`, `os.uname`.
+/// Doors: `os.getpid`, `os.getppid`, `os.gettid`, `os.pidfd_open`, `os.kill`, `os.geteuid`,
+/// `os.getuid`, `os.uname`, `os.getpgid`, `os.getpgrp`, `os.setpgid`, `os.process_exists`.
 #[test]
 #[cfg_attr(miri, ignore = "real process calls")]
 fn identities_answer_alike() {
@@ -46,26 +54,32 @@ fn identities_answer_alike() {
     alike(&sys, &thread::spawn(|| identity(&counted())).join().expect("over a kernel"));
 }
 
-/// Descriptors: a memfd duplicated both ways, its flags, `kcmp` of the copies, a close.
+/// Descriptors: a memfd duplicated both ways, its flags, `kcmp` of the copies, a status flag set
+/// and cleared.
 pub(crate) fn descriptors<W: World>(w: &W) -> Vec<String> {
     let os = w.os();
     let fd = os.memfd_create(c"fds", MemfdFlags::CLOEXEC).expect("memfd_create");
     let a = os.dup(&fd).expect("dup");
     let b = os.dup_cloexec(&fd).expect("dup_cloexec");
+    let nonblock = |on| {
+        os.fcntl_setfl(&a, StatusFlag::NonBlock, on)
+            .and_then(|()| os.fcntl_getfl(&a))
+            .map(|f| f.contains(StatusFlags::NONBLOCK))
+    };
     vec![
         format!("dup keeps no cloexec {:?}", os.fcntl_getfd(&a).map(|f| f & libc::FD_CLOEXEC)),
         format!("dup_cloexec sets it {:?}", os.fcntl_getfd(&b).map(|f| f & libc::FD_CLOEXEC)),
-        format!("access mode {:?}", os.fcntl_getfl(&a).map(|f| f & libc::O_ACCMODE)),
+        format!("access mode {:?}", os.fcntl_getfl(&a).map(StatusFlags::access)),
         format!("same file {:?}", os.kcmp_file(&a, &b).map(|o| o == Ordering::Equal)),
-        format!("close {}", shape(&os.close(a))),
-        format!("close {}", shape(&os.close(b))),
+        format!("nonblocking set {:?}, cleared {:?}", nonblock(true), nonblock(false)),
     ]
 }
 
-/// Doors: `os.dup`, `os.dup_cloexec`, `os.fcntl_getfd`, `os.fcntl_getfl`, `os.kcmp_file`, `os.close`.
+/// Doors: `os.dup`, `os.dup_cloexec`, `os.fcntl_getfd`, `os.fcntl_getfl`, `os.fcntl_setfl`, `os.kcmp_file`.
 #[test]
 #[cfg_attr(miri, ignore = "real descriptors")]
 fn descriptors_answer_alike() {
+    assert_eq!(descriptors(&Host)[2], format!("access mode {:?}", Ok::<_, ()>(AccessMode::ReadWrite)));
     alike(&descriptors(&Host), &descriptors(&parts! {}));
     alike(&descriptors(&Host), &descriptors(&counted()));
 }
@@ -179,27 +193,43 @@ fn scheduling_answers_alike() {
     alike(&sys, &thread::spawn(|| scheduling(&counted())).join().expect("over a kernel"));
 }
 
-/// Waits whose condition already holds return at once; a wake with no waiter wakes none.
+/// Waits whose condition already holds return at once; a wake with no waiter wakes none; a
+/// deadline already passed ends a spin with its last look.
 fn waits<W: World>(w: &W) -> Vec<String> {
     let os = w.os();
     let word = AtomicU32::new(1);
     let wide = AtomicU64::new(1);
-    os.spin_wait(&word, 0);
-    os.spin_wait64(&wide, 0);
-    os.spin_until(&[Watched::from(&word)], || true);
+    let far = w.clock().now() + Duration::from_secs(3600);
+    let past = w.clock().now();
     let mut buf = [0u8; 16];
     vec![
-        format!("changed {:?}", os.futex_wait(&word, 0, None) == WaitResult::Changed),
+        format!("spins {:?} {:?}", os.spin_wait_by(&word, 0, far), os.spin_wait64_by(&wide, 0, far)),
+        format!("until {:?}", os.spin_until_by(&[Watched::from(&word)], far, || Some(7))),
+        format!("past {:?}", os.spin_wait_by(&word, 1, past)),
+        format!("changed {:?}", os.futex_wait_by(&word, 0, far)),
+        format!("timed out {:?}", os.futex_wait_by(&word, 1, past)),
         format!("woke {}", os.futex_wake(&word, 1)),
         format!("random {:?}", os.getrandom(&mut buf, GetrandomFlags::empty())),
     ]
 }
 
-/// Doors: `os.futex_wait`, `os.futex_wake`, `os.spin_wait`, `os.spin_wait64`, `os.spin_until`, `os.getrandom`.
+/// Doors: `os.futex_wait_by`, `os.futex_wake`, `os.spin_wait_by`, `os.spin_wait64_by`,
+/// `os.spin_until_by`, `os.getrandom`.
 #[test]
 #[cfg_attr(miri, ignore = "real futex calls")]
 fn waits_answer_alike() {
-    alike(&waits(&Host), &waits(&parts! {}));
+    let system = waits(&Host);
+    assert_eq!(
+        system[..5],
+        [
+            "spins Some(1) Some(1)",
+            "until Some(7)",
+            "past None",
+            &format!("changed {:?}", Some(WaitEnd::Changed)),
+            "timed out None"
+        ]
+    );
+    alike(&system, &waits(&parts! {}));
     alike(&waits(&Host), &waits(&counted()));
 }
 
@@ -244,20 +274,22 @@ pub(crate) fn helpers<W: World>(w: &W) -> Vec<String> {
     // SAFETY: `stack` is this case's alone and stays mapped until the wait below returns; `mark`
     // is sound on it (its doc), and `word` outlives the helper.
     let pid = unsafe { os.clone_vm(mark, arg, &stack, Default::default()) }.expect("clone_vm");
-    let exited = os.waitpid_wall(pid);
+    let far = w.clock().now() + Duration::from_secs(60);
+    let exited = os.waitpid_wall_by(pid, far);
     let stored = word.load(atomic::Ordering::SeqCst);
     // SAFETY: as above; `fault` touches nothing of the caller's.
     let pid = unsafe { os.clone_vm(fault, ptr::null_mut(), &stack, Default::default()) }.expect("clone_vm");
-    let signalled = os.waitpid_wall(pid);
-    vec![format!("{exited:?} stored {stored}"), format!("{signalled:?}")]
+    let signalled = os.waitpid_wall_by(pid, far);
+    let gone = os.waitpid_wall(pid).map_err(|e| e.raw_os_error());
+    vec![format!("{exited:?} stored {stored}"), format!("{signalled:?}"), format!("reaped once {gone:?}")]
 }
 
-/// Doors: `os.clone_vm`, `os.waitpid_wall`.
+/// Doors: `os.clone_vm`, `os.waitpid_wall`, `os.waitpid_wall_by`.
 #[test]
 #[cfg_attr(miri, ignore = "real clone and wait")]
 fn a_helper_shares_memory_and_is_reaped_alike() {
     let system = helpers(&Host);
-    assert_eq!(system, ["Ok(Exited(7)) stored 1", "Ok(Signalled(Signal(9)))"]);
+    assert_eq!(system, ["Ok(Some(Exited(7))) stored 1", "Ok(Some(Signalled(Signal(9))))", "reaped once Err(Some(10))"]);
     alike(&system, &helpers(&parts! {}));
     alike(&system, &helpers(&counted()));
 }
@@ -334,25 +366,86 @@ fn a_pidfd_reopens_through_the_pidfs_root_alike() {
 }
 
 /// A socket polled before and after a byte arrives, and a pidfd of a live process, which is not
-/// readable: with no wait (the deadline now), and with none (no deadline, a byte ready).
+/// readable: a look, and a wait whose byte is already there.
 pub(crate) fn readiness<W: World>(w: &W) -> Vec<String> {
     let os = w.os();
     let me = os.pidfd_open(os.getpid()).expect("pidfd_open");
-    let now = Some(w.clock().now());
+    let far = w.clock().now() + Duration::from_secs(60);
     let (a, b) = os.unix_pair().expect("unix_pair");
-    let before = os.poll(&mut [PollFd::new(&b, PollFlags::IN)], now);
+    let before = os.poll(&mut [PollEntry::new(&b, Interest::READABLE)]);
     os.send_fds(&a, &[], b"x").expect("send");
-    let after = os.poll(&mut [PollFd::new(&b, PollFlags::IN)], None);
-    let alive = os.poll(&mut [PollFd::new(&me, PollFlags::IN)], now);
-    vec![format!("ready before {before:?}, after {after:?}, a live process {alive:?}")]
+    let after = os.poll_by(&mut [PollEntry::new(&b, Interest::READABLE)], far).map(|n| n.map(NonZeroUsize::get));
+    let alive = os.poll(&mut [PollEntry::new(&me, Interest::READABLE)]);
+    let edge = os.poll(&mut [PollEntry::new(&b, Interest::READABLE | Interest::EDGE)]).map_err(|e| e.kind());
+    vec![format!("ready before {before:?}, after {after:?}, a live process {alive:?}, edge {edge:?}")]
 }
 
-/// Doors: `os.poll`, `os.unix_pair`, `os.send_fds`.
+/// Doors: `os.poll`, `os.poll_by`, `os.unix_pair`, `os.send_fds`.
 #[test]
 #[cfg_attr(miri, ignore = "real polls")]
 fn readiness_answers_alike() {
     let system = readiness(&Host);
-    assert_eq!(system, ["ready before Ok(0), after Ok(1), a live process Ok(0)"]);
+    assert_eq!(system, ["ready before Ok(None), after Ok(Some(1)), a live process Ok(None), edge Err(InvalidInput)"]);
     alike(&system, &readiness(&parts! {}));
     alike(&system, &readiness(&counted()));
+}
+
+/// An eventfd counted up and drained: a read of zero answers nothing yet, a write past the
+/// maximum is refused, and a wait whose count is already there returns at once.
+pub(crate) fn eventfds<W: World>(w: &W) -> Vec<String> {
+    let os = w.os();
+    let far = w.clock().now() + Duration::from_secs(60);
+    let fd = os.eventfd(0, EventfdFlags::empty()).expect("eventfd");
+    let empty = os.eventfd_read(&fd);
+    let added = (os.eventfd_write(&fd, 2), os.eventfd_write_by(&fd, 3, far));
+    let taken = os.eventfd_read_by(&fd, far).map(|n| n.map(NonZeroU64::get));
+    let max = os.eventfd_write(&fd, u64::MAX).map_err(|e| e.kind());
+    let one = os.eventfd(0, EventfdFlags::SEMAPHORE).expect("eventfd");
+    os.eventfd_write(&one, 2).expect("write");
+    let semaphore = (os.eventfd_read(&one), os.eventfd_read(&one), os.eventfd_read(&one));
+    vec![format!("empty {empty:?}, added {added:?}, taken {taken:?}, max {max:?}"), format!("semaphore {semaphore:?}")]
+}
+
+/// Doors: `os.eventfd`, `os.eventfd_read`, `os.eventfd_read_by`, `os.eventfd_write`,
+/// `os.eventfd_write_by`.
+#[test]
+#[cfg_attr(miri, ignore = "real eventfds")]
+fn an_eventfd_counts_alike() {
+    let system = eventfds(&Host);
+    assert_eq!(
+        system,
+        [
+            "empty Ok(None), added (Ok(Some(())), Ok(Some(()))), taken Ok(Some(5)), max Err(InvalidInput)",
+            "semaphore (Ok(Some(1)), Ok(Some(1)), Ok(None))",
+        ]
+    );
+    alike(&system, &eventfds(&parts! {}));
+    alike(&system, &eventfds(&counted()));
+}
+
+/// The machine's facts: the page size, the file-mode mask, a thread's name, its parent's death
+/// signal, and (on x86-64) the processor's base features.
+pub(crate) fn facts<W: World>(w: &W) -> Vec<String> {
+    let os = w.os();
+    let mut out = vec![
+        format!("page {}", os.page_size()),
+        format!("umask {:?}", os.umask().map(|m| m & !0o777 == 0)),
+        format!("name {}", shape(&os.prctl_set_name(c"spx-quotes"))),
+        format!("long name {:?}", os.prctl_set_name(c"spx-quotes-replay").map_err(|e| e.kind())),
+        format!("death signal {}", shape(&os.prctl_set_pdeathsig(None))),
+    ];
+    #[cfg(target_arch = "x86_64")]
+    out.push(format!("sse2 {}", os.cpu_features().has(worldports::CpuFeature::Sse2)));
+    out
+}
+
+/// Doors: `os.page_size`, `os.umask`, `os.prctl_set_name`, `os.prctl_set_pdeathsig`,
+/// `os.cpu_features`.
+#[test]
+#[cfg_attr(miri, ignore = "real process calls")]
+fn the_machines_facts_answer_alike() {
+    let system = thread::spawn(|| facts(&Host)).join().expect("system");
+    assert_eq!(system[..4], ["page 4096", "umask Ok(true)", "name ok", "long name Err(InvalidInput)"]);
+    alike(&system, &thread::spawn(|| facts(&parts! {})).join().expect("sim"));
+    alike(&system, &thread::spawn(|| facts(&counted())).join().expect("over a kernel"));
 }

@@ -14,7 +14,7 @@ use std::{
 };
 
 use crate::{IntoOwnedFd, IntoOwnedFdError, Kernel, Leaked, Linux};
-use worldports::{Fd, Leak, Mapping, UnixSocket, WaitResult};
+use worldports::{Fd, Leak, Mapping, UnixSocket};
 
 /// A run [`LibcOs`](super::LibcOs) mapped: one `munmap` of the run, through its kernel, when
 /// dropped.
@@ -246,13 +246,4 @@ pub(crate) unsafe fn runs<K: Kernel>(base: NonNull<u8>, parts: Vec<Range<usize>>
             Some(unsafe { LibcMapping::from_raw(p, len, kernel.clone()) })
         })
         .collect()
-}
-
-/// A failed futex wait as a [`WaitResult`].
-pub(crate) fn wait_result(e: &io::Error) -> WaitResult {
-    match e.raw_os_error() {
-        Some(libc::EAGAIN) => WaitResult::Changed,
-        Some(libc::ETIMEDOUT) => WaitResult::TimedOut,
-        _ => WaitResult::Interrupted,
-    }
 }

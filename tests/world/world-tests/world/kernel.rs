@@ -25,10 +25,10 @@ use std::{
 };
 
 use worldports::{
-    DiscardAdvice, GetrandomFlags, IoasMapFlags, IommuOption, Leak, MapFlags, Mapping, MemfdFlags, MlockAllFlags, Os, PageSize, Point, ProcessAdvice, Prot, Rlimit, RlimitResource, Shm, ShmRegion,
-    Site, Uname, WallClockId, WorkerError, WorkerMain, WorkerStart, World, os_calls,
+    DiscardAdvice, GetrandomFlags, HandBackError, IoasMapFlags, IommuOption, Leak, MapFlags, Mapping, MemfdFlags, MlockAllFlags, Os, PageSize, Point, ProcessAdvice, Prot, Rlimit, RlimitResource, Shm,
+    ShmRegion, Site, Uname, WallClockId, WorkerError, WorkerMain, WorkerStart, World, os_calls,
 };
-use worldports_host::{Cache, Host, IntoOwnedFd, Kernel, Leaked, LibcOs, Linux, ManualClock, PosixShm, SiteObserver, SystemClock, TypedCall, parts};
+use worldports_host::{Cache, Host, IntoOwnedFd, Kernel, Leaked, LibcOs, Linux, ManualClock, PosixShm, RawCall, SiteObserver, SystemClock, TypedCall, parts};
 
 use crate::{every_part, os_ipc, os_memory, os_process};
 
@@ -69,6 +69,9 @@ impl SiteObserver for Counting {
 }
 // SAFETY: every call is the real one (`Linux`'s); this kernel only counts, records or refuses.
 unsafe impl Kernel for Counting {
+    fn admits_real(&self, _: RawCall) -> bool {
+        true
+    }
     fn enter(&self, call: &TypedCall<'_>) -> io::Result<()> {
         let shown = format!("{call:?}");
         assert!(shown.starts_with(call.entry()), "{shown}: a call's description starts with its entry");
@@ -122,9 +125,20 @@ pub(crate) fn catalogue() -> Vec<&'static str> {
         .collect()
 }
 
-/// The calls that do not reach a [`Kernel`]: the waits and spins (a simulator overrides them in
-/// its own `Os`), the fork guard and the workers.
-pub(crate) const NOT_KERNEL_CALLS: [&str; 7] = ["os.futex_wait", "os.futex_wake", "os.spin_wait", "os.spin_wait64", "os.spin_until", "os.poll", "os.fork_worker"];
+/// The calls that do not reach a [`Kernel`] method: the waits and spins (each asks
+/// `Kernel::admits_real` first), the machine's facts read once, and the workers.
+pub(crate) const NOT_KERNEL_CALLS: [&str; 10] = [
+    "os.futex_wait_by",
+    "os.futex_wake",
+    "os.spin_wait_by",
+    "os.spin_wait64_by",
+    "os.spin_until_by",
+    "os.poll",
+    "os.poll_by",
+    "os.page_size",
+    "os.cpu_features",
+    "os.fork_worker",
+];
 
 /// Makes the calls no conformance case makes, each for its announcement: the device calls on a
 /// descriptor that is no device, which the kernel refuses, and the whole-process lock undone.
@@ -153,7 +167,7 @@ where
         os.munlockall().expect("munlockall");
     }
     let one = os.mmap_anon(PAGE, Prot::READ, MapFlags::PRIVATE).expect("mmap_anon");
-    os.munmap_adjacent(vec![one]).map_err(|(e, _)| e).expect("munmap_adjacent");
+    os.munmap_adjacent(vec![one]).map_err(|e| e.error).expect("munmap_adjacent");
     let core = os.getrlimit(RlimitResource::Core).expect("getrlimit");
     let _ = os.setrlimit(RlimitResource::Core, Rlimit { soft: core.soft, hard: core.hard });
     let _ = os.getrandom(&mut [0; 8], GetrandomFlags::empty());
@@ -219,6 +233,8 @@ pub(crate) fn every_call<K: Kernel>(w: &Host<SystemClock, K>) {
     os_process::own_stack(w);
     os_process::pidfs_reopen(w);
     os_process::readiness(w);
+    os_process::eventfds(w);
+    os_process::facts(w);
     every_part::every_part(w);
     static RUN: AtomicU32 = AtomicU32::new(0);
     let run = RUN.fetch_add(1, Ordering::Relaxed);
@@ -261,6 +277,9 @@ impl Faulty {
 impl SiteObserver for Faulty {}
 // SAFETY: every call is the real one (`Linux`'s); this kernel only counts, records or refuses.
 unsafe impl Kernel for Faulty {
+    fn admits_real(&self, _: RawCall) -> bool {
+        true
+    }
     fn enter(&self, call: &TypedCall<'_>) -> io::Result<()> {
         if call.entry() == self.entry && self.armed.load(Ordering::Relaxed) {
             return Err(io::Error::from_raw_os_error(self.errno));
@@ -328,7 +347,7 @@ fn a_refused_munmap_gives_the_mapping_back() {
     unsafe { m.as_ptr().write_bytes(0x5a, 2 * PAGE) };
     k.armed.store(true, Ordering::Relaxed);
     let before = k.raw_calls();
-    let (e, back) = w.os().munmap(m, 0..PAGE).expect_err("refused");
+    let HandBackError { error: e, value: back } = w.os().munmap(m, 0..PAGE).expect_err("refused");
     assert_eq!(e.raw_os_error(), Some(libc::ENOMEM));
     assert_eq!(k.raw_calls(), before, "the refused munmap reached the kernel");
     assert_eq!(back.len(), 2 * PAGE);
@@ -341,7 +360,7 @@ fn a_refused_munmap_gives_the_mapping_back() {
     let w = Host::with_kernel(k.clone());
     let m = w.os().mmap_anon(2 * PAGE, Prot::READ_WRITE, MapFlags::PRIVATE).expect("mmap_anon");
     k.armed.store(true, Ordering::Relaxed);
-    let (e, back) = w.os().munmap_adjacent(vec![m]).expect_err("refused");
+    let HandBackError { error: e, value: back } = w.os().munmap_adjacent(vec![m]).expect_err("refused");
     assert_eq!(e.raw_os_error(), Some(libc::ENOMEM));
     assert_eq!(back.iter().map(Mapping::len).sum::<usize>(), 2 * PAGE);
 }
@@ -361,6 +380,9 @@ struct Overcounting;
 impl SiteObserver for Overcounting {}
 // SAFETY: `getrandom`'s count is not trusted (the typed layer checks it); every other call is `Linux`'s.
 unsafe impl Kernel for Overcounting {
+    fn admits_real(&self, _: RawCall) -> bool {
+        true
+    }
     fn getrandom(&self, buf: &mut [u8], _: GetrandomFlags) -> io::Result<usize> {
         Ok(buf.len() + 1)
     }
@@ -381,6 +403,9 @@ struct Release(&'static str);
 impl SiteObserver for Release {}
 // SAFETY: `uname` is not trusted by any unsafe code; every other call is `Linux`'s.
 unsafe impl Kernel for Release {
+    fn admits_real(&self, _: RawCall) -> bool {
+        true
+    }
     fn uname(&self) -> io::Result<Uname> {
         let mut u = Linux.uname()?;
         self.0.clone_into(&mut u.release);
@@ -422,6 +447,9 @@ impl SiteObserver for SiteFault {
 }
 // SAFETY: every call is the real one (`Linux`'s); this kernel only counts, records or refuses.
 unsafe impl Kernel for SiteFault {
+    fn admits_real(&self, _: RawCall) -> bool {
+        true
+    }
     #[track_caller]
     fn enter(&self, _: &TypedCall<'_>) -> io::Result<()> {
         self.lines.lock().unwrap_or_else(PoisonError::into_inner).push(("enter", Location::caller().line()));
@@ -454,7 +482,7 @@ fn a_fault_on_a_site_reaches_a_kernel_backed_part_once() {
     let m = w.os().mmap_anon(PAGE, Prot::READ_WRITE, MapFlags::PRIVATE).expect("mmap_anon");
     k.lines.lock().unwrap_or_else(PoisonError::into_inner).clear();
     let line = line!() + 1;
-    let (e, back) = w.at(release).munmap(m, 0..PAGE).expect_err("the site's fault");
+    let HandBackError { error: e, value: back } = w.at(release).munmap(m, 0..PAGE).expect_err("the site's fault");
     assert_eq!(e.raw_os_error(), Some(libc::EAGAIN));
     assert_eq!(k.fired.load(Ordering::Relaxed), 1);
     assert_eq!(*k.lines.lock().unwrap_or_else(PoisonError::into_inner), [("enter_site", line), ("enter", line)]);
@@ -533,9 +561,9 @@ fn the_kernel_is_told_how_each_call_ended() {
     let w = Host::with_kernel(k.clone());
     let m = w.os().mmap_anon(PAGE, Prot::READ_WRITE, MapFlags::PRIVATE).expect("mmap_anon");
     assert!(w.os().mprotect(&m, 0..2 * PAGE, Prot::READ).is_err());
-    let (_, m) = w.os().munmap(m, 0..2 * PAGE).expect_err("past the run");
+    let HandBackError { value: m, .. } = w.os().munmap(m, 0..2 * PAGE).expect_err("past the run");
     let memfd = w.os().memfd_create(c"fixed", MemfdFlags::CLOEXEC).expect("memfd_create");
-    let (_, back) = w.os().mmap_fixed(m, 0..2 * PAGE, &memfd, 0, Prot::READ, MapFlags::SHARED).expect_err("past the run");
+    let HandBackError { value: back, .. } = w.os().mmap_fixed(m, 0..2 * PAGE, &memfd, 0, Prot::READ, MapFlags::SHARED).expect_err("past the run");
     assert_eq!(back.len(), 1, "the reservation is given back");
     let failed = k.tally(|t| t.failed.clone());
     assert_eq!(failed.get("os.mprotect"), Some(&1));
@@ -590,6 +618,9 @@ struct Recording {
 impl SiteObserver for Recording {}
 // SAFETY: every call is the real one (`Linux`'s); this kernel only counts, records or refuses.
 unsafe impl Kernel for Recording {
+    fn admits_real(&self, _: RawCall) -> bool {
+        true
+    }
     unsafe fn mmap(&self, addr: Option<NonNull<u8>>, len: NonZeroUsize, prot: Prot, flags: MapFlags, fd: Option<BorrowedFd<'_>>, offset: u64) -> io::Result<NonNull<u8>> {
         self.maps.lock().unwrap_or_else(PoisonError::into_inner).push(flags.bits());
         if flags.bits() & libc::MAP_FIXED != 0 {
@@ -637,7 +668,7 @@ fn a_refused_fixed_map_gives_back_what_survives() {
     let memfd = w.os().memfd_create(c"fixed", MemfdFlags::CLOEXEC).expect("memfd_create");
     let r = w.os().mmap_anon(4 * PAGE, Prot::NONE, MapFlags::PRIVATE).expect("reserve");
     let base = r.as_ptr().addr();
-    let (e, back) = w.os().mmap_fixed(r, PAGE..2 * PAGE, &memfd, 0, Prot::READ, MapFlags::SHARED).expect_err("refused");
+    let HandBackError { error: e, value: back } = w.os().mmap_fixed(r, PAGE..2 * PAGE, &memfd, 0, Prot::READ, MapFlags::SHARED).expect_err("refused");
     assert_eq!(e.raw_os_error(), Some(libc::ENOMEM));
     let runs: Vec<_> = back.iter().map(|m| (m.as_ptr().addr() - base, m.len())).collect();
     assert_eq!(runs, [(0, PAGE), (2 * PAGE, 2 * PAGE)]);
@@ -646,7 +677,7 @@ fn a_refused_fixed_map_gives_back_what_survives() {
 
     let w = Host::with_kernel(Faulty::on("os.mmap_fixed"));
     let r = w.os().mmap_anon(2 * PAGE, Prot::NONE, MapFlags::PRIVATE).expect("reserve");
-    let (_, back) = w.os().mmap_fixed(r, 0..PAGE, &memfd, 0, Prot::READ, MapFlags::SHARED).expect_err("refused");
+    let HandBackError { value: back, .. } = w.os().mmap_fixed(r, 0..PAGE, &memfd, 0, Prot::READ, MapFlags::SHARED).expect_err("refused");
     assert_eq!(back.iter().map(Mapping::len).collect::<Vec<_>>(), [2 * PAGE]);
 }
 
@@ -660,7 +691,7 @@ fn unmapping_the_middle_leaves_two_mappings_that_are_not_adjacent() {
     let parts = w.os().munmap(m, PAGE..2 * PAGE).expect("munmap the middle");
     let (head, tail) = (parts.head.expect("a head"), parts.tail.expect("a tail"));
     assert_eq!((head.len(), tail.len()), (PAGE, 2 * PAGE));
-    let (e, back) = w.os().munmap_adjacent(vec![head, tail]).expect_err("a gap between them");
+    let HandBackError { error: e, value: back } = w.os().munmap_adjacent(vec![head, tail]).expect_err("a gap between them");
     assert_eq!((e.raw_os_error(), back.len()), (Some(libc::EINVAL), 2));
 }
 

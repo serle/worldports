@@ -69,7 +69,7 @@ fn a_worker_runs_its_main_with_the_data_and_descriptors_it_was_given() {
 #[test]
 fn a_workers_end_and_a_deadline_are_reported() {
     let worker = parts! {}.os().fork_worker::<Fail>(b"", &[]).expect("a worker");
-    assert!(worker.pid().raw() > 0);
+    assert!(worker.pid().as_raw() > 0);
     assert_eq!(worker.wait(None).expect("wait"), Some(WorkerExit::Code(3)));
     let sleeper = Host.os().fork_worker::<Sleep>(b"", &[]).expect("a worker");
     let soon = Host.clock().now() + Duration::from_millis(20);

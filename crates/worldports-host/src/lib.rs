@@ -31,7 +31,7 @@ pub use env::StdEnv;
 pub use fork::HostForkGuard;
 pub use fs::{StdDir, StdFs};
 pub use host::Host;
-pub use kernel::{Fcntl, Kernel, Leaked, Linux, OfdCommand, Prctl, RAW_CALLS, RawCalls, SiteObserver, TypedCall, running_kernel};
+pub use kernel::{Fcntl, Kernel, Leaked, Linux, OfdCommand, Prctl, RAW_CALLS, RawCall, RawCalls, RefusedCall, SiteObserver, TypedCall, running_kernel};
 pub use loader::DlLoader;
 pub use net::Live;
 pub use os::{IntoOwnedFd, IntoOwnedFdError, LibcFd, LibcMapping, LibcOs, LibcSocket};

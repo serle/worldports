@@ -1,0 +1,195 @@
+//! [`RawCall`]: one name for each [`Kernel`](crate::Kernel) method and each wait, so a kernel says
+//! which real calls it admits by a name that cannot be misspelt.
+
+use core::fmt;
+
+/// Writes [`RawCall`] and its names from one list.
+macro_rules! raw_call {
+    ($($(#[$doc:meta])* $variant:ident = $name:literal,)*) => {
+        /// A real call or wait a kernel may admit: one variant per [`Kernel`](crate::Kernel) method,
+        /// and one per wait the typed parts make outside the trait.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        #[non_exhaustive]
+        pub enum RawCall {
+            $($(#[$doc])* $variant,)*
+        }
+
+        impl RawCall {
+            /// Every raw call, in the list's order.
+            pub const ALL: &[Self] = &[$(Self::$variant),*];
+
+            /// Returns its name: the `Kernel` method's (`"mmap"`), or the wait's (`"ppoll"`).
+            #[must_use]
+            pub const fn name(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $name,)*
+                }
+            }
+        }
+    };
+}
+
+raw_call! {
+    #[doc = "`Kernel::mmap`."]
+    Mmap = "mmap",
+    #[doc = "`Kernel::munmap`."]
+    Munmap = "munmap",
+    #[doc = "`Kernel::mprotect`."]
+    Mprotect = "mprotect",
+    #[doc = "`Kernel::madvise`."]
+    Madvise = "madvise",
+    #[doc = "`Kernel::process_madvise`."]
+    ProcessMadvise = "process_madvise",
+    #[doc = "`Kernel::msync`."]
+    Msync = "msync",
+    #[doc = "`Kernel::mseal`."]
+    Mseal = "mseal",
+    #[doc = "`Kernel::mincore`."]
+    Mincore = "mincore",
+    #[doc = "`Kernel::mlock`."]
+    Mlock = "mlock",
+    #[doc = "`Kernel::mlock2`."]
+    Mlock2 = "mlock2",
+    #[doc = "`Kernel::munlock`."]
+    Munlock = "munlock",
+    #[doc = "`Kernel::mlockall`."]
+    Mlockall = "mlockall",
+    #[doc = "`Kernel::munlockall`."]
+    Munlockall = "munlockall",
+    #[doc = "`Kernel::mbind`."]
+    Mbind = "mbind",
+    #[doc = "`Kernel::set_mempolicy`."]
+    SetMempolicy = "set_mempolicy",
+    #[doc = "`Kernel::get_mempolicy`."]
+    GetMempolicy = "get_mempolicy",
+    #[doc = "`Kernel::move_pages`."]
+    MovePages = "move_pages",
+    #[doc = "`Kernel::pagemap_scan`."]
+    PagemapScan = "pagemap_scan",
+    #[doc = "`Kernel::default_huge_page`."]
+    DefaultHugePage = "default_huge_page",
+    #[doc = "`Kernel::memfd_create`."]
+    MemfdCreate = "memfd_create",
+    #[doc = "`Kernel::memfd_secret`."]
+    MemfdSecret = "memfd_secret",
+    #[doc = "`Kernel::ftruncate`."]
+    Ftruncate = "ftruncate",
+    #[doc = "`Kernel::fcntl`."]
+    Fcntl = "fcntl",
+    #[doc = "`Kernel::dup`."]
+    Dup = "dup",
+    #[doc = "`Kernel::dup_cloexec`."]
+    DupCloexec = "dup_cloexec",
+    #[doc = "`Kernel::kcmp_file`."]
+    KcmpFile = "kcmp_file",
+    #[doc = "`Kernel::close`."]
+    Close = "close",
+    #[doc = "`Kernel::eventfd2`."]
+    Eventfd2 = "eventfd2",
+    #[doc = "`Kernel::read`."]
+    Read = "read",
+    #[doc = "`Kernel::write`."]
+    Write = "write",
+    #[doc = "`Kernel::openat`."]
+    Openat = "openat",
+    #[doc = "`Kernel::clock_gettime`."]
+    ClockGettime = "clock_gettime",
+    #[doc = "`Kernel::getpid`."]
+    Getpid = "getpid",
+    #[doc = "`Kernel::getppid`."]
+    Getppid = "getppid",
+    #[doc = "`Kernel::gettid`."]
+    Gettid = "gettid",
+    #[doc = "`Kernel::getpgid`."]
+    Getpgid = "getpgid",
+    #[doc = "`Kernel::getpgrp`."]
+    Getpgrp = "getpgrp",
+    #[doc = "`Kernel::setpgid`."]
+    Setpgid = "setpgid",
+    #[doc = "`Kernel::pidfd_open`."]
+    PidfdOpen = "pidfd_open",
+    #[doc = "`Kernel::kill`."]
+    Kill = "kill",
+    #[doc = "`Kernel::prctl`."]
+    Prctl = "prctl",
+    #[doc = "`Kernel::pthread_self`."]
+    PthreadSelf = "pthread_self",
+    #[doc = "`Kernel::pthread_getattr_np`."]
+    PthreadGetattrNp = "pthread_getattr_np",
+    #[doc = "`Kernel::clone_vm`."]
+    CloneVm = "clone_vm",
+    #[doc = "`Kernel::wait4`."]
+    Wait4 = "wait4",
+    #[doc = "`Kernel::uname`."]
+    Uname = "uname",
+    #[doc = "`Kernel::getrlimit`."]
+    Getrlimit = "getrlimit",
+    #[doc = "`Kernel::setrlimit`."]
+    Setrlimit = "setrlimit",
+    #[doc = "`Kernel::geteuid`."]
+    Geteuid = "geteuid",
+    #[doc = "`Kernel::getuid`."]
+    Getuid = "getuid",
+    #[doc = "`Kernel::capget`."]
+    Capget = "capget",
+    #[doc = "`Kernel::sched_setaffinity`."]
+    SchedSetaffinity = "sched_setaffinity",
+    #[doc = "`Kernel::sched_getaffinity`."]
+    SchedGetaffinity = "sched_getaffinity",
+    #[doc = "`Kernel::sched_setscheduler`."]
+    SchedSetscheduler = "sched_setscheduler",
+    #[doc = "`Kernel::sched_getscheduler`."]
+    SchedGetscheduler = "sched_getscheduler",
+    #[doc = "`Kernel::sched_getcpu`."]
+    SchedGetcpu = "sched_getcpu",
+    #[doc = "`Kernel::setpriority`."]
+    Setpriority = "setpriority",
+    #[doc = "`Kernel::getrandom`."]
+    Getrandom = "getrandom",
+    #[doc = "`Kernel::ethtool_drvinfo`."]
+    EthtoolDrvinfo = "ethtool_drvinfo",
+    #[doc = "`Kernel::iommufd_option`."]
+    IommufdOption = "iommufd_option",
+    #[doc = "`Kernel::iommufd_iova_ranges`."]
+    IommufdIovaRanges = "iommufd_iova_ranges",
+    #[doc = "`Kernel::iommufd_map`."]
+    IommufdMap = "iommufd_map",
+    #[doc = "`Kernel::iommufd_unmap`."]
+    IommufdUnmap = "iommufd_unmap",
+    #[doc = "`Kernel::dfl_port_dma_map`."]
+    DflPortDmaMap = "dfl_port_dma_map",
+    #[doc = "`Kernel::dfl_port_dma_unmap`."]
+    DflPortDmaUnmap = "dfl_port_dma_unmap",
+    #[doc = "`Kernel::unix_pair`."]
+    UnixPair = "unix_pair",
+    #[doc = "`Kernel::unix_bind`."]
+    UnixBind = "unix_bind",
+    #[doc = "`Kernel::unix_connect`."]
+    UnixConnect = "unix_connect",
+    #[doc = "`Kernel::unix_accept`."]
+    UnixAccept = "unix_accept",
+    #[doc = "`Kernel::send_fds`."]
+    SendFds = "send_fds",
+    #[doc = "`Kernel::recv_fds`."]
+    RecvFds = "recv_fds",
+    #[doc = "`Kernel::shm_open`."]
+    ShmOpen = "shm_open",
+    #[doc = "`Kernel::shm_unlink`."]
+    ShmUnlink = "shm_unlink",
+    #[doc = "`Kernel::fstat`."]
+    Fstat = "fstat",
+    #[doc = "`Kernel::fstatfs`."]
+    Fstatfs = "fstatfs",
+    #[doc = "`ppoll(2)`: `poll`, `poll_by`, and the waits of `eventfd_read_by`, `eventfd_write_by` and `waitpid_wall_by`."]
+    Ppoll = "ppoll",
+    #[doc = "The wait `futex(FUTEX_WAIT)`: `futex_wait_by`."]
+    FutexWait = "futex_wait",
+    #[doc = "A spin in real time: `spin_wait_by`, `spin_wait64_by`, `spin_until_by`."]
+    Spin = "spin",
+}
+
+impl fmt::Display for RawCall {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}

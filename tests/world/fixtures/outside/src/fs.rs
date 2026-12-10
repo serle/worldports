@@ -2,7 +2,7 @@
 
 use std::{
     collections::BTreeMap,
-    io::{self, Read, Seek, SeekFrom, Write},
+    io,
     path::{Component, Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
@@ -76,13 +76,12 @@ impl MemFs {
     }
 }
 
-/// A file `MemFs` opened: reads and writes go to the file's bytes in the tree, at a cursor.
+/// A file `MemFs` opened: `read_at` and `write_at` go to the file's bytes in the tree.
 #[derive(Debug)]
 pub struct MemFile {
     token: Token,
     fs: MemFs,
     path: PathBuf,
-    pos: u64,
     read: bool,
     write: bool,
     append: bool,
@@ -109,61 +108,6 @@ impl Leak for MemFile {}
 impl Drop for MemFile {
     fn drop(&mut self) {
         self.token.close();
-    }
-}
-
-impl Read for MemFile {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if !self.read {
-            return Err(io::Error::from_raw_os_error(9));
-        }
-        let pos = usize::try_from(self.pos).unwrap_or(usize::MAX);
-        let n = self.with_bytes(|b| {
-            let rest = b.get(pos..).unwrap_or_default();
-            let n = rest.len().min(buf.len());
-            buf[..n].copy_from_slice(&rest[..n]);
-            Ok(n)
-        })?;
-        self.pos += n as u64;
-        Ok(n)
-    }
-}
-
-impl Write for MemFile {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        if !self.write {
-            return Err(io::Error::from_raw_os_error(9));
-        }
-        let (append, pos) = (self.append, usize::try_from(self.pos).unwrap_or(usize::MAX));
-        let end = self.with_bytes(|b| {
-            let at = if append { b.len() } else { pos };
-            if b.len() < at {
-                b.resize(at, 0);
-            }
-            let overlap = (b.len() - at).min(buf.len());
-            b[at..at + overlap].copy_from_slice(&buf[..overlap]);
-            b.extend_from_slice(&buf[overlap..]);
-            Ok(at + buf.len())
-        })?;
-        self.pos = end as u64;
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-impl Seek for MemFile {
-    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
-        let len = self.with_bytes(|b| Ok(b.len() as u64))?;
-        let pos = match to {
-            SeekFrom::Start(n) => Some(n),
-            SeekFrom::End(d) => len.checked_add_signed(d),
-            SeekFrom::Current(d) => self.pos.checked_add_signed(d),
-        };
-        self.pos = pos.ok_or(io::ErrorKind::InvalidInput)?;
-        Ok(self.pos)
     }
 }
 
@@ -196,6 +140,36 @@ impl Fs for MemFs {
     type File = MemFile;
     type Dir = MemDir;
 
+    fn read_at(&self, file: &MemFile, buf: &mut [u8], at: u64) -> io::Result<usize> {
+        if !file.read {
+            return Err(io::Error::from_raw_os_error(9));
+        }
+        let at = usize::try_from(at).unwrap_or(usize::MAX);
+        file.with_bytes(|b| {
+            let rest = b.get(at..).unwrap_or_default();
+            let n = rest.len().min(buf.len());
+            buf[..n].copy_from_slice(&rest[..n]);
+            Ok(n)
+        })
+    }
+
+    fn write_at(&self, file: &MemFile, buf: &[u8], at: u64) -> io::Result<usize> {
+        if !file.write {
+            return Err(io::Error::from_raw_os_error(9));
+        }
+        let (append, at) = (file.append, usize::try_from(at).unwrap_or(usize::MAX));
+        file.with_bytes(|b| {
+            let at = if append { b.len() } else { at };
+            if b.len() < at {
+                b.resize(at, 0);
+            }
+            let overlap = (b.len() - at).min(buf.len());
+            b[at..at + overlap].copy_from_slice(&buf[..overlap]);
+            b.extend_from_slice(&buf[overlap..]);
+            Ok(buf.len())
+        })
+    }
+
     fn open(&self, path: impl AsRef<Path>, opts: &OpenOptions) -> io::Result<MemFile> {
         let path = normal(path.as_ref())?;
         let mut tree = self.tree();
@@ -222,7 +196,6 @@ impl Fs for MemFs {
             token: Token::open(Open::File(self.clone(), path.clone())),
             fs: self.clone(),
             path,
-            pos: 0,
             read: opts.is_read(),
             write: opts.is_write() || opts.is_append(),
             append: opts.is_append(),

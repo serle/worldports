@@ -24,8 +24,8 @@ fn a_durable_file<W: World>(w: &W) -> Vec<String> {
     let fs = w.fs();
     let dir = scratch(w, "durable");
     fs.create_dir_all(&dir).expect("mkdir");
-    let mut file = fs.open(dir.join("spx.last"), OpenOptions::new().read(true).write(true).create(true)).expect("open");
-    file.write_all(b"6050.25").expect("write");
+    let file = fs.open(dir.join("spx.last"), OpenOptions::new().read(true).write(true).create(true)).expect("open");
+    fs.writer(&file).write_all(b"6050.25").expect("write");
     let d = fs.open_dir(&dir).expect("open_dir");
     vec![
         format!("sync file {}", shape(&fs.sync_all(&file))),
@@ -58,7 +58,7 @@ fn anonymous_memory<W: World>(w: &W) -> Vec<String> {
     vec![
         format!("len {}", map.len()),
         format!("read {read}"),
-        format!("munmap {}", shape(&os.munmap(map, 0..4096).map_err(|(e, _)| e))),
+        format!("munmap {}", shape(&os.munmap(map, 0..4096).map_err(|e| e.error))),
     ]
 }
 

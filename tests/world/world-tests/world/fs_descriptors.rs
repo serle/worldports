@@ -20,8 +20,8 @@ fn names_a_block<W: World>(w: &W, dir: &Path) -> Vec<String> {
     let fs = w.fs();
     fs.create_dir_all(dir).expect("mkdir");
     let d = fs.open_dir(dir).expect("open_dir");
-    let mut tmp = fs.open(dir, OpenOptions::new().read(true).write(true).custom_flags(O_TMPFILE)).expect("an O_TMPFILE file");
-    tmp.write_all(b"slot").expect("write");
+    let tmp = fs.open(dir, OpenOptions::new().read(true).write(true).custom_flags(O_TMPFILE)).expect("an O_TMPFILE file");
+    fs.writer(&tmp).write_all(b"slot").expect("write");
     fs.set_len(&tmp, 8192).expect("set_len");
     fs.fallocate(&tmp, FallocateFlags::KEEP_SIZE, 0, 4096).expect("fallocate");
     fs.flock(&tmp, FlockOp::EXCLUSIVE | FlockOp::NONBLOCK).expect("flock");
@@ -34,10 +34,11 @@ fn names_a_block<W: World>(w: &W, dir: &Path) -> Vec<String> {
     out.push(format!("fstat {:?}", fs.fstat(&tmp).map(|m| m.len)));
     out.push(format!("stat_at {:?}", fs.stat_at(&d, "block-0", StatFlags::empty()).map(|m| m.len)));
     out.push(format!("own lock {:?}", free.kind));
-    let mut again = fs.open_at(&d, "block-0", OpenOptions::new().read(true)).expect("open_at");
+    let again = fs.open_at(&d, "block-0", OpenOptions::new().read(true)).expect("open_at");
     let mut head = [0u8; 4];
-    again.seek(SeekFrom::Start(0)).expect("seek");
-    again.read_exact(&mut head).expect("read");
+    let mut reader = fs.reader(&again);
+    reader.seek(SeekFrom::Start(0)).expect("seek");
+    reader.read_exact(&mut head).expect("read");
     out.push(format!("read back {:?}", str::from_utf8(&head)));
     // One file's identity three ways: by its name, by its descriptor, by `statx`'s device pair.
     let named = fs.stat_at(&d, "block-0", StatFlags::empty()).expect("stat_at").id;

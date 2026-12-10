@@ -1,10 +1,17 @@
 //! A part that wraps another part's `recv_fds`: it must make the inner cut its own, and
 //! `conformance::fds_truncation` catches one that forwards the inner error unchanged.
 
-use std::{ffi::CStr, fmt, io, ops::Range, sync::atomic::AtomicU32};
+use std::{
+    ffi::CStr,
+    fmt, io,
+    num::NonZeroUsize,
+    ops::Range,
+    sync::atomic::{AtomicU32, AtomicU64},
+};
 
 use worldports::{
-    AsDescriptor, Descriptors, Fd, FdsTruncated, Leak, MapFlags, MemfdFlags, Os, Pid, Prot, Pthread, Timestamp, UnixSocket, Unmapped, WaitResult, WallClockId, WallTime, Worker, WorkerExit,
+    AsDescriptor, CpuFeatures, Descriptors, Fd, FdsTruncated, HandBackError, Leak, MapFlags, MemfdFlags, Os, Pgid, Pid, Prot, Pthread, Tid, Timestamp, UnixSocket, Unmapped, WaitEnd, WallClockId,
+    WallTime, Watched, Worker, WorkerExit,
     conformance::{CutIncoherence, fds_truncation},
     prelude::*,
 };
@@ -99,6 +106,7 @@ impl<O: Os, const R: bool> AsDescriptor<O> for Inner<'_, O, R> {
 impl<O: Os + 'static, const REWRAPS: bool> Os for Wrapping<O, REWRAPS> {
     type Mapping = O::Mapping;
     type Fd = Own<O>;
+    type Pidfd = Own<O>;
     type UnixSocket = OwnSocket<O>;
     type ForkGuard = O::ForkGuard;
     type Worker = NoWorker;
@@ -107,7 +115,7 @@ impl<O: Os + 'static, const REWRAPS: bool> Os for Wrapping<O, REWRAPS> {
         self.0.mmap_anon(len, prot, flags)
     }
 
-    fn munmap(&self, map: O::Mapping, range: Range<usize>) -> Result<Unmapped<O::Mapping>, (io::Error, O::Mapping)> {
+    fn munmap(&self, map: O::Mapping, range: Range<usize>) -> Result<Unmapped<O::Mapping>, HandBackError<O::Mapping>> {
         self.0.munmap(map, range)
     }
 
@@ -127,8 +135,20 @@ impl<O: Os + 'static, const REWRAPS: bool> Os for Wrapping<O, REWRAPS> {
         self.0.getppid()
     }
 
-    fn gettid(&self) -> Pid {
+    fn gettid(&self) -> Tid {
         self.0.gettid()
+    }
+
+    fn getpgrp(&self) -> Pgid {
+        self.0.getpgrp()
+    }
+
+    fn page_size(&self) -> NonZeroUsize {
+        self.0.page_size()
+    }
+
+    fn cpu_features(&self) -> CpuFeatures {
+        self.0.cpu_features()
     }
 
     fn pthread_self(&self) -> Pthread {
@@ -143,8 +163,20 @@ impl<O: Os + 'static, const REWRAPS: bool> Os for Wrapping<O, REWRAPS> {
         self.0.getuid()
     }
 
-    fn futex_wait(&self, word: &AtomicU32, expected: u32, deadline: Option<Timestamp>) -> WaitResult {
-        self.0.futex_wait(word, expected, deadline)
+    fn futex_wait_by(&self, word: &AtomicU32, expected: u32, deadline: Timestamp) -> Option<WaitEnd> {
+        self.0.futex_wait_by(word, expected, deadline)
+    }
+
+    fn spin_wait_by(&self, word: &AtomicU32, expected: u32, deadline: Timestamp) -> Option<u32> {
+        self.0.spin_wait_by(word, expected, deadline)
+    }
+
+    fn spin_wait64_by(&self, word: &AtomicU64, expected: u64, deadline: Timestamp) -> Option<u64> {
+        self.0.spin_wait64_by(word, expected, deadline)
+    }
+
+    fn spin_until_by<T>(&self, watch: &[Watched<'_>], deadline: Timestamp, done: impl FnMut() -> Option<T>) -> Option<T> {
+        self.0.spin_until_by(watch, deadline, done)
     }
 
     fn futex_wake(&self, word: &AtomicU32, n: u32) -> u32 {

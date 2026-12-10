@@ -15,6 +15,30 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
 - `Clock::block_until` is `sleep_by`, and the async `sleep_until` is `sleep_by_async`.
 - `ManualClock::at(rfc3339)` starts the clock at its anchor and keeps the calendar time as its
   `wall_anchor()`; `TokioClock::at` is removed (`TokioClock::starting` stays).
+- Every wait follows one rule: the plain verb never waits and answers `Ok(None)` for "nothing
+  yet"; its `_by(deadline)` form waits until a `Timestamp` on the world's clock, and a deadline
+  reached is `None`, never an error. `Os::futex_wait` is `futex_wait_by` (answering
+  `Option<WaitEnd>`: `Woken`, `Changed`, `Interrupted`), the spins are `spin_wait_by`,
+  `spin_wait64_by` and `spin_until_by` (whose `done` answers `Option<T>`), and `Os::poll` takes
+  no deadline beside `poll_by`; both answer `Option<NonZeroUsize>`.
+- `Os::poll` takes `PollEntry` (an `Interest` asked, a `Readiness` reported) in place of `PollFd`
+  and `PollFlags`; a foreign resource reads `ERROR` at once, and `EDGE` or `ONESHOT` is refused.
+- A call that consumes a resource and gives it back on failure answers `HandBackError<T>` (the
+  error and the value) in place of a tuple: `munmap`, `munmap_adjacent`, `mmap_fixed`.
+- Process identities are their own types: `Pid`, `Tid` (`gettid`) and `Pgid`, each a
+  `NonZeroI32` with `from_raw` and `as_raw`; `ExitStatus` (`Exited`, `Signalled`).
+  `waitpid_wall` takes the `Pid` `clone_vm` answered and is a look (`Ok(None)` while the helper
+  runs), beside `waitpid_wall_by`.
+- `Os::fcntl_getfl` answers `StatusFlags` (the crate's own bits and an `AccessMode`).
+- `Fs::File` no longer needs `Read`, `Write` or `Seek`: a file is read and written by position
+  (`Fs::read_at`, `Fs::write_at`), and `Fs::reader` and `Fs::writer` hand out `std::io` adaptors
+  (`FileReader`, `FileWriter`) that keep their own position.
+- A world's `Os::Pidfd` crosses to its files part, as `Fd` does.
+- `Kernel::admits_real(RawCall)` is required: a kernel says which real calls and real waits it
+  lets through. `Linux` admits all; a refused call answers `Unsupported` wrapping `RefusedCall`,
+  and a refused wait with no error panics naming the call. `RAW_CALLS` rows name `RawCall`s,
+  and `RawCalls::of::<C>()` takes a call marker.
+- `Kernel::openat` replaces `Linux`'s own `openat`, with the same arguments.
 
 ### Added
 
@@ -27,11 +51,21 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   `TickRateError`. `SystemClock` reads `rdtsc` (`lfence; rdtsc` ordered), discovers the rate once
   (CPUID invariance, the `tsc` clocksource, the perf page or a 10 ms bracketed paired read
   against `CLOCK_MONOTONIC_RAW`), and checks `PR_GET_TSC` on every `tick_rate` call.
+- `Os` calls: `fcntl_setfl` (one `StatusFlag`), `eventfd` (`EventfdFlags`), `eventfd_read`,
+  `eventfd_write` and their `_by` forms, `getpgrp`, `getpgid`, `setpgid`, `process_exists`,
+  `prctl_set_pdeathsig`, `prctl_set_name`, `umask`, `page_size`, and on x86-64 `cpu_features`
+  (`CpuFeatures`, `CpuFeature`, `UnknownCpuFeature`), each with its marker; the `Kernel` rows
+  `eventfd2`, `read`, `write`, `openat`, `getpgid`, `getpgrp`, `setpgid` and `wait4`.
+- `Env::args_os` (required) and `Env::current_dir` (`Unsupported` unless a part overrides it).
+- `HandBackError<T>`, with `into_value`, and the sealed `Discard`.
+- `RawCall`, one name per `Kernel` method and per wait, and `RefusedCall`.
 
 ### Removed
 
 - `Timestamp::EPOCH`, `Timestamp::parse_rfc3339`, its `FromStr`, RFC 3339 `Display` and serde
   `Deserialize` (all on `WallTime` now); `ParseTimestampError` (`ParseWallTimeError`).
+- `Os::close` (dropping a descriptor closes it), `WaitResult`, `GivenBack`, `ClonedPid`,
+  `ClonedExit`, `PollFd` and `PollFlags`.
 
 ## [0.2.0] - 2026-12-10
 

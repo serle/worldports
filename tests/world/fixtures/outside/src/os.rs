@@ -4,16 +4,20 @@
 use std::{
     ffi::CStr,
     io,
+    num::NonZeroUsize,
     ops::Range,
     process,
     sync::{
         Arc,
-        atomic::{AtomicU8, AtomicU32, Ordering},
+        atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering},
     },
     thread,
 };
 
-use worldports::{Fd, ForkGuard, Leak, MapFlags, Mapping, MemfdFlags, Os, Pid, Prot, Pthread, Timestamp, UnixSocket, Unmapped, WaitResult, WallClockId, WallTime, Worker, WorkerExit};
+use worldports::{
+    CpuFeatures, Fd, ForkGuard, HandBackError, Leak, MapFlags, Mapping, MemfdFlags, Os, Pgid, Pid, Prot, Pthread, Tid, Timestamp, UnixSocket, Unmapped, WaitEnd, WallClockId, WallTime, Watched,
+    Worker, WorkerExit,
+};
 
 use crate::{Token, descriptor::Open};
 
@@ -128,6 +132,7 @@ impl Worker for NoWorker {
 impl Os for MemOs {
     type Mapping = HeapMapping;
     type Fd = MemFd;
+    type Pidfd = MemFd;
     type UnixSocket = MemSocket;
     type ForkGuard = NeverForked;
     type Worker = NoWorker;
@@ -139,9 +144,12 @@ impl Os for MemOs {
         })
     }
 
-    fn munmap(&self, map: HeapMapping, range: Range<usize>) -> Result<Unmapped<HeapMapping>, (io::Error, HeapMapping)> {
+    fn munmap(&self, map: HeapMapping, range: Range<usize>) -> Result<Unmapped<HeapMapping>, HandBackError<HeapMapping>> {
         if range != (0..map.len()) {
-            return Err((io::Error::from_raw_os_error(22), map));
+            return Err(HandBackError {
+                error: io::Error::from_raw_os_error(22),
+                value: map,
+            });
         }
         Ok(Unmapped { head: None, tail: None })
     }
@@ -163,8 +171,20 @@ impl Os for MemOs {
         Pid::INIT
     }
 
-    fn gettid(&self) -> Pid {
-        self.getpid()
+    fn gettid(&self) -> Tid {
+        Tid::from_raw(self.getpid().as_raw()).unwrap_or_else(|| unreachable!("a PID is positive"))
+    }
+
+    fn getpgrp(&self) -> Pgid {
+        Pgid::led_by(self.getpid())
+    }
+
+    fn page_size(&self) -> NonZeroUsize {
+        NonZeroUsize::new(4096).unwrap_or(NonZeroUsize::MIN)
+    }
+
+    fn cpu_features(&self) -> CpuFeatures {
+        CpuFeatures::NONE
     }
 
     fn pthread_self(&self) -> Pthread {
@@ -180,8 +200,22 @@ impl Os for MemOs {
         1000
     }
 
-    fn futex_wait(&self, word: &AtomicU32, expected: u32, _deadline: Option<Timestamp>) -> WaitResult {
-        if word.load(Ordering::Acquire) == expected { WaitResult::Woken } else { WaitResult::Changed }
+    /// A bench has no other thread to wait for: an unchanged word is woken at once.
+    fn futex_wait_by(&self, word: &AtomicU32, expected: u32, _deadline: Timestamp) -> Option<WaitEnd> {
+        Some(if word.load(Ordering::Acquire) == expected { WaitEnd::Woken } else { WaitEnd::Changed })
+    }
+
+    /// A bench has no other thread to wait for: an unchanged word reads as the deadline reached.
+    fn spin_wait_by(&self, word: &AtomicU32, expected: u32, _deadline: Timestamp) -> Option<u32> {
+        Some(word.load(Ordering::Acquire)).filter(|v| *v != expected)
+    }
+
+    fn spin_wait64_by(&self, word: &AtomicU64, expected: u64, _deadline: Timestamp) -> Option<u64> {
+        Some(word.load(Ordering::Acquire)).filter(|v| *v != expected)
+    }
+
+    fn spin_until_by<T>(&self, _watch: &[Watched<'_>], _deadline: Timestamp, mut done: impl FnMut() -> Option<T>) -> Option<T> {
+        done()
     }
 
     fn futex_wake(&self, _word: &AtomicU32, _n: u32) -> u32 {

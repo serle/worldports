@@ -13,6 +13,7 @@ use core::{
     ffi::{CStr, c_int, c_void},
     fmt,
     marker::PhantomData,
+    num::{NonZeroU64, NonZeroUsize},
     ops::Range,
     sync::atomic::{AtomicU32, AtomicU64},
 };
@@ -25,11 +26,13 @@ use std::{
     vec::Vec,
 };
 
+#[cfg(target_arch = "x86_64")]
+use super::CpuFeatures;
 use super::{
-    Advice, AsDescriptor, CapSet, CloneVm, ClonedExit, ClonedPid, CpuSet, DirEntry, DiscardAdvice, DrvInfo, Env, FallocateFlags, FileHandle, FlockOp, Fs, GetrandomFlags, GivenBack, IoasMapFlags,
-    IommuOption, IovaRanges, Library, LoadFailure, LoadFlags, LoadedObject, Loader, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags,
-    NodeMask, OfdLock, OpenOptions, Os, PageScan, PageScanReport, PageSize, Pid, PollFd, ProcessAdvice, Prot, Pthread, Rlimit, RlimitResource, SchedPolicy, Seals, Shm, Signal, StatFlags, StatFs,
-    Statx, StatxMask, ThreadMemPolicy, ThreadStack, Uname, UnlinkFlags, Unmapped, WaitResult, Watched, World, XattrFlags,
+    Advice, AsDescriptor, CapSet, CloneVm, CpuSet, DirEntry, DiscardAdvice, DrvInfo, Env, EventfdFlags, ExitStatus, FallocateFlags, FileHandle, FlockOp, Fs, GetrandomFlags, HandBackError,
+    IoasMapFlags, IommuOption, IovaRanges, Library, LoadFailure, LoadFlags, LoadedObject, Loader, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags,
+    MsyncFlags, NodeMask, OfdLock, OpenOptions, Os, PageScan, PageScanReport, PageSize, Pgid, Pid, PollEntry, ProcessAdvice, Prot, Pthread, Rlimit, RlimitResource, SchedPolicy, Seals, Shm, Signal,
+    StatFlags, StatFs, StatusFlag, StatusFlags, Statx, StatxMask, ThreadMemPolicy, ThreadStack, Tid, Uname, UnlinkFlags, Unmapped, WaitEnd, Watched, World, XattrFlags,
 };
 use crate::{Timestamp, WallClockId, WallTime};
 
@@ -170,14 +173,16 @@ impl<W: World> Drop for Leave<'_, W> {
 /// The call markers and each view's one method, from one list per part. A part's `unsafe fn`s
 /// get an `unsafe` view, which passes its caller's obligation on to the part's method unchanged.
 macro_rules! calls {
-    ($Part:ident = $Assoc:ident . $accessor:ident, $module:ident: $( $Marker:ident = $entry:literal => fn $m:ident ( $( $a:ident : $t:ty ),* ) -> $ret:ty ; )*
+    ($Part:ident = $Assoc:ident . $accessor:ident, $module:ident: $( $( #[$attr:meta] )* $Marker:ident = $entry:literal => fn $m:ident $( < $g:ident > )? ( $( $a:ident : $t:ty ),* ) -> $ret:ty ; )*
         $( ; unsafe: $( $UMarker:ident = $uentry:literal => fn $um:ident ( $( $ua:ident : $ut:ty ),* ) -> $uret:ty ; )* )?
     ) => {
         #[doc(hidden)]
         pub mod $module {
             $(
                 #[doc = concat!("The call `", $entry, "`.")]
+                $( #[$attr] )*
                 pub struct $Marker;
+                $( #[$attr] )*
                 impl super::Call for $Marker {
                     const ENTRY: &'static str = $entry;
                 }
@@ -191,9 +196,10 @@ macro_rules! calls {
             )*)?
             /// Every entry of this part, for the check against the macro's list.
             #[cfg(test)]
-            pub(crate) const ENTRIES: &[&str] = &[$( $entry, )* $($( $uentry, )*)?];
+            pub(crate) const ENTRIES: &[&str] = &[$( $( #[$attr] )* $entry, )* $($( $uentry, )*)?];
         }
         $(
+            $( #[$attr] )*
             impl<W: World<$Assoc = P>, P: $Part> At<'_, W, $module::$Marker> {
                 #[doc = concat!("Makes the labelled call `", $entry, "`.")]
                 ///
@@ -201,7 +207,7 @@ macro_rules! calls {
                 /// As the part's own method.
                 #[inline]
                 #[track_caller]
-                pub fn $m(self, $( $a: $t ),*) -> $ret {
+                pub fn $m $( < $g > )? (self, $( $a: $t ),*) -> $ret {
                     let _leave = self.enter();
                     self.world.$accessor().$m($( $a ),*)
                 }
@@ -252,6 +258,8 @@ calls! { Fs = Fs.fs, fs:
     LinkAt = "fs.link_at" => fn link_at(from: &impl AsDescriptor<P>, dir: &P::Dir, name: impl AsRef<Path>) -> io::Result<()>;
     UnlinkAt = "fs.unlink_at" => fn unlink_at(dir: &P::Dir, name: impl AsRef<Path>, flags: UnlinkFlags) -> io::Result<()>;
     StatAt = "fs.stat_at" => fn stat_at(dir: &P::Dir, name: impl AsRef<Path>, flags: StatFlags) -> io::Result<Metadata>;
+    ReadAt = "fs.read_at" => fn read_at(file: &P::File, buf: &mut [u8], at: u64) -> io::Result<usize>;
+    WriteAt = "fs.write_at" => fn write_at(file: &P::File, buf: &[u8], at: u64) -> io::Result<usize>;
     Fstat = "fs.fstat" => fn fstat(fd: &impl AsDescriptor<P>) -> io::Result<Metadata>;
     Fstatfs = "fs.fstatfs" => fn fstatfs(fd: &impl AsDescriptor<P>) -> io::Result<StatFs>;
     Statx = "fs.statx" => fn statx(fd: &impl AsDescriptor<P>, mask: StatxMask) -> io::Result<Statx>;
@@ -272,19 +280,21 @@ calls! { Shm = Shm.shm, shm:
 }
 
 calls! { Env = Env.env, env:
+    ArgsOs = "env.args_os" => fn args_os() -> Vec<OsString>;
     Var = "env.var" => fn var(key: &str) -> Option<String>;
     VarOs = "env.var_os" => fn var_os(key: &str) -> Option<OsString>;
     Vars = "env.vars" => fn vars() -> Vec<(OsString, OsString)>;
     TempDir = "env.temp_dir" => fn temp_dir() -> PathBuf;
+    CurrentDir = "env.current_dir" => fn current_dir() -> io::Result<PathBuf>;
 }
 
 calls! { Os = Os.os, os:
     MmapAnon = "os.mmap_anon" => fn mmap_anon(len: usize, prot: Prot, flags: MapFlags) -> io::Result<P::Mapping>;
     MmapAnonAt = "os.mmap_anon_at" => fn mmap_anon_at(addr: usize, len: usize, prot: Prot, flags: MapFlags) -> io::Result<P::Mapping>;
     MmapFile = "os.mmap_file" => fn mmap_file(fd: &impl AsDescriptor<P>, offset: u64, len: usize, prot: Prot, flags: MapFlags) -> io::Result<P::Mapping>;
-    Munmap = "os.munmap" => fn munmap(map: P::Mapping, range: Range<usize>) -> GivenBack<Unmapped<P::Mapping>, P::Mapping>;
-    MunmapAdjacent = "os.munmap_adjacent" => fn munmap_adjacent(maps: Vec<P::Mapping>) -> GivenBack<(), Vec<P::Mapping>>;
-    MmapFixed = "os.mmap_fixed" => fn mmap_fixed(reservation: P::Mapping, range: Range<usize>, fd: &impl AsDescriptor<P>, offset: u64, prot: Prot, flags: MapFlags) -> GivenBack<P::Mapping, Vec<P::Mapping>>;
+    Munmap = "os.munmap" => fn munmap(map: P::Mapping, range: Range<usize>) -> Result<Unmapped<P::Mapping>, HandBackError<P::Mapping>>;
+    MunmapAdjacent = "os.munmap_adjacent" => fn munmap_adjacent(maps: Vec<P::Mapping>) -> Result<(), HandBackError<Vec<P::Mapping>>>;
+    MmapFixed = "os.mmap_fixed" => fn mmap_fixed(reservation: P::Mapping, range: Range<usize>, fd: &impl AsDescriptor<P>, offset: u64, prot: Prot, flags: MapFlags) -> Result<P::Mapping, HandBackError<Vec<P::Mapping>>>;
     Mprotect = "os.mprotect" => fn mprotect(map: &P::Mapping, range: Range<usize>, prot: Prot) -> io::Result<()>;
     Msync = "os.msync" => fn msync(map: &P::Mapping, range: Range<usize>, flags: MsyncFlags) -> io::Result<()>;
     Mseal = "os.mseal" => fn mseal(map: &P::Mapping, range: Range<usize>) -> io::Result<()>;
@@ -315,15 +325,26 @@ calls! { Os = Os.os, os:
     MemfdSecret = "os.memfd_secret" => fn memfd_secret() -> io::Result<P::Fd>;
     Dup = "os.dup" => fn dup(fd: &impl AsDescriptor<P>) -> io::Result<P::Fd>;
     DupCloexec = "os.dup_cloexec" => fn dup_cloexec(fd: &impl AsDescriptor<P>) -> io::Result<P::Fd>;
-    FcntlGetfl = "os.fcntl_getfl" => fn fcntl_getfl(fd: &impl AsDescriptor<P>) -> io::Result<i32>;
+    FcntlGetfl = "os.fcntl_getfl" => fn fcntl_getfl(fd: &(impl AsDescriptor<P> + ?Sized)) -> io::Result<StatusFlags>;
+    FcntlSetfl = "os.fcntl_setfl" => fn fcntl_setfl(fd: &(impl AsDescriptor<P> + ?Sized), flag: StatusFlag, on: bool) -> io::Result<()>;
     FcntlGetfd = "os.fcntl_getfd" => fn fcntl_getfd(fd: &impl AsDescriptor<P>) -> io::Result<i32>;
     KcmpFile = "os.kcmp_file" => fn kcmp_file(a: &impl AsDescriptor<P>, b: &impl AsDescriptor<P>) -> io::Result<Ordering>;
-    Close = "os.close" => fn close(fd: P::Fd) -> io::Result<()>;
+    Eventfd = "os.eventfd" => fn eventfd(initial: u32, flags: EventfdFlags) -> io::Result<P::Fd>;
+    EventfdRead = "os.eventfd_read" => fn eventfd_read(fd: &(impl AsDescriptor<P> + ?Sized)) -> io::Result<Option<NonZeroU64>>;
+    EventfdReadBy = "os.eventfd_read_by" => fn eventfd_read_by(fd: &(impl AsDescriptor<P> + ?Sized), deadline: Timestamp) -> io::Result<Option<NonZeroU64>>;
+    EventfdWrite = "os.eventfd_write" => fn eventfd_write(fd: &(impl AsDescriptor<P> + ?Sized), n: u64) -> io::Result<Option<()>>;
+    EventfdWriteBy = "os.eventfd_write_by" => fn eventfd_write_by(fd: &(impl AsDescriptor<P> + ?Sized), n: u64, deadline: Timestamp) -> io::Result<Option<()>>;
     ClockGettime = "os.clock_gettime" => fn clock_gettime(clock: WallClockId) -> WallTime;
     Getpid = "os.getpid" => fn getpid() -> Pid;
     Getppid = "os.getppid" => fn getppid() -> Pid;
-    Gettid = "os.gettid" => fn gettid() -> Pid;
-    PidfdOpen = "os.pidfd_open" => fn pidfd_open(pid: Pid) -> io::Result<P::Fd>;
+    Gettid = "os.gettid" => fn gettid() -> Tid;
+    Getpgrp = "os.getpgrp" => fn getpgrp() -> Pgid;
+    PidfdOpen = "os.pidfd_open" => fn pidfd_open(pid: Pid) -> io::Result<P::Pidfd>;
+    Getpgid = "os.getpgid" => fn getpgid(pid: Pid) -> io::Result<Pgid>;
+    Setpgid = "os.setpgid" => fn setpgid(pid: Pid, pgid: Pgid) -> io::Result<()>;
+    ProcessExists = "os.process_exists" => fn process_exists(pid: Pid) -> io::Result<bool>;
+    PrctlSetPdeathsig = "os.prctl_set_pdeathsig" => fn prctl_set_pdeathsig(signal: Option<Signal>) -> io::Result<()>;
+    PrctlSetName = "os.prctl_set_name" => fn prctl_set_name(name: &CStr) -> io::Result<()>;
     Kill = "os.kill" => fn kill(pid: Pid, signal: Signal) -> io::Result<()>;
     PrctlSetMemoryMerge = "os.prctl_set_memory_merge" => fn prctl_set_memory_merge(on: bool) -> io::Result<()>;
     PrctlGetMemoryMerge = "os.prctl_get_memory_merge" => fn prctl_get_memory_merge() -> io::Result<bool>;
@@ -331,7 +352,8 @@ calls! { Os = Os.os, os:
     PrctlGetThpDisable = "os.prctl_get_thp_disable" => fn prctl_get_thp_disable() -> io::Result<bool>;
     PthreadGetattrNp = "os.pthread_getattr_np" => fn pthread_getattr_np() -> io::Result<ThreadStack>;
     PthreadSelf = "os.pthread_self" => fn pthread_self() -> Pthread;
-    WaitpidWall = "os.waitpid_wall" => fn waitpid_wall(pid: ClonedPid) -> io::Result<ClonedExit>;
+    WaitpidWall = "os.waitpid_wall" => fn waitpid_wall(pid: Pid) -> io::Result<Option<ExitStatus>>;
+    WaitpidWallBy = "os.waitpid_wall_by" => fn waitpid_wall_by(pid: Pid, deadline: Timestamp) -> io::Result<Option<ExitStatus>>;
     Uname = "os.uname" => fn uname() -> io::Result<Uname>;
     Getrlimit = "os.getrlimit" => fn getrlimit(resource: RlimitResource) -> io::Result<Rlimit>;
     Setrlimit = "os.setrlimit" => fn setrlimit(resource: RlimitResource, limit: Rlimit) -> io::Result<()>;
@@ -344,12 +366,17 @@ calls! { Os = Os.os, os:
     SchedGetscheduler = "os.sched_getscheduler" => fn sched_getscheduler(pid: Option<Pid>) -> io::Result<SchedPolicy>;
     SchedGetcpu = "os.sched_getcpu" => fn sched_getcpu() -> io::Result<u32>;
     Setpriority = "os.setpriority" => fn setpriority(pid: Option<Pid>, nice: i32) -> io::Result<()>;
-    FutexWait = "os.futex_wait" => fn futex_wait(word: &AtomicU32, expected: u32, deadline: Option<Timestamp>) -> WaitResult;
+    Umask = "os.umask" => fn umask() -> io::Result<u32>;
+    PageSize = "os.page_size" => fn page_size() -> NonZeroUsize;
+    #[cfg(target_arch = "x86_64")]
+    CpuFeatures = "os.cpu_features" => fn cpu_features() -> CpuFeatures;
+    FutexWaitBy = "os.futex_wait_by" => fn futex_wait_by(word: &AtomicU32, expected: u32, deadline: Timestamp) -> Option<WaitEnd>;
     FutexWake = "os.futex_wake" => fn futex_wake(word: &AtomicU32, n: u32) -> u32;
-    SpinWait = "os.spin_wait" => fn spin_wait(word: &AtomicU32, expected: u32) -> ();
-    SpinWait64 = "os.spin_wait64" => fn spin_wait64(word: &AtomicU64, expected: u64) -> ();
-    SpinUntil = "os.spin_until" => fn spin_until(watch: &[Watched<'_>], done: impl FnMut() -> bool) -> ();
-    Poll = "os.poll" => fn poll(fds: &mut [PollFd<'_, P>], deadline: Option<Timestamp>) -> io::Result<usize>;
+    SpinWaitBy = "os.spin_wait_by" => fn spin_wait_by(word: &AtomicU32, expected: u32, deadline: Timestamp) -> Option<u32>;
+    SpinWait64By = "os.spin_wait64_by" => fn spin_wait64_by(word: &AtomicU64, expected: u64, deadline: Timestamp) -> Option<u64>;
+    SpinUntilBy = "os.spin_until_by" => fn spin_until_by<T>(watch: &[Watched<'_>], deadline: Timestamp, done: impl FnMut() -> Option<T>) -> Option<T>;
+    Poll = "os.poll" => fn poll(entries: &mut [PollEntry<'_, P>]) -> io::Result<Option<NonZeroUsize>>;
+    PollBy = "os.poll_by" => fn poll_by(entries: &mut [PollEntry<'_, P>], deadline: Timestamp) -> io::Result<Option<NonZeroUsize>>;
     UnixPair = "os.unix_pair" => fn unix_pair() -> io::Result<(P::UnixSocket, P::UnixSocket)>;
     UnixBind = "os.unix_bind" => fn unix_bind(path: &Path) -> io::Result<P::UnixSocket>;
     UnixConnect = "os.unix_connect" => fn unix_connect(path: &Path) -> io::Result<P::UnixSocket>;
@@ -360,7 +387,7 @@ calls! { Os = Os.os, os:
     Getrandom = "os.getrandom" => fn getrandom(buf: &mut [u8], flags: GetrandomFlags) -> io::Result<usize>;
     ; unsafe:
     ProcessMadviseDiscard = "os.process_madvise_discard" => fn process_madvise_discard(pidfd: &impl AsDescriptor<P>, ranges: &[(usize, usize)], advice: DiscardAdvice) -> io::Result<usize>;
-    CloneVm = "os.clone_vm" => fn clone_vm(body: extern "C" fn(*mut c_void) -> c_int, arg: *mut c_void, stack: &P::Mapping, flags: CloneVm) -> io::Result<ClonedPid>;
+    CloneVm = "os.clone_vm" => fn clone_vm(body: extern "C" fn(*mut c_void) -> c_int, arg: *mut c_void, stack: &P::Mapping, flags: CloneVm) -> io::Result<Pid>;
     IommufdOption = "os.iommufd_option" => fn iommufd_option(iommufd: &impl AsDescriptor<P>, option: IommuOption, object_id: u32, set: Option<u64>) -> io::Result<u64>;
     IommufdIovaRanges = "os.iommufd_iova_ranges" => fn iommufd_iova_ranges(iommufd: &impl AsDescriptor<P>, ioas_id: u32) -> io::Result<IovaRanges>;
     IommufdMap = "os.iommufd_map" => fn iommufd_map(iommufd: &impl AsDescriptor<P>, ioas_id: u32, map: &P::Mapping, range: Range<usize>, iova: u64, flags: IoasMapFlags) -> io::Result<u64>;

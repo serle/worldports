@@ -13,6 +13,9 @@ use crate::{Cache, Host, ManualClock, Parts, StdEnv, StdFs, SystemClock, parts};
 struct OneVar;
 
 impl Env for OneVar {
+    fn args_os(&self) -> Vec<OsString> {
+        Vec::new()
+    }
     fn var_os(&self, key: &str) -> Option<OsString> {
         (key == "SPX_FEED_DIR").then(|| "/srv/feeds".into())
     }

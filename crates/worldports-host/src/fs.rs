@@ -4,7 +4,10 @@ use core::ffi::CStr;
 use std::{
     fs::{self, FileType},
     io,
-    os::fd::{AsFd, BorrowedFd, OwnedFd},
+    os::{
+        fd::{AsFd, BorrowedFd, OwnedFd},
+        unix::fs::FileExt,
+    },
     path::{Path, PathBuf},
     string::String,
     vec::Vec,
@@ -65,6 +68,14 @@ impl Fs for StdFs {
     #[inline]
     fn open(&self, path: impl AsRef<Path>, opts: &OpenOptions) -> io::Result<fs::File> {
         fs::OpenOptions::from(opts).open(path)
+    }
+    #[inline]
+    fn read_at(&self, file: &fs::File, buf: &mut [u8], at: u64) -> io::Result<usize> {
+        file.read_at(buf, at)
+    }
+    #[inline]
+    fn write_at(&self, file: &fs::File, bytes: &[u8], at: u64) -> io::Result<usize> {
+        file.write_at(bytes, at)
     }
     #[inline]
     fn read(&self, path: impl AsRef<Path>) -> io::Result<Vec<u8>> {

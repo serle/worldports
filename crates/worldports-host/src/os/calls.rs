@@ -19,7 +19,7 @@ use crate::{
     Kernel,
     linux::os::{MAP_FIXED_NOREPLACE, stack_range},
 };
-use worldports::{AsDescriptor, Clock, CloneVm, ClonedPid, FdsTruncated, GivenBack, MapFlags, Mapping, Prot, ThreadStack, Unmapped};
+use worldports::{AsDescriptor, Clock, CloneVm, FdsTruncated, HandBackError, MapFlags, Mapping, Pid, Prot, ThreadStack, Unmapped};
 
 /// `MAP_ANONYMOUS`.
 const MAP_ANONYMOUS: c_int = libc::MAP_ANONYMOUS;
@@ -122,17 +122,17 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
 
     #[inline]
     #[track_caller]
-    pub(super) fn munmap_body(&self, map: LibcMapping<K>, range: Range<usize>) -> GivenBack<Unmapped<LibcMapping<K>>, LibcMapping<K>> {
+    pub(super) fn munmap_body(&self, map: LibcMapping<K>, range: Range<usize>) -> Result<Unmapped<LibcMapping<K>>, HandBackError<LibcMapping<K>>> {
         let (at, n) = match run_of(&map, &range) {
             Ok(r) => r,
-            Err(e) => return Err((e, map)),
+            Err(e) => return Err(HandBackError { error: e, value: map }),
         };
         let n = NonZeroUsize::new(n).unwrap_or_else(|| unreachable!("`inside` refuses an empty range"));
         // SAFETY: `range` is inside `map`'s run (checked above), which `map` owns and this call
         // consumes; the head and tail it keeps are rebuilt below from the parts not unmapped. On
         // `Err` nothing was unmapped (`Kernel`'s *No effect on `Err`*), so `map` goes back whole.
         if let Err(e) = unsafe { self.kernel.munmap(at, n) } {
-            return Err((e, map));
+            return Err(HandBackError { error: e, value: map });
         }
         let (ptr, len, kernel) = map.into_raw();
         let head = NonZeroUsize::new(range.start).map(|h| {
@@ -150,20 +150,22 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
 
     #[inline]
     #[track_caller]
-    pub(super) fn munmap_adjacent_body(&self, maps: Vec<LibcMapping<K>>) -> GivenBack<(), Vec<LibcMapping<K>>> {
+    pub(super) fn munmap_adjacent_body(&self, maps: Vec<LibcMapping<K>>) -> Result<(), HandBackError<Vec<LibcMapping<K>>>> {
         let Some(first) = maps.first() else { return Ok(()) };
         let contiguous = maps.windows(2).all(|w| w[0].as_ptr().addr() + w[0].len() == w[1].as_ptr().addr());
         if !contiguous {
-            return Err((einval(), maps));
+            return Err(HandBackError { error: einval(), value: maps });
         }
         let total: usize = maps.iter().map(Mapping::len).sum();
         let (at, total) = (NonNull::new(first.as_ptr()), NonZeroUsize::new(total));
-        let (Some(at), Some(total)) = (at, total) else { return Err((einval(), maps)) };
+        let (Some(at), Some(total)) = (at, total) else {
+            return Err(HandBackError { error: einval(), value: maps });
+        };
         // SAFETY: the mappings are contiguous (checked above), so `[first, first + total)` is
         // exactly their runs, which this call consumes. On `Err` nothing was unmapped (`Kernel`'s
         // *No effect on `Err`*), so every mapping goes back whole.
         if let Err(e) = unsafe { self.kernel.munmap(at, total) } {
-            return Err((e, maps));
+            return Err(HandBackError { error: e, value: maps });
         }
         for m in maps {
             let _ = m.into_raw();
@@ -181,14 +183,14 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         offset: u64,
         prot: Prot,
         flags: MapFlags,
-    ) -> GivenBack<LibcMapping<K>, Vec<LibcMapping<K>>> {
+    ) -> Result<LibcMapping<K>, HandBackError<Vec<LibcMapping<K>>>> {
         let fd = match fd.as_descriptor().fd() {
             Ok(fd) => fd,
-            Err(e) => return Err((e, vec![reservation])),
+            Err(e) => return Err(HandBackError { error: e, value: vec![reservation] }),
         };
         let (at, n) = match run_of(&reservation, &range) {
             Ok(r) => r,
-            Err(e) => return Err((e, vec![reservation])),
+            Err(e) => return Err(HandBackError { error: e, value: vec![reservation] }),
         };
         let n = NonZeroUsize::new(n).unwrap_or_else(|| unreachable!("`inside` refuses an empty range"));
         let flags = MapFlags::from_bits_retain(flags.bits() | libc::MAP_FIXED);
@@ -202,7 +204,8 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
                 // SAFETY: the reservation's run, given up above; the failed `MAP_FIXED` touched
                 // nothing outside `range` (`Kernel`'s *No effect on `Err`*), so its head and tail
                 // are still mapped and still the caller's.
-                Err((e, unsafe { runs(ptr, fixed_survivors(ptr.as_ptr().addr(), len.get(), &range), &kernel) }))
+                let value = unsafe { runs(ptr, fixed_survivors(ptr.as_ptr().addr(), len.get(), &range), &kernel) };
+                Err(HandBackError { error: e, value })
             }
         }
     }
@@ -254,7 +257,7 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
 
     #[inline]
     #[track_caller]
-    pub(super) unsafe fn clone_vm_body(&self, body: extern "C" fn(*mut c_void) -> c_int, arg: *mut c_void, stack: &LibcMapping<K>, flags: CloneVm) -> io::Result<ClonedPid> {
+    pub(super) unsafe fn clone_vm_body(&self, body: extern "C" fn(*mut c_void) -> c_int, arg: *mut c_void, stack: &LibcMapping<K>, flags: CloneVm) -> io::Result<Pid> {
         let top = NonNull::new(stack.as_ptr().wrapping_add(stack.len())).ok_or_else(einval)?;
         // SAFETY: `stack` is the caller's to give the helper and `body` is sound on `arg` there
         // (`Os::clone_vm`'s `# Safety`); its end is the top of a run `stack` keeps mapped. The

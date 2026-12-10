@@ -25,7 +25,7 @@ dev-dependency or by a lane.
 |---|---|
 | `prelude` | the traits a caller needs in scope, re-exported |
 | `clock` | `Clock`, `Spawn`, `ClockJoin`; `Timestamp` (the deadline clock, never a date), `WallTime` and `WallClockId` (the calendar), `Ticks` and `TickRate` (the cycle counter) |
-| `world` | `World` and its aliases; `descriptor` (`Descriptors`, `AsDescriptor`), `fs`, `env`, `os`, `shm`, `loader`, `net`, `fork`, `worker`, `site` (the labelled views and call markers), `tables` (`sites!`, `Sites::linked()`), `flags` |
+| `world` | `World` and its aliases; `descriptor` (`Descriptors`, `AsDescriptor`), `fs`, `env`, `os`, `shm`, `loader`, `net`, `fork`, `worker`, `site` (the labelled views and call markers), `tables` (`sites!`, `Sites::linked()`), `flags`; `hand_back` (`HandBackError`, `Discard`), `fs_io` (`FileReader`, `FileWriter`) |
 | `__private` | what the macros' expansions name: the proc macro, `linkme` and the link section (hidden) |
 | `kernel` | `KernelVersion`, `KernelTooOld`, the release parser |
 | `conformance` | checks of any world's answers against the contract's rules: `loader_coherence` |
@@ -39,7 +39,7 @@ dev-dependency or by a lane.
 | `fs`, `env`, `os`, `shm`, `loader`, `net` | `StdFs`, `StdEnv`, `LibcOs` (each typed call between its kernel's `enter` and `leave`), `PosixShm`, `DlLoader`, `Live` |
 | `descriptor` | `HostDescriptor` and its `AsDescriptor` impls for every host resource and std descriptor type |
 | `fork`, `worker` | `HostForkGuard` over childsafe; `HostWorker` and `enable_workers!` over forkserver |
-| `kernel` | `Kernel` (an `unsafe trait`: one method per system call the typed parts make, defaulting to the real one, and the hooks), `RAW_CALLS`, `Linux` and its own file calls, `TypedCall`, `Leaked`, `SiteObserver`; the running kernel, read once; the debug backstop |
+| `kernel` | `Kernel` (an `unsafe trait`: one method per system call the typed parts make, defaulting to the real one, `admits_real`, and the hooks), `RawCall`, `RefusedCall`, `RAW_CALLS`, `Linux` and its own file calls, `TypedCall`, `Leaked`, `SiteObserver`; the running kernel, read once; the debug backstop |
 | `kept` | `Kept`, a set read and added to without a lock (the loader's tokens and names, `Cache`'s worlds and each world's values) |
 | `linux` | the raw calls, one function per system call; private |
 
@@ -58,8 +58,11 @@ dev-dependency or by a lane.
 - A release build of a `Host` program links no site table and no site name, no fork-detection
   code unless it takes a fork guard, and no constructor or fork-handler registration unless it
   starts workers (the `release-scan` lane, each check with a planted build it must catch).
-- The contract's flag values are Linux's numbers as literals; world-tests pins each against libc.
-- Every trait is open: none is sealed.
+- The contract's flag values are Linux's numbers as literals, and world-tests pins each against
+  libc; the exceptions, `Interest`, `Readiness` and `StatusFlags`, are the contract's own bits,
+  which a host maps.
+- Every trait a world implements is open; the one sealed trait, `Discard`, marks the contract's
+  own resource types.
 - worldports-host depends on the contract; the contract never depends on it, even as a
   dev-dependency (its README is doc-tested in world-tests).
 - forktools never depends on worldports, and the contract names no childsafe or forkserver type.
@@ -67,8 +70,10 @@ dev-dependency or by a lane.
   `Timestamp` has no calendar form.
 - `Host`, `LibcOs` and `PosixShm` over `Linux` are zero-sized (`const` assertions beside each
   type); a `Parts` world holds only its parts and its `Cache`.
-- `LibcOs` and `PosixShm` reach the kernel only through their `Kernel`, except the waits, the
-  fork guard and the workers, and `fcntl_getfd_number`/`kcmp_file_number` (on `Linux` only).
+- `LibcOs` and `PosixShm` reach the kernel only through their `Kernel`, except the waits (each
+  asks `Kernel::admits_real` first), `futex_wake`, the facts read once (`page_size`,
+  `cpu_features`), the fork guard and the workers, and `fcntl_getfd_number`/`kcmp_file_number`
+  (on `Linux` only).
 - No part call carries a check in a release build: the kernel floor is read by `Host::checked`,
   `World::check_kernel`, and in debug builds by `Host`'s parts.
 - With `std`, both crates build on Linux (`x86_64`, `aarch64`) only: anything else is a

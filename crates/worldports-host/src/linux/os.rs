@@ -19,10 +19,12 @@ use std::{
 
 mod clone;
 mod ioctl;
+mod process;
 mod socket;
 
-pub(crate) use self::clone::{clone_vm, waitpid_wall};
+pub(crate) use self::clone::{clone_vm, wait4};
 pub(crate) use self::ioctl::{dfl_port_dma_map, dfl_port_dma_unmap, ethtool_drvinfo, iommufd_iova_ranges, iommufd_map, iommufd_option, iommufd_unmap, pagemap_scan};
+pub(crate) use self::process::{eventfd_count, eventfd2, getpgid, getpgrp, read, setpgid, write};
 pub(crate) use self::socket::{recv_fds, send_fds, unix_accept, unix_bind, unix_connect, unix_pair};
 use worldports::{CapSet, CpuSet, MemPolicy, MemPolicyFlags, NodeMask, Pthread, Rlimit, RlimitResource, SchedPolicy, Seals, Signal, ThreadMemPolicy, ThreadStack, Uname, WallClockId, WallTime};
 
@@ -296,6 +298,8 @@ pub(crate) fn memfd_create(name: &CStr, flags: u32) -> io::Result<OwnedFd> {
 pub enum Fcntl {
     /// `F_GETFL`: the file status flags.
     GetFl,
+    /// `F_SETFL` of these status flags (`O_*`): only the changeable ones take effect.
+    SetFl(c_int),
     /// `F_GETFD`: the descriptor flags.
     GetFd,
     /// `F_ADD_SEALS` of these seals.
@@ -308,6 +312,7 @@ impl Fcntl {
     const fn raw(self) -> (c_int, c_int) {
         match self {
             Self::GetFl => (libc::F_GETFL, 0),
+            Self::SetFl(flags) => (libc::F_SETFL, flags),
             Self::GetFd => (libc::F_GETFD, 0),
             Self::AddSeals(seals) => (libc::F_ADD_SEALS, seals.bits()),
             Self::GetSeals => (libc::F_GET_SEALS, 0),
@@ -418,7 +423,7 @@ pub(crate) fn kill(pid: c_int, signal: Signal) -> io::Result<()> {
     check(unsafe { libc::kill(pid, signal.raw()) }).map(drop)
 }
 /// The `prctl(2)` options [`Kernel::prctl`](crate::Kernel::prctl) sets and reads: each takes an
-/// integer argument, never a pointer.
+/// integer argument, or (`SetName`) a buffer the option itself holds, never a caller's pointer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Prctl {
@@ -430,6 +435,11 @@ pub enum Prctl {
     SetThpDisable(bool),
     /// `PR_GET_THP_DISABLE`.
     GetThpDisable,
+    /// `PR_SET_PDEATHSIG`: the signal the process gets when its creating thread ends; `None`
+    /// clears it.
+    SetPdeathsig(Option<Signal>),
+    /// `PR_SET_NAME`: the calling thread's name, NUL-terminated in 16 bytes.
+    SetName([u8; 16]),
 }
 impl Prctl {
     /// The option and its integer argument.
@@ -439,13 +449,21 @@ impl Prctl {
             Self::GetMemoryMerge => (libc::PR_GET_MEMORY_MERGE, 0),
             Self::SetThpDisable(on) => (libc::PR_SET_THP_DISABLE, libc::c_ulong::from(on)),
             Self::GetThpDisable => (libc::PR_GET_THP_DISABLE, 0),
+            Self::SetPdeathsig(signal) => (libc::PR_SET_PDEATHSIG, signal.map_or(0, |s| libc::c_ulong::from(s.raw().cast_unsigned()))),
+            // `prctl` passes the name's buffer itself.
+            Self::SetName(_) => (libc::PR_SET_NAME, 0),
         }
     }
 }
 /// `prctl(2)`.
 pub(crate) fn prctl(option: Prctl) -> io::Result<c_int> {
+    if let Prctl::SetName(name) = option {
+        // SAFETY: `name` is a NUL-terminated 16-byte buffer, live across the call, which the
+        // kernel only reads.
+        return check(unsafe { libc::prctl(libc::PR_SET_NAME, name.as_ptr(), 0_u64, 0_u64, 0_u64) });
+    }
     let (option, arg) = option.raw();
-    // SAFETY: every `Prctl` option takes an integer argument (or none), so the kernel reads or
+    // SAFETY: every other `Prctl` option takes an integer argument (or none), so the kernel reads or
     // writes no memory at `arg`.
     check(unsafe { libc::prctl(option, arg, 0_u64, 0_u64, 0_u64) })
 }

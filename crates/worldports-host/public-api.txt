@@ -7,6 +7,7 @@ pub worldports_host::Fcntl::AddSeals(worldports::world::os::types::Seals)
 pub worldports_host::Fcntl::GetFd
 pub worldports_host::Fcntl::GetFl
 pub worldports_host::Fcntl::GetSeals
+pub worldports_host::Fcntl::SetFl(core::ffi::primitives::c_int)
 impl core::clone::Clone for worldports_host::Fcntl
 pub fn worldports_host::Fcntl::clone(&self) -> Self
 impl core::cmp::Eq for worldports_host::Fcntl
@@ -47,6 +48,8 @@ impl core::marker::StructuralPartialEq for worldports_host::OfdCommand
 pub worldports_host::Prctl::GetMemoryMerge
 pub worldports_host::Prctl::GetThpDisable
 pub worldports_host::Prctl::SetMemoryMerge(bool)
+pub worldports_host::Prctl::SetName([u8; 16])
+pub worldports_host::Prctl::SetPdeathsig(core::option::Option<worldports::world::os::types::Signal>)
 pub worldports_host::Prctl::SetThpDisable(bool)
 impl core::clone::Clone for worldports_host::Prctl
 pub fn worldports_host::Prctl::clone(&self) -> Self
@@ -57,6 +60,105 @@ impl core::fmt::Debug for worldports_host::Prctl
 pub fn worldports_host::Prctl::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for worldports_host::Prctl
 impl core::marker::StructuralPartialEq for worldports_host::Prctl
+#[non_exhaustive] pub enum worldports_host::RawCall
+pub worldports_host::RawCall::Capget
+pub worldports_host::RawCall::ClockGettime
+pub worldports_host::RawCall::CloneVm
+pub worldports_host::RawCall::Close
+pub worldports_host::RawCall::DefaultHugePage
+pub worldports_host::RawCall::DflPortDmaMap
+pub worldports_host::RawCall::DflPortDmaUnmap
+pub worldports_host::RawCall::Dup
+pub worldports_host::RawCall::DupCloexec
+pub worldports_host::RawCall::EthtoolDrvinfo
+pub worldports_host::RawCall::Eventfd2
+pub worldports_host::RawCall::Fcntl
+pub worldports_host::RawCall::Fstat
+pub worldports_host::RawCall::Fstatfs
+pub worldports_host::RawCall::Ftruncate
+pub worldports_host::RawCall::FutexWait
+pub worldports_host::RawCall::GetMempolicy
+pub worldports_host::RawCall::Geteuid
+pub worldports_host::RawCall::Getpgid
+pub worldports_host::RawCall::Getpgrp
+pub worldports_host::RawCall::Getpid
+pub worldports_host::RawCall::Getppid
+pub worldports_host::RawCall::Getrandom
+pub worldports_host::RawCall::Getrlimit
+pub worldports_host::RawCall::Gettid
+pub worldports_host::RawCall::Getuid
+pub worldports_host::RawCall::IommufdIovaRanges
+pub worldports_host::RawCall::IommufdMap
+pub worldports_host::RawCall::IommufdOption
+pub worldports_host::RawCall::IommufdUnmap
+pub worldports_host::RawCall::KcmpFile
+pub worldports_host::RawCall::Kill
+pub worldports_host::RawCall::Madvise
+pub worldports_host::RawCall::Mbind
+pub worldports_host::RawCall::MemfdCreate
+pub worldports_host::RawCall::MemfdSecret
+pub worldports_host::RawCall::Mincore
+pub worldports_host::RawCall::Mlock
+pub worldports_host::RawCall::Mlock2
+pub worldports_host::RawCall::Mlockall
+pub worldports_host::RawCall::Mmap
+pub worldports_host::RawCall::MovePages
+pub worldports_host::RawCall::Mprotect
+pub worldports_host::RawCall::Mseal
+pub worldports_host::RawCall::Msync
+pub worldports_host::RawCall::Munlock
+pub worldports_host::RawCall::Munlockall
+pub worldports_host::RawCall::Munmap
+pub worldports_host::RawCall::Openat
+pub worldports_host::RawCall::PagemapScan
+pub worldports_host::RawCall::PidfdOpen
+pub worldports_host::RawCall::Ppoll
+pub worldports_host::RawCall::Prctl
+pub worldports_host::RawCall::ProcessMadvise
+pub worldports_host::RawCall::PthreadGetattrNp
+pub worldports_host::RawCall::PthreadSelf
+pub worldports_host::RawCall::Read
+pub worldports_host::RawCall::RecvFds
+pub worldports_host::RawCall::SchedGetaffinity
+pub worldports_host::RawCall::SchedGetcpu
+pub worldports_host::RawCall::SchedGetscheduler
+pub worldports_host::RawCall::SchedSetaffinity
+pub worldports_host::RawCall::SchedSetscheduler
+pub worldports_host::RawCall::SendFds
+pub worldports_host::RawCall::SetMempolicy
+pub worldports_host::RawCall::Setpgid
+pub worldports_host::RawCall::Setpriority
+pub worldports_host::RawCall::Setrlimit
+pub worldports_host::RawCall::ShmOpen
+pub worldports_host::RawCall::ShmUnlink
+pub worldports_host::RawCall::Spin
+pub worldports_host::RawCall::Uname
+pub worldports_host::RawCall::UnixAccept
+pub worldports_host::RawCall::UnixBind
+pub worldports_host::RawCall::UnixConnect
+pub worldports_host::RawCall::UnixPair
+pub worldports_host::RawCall::Wait4
+pub worldports_host::RawCall::Write
+impl worldports_host::RawCall
+pub const worldports_host::RawCall::ALL: &[Self]
+pub const fn worldports_host::RawCall::name(self) -> &'static str
+impl core::clone::Clone for worldports_host::RawCall
+pub fn worldports_host::RawCall::clone(&self) -> Self
+impl core::cmp::Eq for worldports_host::RawCall
+impl core::cmp::Ord for worldports_host::RawCall
+pub fn worldports_host::RawCall::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for worldports_host::RawCall
+pub fn worldports_host::RawCall::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for worldports_host::RawCall
+pub fn worldports_host::RawCall::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for worldports_host::RawCall
+pub fn worldports_host::RawCall::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for worldports_host::RawCall
+pub fn worldports_host::RawCall::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports_host::RawCall
+pub fn worldports_host::RawCall::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports_host::RawCall
+impl core::marker::StructuralPartialEq for worldports_host::RawCall
 pub struct worldports_host::Cache
 impl worldports_host::Cache
 pub const worldports_host::Cache::PROCESS: Self
@@ -181,7 +283,7 @@ impl<C: worldports::clock::Clock> std::os::fd::owned::AsFd for worldports_host::
 pub fn worldports_host::HostWorker<C>::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>
 impl<C: worldports::clock::Clock> worldports::world::worker::Worker for worldports_host::HostWorker<C>
 pub fn worldports_host::HostWorker<C>::output(&self) -> impl alloc::io::read::Read + use<'_, C>
-pub fn worldports_host::HostWorker<C>::pid(&self) -> worldports::world::os::types::Pid
+pub fn worldports_host::HostWorker<C>::pid(&self) -> worldports::world::os::ids::Pid
 pub fn worldports_host::HostWorker<C>::wait(&self, core::option::Option<worldports::clock::timestamp::Timestamp>) -> core::io::error::Result<core::option::Option<worldports::world::worker::WorkerExit>>
 impl<W: worldports::clock::Clock, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::HostWorker<W>
 pub fn worldports_host::HostWorker<W>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
@@ -277,38 +379,48 @@ impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world:
 pub type worldports_host::LibcOs<C, K>::Fd = worldports_host::LibcFd<K>
 pub type worldports_host::LibcOs<C, K>::ForkGuard = worldports_host::HostForkGuard
 pub type worldports_host::LibcOs<C, K>::Mapping = worldports_host::LibcMapping<K>
+pub type worldports_host::LibcOs<C, K>::Pidfd = worldports_host::LibcFd<K>
 pub type worldports_host::LibcOs<C, K>::UnixSocket = worldports_host::LibcSocket<K>
 pub type worldports_host::LibcOs<C, K>::Worker = worldports_host::HostWorker<C>
 pub fn worldports_host::LibcOs<C, K>::add_seals(&self, &impl worldports::world::descriptor::AsDescriptor<Self>, worldports::world::os::types::Seals) -> core::io::error::Result<()>
 pub fn worldports_host::LibcOs<C, K>::capget(&self) -> core::io::error::Result<worldports::world::os::types::CapSet>
-pub unsafe fn worldports_host::LibcOs<C, K>::clone_vm(&self, fn(*mut core::ffi::c_void) -> core::ffi::primitives::c_int, *mut core::ffi::c_void, &worldports_host::LibcMapping<K>, worldports::world::os::clone::CloneVm) -> core::io::error::Result<worldports::world::os::clone::ClonedPid>
-pub fn worldports_host::LibcOs<C, K>::close(&self, worldports_host::LibcFd<K>) -> core::io::error::Result<()>
+pub fn worldports_host::LibcOs<C, K>::clock_gettime(&self, worldports::clock::wall::WallClockId) -> worldports::clock::wall::WallTime
+pub unsafe fn worldports_host::LibcOs<C, K>::clone_vm(&self, fn(*mut core::ffi::c_void) -> core::ffi::primitives::c_int, *mut core::ffi::c_void, &worldports_host::LibcMapping<K>, worldports::world::os::clone::CloneVm) -> core::io::error::Result<worldports::world::os::ids::Pid>
+pub fn worldports_host::LibcOs<C, K>::cpu_features(&self) -> worldports::world::os::cpu::CpuFeatures
 pub unsafe fn worldports_host::LibcOs<C, K>::dfl_port_dma_map(&self, &impl worldports::world::descriptor::AsDescriptor<Self>, &worldports_host::LibcMapping<K>, core::ops::range::Range<usize>) -> core::io::error::Result<u64>
 pub unsafe fn worldports_host::LibcOs<C, K>::dfl_port_dma_unmap(&self, &impl worldports::world::descriptor::AsDescriptor<Self>, u64) -> core::io::error::Result<()>
 pub fn worldports_host::LibcOs<C, K>::dup(&self, &impl worldports::world::descriptor::AsDescriptor<Self>) -> core::io::error::Result<worldports_host::LibcFd<K>>
 pub fn worldports_host::LibcOs<C, K>::dup_cloexec(&self, &impl worldports::world::descriptor::AsDescriptor<Self>) -> core::io::error::Result<worldports_host::LibcFd<K>>
 pub fn worldports_host::LibcOs<C, K>::ethtool_drvinfo(&self, &str) -> core::io::error::Result<worldports::world::os::types::DrvInfo>
+pub fn worldports_host::LibcOs<C, K>::eventfd(&self, u32, worldports::world::os::status::EventfdFlags) -> core::io::error::Result<worldports_host::LibcFd<K>>
+pub fn worldports_host::LibcOs<C, K>::eventfd_read(&self, &impl worldports::world::descriptor::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroU64>>
+pub fn worldports_host::LibcOs<C, K>::eventfd_read_by(&self, &impl worldports::world::descriptor::AsDescriptor<Self> + ?core::marker::Sized, worldports::clock::timestamp::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroU64>>
+pub fn worldports_host::LibcOs<C, K>::eventfd_write(&self, &impl worldports::world::descriptor::AsDescriptor<Self> + ?core::marker::Sized, u64) -> core::io::error::Result<core::option::Option<()>>
+pub fn worldports_host::LibcOs<C, K>::eventfd_write_by(&self, &impl worldports::world::descriptor::AsDescriptor<Self> + ?core::marker::Sized, u64, worldports::clock::timestamp::Timestamp) -> core::io::error::Result<core::option::Option<()>>
 pub fn worldports_host::LibcOs<C, K>::fcntl_getfd(&self, &impl worldports::world::descriptor::AsDescriptor<Self>) -> core::io::error::Result<i32>
-pub fn worldports_host::LibcOs<C, K>::fcntl_getfl(&self, &impl worldports::world::descriptor::AsDescriptor<Self>) -> core::io::error::Result<i32>
+pub fn worldports_host::LibcOs<C, K>::fcntl_getfl(&self, &impl worldports::world::descriptor::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::world::os::status::StatusFlags>
+pub fn worldports_host::LibcOs<C, K>::fcntl_setfl(&self, &impl worldports::world::descriptor::AsDescriptor<Self> + ?core::marker::Sized, worldports::world::os::status::StatusFlag, bool) -> core::io::error::Result<()>
 pub fn worldports_host::LibcOs<C, K>::fork_guard(&self) -> worldports_host::HostForkGuard
 pub fn worldports_host::LibcOs<C, K>::fork_worker<M: worldports::world::worker::WorkerMain<Self>>(&self, &[u8], &[&dyn worldports::world::descriptor::AsDescriptor<Self>]) -> core::result::Result<worldports_host::HostWorker<C>, worldports::world::worker::WorkerError>
-pub fn worldports_host::LibcOs<C, K>::futex_wait(&self, &core::sync::atomic::AtomicU32, u32, core::option::Option<worldports::clock::timestamp::Timestamp>) -> worldports::world::os::types::WaitResult
+pub fn worldports_host::LibcOs<C, K>::futex_wait_by(&self, &core::sync::atomic::AtomicU32, u32, worldports::clock::timestamp::Timestamp) -> core::option::Option<worldports::world::os::poll::WaitEnd>
 pub fn worldports_host::LibcOs<C, K>::futex_wake(&self, &core::sync::atomic::AtomicU32, u32) -> u32
 pub fn worldports_host::LibcOs<C, K>::get_mempolicy(&self) -> core::io::error::Result<worldports::world::os::types::ThreadMemPolicy>
 pub fn worldports_host::LibcOs<C, K>::get_seals(&self, &impl worldports::world::descriptor::AsDescriptor<Self>) -> core::io::error::Result<worldports::world::os::types::Seals>
 pub fn worldports_host::LibcOs<C, K>::geteuid(&self) -> u32
-pub fn worldports_host::LibcOs<C, K>::getpid(&self) -> worldports::world::os::types::Pid
-pub fn worldports_host::LibcOs<C, K>::getppid(&self) -> worldports::world::os::types::Pid
+pub fn worldports_host::LibcOs<C, K>::getpgid(&self, worldports::world::os::ids::Pid) -> core::io::error::Result<worldports::world::os::ids::Pgid>
+pub fn worldports_host::LibcOs<C, K>::getpgrp(&self) -> worldports::world::os::ids::Pgid
+pub fn worldports_host::LibcOs<C, K>::getpid(&self) -> worldports::world::os::ids::Pid
+pub fn worldports_host::LibcOs<C, K>::getppid(&self) -> worldports::world::os::ids::Pid
 pub fn worldports_host::LibcOs<C, K>::getrandom(&self, &mut [u8], worldports::world::os::types::GetrandomFlags) -> core::io::error::Result<usize>
 pub fn worldports_host::LibcOs<C, K>::getrlimit(&self, worldports::world::os::types::RlimitResource) -> core::io::error::Result<worldports::world::os::types::Rlimit>
-pub fn worldports_host::LibcOs<C, K>::gettid(&self) -> worldports::world::os::types::Pid
+pub fn worldports_host::LibcOs<C, K>::gettid(&self) -> worldports::world::os::ids::Tid
 pub fn worldports_host::LibcOs<C, K>::getuid(&self) -> u32
 pub unsafe fn worldports_host::LibcOs<C, K>::iommufd_iova_ranges(&self, &impl worldports::world::descriptor::AsDescriptor<Self>, u32) -> core::io::error::Result<worldports::world::os::device::IovaRanges>
 pub unsafe fn worldports_host::LibcOs<C, K>::iommufd_map(&self, &impl worldports::world::descriptor::AsDescriptor<Self>, u32, &worldports_host::LibcMapping<K>, core::ops::range::Range<usize>, u64, worldports::world::os::device::IoasMapFlags) -> core::io::error::Result<u64>
 pub unsafe fn worldports_host::LibcOs<C, K>::iommufd_option(&self, &impl worldports::world::descriptor::AsDescriptor<Self>, worldports::world::os::device::IommuOption, u32, core::option::Option<u64>) -> core::io::error::Result<u64>
 pub unsafe fn worldports_host::LibcOs<C, K>::iommufd_unmap(&self, &impl worldports::world::descriptor::AsDescriptor<Self>, u32, u64, u64) -> core::io::error::Result<u64>
 pub fn worldports_host::LibcOs<C, K>::kcmp_file(&self, &impl worldports::world::descriptor::AsDescriptor<Self>, &impl worldports::world::descriptor::AsDescriptor<Self>) -> core::io::error::Result<core::cmp::Ordering>
-pub fn worldports_host::LibcOs<C, K>::kill(&self, worldports::world::os::types::Pid, worldports::world::os::types::Signal) -> core::io::error::Result<()>
+pub fn worldports_host::LibcOs<C, K>::kill(&self, worldports::world::os::ids::Pid, worldports::world::os::types::Signal) -> core::io::error::Result<()>
 pub fn worldports_host::LibcOs<C, K>::madvise(&self, &worldports_host::LibcMapping<K>, core::ops::range::Range<usize>, worldports::world::os::advice::Advice) -> core::io::error::Result<()>
 pub fn worldports_host::LibcOs<C, K>::madvise_collapse(&self, &worldports_host::LibcMapping<K>, core::ops::range::Range<usize>) -> core::io::error::Result<()>
 pub fn worldports_host::LibcOs<C, K>::madvise_guard_install(&self, &worldports_host::LibcMapping<K>, core::ops::range::Range<usize>) -> core::io::error::Result<()>
@@ -326,47 +438,55 @@ pub fn worldports_host::LibcOs<C, K>::mlockall(&self, worldports::world::os::typ
 pub fn worldports_host::LibcOs<C, K>::mmap_anon(&self, usize, worldports::world::os::types::Prot, worldports::world::os::types::MapFlags) -> core::io::error::Result<worldports_host::LibcMapping<K>>
 pub fn worldports_host::LibcOs<C, K>::mmap_anon_at(&self, usize, usize, worldports::world::os::types::Prot, worldports::world::os::types::MapFlags) -> core::io::error::Result<worldports_host::LibcMapping<K>>
 pub fn worldports_host::LibcOs<C, K>::mmap_file(&self, &impl worldports::world::descriptor::AsDescriptor<Self>, u64, usize, worldports::world::os::types::Prot, worldports::world::os::types::MapFlags) -> core::io::error::Result<worldports_host::LibcMapping<K>>
-pub fn worldports_host::LibcOs<C, K>::mmap_fixed(&self, worldports_host::LibcMapping<K>, core::ops::range::Range<usize>, &impl worldports::world::descriptor::AsDescriptor<Self>, u64, worldports::world::os::types::Prot, worldports::world::os::types::MapFlags) -> worldports::world::os::types::GivenBack<worldports_host::LibcMapping<K>, alloc::vec::Vec<worldports_host::LibcMapping<K>>>
-pub fn worldports_host::LibcOs<C, K>::move_pages(&self, core::option::Option<worldports::world::os::types::Pid>, &[usize], core::option::Option<&[i32]>, &mut [i32], worldports::world::os::types::MoveFlags) -> core::io::error::Result<()>
+pub fn worldports_host::LibcOs<C, K>::mmap_fixed(&self, worldports_host::LibcMapping<K>, core::ops::range::Range<usize>, &impl worldports::world::descriptor::AsDescriptor<Self>, u64, worldports::world::os::types::Prot, worldports::world::os::types::MapFlags) -> core::result::Result<worldports_host::LibcMapping<K>, worldports::world::hand_back::HandBackError<alloc::vec::Vec<worldports_host::LibcMapping<K>>>>
+pub fn worldports_host::LibcOs<C, K>::move_pages(&self, core::option::Option<worldports::world::os::ids::Pid>, &[usize], core::option::Option<&[i32]>, &mut [i32], worldports::world::os::types::MoveFlags) -> core::io::error::Result<()>
 pub fn worldports_host::LibcOs<C, K>::mprotect(&self, &worldports_host::LibcMapping<K>, core::ops::range::Range<usize>, worldports::world::os::types::Prot) -> core::io::error::Result<()>
 pub fn worldports_host::LibcOs<C, K>::mseal(&self, &worldports_host::LibcMapping<K>, core::ops::range::Range<usize>) -> core::io::error::Result<()>
 pub fn worldports_host::LibcOs<C, K>::msync(&self, &worldports_host::LibcMapping<K>, core::ops::range::Range<usize>, worldports::world::os::types::MsyncFlags) -> core::io::error::Result<()>
 pub fn worldports_host::LibcOs<C, K>::munlock(&self, &worldports_host::LibcMapping<K>, core::ops::range::Range<usize>) -> core::io::error::Result<()>
 pub fn worldports_host::LibcOs<C, K>::munlock_stack(&self, &worldports::world::os::types::ThreadStack, core::ops::range::Range<usize>) -> core::io::error::Result<()>
 pub fn worldports_host::LibcOs<C, K>::munlockall(&self) -> core::io::error::Result<()>
-pub fn worldports_host::LibcOs<C, K>::munmap(&self, worldports_host::LibcMapping<K>, core::ops::range::Range<usize>) -> worldports::world::os::types::GivenBack<worldports::world::os::types::Unmapped<worldports_host::LibcMapping<K>>, worldports_host::LibcMapping<K>>
-pub fn worldports_host::LibcOs<C, K>::munmap_adjacent(&self, alloc::vec::Vec<worldports_host::LibcMapping<K>>) -> worldports::world::os::types::GivenBack<(), alloc::vec::Vec<worldports_host::LibcMapping<K>>>
+pub fn worldports_host::LibcOs<C, K>::munmap(&self, worldports_host::LibcMapping<K>, core::ops::range::Range<usize>) -> core::result::Result<worldports::world::os::types::Unmapped<worldports_host::LibcMapping<K>>, worldports::world::hand_back::HandBackError<worldports_host::LibcMapping<K>>>
+pub fn worldports_host::LibcOs<C, K>::munmap_adjacent(&self, alloc::vec::Vec<worldports_host::LibcMapping<K>>) -> core::result::Result<(), worldports::world::hand_back::HandBackError<alloc::vec::Vec<worldports_host::LibcMapping<K>>>>
+pub fn worldports_host::LibcOs<C, K>::page_size(&self) -> core::num::nonzero::NonZeroUsize
 pub fn worldports_host::LibcOs<C, K>::pagemap_scan(&self, &worldports_host::LibcMapping<K>, core::ops::range::Range<usize>, &worldports::world::os::device::PageScan) -> core::io::error::Result<worldports::world::os::device::PageScanReport>
 pub fn worldports_host::LibcOs<C, K>::pagemap_scan_addresses(&self, core::ops::range::Range<usize>, &worldports::world::os::device::PageScan) -> core::io::error::Result<worldports::world::os::device::PageScanReport>
-pub fn worldports_host::LibcOs<C, K>::pidfd_open(&self, worldports::world::os::types::Pid) -> core::io::error::Result<worldports_host::LibcFd<K>>
-pub fn worldports_host::LibcOs<C, K>::poll(&self, &mut [worldports::world::os::poll::PollFd<'_, Self>], core::option::Option<worldports::clock::timestamp::Timestamp>) -> core::io::error::Result<usize>
+pub fn worldports_host::LibcOs<C, K>::pidfd_open(&self, worldports::world::os::ids::Pid) -> core::io::error::Result<worldports_host::LibcFd<K>>
+pub fn worldports_host::LibcOs<C, K>::poll(&self, &mut [worldports::world::os::poll::PollEntry<'_, Self>]) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
+pub fn worldports_host::LibcOs<C, K>::poll_by(&self, &mut [worldports::world::os::poll::PollEntry<'_, Self>], worldports::clock::timestamp::Timestamp) -> core::io::error::Result<core::option::Option<core::num::nonzero::NonZeroUsize>>
 pub fn worldports_host::LibcOs<C, K>::prctl_get_memory_merge(&self) -> core::io::error::Result<bool>
 pub fn worldports_host::LibcOs<C, K>::prctl_get_thp_disable(&self) -> core::io::error::Result<bool>
 pub fn worldports_host::LibcOs<C, K>::prctl_set_memory_merge(&self, bool) -> core::io::error::Result<()>
+pub fn worldports_host::LibcOs<C, K>::prctl_set_name(&self, &core::ffi::c_str::CStr) -> core::io::error::Result<()>
+pub fn worldports_host::LibcOs<C, K>::prctl_set_pdeathsig(&self, core::option::Option<worldports::world::os::types::Signal>) -> core::io::error::Result<()>
 pub fn worldports_host::LibcOs<C, K>::prctl_set_thp_disable(&self, bool) -> core::io::error::Result<()>
+pub fn worldports_host::LibcOs<C, K>::process_exists(&self, worldports::world::os::ids::Pid) -> core::io::error::Result<bool>
 pub fn worldports_host::LibcOs<C, K>::process_madvise(&self, &impl worldports::world::descriptor::AsDescriptor<Self>, &[(usize, usize)], worldports::world::os::advice::ProcessAdvice) -> core::io::error::Result<usize>
 pub unsafe fn worldports_host::LibcOs<C, K>::process_madvise_discard(&self, &impl worldports::world::descriptor::AsDescriptor<Self>, &[(usize, usize)], worldports::world::os::advice::DiscardAdvice) -> core::io::error::Result<usize>
 pub fn worldports_host::LibcOs<C, K>::pthread_getattr_np(&self) -> core::io::error::Result<worldports::world::os::types::ThreadStack>
 pub fn worldports_host::LibcOs<C, K>::pthread_self(&self) -> worldports::world::os::types::Pthread
 pub fn worldports_host::LibcOs<C, K>::recv_fds(&self, &worldports_host::LibcSocket<K>, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<worldports_host::LibcFd<K>>)>
-pub fn worldports_host::LibcOs<C, K>::sched_getaffinity(&self, core::option::Option<worldports::world::os::types::Pid>) -> core::io::error::Result<worldports::world::os::types::CpuSet>
+pub fn worldports_host::LibcOs<C, K>::sched_getaffinity(&self, core::option::Option<worldports::world::os::ids::Pid>) -> core::io::error::Result<worldports::world::os::types::CpuSet>
 pub fn worldports_host::LibcOs<C, K>::sched_getcpu(&self) -> core::io::error::Result<u32>
-pub fn worldports_host::LibcOs<C, K>::sched_getscheduler(&self, core::option::Option<worldports::world::os::types::Pid>) -> core::io::error::Result<worldports::world::os::types::SchedPolicy>
-pub fn worldports_host::LibcOs<C, K>::sched_setaffinity(&self, core::option::Option<worldports::world::os::types::Pid>, &worldports::world::os::types::CpuSet) -> core::io::error::Result<()>
-pub fn worldports_host::LibcOs<C, K>::sched_setscheduler(&self, core::option::Option<worldports::world::os::types::Pid>, worldports::world::os::types::SchedPolicy, i32) -> core::io::error::Result<()>
+pub fn worldports_host::LibcOs<C, K>::sched_getscheduler(&self, core::option::Option<worldports::world::os::ids::Pid>) -> core::io::error::Result<worldports::world::os::types::SchedPolicy>
+pub fn worldports_host::LibcOs<C, K>::sched_setaffinity(&self, core::option::Option<worldports::world::os::ids::Pid>, &worldports::world::os::types::CpuSet) -> core::io::error::Result<()>
+pub fn worldports_host::LibcOs<C, K>::sched_setscheduler(&self, core::option::Option<worldports::world::os::ids::Pid>, worldports::world::os::types::SchedPolicy, i32) -> core::io::error::Result<()>
 pub fn worldports_host::LibcOs<C, K>::send_fds(&self, &worldports_host::LibcSocket<K>, &[&dyn worldports::world::descriptor::AsDescriptor<Self>], &[u8]) -> core::io::error::Result<usize>
 pub fn worldports_host::LibcOs<C, K>::set_mempolicy(&self, worldports::world::os::types::MemPolicy, worldports::world::os::types::MemPolicyFlags, &worldports::world::os::types::NodeMask) -> core::io::error::Result<()>
-pub fn worldports_host::LibcOs<C, K>::setpriority(&self, core::option::Option<worldports::world::os::types::Pid>, i32) -> core::io::error::Result<()>
+pub fn worldports_host::LibcOs<C, K>::setpgid(&self, worldports::world::os::ids::Pid, worldports::world::os::ids::Pgid) -> core::io::error::Result<()>
+pub fn worldports_host::LibcOs<C, K>::setpriority(&self, core::option::Option<worldports::world::os::ids::Pid>, i32) -> core::io::error::Result<()>
 pub fn worldports_host::LibcOs<C, K>::setrlimit(&self, worldports::world::os::types::RlimitResource, worldports::world::os::types::Rlimit) -> core::io::error::Result<()>
-pub fn worldports_host::LibcOs<C, K>::spin_until(&self, &[worldports::world::os::types::Watched<'_>], impl core::ops::function::FnMut() -> bool)
-pub fn worldports_host::LibcOs<C, K>::spin_wait(&self, &core::sync::atomic::AtomicU32, u32)
-pub fn worldports_host::LibcOs<C, K>::spin_wait64(&self, &core::sync::atomic::AtomicU64, u64)
+pub fn worldports_host::LibcOs<C, K>::spin_until_by<T>(&self, &[worldports::world::os::types::Watched<'_>], worldports::clock::timestamp::Timestamp, impl core::ops::function::FnMut() -> core::option::Option<T>) -> core::option::Option<T>
+pub fn worldports_host::LibcOs<C, K>::spin_wait64_by(&self, &core::sync::atomic::AtomicU64, u64, worldports::clock::timestamp::Timestamp) -> core::option::Option<u64>
+pub fn worldports_host::LibcOs<C, K>::spin_wait_by(&self, &core::sync::atomic::AtomicU32, u32, worldports::clock::timestamp::Timestamp) -> core::option::Option<u32>
+pub fn worldports_host::LibcOs<C, K>::umask(&self) -> core::io::error::Result<u32>
 pub fn worldports_host::LibcOs<C, K>::uname(&self) -> core::io::error::Result<worldports::world::os::types::Uname>
 pub fn worldports_host::LibcOs<C, K>::unix_accept(&self, &worldports_host::LibcSocket<K>) -> core::io::error::Result<worldports_host::LibcSocket<K>>
 pub fn worldports_host::LibcOs<C, K>::unix_bind(&self, &std::path::Path) -> core::io::error::Result<worldports_host::LibcSocket<K>>
 pub fn worldports_host::LibcOs<C, K>::unix_connect(&self, &std::path::Path) -> core::io::error::Result<worldports_host::LibcSocket<K>>
 pub fn worldports_host::LibcOs<C, K>::unix_pair(&self) -> core::io::error::Result<(worldports_host::LibcSocket<K>, worldports_host::LibcSocket<K>)>
-pub fn worldports_host::LibcOs<C, K>::waitpid_wall(&self, worldports::world::os::clone::ClonedPid) -> core::io::error::Result<worldports::world::os::clone::ClonedExit>
+pub fn worldports_host::LibcOs<C, K>::waitpid_wall(&self, worldports::world::os::ids::Pid) -> core::io::error::Result<core::option::Option<worldports::world::os::ids::ExitStatus>>
+pub fn worldports_host::LibcOs<C, K>::waitpid_wall_by(&self, worldports::world::os::ids::Pid, worldports::clock::timestamp::Timestamp) -> core::io::error::Result<core::option::Option<worldports::world::os::ids::ExitStatus>>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcFd<R>
 pub fn worldports_host::LibcFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcSocket<R>
@@ -402,14 +522,9 @@ pub fn worldports_host::Linux::fsync(self, std::os::fd::owned::BorrowedFd<'_>) -
 pub fn worldports_host::Linux::linkat(self, std::os::fd::owned::BorrowedFd<'_>, &std::path::Path) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::name_to_handle_at(self, core::option::Option<std::os::fd::owned::BorrowedFd<'_>>, &std::path::Path, core::ffi::primitives::c_int) -> core::io::error::Result<(worldports::world::flags::FileHandle, i32)>
 pub fn worldports_host::Linux::open_by_handle_at(self, std::os::fd::owned::BorrowedFd<'_>, &worldports::world::flags::FileHandle, core::ffi::primitives::c_int) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
-pub fn worldports_host::Linux::openat(self, core::option::Option<std::os::fd::owned::BorrowedFd<'_>>, &std::path::Path, core::ffi::primitives::c_int, u32) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::statfs(self, &std::path::Path) -> core::io::error::Result<worldports::world::fs::StatFs>
 pub fn worldports_host::Linux::statx(self, std::os::fd::owned::BorrowedFd<'_>, worldports::world::flags::StatxMask) -> core::io::error::Result<worldports::world::flags::Statx>
 pub fn worldports_host::Linux::unlinkat(self, std::os::fd::owned::BorrowedFd<'_>, &std::path::Path, worldports::world::flags::UnlinkFlags) -> core::io::error::Result<()>
-impl worldports_host::Linux
-pub fn worldports_host::Linux::futex_wait(self, &core::sync::atomic::AtomicU32, u32, core::option::Option<core::time::Duration>) -> core::io::error::Result<()>
-pub fn worldports_host::Linux::futex_wake(self, &core::sync::atomic::AtomicU32, u32) -> u32
-pub fn worldports_host::Linux::poll<C: worldports::clock::Clock, K: worldports_host::Kernel>(self, &mut [worldports::world::os::poll::PollFd<'_, worldports_host::LibcOs<C, K>>], core::option::Option<core::time::Duration>) -> core::io::error::Result<usize>
 impl core::clone::Clone for worldports_host::Linux
 pub fn worldports_host::Linux::clone(&self) -> Self
 impl core::cmp::Eq for worldports_host::Linux
@@ -424,8 +539,10 @@ pub fn worldports_host::Linux::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports_host::Linux
 impl core::marker::StructuralPartialEq for worldports_host::Linux
 impl worldports_host::Kernel for worldports_host::Linux
+pub fn worldports_host::Linux::admits_real(&self, worldports_host::RawCall) -> bool
 pub fn worldports_host::Linux::capget(&self) -> core::io::error::Result<worldports::world::os::types::CapSet>
-pub unsafe fn worldports_host::Linux::clone_vm(&self, fn(*mut core::ffi::c_void) -> core::ffi::primitives::c_int, core::ptr::non_null::NonNull<u8>, *mut core::ffi::c_void, worldports::world::os::clone::CloneVm) -> core::io::error::Result<worldports::world::os::clone::ClonedPid>
+pub fn worldports_host::Linux::clock_gettime(&self, worldports::clock::wall::WallClockId) -> worldports::clock::wall::WallTime
+pub unsafe fn worldports_host::Linux::clone_vm(&self, fn(*mut core::ffi::c_void) -> core::ffi::primitives::c_int, core::ptr::non_null::NonNull<u8>, *mut core::ffi::c_void, worldports::world::os::clone::CloneVm) -> core::io::error::Result<worldports::world::os::ids::Pid>
 pub fn worldports_host::Linux::close(&self, std::os::fd::owned::OwnedFd) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::default_huge_page(&self) -> core::option::Option<usize>
 pub unsafe fn worldports_host::Linux::dfl_port_dma_map(&self, std::os::fd::owned::BorrowedFd<'_>, usize, u64) -> core::io::error::Result<u64>
@@ -434,6 +551,7 @@ pub fn worldports_host::Linux::dup(&self, std::os::fd::owned::BorrowedFd<'_>) ->
 pub fn worldports_host::Linux::dup_cloexec(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::enter(&self, &worldports_host::TypedCall<'_>) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::ethtool_drvinfo(&self, &str) -> core::io::error::Result<worldports::world::os::types::DrvInfo>
+pub fn worldports_host::Linux::eventfd2(&self, u32, worldports::world::os::status::EventfdFlags) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::fcntl(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::Fcntl) -> core::io::error::Result<i32>
 pub fn worldports_host::Linux::for_worker() -> core::option::Option<Self>
 pub fn worldports_host::Linux::fstat(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::Metadata>
@@ -441,11 +559,13 @@ pub fn worldports_host::Linux::fstatfs(&self, std::os::fd::owned::BorrowedFd<'_>
 pub fn worldports_host::Linux::ftruncate(&self, std::os::fd::owned::BorrowedFd<'_>, u64) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::get_mempolicy(&self) -> core::io::error::Result<worldports::world::os::types::ThreadMemPolicy>
 pub fn worldports_host::Linux::geteuid(&self) -> u32
-pub fn worldports_host::Linux::getpid(&self) -> worldports::world::os::types::Pid
-pub fn worldports_host::Linux::getppid(&self) -> worldports::world::os::types::Pid
+pub fn worldports_host::Linux::getpgid(&self, worldports::world::os::ids::Pid) -> core::io::error::Result<worldports::world::os::ids::Pgid>
+pub fn worldports_host::Linux::getpgrp(&self) -> worldports::world::os::ids::Pgid
+pub fn worldports_host::Linux::getpid(&self) -> worldports::world::os::ids::Pid
+pub fn worldports_host::Linux::getppid(&self) -> worldports::world::os::ids::Pid
 pub fn worldports_host::Linux::getrandom(&self, &mut [u8], worldports::world::os::types::GetrandomFlags) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::getrlimit(&self, worldports::world::os::types::RlimitResource) -> core::io::error::Result<worldports::world::os::types::Rlimit>
-pub fn worldports_host::Linux::gettid(&self) -> worldports::world::os::types::Pid
+pub fn worldports_host::Linux::gettid(&self) -> worldports::world::os::ids::Tid
 pub fn worldports_host::Linux::getuid(&self) -> u32
 pub fn worldports_host::Linux::hand_over(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<()>
 pub unsafe fn worldports_host::Linux::iommufd_iova_ranges(&self, std::os::fd::owned::BorrowedFd<'_>, u32) -> core::io::error::Result<worldports::world::os::device::IovaRanges>
@@ -453,7 +573,7 @@ pub unsafe fn worldports_host::Linux::iommufd_map(&self, std::os::fd::owned::Bor
 pub unsafe fn worldports_host::Linux::iommufd_option(&self, std::os::fd::owned::BorrowedFd<'_>, worldports::world::os::device::IommuOption, u32, core::option::Option<u64>) -> core::io::error::Result<u64>
 pub unsafe fn worldports_host::Linux::iommufd_unmap(&self, std::os::fd::owned::BorrowedFd<'_>, u32, u64, u64) -> core::io::error::Result<u64>
 pub fn worldports_host::Linux::kcmp_file(&self, std::os::fd::owned::BorrowedFd<'_>, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<core::cmp::Ordering>
-pub fn worldports_host::Linux::kill(&self, worldports::world::os::types::Pid, worldports::world::os::types::Signal) -> core::io::error::Result<()>
+pub fn worldports_host::Linux::kill(&self, worldports::world::os::ids::Pid, worldports::world::os::types::Signal) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::leak(&self, worldports_host::Leaked<'_>)
 pub fn worldports_host::Linux::leave(&self, &worldports_host::TypedCall<'_>, core::result::Result<(), &core::io::error::Error>)
 pub unsafe fn worldports_host::Linux::madvise(&self, core::ptr::non_null::NonNull<u8>, usize, core::ffi::primitives::c_int) -> core::io::error::Result<()>
@@ -465,28 +585,31 @@ pub fn worldports_host::Linux::mlock(&self, core::ptr::non_null::NonNull<u8>, us
 pub fn worldports_host::Linux::mlock2(&self, core::ptr::non_null::NonNull<u8>, usize, bool) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::mlockall(&self, worldports::world::os::types::MlockAllFlags) -> core::io::error::Result<()>
 pub unsafe fn worldports_host::Linux::mmap(&self, core::option::Option<core::ptr::non_null::NonNull<u8>>, core::num::nonzero::NonZeroUsize, worldports::world::os::types::Prot, worldports::world::os::types::MapFlags, core::option::Option<std::os::fd::owned::BorrowedFd<'_>>, u64) -> core::io::error::Result<core::ptr::non_null::NonNull<u8>>
-pub fn worldports_host::Linux::move_pages(&self, core::option::Option<worldports::world::os::types::Pid>, &[usize], core::option::Option<&[i32]>, &mut [i32], worldports::world::os::types::MoveFlags) -> core::io::error::Result<()>
+pub fn worldports_host::Linux::move_pages(&self, core::option::Option<worldports::world::os::ids::Pid>, &[usize], core::option::Option<&[i32]>, &mut [i32], worldports::world::os::types::MoveFlags) -> core::io::error::Result<()>
 pub unsafe fn worldports_host::Linux::mprotect(&self, core::ptr::non_null::NonNull<u8>, usize, worldports::world::os::types::Prot) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::mseal(&self, core::ptr::non_null::NonNull<u8>, usize) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::msync(&self, core::ptr::non_null::NonNull<u8>, usize, worldports::world::os::types::MsyncFlags) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::munlock(&self, core::ptr::non_null::NonNull<u8>, usize) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::munlockall(&self) -> core::io::error::Result<()>
 pub unsafe fn worldports_host::Linux::munmap(&self, core::ptr::non_null::NonNull<u8>, core::num::nonzero::NonZeroUsize) -> core::io::error::Result<()>
+pub fn worldports_host::Linux::openat(&self, core::option::Option<std::os::fd::owned::BorrowedFd<'_>>, &std::path::Path, core::ffi::primitives::c_int, u32) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::pagemap_scan(&self, usize, core::ops::range::Range<usize>, &worldports::world::os::device::PageScan) -> core::io::error::Result<worldports::world::os::device::PageScanReport>
-pub fn worldports_host::Linux::pidfd_open(&self, worldports::world::os::types::Pid) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
+pub fn worldports_host::Linux::pidfd_open(&self, worldports::world::os::ids::Pid) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::prctl(&self, worldports_host::Prctl) -> core::io::error::Result<i32>
 pub unsafe fn worldports_host::Linux::process_madvise(&self, std::os::fd::owned::BorrowedFd<'_>, &[(usize, usize)], core::ffi::primitives::c_int) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::pthread_getattr_np(&self) -> core::io::error::Result<worldports::world::os::types::ThreadStack>
 pub fn worldports_host::Linux::pthread_self(&self) -> worldports::world::os::types::Pthread
+pub fn worldports_host::Linux::read(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8]) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::recv_fds(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<std::os::fd::owned::OwnedFd>)>
-pub fn worldports_host::Linux::sched_getaffinity(&self, core::option::Option<worldports::world::os::types::Pid>) -> core::io::error::Result<worldports::world::os::types::CpuSet>
+pub fn worldports_host::Linux::sched_getaffinity(&self, core::option::Option<worldports::world::os::ids::Pid>) -> core::io::error::Result<worldports::world::os::types::CpuSet>
 pub fn worldports_host::Linux::sched_getcpu(&self) -> core::io::error::Result<u32>
-pub fn worldports_host::Linux::sched_getscheduler(&self, core::option::Option<worldports::world::os::types::Pid>) -> core::io::error::Result<worldports::world::os::types::SchedPolicy>
-pub fn worldports_host::Linux::sched_setaffinity(&self, core::option::Option<worldports::world::os::types::Pid>, &worldports::world::os::types::CpuSet) -> core::io::error::Result<()>
-pub fn worldports_host::Linux::sched_setscheduler(&self, core::option::Option<worldports::world::os::types::Pid>, worldports::world::os::types::SchedPolicy, i32) -> core::io::error::Result<()>
+pub fn worldports_host::Linux::sched_getscheduler(&self, core::option::Option<worldports::world::os::ids::Pid>) -> core::io::error::Result<worldports::world::os::types::SchedPolicy>
+pub fn worldports_host::Linux::sched_setaffinity(&self, core::option::Option<worldports::world::os::ids::Pid>, &worldports::world::os::types::CpuSet) -> core::io::error::Result<()>
+pub fn worldports_host::Linux::sched_setscheduler(&self, core::option::Option<worldports::world::os::ids::Pid>, worldports::world::os::types::SchedPolicy, i32) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::send_fds(&self, std::os::fd::owned::BorrowedFd<'_>, &[std::os::fd::owned::BorrowedFd<'_>], &[u8]) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::set_mempolicy(&self, worldports::world::os::types::MemPolicy, worldports::world::os::types::MemPolicyFlags, &worldports::world::os::types::NodeMask) -> core::io::error::Result<()>
-pub fn worldports_host::Linux::setpriority(&self, worldports::world::os::types::Pid, i32) -> core::io::error::Result<()>
+pub fn worldports_host::Linux::setpgid(&self, worldports::world::os::ids::Pid, worldports::world::os::ids::Pgid) -> core::io::error::Result<()>
+pub fn worldports_host::Linux::setpriority(&self, worldports::world::os::ids::Pid, i32) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::setrlimit(&self, worldports::world::os::types::RlimitResource, worldports::world::os::types::Rlimit) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::shm_open(&self, &core::ffi::c_str::CStr, bool) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::shm_unlink(&self, &core::ffi::c_str::CStr) -> core::io::error::Result<()>
@@ -495,7 +618,8 @@ pub fn worldports_host::Linux::unix_accept(&self, std::os::fd::owned::BorrowedFd
 pub fn worldports_host::Linux::unix_bind(&self, &std::path::Path) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::unix_connect(&self, &std::path::Path) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::unix_pair(&self) -> core::io::error::Result<(std::os::fd::owned::OwnedFd, std::os::fd::owned::OwnedFd)>
-pub fn worldports_host::Linux::waitpid_wall(&self, &worldports::world::os::clone::ClonedPid) -> core::io::error::Result<worldports::world::os::clone::ClonedExit>
+pub fn worldports_host::Linux::wait4(&self, worldports::world::os::ids::Pid) -> core::io::error::Result<core::option::Option<worldports::world::os::ids::ExitStatus>>
+pub fn worldports_host::Linux::write(&self, std::os::fd::owned::BorrowedFd<'_>, &[u8]) -> core::io::error::Result<usize>
 impl worldports_host::SiteObserver for worldports_host::Linux
 pub fn worldports_host::Linux::enter_site(&self, &'static str, &'static str)
 pub fn worldports_host::Linux::leave_site(&self)
@@ -519,14 +643,15 @@ pub fn worldports_host::ManualClock::advance(&self, core::time::Duration)
 pub fn worldports_host::ManualClock::advance_to(&self, worldports::clock::timestamp::Timestamp)
 pub fn worldports_host::ManualClock::at(&str) -> Self
 pub fn worldports_host::ManualClock::starting(worldports::clock::timestamp::Timestamp) -> Self
+pub fn worldports_host::ManualClock::wall_anchor(&self) -> worldports::clock::wall::WallTime
 impl core::clone::Clone for worldports_host::ManualClock
 pub fn worldports_host::ManualClock::clone(&self) -> Self
 impl core::fmt::Debug for worldports_host::ManualClock
 pub fn worldports_host::ManualClock::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl worldports::clock::Clock for worldports_host::ManualClock
-pub fn worldports_host::ManualClock::block_until(&self, worldports::clock::timestamp::Timestamp)
 pub fn worldports_host::ManualClock::now(&self) -> worldports::clock::timestamp::Timestamp
-pub fn worldports_host::ManualClock::sleep_until(&self, worldports::clock::timestamp::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<>
+pub fn worldports_host::ManualClock::sleep_by(&self, worldports::clock::timestamp::Timestamp)
+pub fn worldports_host::ManualClock::sleep_by_async(&self, worldports::clock::timestamp::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<>
 impl worldports::clock::Spawn for worldports_host::ManualClock
 pub fn worldports_host::ManualClock::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::clock::ClockJoin<T>
 pub struct worldports_host::Parts<C: worldports::clock::Clock + worldports::clock::Spawn, F: worldports::world::fs::Fs, E: worldports::world::env::Env, O: worldports::world::os::Os, S: worldports::world::shm::Shm, L: worldports::world::loader::Loader, X: worldports_host::SiteObserver>
@@ -540,7 +665,7 @@ pub worldports_host::Parts::shm: S
 pub worldports_host::Parts::sites: X
 impl worldports_host::Parts
 pub const fn worldports_host::Parts::host() -> Self
-impl<C, F, E, O, S, L, X> worldports::world::World for worldports_host::Parts<C, F, E, O, S, L, X> where C: worldports::clock::Clock + worldports::clock::Spawn, F: worldports::world::fs::Fs<Fileworldports::world::descriptor::AsDescriptor<O>, Dirworldports::world::descriptor::AsDescriptor<O>> + 'static, E: worldports::world::env::Env + 'static, O: worldports::world::os::Os<Fdworldports::world::descriptor::AsDescriptor<F>, UnixSocketworldports::world::descriptor::AsDescriptor<F>> + 'static, S: worldports::world::shm::Shm<Regionworldports::world::descriptor::AsDescriptor<O> + worldports::world::descriptor::AsDescriptor<F>> + 'static, L: worldports::world::loader::Loader + 'static, X: worldports_host::SiteObserver
+impl<C, F, E, O, S, L, X> worldports::world::World for worldports_host::Parts<C, F, E, O, S, L, X> where C: worldports::clock::Clock + worldports::clock::Spawn, F: worldports::world::fs::Fs<Fileworldports::world::descriptor::AsDescriptor<O>, Dirworldports::world::descriptor::AsDescriptor<O>> + 'static, E: worldports::world::env::Env + 'static, O: worldports::world::os::Os<Fdworldports::world::descriptor::AsDescriptor<F>, Pidfdworldports::world::descriptor::AsDescriptor<F>, UnixSocketworldports::world::descriptor::AsDescriptor<F>> + 'static, S: worldports::world::shm::Shm<Regionworldports::world::descriptor::AsDescriptor<O> + worldports::world::descriptor::AsDescriptor<F>> + 'static, L: worldports::world::loader::Loader + 'static, X: worldports_host::SiteObserver
 pub type worldports_host::Parts<C, F, E, O, S, L, X>::Clock = C
 pub type worldports_host::Parts<C, F, E, O, S, L, X>::Endpoint<P: worldports::world::net::Port> = worldports_host::Live<<P as worldports::world::net::Port>::Live>
 pub type worldports_host::Parts<C, F, E, O, S, L, X>::Env = E
@@ -644,10 +769,11 @@ pub fn worldports_host::PosixRegion<R>::as_descriptor(&self) -> worldports_host:
 impl<W: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::PosixShm<K>> for worldports_host::HostWorker<W>
 pub fn worldports_host::HostWorker<W>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 pub struct worldports_host::RawCalls
-pub worldports_host::RawCalls::calls: &'static [&'static str]
+pub worldports_host::RawCalls::calls: &'static [worldports_host::RawCall]
 pub worldports_host::RawCalls::entry: &'static str
 impl worldports_host::RawCalls
-pub fn worldports_host::RawCalls::of(&str) -> core::option::Option<&'static Self>
+pub fn worldports_host::RawCalls::of<C: worldports::world::site::Call>() -> core::option::Option<&'static Self>
+pub fn worldports_host::RawCalls::of_release(&str) -> core::option::Option<&'static Self>
 impl core::clone::Clone for worldports_host::RawCalls
 pub fn worldports_host::RawCalls::clone(&self) -> Self
 impl core::cmp::Eq for worldports_host::RawCalls
@@ -657,6 +783,12 @@ impl core::fmt::Debug for worldports_host::RawCalls
 pub fn worldports_host::RawCalls::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for worldports_host::RawCalls
 impl core::marker::StructuralPartialEq for worldports_host::RawCalls
+pub struct worldports_host::RefusedCall(pub worldports_host::RawCall)
+impl core::error::Error for worldports_host::RefusedCall
+impl core::fmt::Debug for worldports_host::RefusedCall
+pub fn worldports_host::RefusedCall::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for worldports_host::RefusedCall
+pub fn worldports_host::RefusedCall::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct worldports_host::StdDir(_)
 impl core::fmt::Debug for worldports_host::StdDir
 pub fn worldports_host::StdDir::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -684,6 +816,8 @@ pub fn worldports_host::StdEnv::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports_host::StdEnv
 impl core::marker::StructuralPartialEq for worldports_host::StdEnv
 impl worldports::world::env::Env for worldports_host::StdEnv
+pub fn worldports_host::StdEnv::args_os(&self) -> alloc::vec::Vec<std::ffi::os_str::OsString>
+pub fn worldports_host::StdEnv::current_dir(&self) -> core::io::error::Result<std::path::PathBuf>
 pub fn worldports_host::StdEnv::temp_dir(&self) -> std::path::PathBuf
 pub fn worldports_host::StdEnv::var(&self, &str) -> core::option::Option<alloc::string::String>
 pub fn worldports_host::StdEnv::var_os(&self, &str) -> core::option::Option<std::ffi::os_str::OsString>
@@ -746,6 +880,7 @@ pub fn worldports_host::StdFs::open_at(&self, &worldports_host::StdDir, impl cor
 pub fn worldports_host::StdFs::open_by_handle_at(&self, &impl worldports::world::descriptor::AsDescriptor<Self>, &worldports::world::flags::FileHandle, &worldports::world::fs::OpenOptions) -> core::io::error::Result<std::fs::File>
 pub fn worldports_host::StdFs::open_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<worldports_host::StdDir>
 pub fn worldports_host::StdFs::read(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<u8>>
+pub fn worldports_host::StdFs::read_at(&self, &std::fs::File, &mut [u8], u64) -> core::io::error::Result<usize>
 pub fn worldports_host::StdFs::read_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<worldports::world::fs::DirEntry>>
 pub fn worldports_host::StdFs::read_link(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<std::path::PathBuf>
 pub fn worldports_host::StdFs::read_to_string(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::string::String>
@@ -762,6 +897,7 @@ pub fn worldports_host::StdFs::sync_all(&self, &impl worldports::world::descript
 pub fn worldports_host::StdFs::sync_data(&self, &impl worldports::world::descriptor::AsDescriptor<Self>) -> core::io::error::Result<()>
 pub fn worldports_host::StdFs::unlink_at(&self, &worldports_host::StdDir, impl core::convert::AsRef<std::path::Path>, worldports::world::flags::UnlinkFlags) -> core::io::error::Result<()>
 pub fn worldports_host::StdFs::write(&self, impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<[u8]>) -> core::io::error::Result<()>
+pub fn worldports_host::StdFs::write_at(&self, &std::fs::File, &[u8], u64) -> core::io::error::Result<usize>
 pub fn worldports_host::StdFs::xattr_get(&self, &impl worldports::world::descriptor::AsDescriptor<Self>, &core::ffi::c_str::CStr, &mut [u8]) -> core::io::error::Result<usize>
 pub fn worldports_host::StdFs::xattr_set(&self, &impl worldports::world::descriptor::AsDescriptor<Self>, &core::ffi::c_str::CStr, &[u8], worldports::world::flags::XattrFlags) -> core::io::error::Result<()>
 impl<R: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::StdFs> for worldports_host::LibcFd<R>
@@ -787,16 +923,18 @@ pub fn worldports_host::SystemClock::hash<__H: core::hash::Hasher>(&self, &mut _
 impl core::marker::Copy for worldports_host::SystemClock
 impl core::marker::StructuralPartialEq for worldports_host::SystemClock
 impl worldports::clock::Clock for worldports_host::SystemClock
-pub fn worldports_host::SystemClock::block_until(&self, worldports::clock::timestamp::Timestamp)
 pub fn worldports_host::SystemClock::now(&self) -> worldports::clock::timestamp::Timestamp
-pub fn worldports_host::SystemClock::sleep_until(&self, worldports::clock::timestamp::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<>
+pub fn worldports_host::SystemClock::sleep_by(&self, worldports::clock::timestamp::Timestamp)
+pub fn worldports_host::SystemClock::sleep_by_async(&self, worldports::clock::timestamp::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<>
+pub fn worldports_host::SystemClock::tick_rate(&self) -> core::result::Result<worldports::clock::ticks::TickRate, worldports::clock::ticks::TickRateError>
+pub fn worldports_host::SystemClock::ticks(&self) -> worldports::clock::ticks::Ticks
+pub fn worldports_host::SystemClock::ticks_ordered(&self) -> worldports::clock::ticks::Ticks
 impl worldports::clock::Spawn for worldports_host::SystemClock
 pub fn worldports_host::SystemClock::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::clock::ClockJoin<T>
 impl worldports_host::ProcessClock for worldports_host::SystemClock
 pub fn worldports_host::SystemClock::process() -> &'static Self
 pub struct worldports_host::TokioClock
 impl worldports_host::TokioClock
-pub fn worldports_host::TokioClock::at(&str) -> Self
 pub fn worldports_host::TokioClock::new() -> Self
 pub fn worldports_host::TokioClock::starting(worldports::clock::timestamp::Timestamp) -> Self
 impl core::clone::Clone for worldports_host::TokioClock
@@ -807,9 +945,9 @@ impl core::fmt::Debug for worldports_host::TokioClock
 pub fn worldports_host::TokioClock::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for worldports_host::TokioClock
 impl worldports::clock::Clock for worldports_host::TokioClock
-pub fn worldports_host::TokioClock::block_until(&self, worldports::clock::timestamp::Timestamp)
 pub fn worldports_host::TokioClock::now(&self) -> worldports::clock::timestamp::Timestamp
-pub fn worldports_host::TokioClock::sleep_until(&self, worldports::clock::timestamp::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<>
+pub fn worldports_host::TokioClock::sleep_by(&self, worldports::clock::timestamp::Timestamp)
+pub fn worldports_host::TokioClock::sleep_by_async(&self, worldports::clock::timestamp::Timestamp) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<>
 impl worldports::clock::Spawn for worldports_host::TokioClock
 pub fn worldports_host::TokioClock::spawn<T: core::marker::Send + 'static>(&self, impl core::ops::function::FnOnce() -> T + core::marker::Send + 'static) -> worldports::clock::ClockJoin<T>
 impl worldports_host::ProcessClock for worldports_host::TokioClock
@@ -835,8 +973,10 @@ pub fn std::fs::File::into_owned_fd(self) -> core::result::Result<std::os::fd::o
 impl<K: worldports_host::Kernel> worldports_host::IntoOwnedFd for worldports_host::LibcFd<K>
 pub fn worldports_host::LibcFd<K>::into_owned_fd(self) -> core::result::Result<std::os::fd::owned::OwnedFd, worldports_host::IntoOwnedFdError<Self>>
 pub unsafe trait worldports_host::Kernel: worldports_host::SiteObserver + core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
+pub fn worldports_host::Kernel::admits_real(&self, worldports_host::RawCall) -> bool
 pub fn worldports_host::Kernel::capget(&self) -> core::io::error::Result<worldports::world::os::types::CapSet>
-pub unsafe fn worldports_host::Kernel::clone_vm(&self, fn(*mut core::ffi::c_void) -> core::ffi::primitives::c_int, core::ptr::non_null::NonNull<u8>, *mut core::ffi::c_void, worldports::world::os::clone::CloneVm) -> core::io::error::Result<worldports::world::os::clone::ClonedPid>
+pub fn worldports_host::Kernel::clock_gettime(&self, worldports::clock::wall::WallClockId) -> worldports::clock::wall::WallTime
+pub unsafe fn worldports_host::Kernel::clone_vm(&self, fn(*mut core::ffi::c_void) -> core::ffi::primitives::c_int, core::ptr::non_null::NonNull<u8>, *mut core::ffi::c_void, worldports::world::os::clone::CloneVm) -> core::io::error::Result<worldports::world::os::ids::Pid>
 pub fn worldports_host::Kernel::close(&self, std::os::fd::owned::OwnedFd) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::default_huge_page(&self) -> core::option::Option<usize>
 pub unsafe fn worldports_host::Kernel::dfl_port_dma_map(&self, std::os::fd::owned::BorrowedFd<'_>, usize, u64) -> core::io::error::Result<u64>
@@ -845,6 +985,7 @@ pub fn worldports_host::Kernel::dup(&self, std::os::fd::owned::BorrowedFd<'_>) -
 pub fn worldports_host::Kernel::dup_cloexec(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Kernel::enter(&self, &worldports_host::TypedCall<'_>) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::ethtool_drvinfo(&self, &str) -> core::io::error::Result<worldports::world::os::types::DrvInfo>
+pub fn worldports_host::Kernel::eventfd2(&self, u32, worldports::world::os::status::EventfdFlags) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Kernel::fcntl(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::Fcntl) -> core::io::error::Result<i32>
 pub fn worldports_host::Kernel::for_worker() -> core::option::Option<Self>
 pub fn worldports_host::Kernel::fstat(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::Metadata>
@@ -852,11 +993,13 @@ pub fn worldports_host::Kernel::fstatfs(&self, std::os::fd::owned::BorrowedFd<'_
 pub fn worldports_host::Kernel::ftruncate(&self, std::os::fd::owned::BorrowedFd<'_>, u64) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::get_mempolicy(&self) -> core::io::error::Result<worldports::world::os::types::ThreadMemPolicy>
 pub fn worldports_host::Kernel::geteuid(&self) -> u32
-pub fn worldports_host::Kernel::getpid(&self) -> worldports::world::os::types::Pid
-pub fn worldports_host::Kernel::getppid(&self) -> worldports::world::os::types::Pid
+pub fn worldports_host::Kernel::getpgid(&self, worldports::world::os::ids::Pid) -> core::io::error::Result<worldports::world::os::ids::Pgid>
+pub fn worldports_host::Kernel::getpgrp(&self) -> worldports::world::os::ids::Pgid
+pub fn worldports_host::Kernel::getpid(&self) -> worldports::world::os::ids::Pid
+pub fn worldports_host::Kernel::getppid(&self) -> worldports::world::os::ids::Pid
 pub fn worldports_host::Kernel::getrandom(&self, &mut [u8], worldports::world::os::types::GetrandomFlags) -> core::io::error::Result<usize>
 pub fn worldports_host::Kernel::getrlimit(&self, worldports::world::os::types::RlimitResource) -> core::io::error::Result<worldports::world::os::types::Rlimit>
-pub fn worldports_host::Kernel::gettid(&self) -> worldports::world::os::types::Pid
+pub fn worldports_host::Kernel::gettid(&self) -> worldports::world::os::ids::Tid
 pub fn worldports_host::Kernel::getuid(&self) -> u32
 pub fn worldports_host::Kernel::hand_over(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<()>
 pub unsafe fn worldports_host::Kernel::iommufd_iova_ranges(&self, std::os::fd::owned::BorrowedFd<'_>, u32) -> core::io::error::Result<worldports::world::os::device::IovaRanges>
@@ -864,7 +1007,7 @@ pub unsafe fn worldports_host::Kernel::iommufd_map(&self, std::os::fd::owned::Bo
 pub unsafe fn worldports_host::Kernel::iommufd_option(&self, std::os::fd::owned::BorrowedFd<'_>, worldports::world::os::device::IommuOption, u32, core::option::Option<u64>) -> core::io::error::Result<u64>
 pub unsafe fn worldports_host::Kernel::iommufd_unmap(&self, std::os::fd::owned::BorrowedFd<'_>, u32, u64, u64) -> core::io::error::Result<u64>
 pub fn worldports_host::Kernel::kcmp_file(&self, std::os::fd::owned::BorrowedFd<'_>, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<core::cmp::Ordering>
-pub fn worldports_host::Kernel::kill(&self, worldports::world::os::types::Pid, worldports::world::os::types::Signal) -> core::io::error::Result<()>
+pub fn worldports_host::Kernel::kill(&self, worldports::world::os::ids::Pid, worldports::world::os::types::Signal) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::leak(&self, worldports_host::Leaked<'_>)
 pub fn worldports_host::Kernel::leave(&self, &worldports_host::TypedCall<'_>, core::result::Result<(), &core::io::error::Error>)
 pub unsafe fn worldports_host::Kernel::madvise(&self, core::ptr::non_null::NonNull<u8>, usize, core::ffi::primitives::c_int) -> core::io::error::Result<()>
@@ -876,28 +1019,31 @@ pub fn worldports_host::Kernel::mlock(&self, core::ptr::non_null::NonNull<u8>, u
 pub fn worldports_host::Kernel::mlock2(&self, core::ptr::non_null::NonNull<u8>, usize, bool) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::mlockall(&self, worldports::world::os::types::MlockAllFlags) -> core::io::error::Result<()>
 pub unsafe fn worldports_host::Kernel::mmap(&self, core::option::Option<core::ptr::non_null::NonNull<u8>>, core::num::nonzero::NonZeroUsize, worldports::world::os::types::Prot, worldports::world::os::types::MapFlags, core::option::Option<std::os::fd::owned::BorrowedFd<'_>>, u64) -> core::io::error::Result<core::ptr::non_null::NonNull<u8>>
-pub fn worldports_host::Kernel::move_pages(&self, core::option::Option<worldports::world::os::types::Pid>, &[usize], core::option::Option<&[i32]>, &mut [i32], worldports::world::os::types::MoveFlags) -> core::io::error::Result<()>
+pub fn worldports_host::Kernel::move_pages(&self, core::option::Option<worldports::world::os::ids::Pid>, &[usize], core::option::Option<&[i32]>, &mut [i32], worldports::world::os::types::MoveFlags) -> core::io::error::Result<()>
 pub unsafe fn worldports_host::Kernel::mprotect(&self, core::ptr::non_null::NonNull<u8>, usize, worldports::world::os::types::Prot) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::mseal(&self, core::ptr::non_null::NonNull<u8>, usize) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::msync(&self, core::ptr::non_null::NonNull<u8>, usize, worldports::world::os::types::MsyncFlags) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::munlock(&self, core::ptr::non_null::NonNull<u8>, usize) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::munlockall(&self) -> core::io::error::Result<()>
 pub unsafe fn worldports_host::Kernel::munmap(&self, core::ptr::non_null::NonNull<u8>, core::num::nonzero::NonZeroUsize) -> core::io::error::Result<()>
+pub fn worldports_host::Kernel::openat(&self, core::option::Option<std::os::fd::owned::BorrowedFd<'_>>, &std::path::Path, core::ffi::primitives::c_int, u32) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Kernel::pagemap_scan(&self, usize, core::ops::range::Range<usize>, &worldports::world::os::device::PageScan) -> core::io::error::Result<worldports::world::os::device::PageScanReport>
-pub fn worldports_host::Kernel::pidfd_open(&self, worldports::world::os::types::Pid) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
+pub fn worldports_host::Kernel::pidfd_open(&self, worldports::world::os::ids::Pid) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Kernel::prctl(&self, worldports_host::Prctl) -> core::io::error::Result<i32>
 pub unsafe fn worldports_host::Kernel::process_madvise(&self, std::os::fd::owned::BorrowedFd<'_>, &[(usize, usize)], core::ffi::primitives::c_int) -> core::io::error::Result<usize>
 pub fn worldports_host::Kernel::pthread_getattr_np(&self) -> core::io::error::Result<worldports::world::os::types::ThreadStack>
 pub fn worldports_host::Kernel::pthread_self(&self) -> worldports::world::os::types::Pthread
+pub fn worldports_host::Kernel::read(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8]) -> core::io::error::Result<usize>
 pub fn worldports_host::Kernel::recv_fds(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<std::os::fd::owned::OwnedFd>)>
-pub fn worldports_host::Kernel::sched_getaffinity(&self, core::option::Option<worldports::world::os::types::Pid>) -> core::io::error::Result<worldports::world::os::types::CpuSet>
+pub fn worldports_host::Kernel::sched_getaffinity(&self, core::option::Option<worldports::world::os::ids::Pid>) -> core::io::error::Result<worldports::world::os::types::CpuSet>
 pub fn worldports_host::Kernel::sched_getcpu(&self) -> core::io::error::Result<u32>
-pub fn worldports_host::Kernel::sched_getscheduler(&self, core::option::Option<worldports::world::os::types::Pid>) -> core::io::error::Result<worldports::world::os::types::SchedPolicy>
-pub fn worldports_host::Kernel::sched_setaffinity(&self, core::option::Option<worldports::world::os::types::Pid>, &worldports::world::os::types::CpuSet) -> core::io::error::Result<()>
-pub fn worldports_host::Kernel::sched_setscheduler(&self, core::option::Option<worldports::world::os::types::Pid>, worldports::world::os::types::SchedPolicy, i32) -> core::io::error::Result<()>
+pub fn worldports_host::Kernel::sched_getscheduler(&self, core::option::Option<worldports::world::os::ids::Pid>) -> core::io::error::Result<worldports::world::os::types::SchedPolicy>
+pub fn worldports_host::Kernel::sched_setaffinity(&self, core::option::Option<worldports::world::os::ids::Pid>, &worldports::world::os::types::CpuSet) -> core::io::error::Result<()>
+pub fn worldports_host::Kernel::sched_setscheduler(&self, core::option::Option<worldports::world::os::ids::Pid>, worldports::world::os::types::SchedPolicy, i32) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::send_fds(&self, std::os::fd::owned::BorrowedFd<'_>, &[std::os::fd::owned::BorrowedFd<'_>], &[u8]) -> core::io::error::Result<usize>
 pub fn worldports_host::Kernel::set_mempolicy(&self, worldports::world::os::types::MemPolicy, worldports::world::os::types::MemPolicyFlags, &worldports::world::os::types::NodeMask) -> core::io::error::Result<()>
-pub fn worldports_host::Kernel::setpriority(&self, worldports::world::os::types::Pid, i32) -> core::io::error::Result<()>
+pub fn worldports_host::Kernel::setpgid(&self, worldports::world::os::ids::Pid, worldports::world::os::ids::Pgid) -> core::io::error::Result<()>
+pub fn worldports_host::Kernel::setpriority(&self, worldports::world::os::ids::Pid, i32) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::setrlimit(&self, worldports::world::os::types::RlimitResource, worldports::world::os::types::Rlimit) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::shm_open(&self, &core::ffi::c_str::CStr, bool) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Kernel::shm_unlink(&self, &core::ffi::c_str::CStr) -> core::io::error::Result<()>
@@ -906,10 +1052,13 @@ pub fn worldports_host::Kernel::unix_accept(&self, std::os::fd::owned::BorrowedF
 pub fn worldports_host::Kernel::unix_bind(&self, &std::path::Path) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Kernel::unix_connect(&self, &std::path::Path) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Kernel::unix_pair(&self) -> core::io::error::Result<(std::os::fd::owned::OwnedFd, std::os::fd::owned::OwnedFd)>
-pub fn worldports_host::Kernel::waitpid_wall(&self, &worldports::world::os::clone::ClonedPid) -> core::io::error::Result<worldports::world::os::clone::ClonedExit>
+pub fn worldports_host::Kernel::wait4(&self, worldports::world::os::ids::Pid) -> core::io::error::Result<core::option::Option<worldports::world::os::ids::ExitStatus>>
+pub fn worldports_host::Kernel::write(&self, std::os::fd::owned::BorrowedFd<'_>, &[u8]) -> core::io::error::Result<usize>
 impl worldports_host::Kernel for worldports_host::Linux
+pub fn worldports_host::Linux::admits_real(&self, worldports_host::RawCall) -> bool
 pub fn worldports_host::Linux::capget(&self) -> core::io::error::Result<worldports::world::os::types::CapSet>
-pub unsafe fn worldports_host::Linux::clone_vm(&self, fn(*mut core::ffi::c_void) -> core::ffi::primitives::c_int, core::ptr::non_null::NonNull<u8>, *mut core::ffi::c_void, worldports::world::os::clone::CloneVm) -> core::io::error::Result<worldports::world::os::clone::ClonedPid>
+pub fn worldports_host::Linux::clock_gettime(&self, worldports::clock::wall::WallClockId) -> worldports::clock::wall::WallTime
+pub unsafe fn worldports_host::Linux::clone_vm(&self, fn(*mut core::ffi::c_void) -> core::ffi::primitives::c_int, core::ptr::non_null::NonNull<u8>, *mut core::ffi::c_void, worldports::world::os::clone::CloneVm) -> core::io::error::Result<worldports::world::os::ids::Pid>
 pub fn worldports_host::Linux::close(&self, std::os::fd::owned::OwnedFd) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::default_huge_page(&self) -> core::option::Option<usize>
 pub unsafe fn worldports_host::Linux::dfl_port_dma_map(&self, std::os::fd::owned::BorrowedFd<'_>, usize, u64) -> core::io::error::Result<u64>
@@ -918,6 +1067,7 @@ pub fn worldports_host::Linux::dup(&self, std::os::fd::owned::BorrowedFd<'_>) ->
 pub fn worldports_host::Linux::dup_cloexec(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::enter(&self, &worldports_host::TypedCall<'_>) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::ethtool_drvinfo(&self, &str) -> core::io::error::Result<worldports::world::os::types::DrvInfo>
+pub fn worldports_host::Linux::eventfd2(&self, u32, worldports::world::os::status::EventfdFlags) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::fcntl(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::Fcntl) -> core::io::error::Result<i32>
 pub fn worldports_host::Linux::for_worker() -> core::option::Option<Self>
 pub fn worldports_host::Linux::fstat(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::Metadata>
@@ -925,11 +1075,13 @@ pub fn worldports_host::Linux::fstatfs(&self, std::os::fd::owned::BorrowedFd<'_>
 pub fn worldports_host::Linux::ftruncate(&self, std::os::fd::owned::BorrowedFd<'_>, u64) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::get_mempolicy(&self) -> core::io::error::Result<worldports::world::os::types::ThreadMemPolicy>
 pub fn worldports_host::Linux::geteuid(&self) -> u32
-pub fn worldports_host::Linux::getpid(&self) -> worldports::world::os::types::Pid
-pub fn worldports_host::Linux::getppid(&self) -> worldports::world::os::types::Pid
+pub fn worldports_host::Linux::getpgid(&self, worldports::world::os::ids::Pid) -> core::io::error::Result<worldports::world::os::ids::Pgid>
+pub fn worldports_host::Linux::getpgrp(&self) -> worldports::world::os::ids::Pgid
+pub fn worldports_host::Linux::getpid(&self) -> worldports::world::os::ids::Pid
+pub fn worldports_host::Linux::getppid(&self) -> worldports::world::os::ids::Pid
 pub fn worldports_host::Linux::getrandom(&self, &mut [u8], worldports::world::os::types::GetrandomFlags) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::getrlimit(&self, worldports::world::os::types::RlimitResource) -> core::io::error::Result<worldports::world::os::types::Rlimit>
-pub fn worldports_host::Linux::gettid(&self) -> worldports::world::os::types::Pid
+pub fn worldports_host::Linux::gettid(&self) -> worldports::world::os::ids::Tid
 pub fn worldports_host::Linux::getuid(&self) -> u32
 pub fn worldports_host::Linux::hand_over(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<()>
 pub unsafe fn worldports_host::Linux::iommufd_iova_ranges(&self, std::os::fd::owned::BorrowedFd<'_>, u32) -> core::io::error::Result<worldports::world::os::device::IovaRanges>
@@ -937,7 +1089,7 @@ pub unsafe fn worldports_host::Linux::iommufd_map(&self, std::os::fd::owned::Bor
 pub unsafe fn worldports_host::Linux::iommufd_option(&self, std::os::fd::owned::BorrowedFd<'_>, worldports::world::os::device::IommuOption, u32, core::option::Option<u64>) -> core::io::error::Result<u64>
 pub unsafe fn worldports_host::Linux::iommufd_unmap(&self, std::os::fd::owned::BorrowedFd<'_>, u32, u64, u64) -> core::io::error::Result<u64>
 pub fn worldports_host::Linux::kcmp_file(&self, std::os::fd::owned::BorrowedFd<'_>, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<core::cmp::Ordering>
-pub fn worldports_host::Linux::kill(&self, worldports::world::os::types::Pid, worldports::world::os::types::Signal) -> core::io::error::Result<()>
+pub fn worldports_host::Linux::kill(&self, worldports::world::os::ids::Pid, worldports::world::os::types::Signal) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::leak(&self, worldports_host::Leaked<'_>)
 pub fn worldports_host::Linux::leave(&self, &worldports_host::TypedCall<'_>, core::result::Result<(), &core::io::error::Error>)
 pub unsafe fn worldports_host::Linux::madvise(&self, core::ptr::non_null::NonNull<u8>, usize, core::ffi::primitives::c_int) -> core::io::error::Result<()>
@@ -949,28 +1101,31 @@ pub fn worldports_host::Linux::mlock(&self, core::ptr::non_null::NonNull<u8>, us
 pub fn worldports_host::Linux::mlock2(&self, core::ptr::non_null::NonNull<u8>, usize, bool) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::mlockall(&self, worldports::world::os::types::MlockAllFlags) -> core::io::error::Result<()>
 pub unsafe fn worldports_host::Linux::mmap(&self, core::option::Option<core::ptr::non_null::NonNull<u8>>, core::num::nonzero::NonZeroUsize, worldports::world::os::types::Prot, worldports::world::os::types::MapFlags, core::option::Option<std::os::fd::owned::BorrowedFd<'_>>, u64) -> core::io::error::Result<core::ptr::non_null::NonNull<u8>>
-pub fn worldports_host::Linux::move_pages(&self, core::option::Option<worldports::world::os::types::Pid>, &[usize], core::option::Option<&[i32]>, &mut [i32], worldports::world::os::types::MoveFlags) -> core::io::error::Result<()>
+pub fn worldports_host::Linux::move_pages(&self, core::option::Option<worldports::world::os::ids::Pid>, &[usize], core::option::Option<&[i32]>, &mut [i32], worldports::world::os::types::MoveFlags) -> core::io::error::Result<()>
 pub unsafe fn worldports_host::Linux::mprotect(&self, core::ptr::non_null::NonNull<u8>, usize, worldports::world::os::types::Prot) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::mseal(&self, core::ptr::non_null::NonNull<u8>, usize) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::msync(&self, core::ptr::non_null::NonNull<u8>, usize, worldports::world::os::types::MsyncFlags) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::munlock(&self, core::ptr::non_null::NonNull<u8>, usize) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::munlockall(&self) -> core::io::error::Result<()>
 pub unsafe fn worldports_host::Linux::munmap(&self, core::ptr::non_null::NonNull<u8>, core::num::nonzero::NonZeroUsize) -> core::io::error::Result<()>
+pub fn worldports_host::Linux::openat(&self, core::option::Option<std::os::fd::owned::BorrowedFd<'_>>, &std::path::Path, core::ffi::primitives::c_int, u32) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::pagemap_scan(&self, usize, core::ops::range::Range<usize>, &worldports::world::os::device::PageScan) -> core::io::error::Result<worldports::world::os::device::PageScanReport>
-pub fn worldports_host::Linux::pidfd_open(&self, worldports::world::os::types::Pid) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
+pub fn worldports_host::Linux::pidfd_open(&self, worldports::world::os::ids::Pid) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::prctl(&self, worldports_host::Prctl) -> core::io::error::Result<i32>
 pub unsafe fn worldports_host::Linux::process_madvise(&self, std::os::fd::owned::BorrowedFd<'_>, &[(usize, usize)], core::ffi::primitives::c_int) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::pthread_getattr_np(&self) -> core::io::error::Result<worldports::world::os::types::ThreadStack>
 pub fn worldports_host::Linux::pthread_self(&self) -> worldports::world::os::types::Pthread
+pub fn worldports_host::Linux::read(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8]) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::recv_fds(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<std::os::fd::owned::OwnedFd>)>
-pub fn worldports_host::Linux::sched_getaffinity(&self, core::option::Option<worldports::world::os::types::Pid>) -> core::io::error::Result<worldports::world::os::types::CpuSet>
+pub fn worldports_host::Linux::sched_getaffinity(&self, core::option::Option<worldports::world::os::ids::Pid>) -> core::io::error::Result<worldports::world::os::types::CpuSet>
 pub fn worldports_host::Linux::sched_getcpu(&self) -> core::io::error::Result<u32>
-pub fn worldports_host::Linux::sched_getscheduler(&self, core::option::Option<worldports::world::os::types::Pid>) -> core::io::error::Result<worldports::world::os::types::SchedPolicy>
-pub fn worldports_host::Linux::sched_setaffinity(&self, core::option::Option<worldports::world::os::types::Pid>, &worldports::world::os::types::CpuSet) -> core::io::error::Result<()>
-pub fn worldports_host::Linux::sched_setscheduler(&self, core::option::Option<worldports::world::os::types::Pid>, worldports::world::os::types::SchedPolicy, i32) -> core::io::error::Result<()>
+pub fn worldports_host::Linux::sched_getscheduler(&self, core::option::Option<worldports::world::os::ids::Pid>) -> core::io::error::Result<worldports::world::os::types::SchedPolicy>
+pub fn worldports_host::Linux::sched_setaffinity(&self, core::option::Option<worldports::world::os::ids::Pid>, &worldports::world::os::types::CpuSet) -> core::io::error::Result<()>
+pub fn worldports_host::Linux::sched_setscheduler(&self, core::option::Option<worldports::world::os::ids::Pid>, worldports::world::os::types::SchedPolicy, i32) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::send_fds(&self, std::os::fd::owned::BorrowedFd<'_>, &[std::os::fd::owned::BorrowedFd<'_>], &[u8]) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::set_mempolicy(&self, worldports::world::os::types::MemPolicy, worldports::world::os::types::MemPolicyFlags, &worldports::world::os::types::NodeMask) -> core::io::error::Result<()>
-pub fn worldports_host::Linux::setpriority(&self, worldports::world::os::types::Pid, i32) -> core::io::error::Result<()>
+pub fn worldports_host::Linux::setpgid(&self, worldports::world::os::ids::Pid, worldports::world::os::ids::Pgid) -> core::io::error::Result<()>
+pub fn worldports_host::Linux::setpriority(&self, worldports::world::os::ids::Pid, i32) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::setrlimit(&self, worldports::world::os::types::RlimitResource, worldports::world::os::types::Rlimit) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::shm_open(&self, &core::ffi::c_str::CStr, bool) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::shm_unlink(&self, &core::ffi::c_str::CStr) -> core::io::error::Result<()>
@@ -979,7 +1134,8 @@ pub fn worldports_host::Linux::unix_accept(&self, std::os::fd::owned::BorrowedFd
 pub fn worldports_host::Linux::unix_bind(&self, &std::path::Path) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::unix_connect(&self, &std::path::Path) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::unix_pair(&self) -> core::io::error::Result<(std::os::fd::owned::OwnedFd, std::os::fd::owned::OwnedFd)>
-pub fn worldports_host::Linux::waitpid_wall(&self, &worldports::world::os::clone::ClonedPid) -> core::io::error::Result<worldports::world::os::clone::ClonedExit>
+pub fn worldports_host::Linux::wait4(&self, worldports::world::os::ids::Pid) -> core::io::error::Result<core::option::Option<worldports::world::os::ids::ExitStatus>>
+pub fn worldports_host::Linux::write(&self, std::os::fd::owned::BorrowedFd<'_>, &[u8]) -> core::io::error::Result<usize>
 pub trait worldports_host::ProcessClock: worldports::clock::Spawn
 pub fn worldports_host::ProcessClock::process() -> &'static Self
 impl worldports_host::ProcessClock for worldports_host::SystemClock

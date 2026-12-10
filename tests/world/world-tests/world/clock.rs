@@ -1,7 +1,7 @@
 //! Conformance of the clocks: reading, blocking, sleeping and starting threads.
 //!
 //! Doors: `clock.now`, `clock.sleep_by`, `clock.sleep_by_async`, `clock.spawn`, and the deadlines
-//! `os.futex_wait` and `os.poll` read on it.
+//! `os.futex_wait_by` and `os.poll_by` read on it.
 
 use std::{
     future::Future,
@@ -13,7 +13,7 @@ use std::{
 };
 
 use outside::Bench;
-use worldports::{Clock, ClockJoin, Os, PollFd, PollFlags, Spawn, Timestamp, WaitResult, WallClockId, WallTime, World};
+use worldports::{Clock, ClockJoin, Interest, Os, PollEntry, Spawn, Timestamp, WallClockId, WallTime, World};
 use worldports_host::{Host, ManualClock, Parts, ProcessClock, SystemClock, parts};
 
 use crate::on_every_world;
@@ -166,13 +166,13 @@ fn real_wait(start: &str, wait: impl FnOnce(&Parts<ManualClock>, Timestamp)) -> 
 fn the_system_calls_read_a_deadline_on_the_worlds_clock() {
     for start in ["2020-01-01T00:00:00Z", "2030-01-01T00:00:00Z"] {
         let word = AtomicU32::new(7);
-        let futex = real_wait(start, |w, deadline| assert_eq!(w.os().futex_wait(&word, 7, Some(deadline)), WaitResult::TimedOut));
-        assert!(futex >= Duration::from_millis(100) && futex < Duration::from_secs(2), "{start}: futex_wait waited {futex:?}");
+        let futex = real_wait(start, |w, deadline| assert_eq!(w.os().futex_wait_by(&word, 7, deadline), None));
+        assert!(futex >= Duration::from_millis(100) && futex < Duration::from_secs(2), "{start}: futex_wait_by waited {futex:?}");
 
         let (a, _b) = Host.os().unix_pair().expect("a pair");
         let poll = real_wait(start, |w, deadline| {
-            let mut fds = [PollFd::new(&a, PollFlags::IN)];
-            assert_eq!(w.os().poll(&mut fds, Some(deadline)).expect("poll"), 0);
+            let mut fds = [PollEntry::new(&a, Interest::READABLE)];
+            assert_eq!(w.os().poll_by(&mut fds, deadline).expect("poll"), None);
         });
         assert!(poll >= Duration::from_millis(100) && poll < Duration::from_secs(2), "{start}: poll waited {poll:?}");
     }

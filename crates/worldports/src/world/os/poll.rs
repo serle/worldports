@@ -1,39 +1,61 @@
-//! The values of `Os::poll`: a resource and the readiness asked of it.
+//! The readiness vocabulary every part shares: what a wait asks for ([`Interest`]), what was ready
+//! ([`Readiness`]), one entry of an `Os::poll` ([`PollEntry`]), and how a futex wait ended
+//! ([`WaitEnd`]).
 
 use core::fmt;
 
 use crate::world::{AsDescriptor, Descriptors, flags::flag_set};
 
 flag_set! {
-    /// What a descriptor is polled for, and what `poll` reports of it.
+    /// What a wait asks for: readable, writable or priority data, with the poller's modifiers
+    /// `EDGE` and `ONESHOT`. Level-triggered unless `EDGE` is set.
     ///
-    /// `poll(2)`'s `events` and `revents`.
+    /// `Os::poll` refuses `EDGE` and `ONESHOT` with `InvalidInput`: `ppoll(2)` has no meaning for
+    /// them.
     #[derive(Default)]
-    PollFlags(i16) {
-        /// Data to read; a pidfd's process has exited (`POLLIN`).
-        IN = 1;
-        /// Urgent data, or a state change (`POLLPRI`).
-        PRI = 2;
-        /// Writing will not block (`POLLOUT`).
-        OUT = 4;
-        /// The peer closed its end of a stream socket (`POLLRDHUP`).
-        RDHUP = 0x2000;
-        /// An error condition; reported, never asked (`POLLERR`).
-        ERR = 8;
-        /// Hang up; reported, never asked (`POLLHUP`).
-        HUP = 0x10;
-        /// The descriptor is not open; reported, never asked (`POLLNVAL`).
-        NVAL = 0x20;
+    Interest(u8) {
+        /// Data to read; a pidfd's process has ended; a listener has a connection waiting.
+        READABLE = 1;
+        /// Writing would not wait.
+        WRITABLE = 2;
+        /// Urgent data, or a state change (`POLLPRI`, `EPOLLPRI`).
+        PRIORITY = 4;
+        /// Edge-triggered: reported once per change, not while it holds (`EPOLLET`).
+        EDGE = 8;
+        /// Reported once, then disarmed until modified (`EPOLLONESHOT`).
+        ONESHOT = 16;
     }
 }
 
-/// One resource `Os::poll` waits on: the readiness asked, and after the call the readiness found.
+flag_set! {
+    /// What was ready: a poll entry's or a poller event's answer.
+    ///
+    /// A world builds one with [`Readiness::from_bits_truncate`] or `|`.
+    #[derive(Default)]
+    Readiness(u8) {
+        /// Data to read, or the peer's orderly close to read.
+        READABLE = 1;
+        /// Writing would not wait.
+        WRITABLE = 2;
+        /// Urgent data, or a state change.
+        PRIORITY = 4;
+        /// An error is pending on the descriptor (`POLLERR`).
+        ERROR = 8;
+        /// Both directions are closed (`POLLHUP`).
+        HANGUP = 16;
+        /// The peer closed its writing end (`POLLRDHUP`).
+        READ_CLOSED = 32;
+    }
+}
+
+/// One descriptor of an `Os::poll`: what it waits for ([`PollEntry::interest`]), and after the
+/// call what was ready ([`PollEntry::readiness`]).
 ///
-/// It holds what part `P` reads from the resource, borrowed for the call, so a list may mix a
-/// file, a pidfd and a socket: each converts to the same part's descriptor.
+/// It borrows its resource as `&(dyn AsDescriptor<P> + Sync)`, so one list mixes a file, a pidfd
+/// and a socket, and a future holding the list across an `.await` stays `Send`.
 ///
 /// ```
-/// use worldports::{AsDescriptor, Descriptors, PollFd, PollFlags};
+/// use worldports::{AsDescriptor, Descriptors, Interest, PollEntry, Readiness};
 ///
 /// /// A part whose resources are numbered.
 /// struct Numbered;
@@ -48,56 +70,53 @@ flag_set! {
 /// }
 ///
 /// let spx = Feed(7);
-/// let mut entry = PollFd::<Numbered>::new(&spx, PollFlags::IN);
-/// assert_eq!(*entry.descriptor(), 7);
-/// entry.set_revents(PollFlags::IN); // what a world's `poll` does
-/// assert_eq!(entry.revents(), PollFlags::IN);
+/// let mut entry = PollEntry::<Numbered>::new(&spx, Interest::READABLE);
+/// assert_eq!(entry.descriptor().as_descriptor(), 7);
+/// entry.readiness = Readiness::READABLE; // what a world's `poll` does
+/// assert!(entry.readiness.contains(Readiness::READABLE));
 /// ```
-pub struct PollFd<'a, P: Descriptors + ?Sized + 'a> {
-    descriptor: P::Descriptor<'a>,
-    events: PollFlags,
-    revents: PollFlags,
+pub struct PollEntry<'a, P: Descriptors + ?Sized> {
+    fd: &'a (dyn AsDescriptor<P> + Sync),
+    /// What the entry waits for.
+    pub interest: Interest,
+    /// What the last poll found ready: empty before one, and when nothing was.
+    pub readiness: Readiness,
 }
 
-impl<'a, P: Descriptors + ?Sized + 'a> PollFd<'a, P> {
-    /// Returns an entry polling `resource` for `events`.
+impl<'a, P: Descriptors + ?Sized> PollEntry<'a, P> {
+    /// Returns an entry waiting on `fd` for `interest`.
     #[must_use]
-    pub fn new(resource: &'a (impl AsDescriptor<P> + ?Sized), events: PollFlags) -> Self {
+    pub fn new(fd: &'a (dyn AsDescriptor<P> + Sync), interest: Interest) -> Self {
         Self {
-            descriptor: resource.as_descriptor(),
-            events,
-            revents: PollFlags::empty(),
+            fd,
+            interest,
+            readiness: Readiness::empty(),
         }
     }
-    /// Returns an entry polling `resource` for data to read ([`PollFlags::IN`]): a pidfd is
-    /// readable once its process has exited.
+    /// Returns the resource the entry waits on: for a world's own `poll`.
     #[must_use]
-    pub fn readable(resource: &'a (impl AsDescriptor<P> + ?Sized)) -> Self {
-        Self::new(resource, PollFlags::IN)
-    }
-    /// Returns the readiness the last `poll` found (empty before one).
-    #[must_use]
-    pub const fn revents(&self) -> PollFlags {
-        self.revents
-    }
-    /// Returns the readiness asked.
-    #[must_use]
-    pub const fn events(&self) -> PollFlags {
-        self.events
-    }
-    /// Returns what the part reads from the resource.
-    #[must_use]
-    pub const fn descriptor(&self) -> &P::Descriptor<'a> {
-        &self.descriptor
-    }
-    /// Records the readiness a `poll` found: a world's `poll` calls it on each entry.
-    pub const fn set_revents(&mut self, revents: PollFlags) {
-        self.revents = revents;
+    pub fn descriptor(&self) -> &'a (dyn AsDescriptor<P> + Sync) {
+        self.fd
     }
 }
 
-impl<'a, P: Descriptors + ?Sized + 'a> fmt::Debug for PollFd<'a, P> {
+impl<P: Descriptors + ?Sized> fmt::Debug for PollEntry<'_, P> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("PollFd").field("events", &self.events).field("revents", &self.revents).finish_non_exhaustive()
+        f.debug_struct("PollEntry")
+            .field("interest", &self.interest)
+            .field("readiness", &self.readiness)
+            .finish_non_exhaustive()
     }
+}
+
+/// How a futex wait answered before its deadline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum WaitEnd {
+    /// A wake arrived (or, as the kernel allows, the wait ended spuriously).
+    Woken,
+    /// The word was not the expected value, so the wait did not start.
+    Changed,
+    /// A signal interrupted the wait.
+    Interrupted,
 }

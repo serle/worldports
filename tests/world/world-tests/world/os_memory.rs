@@ -8,8 +8,8 @@ use std::{
 };
 
 use worldports::{
-    Advice, AsDescriptor, DiscardAdvice, FdOf, Leak, MapFlags, Mapping, MbindFlags, MemPolicy, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, ProcessAdvice, Prot, Seals, World,
-    prelude::*,
+    Advice, AsDescriptor, DiscardAdvice, FdOf, HandBackError, Leak, MapFlags, Mapping, MbindFlags, MemPolicy, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, ProcessAdvice, Prot, Seals,
+    World, prelude::*,
 };
 use worldports_host::{Host, parts};
 
@@ -42,13 +42,14 @@ pub(crate) fn mappings<W: World>(w: &W) -> Vec<String> {
                     let gap = os.munmap_adjacent(vec![h, t]);
                     out.push(format!(
                         "adjacent across a hole {}",
-                        gap.as_ref().map_or_else(|(e, _)| format!("errno {}", e.raw_os_error().unwrap_or(-1)), |()| "ok".to_owned())
+                        gap.as_ref()
+                            .map_or_else(|HandBackError { error: e, .. }| format!("errno {}", e.raw_os_error().unwrap_or(-1)), |()| "ok".to_owned())
                     ));
                 }
                 _ => out.push("no halves".to_owned()),
             }
         }
-        Err((e, _)) => out.push(format!("munmap {e}")),
+        Err(HandBackError { error: e, .. }) => out.push(format!("munmap {e}")),
     }
     out
 }
@@ -89,14 +90,14 @@ where
             let byte = unsafe { at.read() };
             out.push(format!("fixed reads {byte:#x}"));
         }
-        Err((e, _)) => out.push(format!("mmap_fixed {e}")),
+        Err(HandBackError { error: e, .. }) => out.push(format!("mmap_fixed {e}")),
     }
     drop(m);
-    out.push(format!("close {}", shape(&os.close(fd))));
+    drop(fd);
     out
 }
 
-/// Doors: `os.memfd_create`, `fs.set_len`, `os.mmap_file`, `os.msync`, `os.add_seals`, `os.get_seals`, `os.mmap_fixed`, `os.close`.
+/// Doors: `os.memfd_create`, `fs.set_len`, `os.mmap_file`, `os.msync`, `os.add_seals`, `os.get_seals`, `os.mmap_fixed`.
 #[test]
 #[cfg_attr(miri, ignore = "`memfd_create` is a foreign call Miri cannot make")]
 fn file_mappings_answer_alike() {
@@ -352,7 +353,7 @@ fn at_address<W: World>(w: &W) -> Vec<String> {
     let mut out = vec![format!("over a mapping {}", shape(&os.mmap_anon_at(at, PAGE, Prot::READ, MapFlags::PRIVATE)))];
     match os.munmap(hold, 0..2 * PAGE) {
         Ok(_) => {}
-        Err((e, _)) => out.push(format!("munmap {e}")),
+        Err(HandBackError { error: e, .. }) => out.push(format!("munmap {e}")),
     }
     let m = os.mmap_anon_at(at, PAGE, Prot::READ, MapFlags::PRIVATE);
     out.push(format!("at a freed address {} there {}", shape(&m), m.as_ref().is_ok_and(|m| m.as_ptr().addr() == at)));

@@ -65,6 +65,9 @@ fn the_clock_is_evaluated_before_the_other_parts() {
 struct Empty;
 
 impl Env for Empty {
+    fn args_os(&self) -> Vec<OsString> {
+        Vec::new()
+    }
     fn var_os(&self, _: &str) -> Option<OsString> {
         None
     }

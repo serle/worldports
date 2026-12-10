@@ -11,6 +11,8 @@ mod env;
 mod flags;
 mod fork;
 mod fs;
+mod fs_io;
+mod hand_back;
 mod loader;
 mod net;
 mod os;
@@ -23,18 +25,23 @@ use core::any::Any;
 use std::{mem, net::SocketAddr, sync::OnceLock};
 
 pub(crate) use self::os::unsupported;
+#[cfg(target_arch = "x86_64")]
+pub use self::os::{CpuFeature, CpuFeatures, UnknownCpuFeature};
 pub use self::{
     descriptor::{AsDescriptor, Descriptors},
     env::Env,
     flags::{FallocateFlags, FileHandle, FlockOp, LoadFlags, LockKind, OfdLock, StatFlags, Statx, StatxMask, UnlinkFlags, XattrFlags, makedev},
     fork::{ChildSafe, ForkGuard, Forked},
     fs::{DirEntry, FileId, FileKind, Fs, Metadata, OpenOptions, StatFs},
+    fs_io::{FileReader, FileWriter},
+    hand_back::{Discard, HandBackError},
     loader::{Issuer, Library, LoadFailure, LoadedObject, Loader},
     net::{CallError, Endpoint, LiveEndpoint, LiveStore, Port, Store, StoreError, Table},
     os::{
-        Advice, Cap, CapSet, CloneVm, ClonedExit, ClonedPid, CpuSet, DiscardAdvice, DrvInfo, Fd, FdsTruncated, GetrandomFlags, GivenBack, IoasMapFlags, IommuOption, IovaRanges, MapFlags, Mapping,
-        MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Os, PageCategories, PageRegion, PageScan, PageScanReport, Pid, PollFd, PollFlags,
-        ProcessAdvice, Prot, Pthread, Rlimit, RlimitResource, SchedPolicy, Seals, Signal, ThreadMemPolicy, ThreadStack, Uname, UnixSocket, Unmapped, WaitResult, Watched,
+        AccessMode, Advice, Cap, CapSet, CloneVm, CpuSet, DiscardAdvice, DrvInfo, EventfdFlags, ExitStatus, Fd, FdsTruncated, GetrandomFlags, Interest, IoasMapFlags, IommuOption, IovaRanges,
+        MapFlags, Mapping, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Os, PageCategories, PageRegion, PageScan, PageScanReport, Pgid, Pid,
+        PollEntry, ProcessAdvice, Prot, Pthread, Readiness, Rlimit, RlimitResource, SchedPolicy, Seals, Signal, StatusFlag, StatusFlags, ThreadMemPolicy, ThreadStack, Tid, Uname, UnixSocket,
+        Unmapped, WaitEnd, Watched,
     },
     shm::{PageSize, Shm, ShmRegion},
     site::{At, Call, Point, Site, Sites, env as env_calls, fs as fs_calls, loader as loader_calls, os as os_calls, shm as shm_calls},
@@ -70,6 +77,8 @@ pub type MappingOf<W> = <<W as World>::Os as Os>::Mapping;
 pub type FdOf<W> = <<W as World>::Os as Os>::Fd;
 /// A world's shared-memory region type.
 pub type RegionOf<W> = <<W as World>::Shm as Shm>::Region;
+/// A world's process descriptor (a pidfd), from `Os::pidfd_open`.
+pub type PidfdOf<W> = <<W as World>::Os as Os>::Pidfd;
 /// A world's fork guard: what a long-lived object keeps to know it is in a forked child.
 pub type ForkGuardOf<W> = <<W as World>::Os as Os>::ForkGuard;
 /// A world's worker type: a process started by `Os::fork_worker`.
@@ -120,7 +129,7 @@ pub trait World: Clone + Send + Sync + 'static {
     /// The environment variables.
     type Env: Env;
     /// The system calls: kernel objects other than file contents.
-    type Os: Os<Fd: AsDescriptor<Self::Fs>, UnixSocket: AsDescriptor<Self::Fs>>;
+    type Os: Os<Fd: AsDescriptor<Self::Fs>, Pidfd: AsDescriptor<Self::Fs>, UnixSocket: AsDescriptor<Self::Fs>>;
     /// Named shared-memory regions.
     type Shm: Shm<Region: AsDescriptor<Self::Os> + AsDescriptor<Self::Fs>>;
     /// The dynamic linker: `dlopen`, `dlsym`, the link map.

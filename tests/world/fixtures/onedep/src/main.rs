@@ -107,6 +107,9 @@ mod tests {
     struct FeedDir(PathBuf);
 
     impl Env for FeedDir {
+        fn args_os(&self) -> Vec<OsString> {
+            Vec::new()
+        }
         fn var_os(&self, key: &str) -> Option<OsString> {
             (key == "SPX_FEED_DIR").then(|| self.0.clone().into())
         }

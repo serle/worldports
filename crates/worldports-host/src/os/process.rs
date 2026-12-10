@@ -1,0 +1,315 @@
+//! `LibcOs`'s calls on status flags, the eventfd, process groups and the machine's facts, and
+//! the reaping of a `clone_vm` helper.
+
+use core::{
+    ffi::CStr,
+    num::{NonZeroU64, NonZeroUsize},
+};
+#[cfg(target_arch = "x86_64")]
+use std::sync::OnceLock;
+use std::{
+    io,
+    os::fd::{AsFd, BorrowedFd},
+    path::Path,
+    vec::Vec,
+};
+
+use super::LibcOs;
+use crate::{Kernel, linux::os as raw};
+use worldports::{AccessMode, Clock, ExitStatus, Pid, StatusFlag, StatusFlags, Timestamp};
+#[cfg(target_arch = "x86_64")]
+use worldports::{CpuFeature, CpuFeatures};
+
+/// The status flags `fcntl(F_GETFL)` answered, as the contract's set.
+pub(super) fn status_flags(bits: i32) -> StatusFlags {
+    let mut flags = StatusFlags::empty();
+    for (bit, flag) in [
+        (libc::O_NONBLOCK, StatusFlags::NONBLOCK),
+        (libc::O_APPEND, StatusFlags::APPEND),
+        (libc::O_DIRECT, StatusFlags::DIRECT),
+        (libc::O_DSYNC, StatusFlags::DSYNC),
+        (libc::O_NOATIME, StatusFlags::NOATIME),
+        (libc::O_ASYNC, StatusFlags::ASYNC),
+    ] {
+        if bits & bit == bit {
+            flags = flags | flag;
+        }
+    }
+    if bits & libc::O_SYNC == libc::O_SYNC {
+        flags = flags | StatusFlags::SYNC;
+    }
+    let access = if bits & libc::O_PATH != 0 {
+        AccessMode::Path
+    } else {
+        match bits & libc::O_ACCMODE {
+            libc::O_WRONLY => AccessMode::WriteOnly,
+            libc::O_RDWR => AccessMode::ReadWrite,
+            _ => AccessMode::ReadOnly,
+        }
+    };
+    flags.with_access(access)
+}
+
+/// The `O_*` bit of the one flag `fcntl_setfl` changes, or `Unsupported` for a flag this host
+/// does not know.
+pub(super) fn status_bit(flag: StatusFlag) -> io::Result<i32> {
+    match flag {
+        StatusFlag::NonBlock => Ok(libc::O_NONBLOCK),
+        StatusFlag::Append => Ok(libc::O_APPEND),
+        _ => Err(io::Error::from(io::ErrorKind::Unsupported)),
+    }
+}
+
+/// `name` in the 16 bytes `PR_SET_NAME` takes, or `InvalidInput` past 15 bytes, which the kernel
+/// would cut short silently.
+pub(super) fn thread_name(name: &CStr) -> io::Result<[u8; 16]> {
+    let bytes = name.to_bytes();
+    if bytes.len() > 15 {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "a thread's name is at most 15 bytes"));
+    }
+    let mut buf = [0; 16];
+    buf[..bytes.len()].copy_from_slice(bytes);
+    Ok(buf)
+}
+
+/// The mask on the `Umask:` line of `/proc/self/status`.
+pub(super) fn umask_of(status: &[u8]) -> io::Result<u32> {
+    let text = core::str::from_utf8(status).map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?;
+    let line = text
+        .lines()
+        .find_map(|l| l.strip_prefix("Umask:"))
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "no `Umask:` line"))?;
+    u32::from_str_radix(line.trim(), 8).map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "a `Umask:` that is not octal"))
+}
+
+/// The size of a base page (`getauxval(AT_PAGESZ)`): the kernel always passes it.
+pub(super) fn page_size() -> NonZeroUsize {
+    // SAFETY: `getauxval` reads the process's auxiliary vector and takes no pointer.
+    let size = unsafe { libc::getauxval(libc::AT_PAGESZ) };
+    usize::try_from(size).ok().and_then(NonZeroUsize::new).expect("invariant: the kernel passes `AT_PAGESZ`")
+}
+
+/// Writes the table of std's detection, one entry per [`CpuFeature`].
+#[cfg(target_arch = "x86_64")]
+macro_rules! detected {
+    ($($variant:ident = $name:tt),* $(,)?) => {
+        [$((CpuFeature::$variant, std::arch::is_x86_feature_detected!($name))),*]
+    };
+}
+
+/// The processor's features as std's detection answers them, read once per process.
+#[cfg(target_arch = "x86_64")]
+pub(super) fn cpu_features() -> CpuFeatures {
+    static FEATURES: OnceLock<CpuFeatures> = OnceLock::new();
+    *FEATURES.get_or_init(|| detection().into_iter().filter(|(_, on)| *on).map(|(f, _)| f).collect())
+}
+
+/// Each feature, and whether std's detection reports it.
+#[cfg(target_arch = "x86_64")]
+fn detection() -> [(CpuFeature, bool); 62] {
+    detected! {
+        Aes = "aes", Pclmulqdq = "pclmulqdq", Rdrand = "rdrand", Rdseed = "rdseed", Tsc = "tsc", Mmx = "mmx", Sse = "sse",
+        Sse2 = "sse2", Sse3 = "sse3", Ssse3 = "ssse3", Sse4_1 = "sse4.1", Sse4_2 = "sse4.2", Sse4a = "sse4a", Sha = "sha",
+        Avx = "avx", Avx2 = "avx2", Sha512 = "sha512", Sm3 = "sm3", Sm4 = "sm4", Avx512f = "avx512f", Avx512cd = "avx512cd",
+        Avx512er = "avx512er", Avx512pf = "avx512pf", Avx512bw = "avx512bw", Avx512dq = "avx512dq", Avx512vl = "avx512vl",
+        Avx512ifma = "avx512ifma", Avx512vbmi = "avx512vbmi", Avx512vpopcntdq = "avx512vpopcntdq", Avx512vbmi2 = "avx512vbmi2",
+        Gfni = "gfni", Vaes = "vaes", Vpclmulqdq = "vpclmulqdq", Avx512vnni = "avx512vnni", Avx512bitalg = "avx512bitalg",
+        Avx512bf16 = "avx512bf16", Avx512vp2intersect = "avx512vp2intersect", Avx512fp16 = "avx512fp16", Avxifma = "avxifma",
+        Avxneconvert = "avxneconvert", Avxvnni = "avxvnni", Avxvnniint16 = "avxvnniint16", Avxvnniint8 = "avxvnniint8",
+        F16c = "f16c", Fma = "fma", Bmi1 = "bmi1", Bmi2 = "bmi2", Lzcnt = "lzcnt", Tbm = "tbm", Popcnt = "popcnt", Fxsr = "fxsr",
+        Xsave = "xsave", Xsaveopt = "xsaveopt", Xsaves = "xsaves", Xsavec = "xsavec", Cmpxchg16b = "cmpxchg16b", Kl = "kl",
+        Widekl = "widekl", Adx = "adx", Rtm = "rtm", Movbe = "movbe", Ermsb = "ermsb",
+    }
+}
+
+impl<C: Clock, K: Kernel> LibcOs<C, K> {
+    /// Takes an eventfd's count: `None` while it is zero.
+    pub(super) fn eventfd_take(&self, fd: BorrowedFd<'_>) -> io::Result<Option<NonZeroU64>> {
+        let mut count = [0; 8];
+        match self.kernel.read(fd, &mut count) {
+            Ok(8) => Ok(raw::eventfd_count(count)),
+            Ok(n) => Err(io::Error::new(io::ErrorKind::InvalidData, std::format!("an eventfd read answered {n} bytes, not 8"))),
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Adds `n` to an eventfd's count: `None` while that would carry it past its maximum.
+    pub(super) fn eventfd_add(&self, fd: BorrowedFd<'_>, n: u64) -> io::Result<Option<()>> {
+        if n == u64::MAX {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "an eventfd refuses a write of `u64::MAX`"));
+        }
+        match self.kernel.write(fd, &n.to_ne_bytes()) {
+            Ok(8) => Ok(Some(())),
+            Ok(k) => Err(io::Error::new(io::ErrorKind::InvalidData, std::format!("an eventfd write answered {k} bytes, not 8"))),
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// The process's file-mode creation mask, read from `/proc/self/status` through the kernel.
+    pub(super) fn umask_body(&self) -> io::Result<u32> {
+        let status = self.fd(self.kernel.openat(None, Path::new("/proc/self/status"), libc::O_RDONLY | libc::O_CLOEXEC, 0)?);
+        let mut bytes = Vec::new();
+        let mut chunk = [0; 1024];
+        loop {
+            let n = self.kernel.read(status.as_fd(), &mut chunk)?;
+            if n == 0 {
+                break;
+            }
+            bytes.extend_from_slice(chunk.get(..n).ok_or_else(|| io::Error::other("a read answered more than its buffer"))?);
+        }
+        umask_of(&bytes)
+    }
+
+    /// Reaps the helper `pid` once it ends, waiting on a pidfd of it until `deadline`.
+    pub(super) fn reap_by(&self, pid: Pid, deadline: Timestamp) -> io::Result<Option<ExitStatus>> {
+        if let Some(status) = self.kernel.wait4(pid)? {
+            return Ok(Some(status));
+        }
+        let pidfd = self.fd(self.kernel.pidfd_open(pid)?);
+        self.look_until(pidfd.as_fd(), libc::POLLIN, deadline, || self.kernel.wait4(pid))
+    }
+}
+
+/// Expands to `LibcOs`'s calls on status flags, the eventfd, process groups and the machine's
+/// facts, as items of its `Os` implementation.
+macro_rules! process_impl {
+    () => {
+        #[inline]
+        #[track_caller]
+        fn fcntl_getfl(&self, fd: &(impl AsDescriptor<Self> + ?Sized)) -> io::Result<StatusFlags> {
+            typed!(self, FcntlGetfl, ("{}", fd.as_descriptor()), 'call: {
+                let fd = ok!('call, fd.as_descriptor().fd());
+                self.kernel.fcntl(fd, Fcntl::GetFl).map(process::status_flags)
+            })
+        }
+        #[inline]
+        #[track_caller]
+        fn fcntl_setfl(&self, fd: &(impl AsDescriptor<Self> + ?Sized), flag: StatusFlag, on: bool) -> io::Result<()> {
+            typed!(self, FcntlSetfl, ("{} {flag:?} {on}", fd.as_descriptor()), 'call: {
+                let fd = ok!('call, fd.as_descriptor().fd());
+                let old = ok!('call, self.kernel.fcntl(fd, Fcntl::GetFl));
+                let bit = ok!('call, process::status_bit(flag));
+                let new = if on { old | bit } else { old & !bit };
+                if new == old { Ok(()) } else { self.kernel.fcntl(fd, Fcntl::SetFl(new)).map(drop) }
+            })
+        }
+        #[inline]
+        #[track_caller]
+        fn eventfd(&self, initial: u32, flags: EventfdFlags) -> io::Result<LibcFd<K>> {
+            typed!(self, Eventfd, ("{initial} {flags:?}"), self.kernel.eventfd2(initial, flags).map(|fd| self.fd(fd)))
+        }
+        #[inline]
+        #[track_caller]
+        fn eventfd_read(&self, fd: &(impl AsDescriptor<Self> + ?Sized)) -> io::Result<Option<NonZeroU64>> {
+            typed!(self, EventfdRead, ("{}", fd.as_descriptor()), 'call: {
+                let fd = ok!('call, fd.as_descriptor().fd());
+                self.eventfd_take(fd)
+            })
+        }
+        #[inline]
+        #[track_caller]
+        fn eventfd_write(&self, fd: &(impl AsDescriptor<Self> + ?Sized), n: u64) -> io::Result<Option<()>> {
+            typed!(self, EventfdWrite, ("{} {n}", fd.as_descriptor()), 'call: {
+                let fd = ok!('call, fd.as_descriptor().fd());
+                self.eventfd_add(fd, n)
+            })
+        }
+        #[inline]
+        #[track_caller]
+        fn getpgrp(&self) -> Pgid {
+            typed!(@sure self, Getpgrp, (""), self.kernel.getpgrp())
+        }
+        #[inline]
+        #[track_caller]
+        fn getpgid(&self, pid: Pid) -> io::Result<Pgid> {
+            typed!(self, Getpgid, ("{pid:?}"), self.kernel.getpgid(pid))
+        }
+        #[inline]
+        #[track_caller]
+        fn setpgid(&self, pid: Pid, pgid: Pgid) -> io::Result<()> {
+            typed!(self, Setpgid, ("{pid:?} {pgid:?}"), self.kernel.setpgid(pid, pgid))
+        }
+        #[inline]
+        #[track_caller]
+        fn process_exists(&self, pid: Pid) -> io::Result<bool> {
+            typed!(self, ProcessExists, ("{pid:?}"), match self.kernel.kill(pid, Signal::NONE) {
+                Ok(()) => Ok(true),
+                Err(e) if e.raw_os_error() == Some(libc::EPERM) => Ok(true),
+                Err(e) if e.raw_os_error() == Some(libc::ESRCH) => Ok(false),
+                Err(e) => Err(e),
+            })
+        }
+        #[inline]
+        #[track_caller]
+        fn prctl_set_pdeathsig(&self, signal: Option<Signal>) -> io::Result<()> {
+            typed!(self, PrctlSetPdeathsig, ("{signal:?}"), self.kernel.prctl(Prctl::SetPdeathsig(signal)).map(drop))
+        }
+        #[inline]
+        #[track_caller]
+        fn prctl_set_name(&self, name: &CStr) -> io::Result<()> {
+            typed!(self, PrctlSetName, ("{name:?}"), 'call: {
+                let name = ok!('call, process::thread_name(name));
+                self.kernel.prctl(Prctl::SetName(name)).map(drop)
+            })
+        }
+        #[inline]
+        #[track_caller]
+        fn umask(&self) -> io::Result<u32> {
+            typed!(self, Umask, (""), self.umask_body())
+        }
+        #[inline]
+        fn page_size(&self) -> NonZeroUsize {
+            process::page_size()
+        }
+        #[cfg(target_arch = "x86_64")]
+        #[inline]
+        fn cpu_features(&self) -> CpuFeatures {
+            process::cpu_features()
+        }
+        #[inline]
+        #[track_caller]
+        fn waitpid_wall(&self, pid: Pid) -> io::Result<Option<ExitStatus>> {
+            typed!(self, WaitpidWall, ("{pid:?}"), self.kernel.wait4(pid))
+        }
+    };
+}
+
+pub(super) use process_impl;
+
+#[cfg(test)]
+mod tests {
+    use super::{status_flags, thread_name, umask_of};
+    use worldports::{AccessMode, StatusFlags};
+
+    /// `F_GETFL`'s bits read as the contract's flags and access mode; `O_SYNC` is not mistaken
+    /// for `O_DSYNC` alone.
+    #[test]
+    fn status_bits_read_as_the_contracts_flags() {
+        let flags = status_flags(libc::O_RDWR | libc::O_NONBLOCK | libc::O_APPEND);
+        assert_eq!(flags.access(), AccessMode::ReadWrite);
+        assert!(flags.contains(StatusFlags::NONBLOCK | StatusFlags::APPEND));
+        assert!(!flags.contains(StatusFlags::SYNC));
+        let sync = status_flags(libc::O_WRONLY | libc::O_SYNC);
+        assert!(sync.contains(StatusFlags::SYNC | StatusFlags::DSYNC));
+        assert_eq!(sync.access(), AccessMode::WriteOnly);
+        assert!(!status_flags(libc::O_DSYNC).contains(StatusFlags::SYNC));
+        assert_eq!(status_flags(libc::O_PATH).access(), AccessMode::Path);
+    }
+
+    /// A name of 15 bytes fits with its NUL; 16 is refused.
+    #[test]
+    fn a_thread_name_fits_in_sixteen_bytes() {
+        assert_eq!(thread_name(c"spx-feed").ok().map(|b| b[8]), Some(0));
+        assert!(thread_name(c"0123456789abcde").is_ok());
+        assert!(thread_name(c"0123456789abcdef").is_err());
+    }
+
+    /// The mask is read from its line, in octal.
+    #[test]
+    fn the_umask_is_read_from_its_line() {
+        assert_eq!(umask_of(b"Name:\tfeed\nUmask:\t0022\nState:\tR\n").ok(), Some(0o022));
+        assert!(umask_of(b"Name:\tfeed\n").is_err());
+    }
+}

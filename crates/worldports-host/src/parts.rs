@@ -96,7 +96,7 @@ where
     C: Clock + Spawn,
     F: Fs<File: AsDescriptor<O>, Dir: AsDescriptor<O>> + 'static,
     E: Env + 'static,
-    O: Os<Fd: AsDescriptor<F>, UnixSocket: AsDescriptor<F>> + 'static,
+    O: Os<Fd: AsDescriptor<F>, Pidfd: AsDescriptor<F>, UnixSocket: AsDescriptor<F>> + 'static,
     S: Shm<Region: AsDescriptor<O> + AsDescriptor<F>> + 'static,
     L: Loader + 'static,
     X: SiteObserver,
@@ -218,7 +218,7 @@ where
 ///     shm: PosixShm::with_kernel(kernel),
 ///     sites: kernel,
 /// };
-/// assert!(w.os().getpid().raw() > 0);
+/// assert!(w.os().getpid().as_raw() > 0);
 /// ```
 ///
 /// It writes the [`Parts`] literal with every field filled, the clock evaluated first; the system
@@ -237,6 +237,9 @@ where
 /// struct FeedDir(String);
 ///
 /// impl Env for FeedDir {
+///     fn args_os(&self) -> Vec<OsString> {
+///         Vec::new()
+///     }
 ///     fn var_os(&self, key: &str) -> Option<OsString> {
 ///         (key == "SPX_FEED_DIR").then(|| self.0.clone().into())
 ///     }

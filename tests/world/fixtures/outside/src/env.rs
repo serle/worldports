@@ -20,6 +20,9 @@ impl MapEnv {
 }
 
 impl Env for MapEnv {
+    fn args_os(&self) -> Vec<OsString> {
+        Vec::new()
+    }
     fn var_os(&self, key: &str) -> Option<OsString> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).get(key).map(OsString::from)
     }

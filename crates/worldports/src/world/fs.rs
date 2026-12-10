@@ -11,7 +11,7 @@ use std::{
     vec::Vec,
 };
 
-use super::{AsDescriptor, Descriptors, FallocateFlags, FileHandle, FlockOp, Leak, OfdLock, StatFlags, Statx, StatxMask, UnlinkFlags, XattrFlags, unsupported};
+use super::{AsDescriptor, Descriptors, FallocateFlags, FileHandle, FileReader, FileWriter, FlockOp, Leak, OfdLock, StatFlags, Statx, StatxMask, UnlinkFlags, XattrFlags, unsupported};
 
 /// One entry of a directory listing.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -291,10 +291,7 @@ impl From<&OpenOptions> for fs::OpenOptions {
 ///     }
 /// }
 /// # /// An open file of the store, never made in this example.
-/// # struct Blob(io::Cursor<Vec<u8>>);
-/// # impl io::Read for Blob { fn read(&mut self, b: &mut [u8]) -> io::Result<usize> { self.0.read(b) } }
-/// # impl io::Write for Blob { fn write(&mut self, b: &[u8]) -> io::Result<usize> { self.0.write(b) } fn flush(&mut self) -> io::Result<()> { Ok(()) } }
-/// # impl io::Seek for Blob { fn seek(&mut self, p: io::SeekFrom) -> io::Result<u64> { self.0.seek(p) } }
+/// # struct Blob;
 /// # impl Leak for Blob {}
 /// # impl worldports::AsDescriptor<Files> for Blob { fn as_descriptor(&self) {} }
 /// # /// The store has no directories.
@@ -313,8 +310,9 @@ impl From<&OpenOptions> for fs::OpenOptions {
     label = "a files part names its `File` and `Dir`, and answers the calls its world reaches"
 )]
 pub trait Fs: Clone + Send + Sync + Sized + Descriptors {
-    /// An open file.
-    type File: io::Read + io::Write + io::Seek + Send + Sync + Leak + AsDescriptor<Self>;
+    /// An open file: a handle with no I/O of its own; [`Fs::reader`] and [`Fs::writer`] give it
+    /// `std::io`.
+    type File: Send + Sync + Leak + AsDescriptor<Self>;
     /// An open directory, the base of the `*at` calls.
     type Dir: Send + Sync + Leak + AsDescriptor<Self>;
     /// Opens `path` as `opts` say, `custom_flags` included (`O_TMPFILE`, `O_NOFOLLOW`).
@@ -494,6 +492,31 @@ pub trait Fs: Clone + Send + Sync + Sized + Descriptors {
     fn stat_at(&self, dir: &Self::Dir, name: impl AsRef<Path>, flags: StatFlags) -> io::Result<Metadata> {
         let _ = (dir, name, flags);
         Err(unsupported())
+    }
+    /// Reads into `buf` from offset `at` of `file`, and returns the bytes read; 0 at the end
+    /// (`pread(2)`). Positional: it moves no cursor, so threads share one file.
+    ///
+    /// # Errors
+    /// As `pread(2)`.
+    fn read_at(&self, file: &Self::File, buf: &mut [u8], at: u64) -> io::Result<usize> {
+        let _ = (file, buf, at);
+        Err(unsupported())
+    }
+    /// Writes `buf` at offset `at` of `file`, and returns the bytes written (`pwrite(2)`).
+    ///
+    /// # Errors
+    /// As `pwrite(2)`.
+    fn write_at(&self, file: &Self::File, buf: &[u8], at: u64) -> io::Result<usize> {
+        let _ = (file, buf, at);
+        Err(unsupported())
+    }
+    /// Returns an `io::Read + io::Seek` over `file` whose every read is a [`Fs::read_at`].
+    fn reader<'a>(&'a self, file: &'a Self::File) -> FileReader<'a, Self> {
+        FileReader::new(self, file)
+    }
+    /// Returns an `io::Write + io::Seek` over `file` whose every write is a [`Fs::write_at`].
+    fn writer<'a>(&'a self, file: &'a Self::File) -> FileWriter<'a, Self> {
+        FileWriter::new(self, file)
     }
     /// Returns the metadata of an open descriptor (`fstat`).
     ///

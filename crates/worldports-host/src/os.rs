@@ -5,33 +5,39 @@
 mod typed;
 mod calls;
 mod owned;
+mod process;
 mod resource;
 mod waits;
 
 use core::{
     cmp::Ordering,
     ffi::{CStr, c_int, c_void},
-    fmt, hint,
+    fmt,
+    num::{NonZeroU64, NonZeroUsize},
     ops::Range,
     sync::atomic::{self, AtomicU32, AtomicU64},
 };
 use std::{
     io,
-    os::fd::{AsFd, AsRawFd, RawFd},
+    os::fd::{AsFd, RawFd},
     path::Path,
     vec::Vec,
 };
 
 use self::calls::{MADV_COLLAPSE, MADV_GUARD_INSTALL, MADV_POPULATE_READ, MADV_POPULATE_WRITE, counted, run_of, stack_of, vec_of};
-pub(crate) use self::resource::{IOV_MAX, fixed_survivors, inside, runs, wait_result};
+use self::process::process_impl;
+pub(crate) use self::resource::{IOV_MAX, fixed_survivors, inside, runs};
 pub use self::resource::{LibcFd, LibcMapping, LibcSocket};
 use self::typed::Outcome;
-pub(crate) use self::waits::poll_host;
+use self::waits::wait_impl;
 use crate::{Fcntl, HostForkGuard, HostWorker, Kernel, Linux, Prctl, SystemClock, TypedCall, linux::os as raw, worker};
+#[cfg(target_arch = "x86_64")]
+use worldports::CpuFeatures;
 use worldports::{
-    Advice, AsDescriptor, Call, CapSet, Clock, CloneVm, ClonedExit, ClonedPid, CpuSet, DiscardAdvice, DrvInfo, GetrandomFlags, GivenBack, IoasMapFlags, IommuOption, IovaRanges, MapFlags, Mapping,
-    MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Os, PageScan, PageScanReport, Pid, PollFd, ProcessAdvice, Prot, Pthread, Rlimit, RlimitResource,
-    SchedPolicy, Seals, Signal, ThreadMemPolicy, ThreadStack, Timestamp, Uname, Unmapped, WaitResult, WallClockId, WallTime, Watched, WorkerError, WorkerMain, os_calls,
+    Advice, AsDescriptor, Call, CapSet, Clock, CloneVm, CpuSet, DiscardAdvice, DrvInfo, EventfdFlags, ExitStatus, GetrandomFlags, HandBackError, IoasMapFlags, IommuOption, IovaRanges, MapFlags,
+    Mapping, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Os, PageScan, PageScanReport, Pgid, Pid, PollEntry, ProcessAdvice, Prot, Pthread,
+    Rlimit, RlimitResource, SchedPolicy, Seals, Signal, StatusFlag, StatusFlags, ThreadMemPolicy, ThreadStack, Tid, Timestamp, Uname, Unmapped, WaitEnd, WallClockId, WallTime, Watched, WorkerError,
+    WorkerMain, os_calls,
 };
 
 pub use self::owned::{IntoOwnedFd, IntoOwnedFdError};
@@ -43,8 +49,9 @@ pub use self::owned::{IntoOwnedFd, IntoOwnedFdError};
 /// entry, `os.munmap`) before its first kernel call and how it ended ([`Kernel::leave`]) after
 /// its last, and makes every kernel call through `K`; the resources it returns hold `K` and are
 /// released through it. On [`Linux`] the announcements are empty and every call is the raw call,
-/// inlined. The waits (`futex_wait`, `futex_wake`, `poll`, the spins), the fork guard and
-/// `fork_worker` are not kernel calls: they go to the system directly.
+/// inlined. The waits (`futex_wait_by`, `poll`, `poll_by`, the spins) are no kernel method: each
+/// asks [`Kernel::admits_real`] first and waits for real only if it is admitted. `futex_wake`,
+/// the fork guard and `fork_worker` go to the system directly.
 ///
 /// **Deadlines.** A deadline is a [`Timestamp`] on the world's clock: the time left until it is
 /// computed on the clock, then waited in real time. On a [`ManualClock`](crate::ManualClock) set
@@ -138,6 +145,7 @@ impl<C: Clock, K: Kernel> fmt::Debug for LibcOs<C, K> {
 impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
     type Mapping = LibcMapping<K>;
     type Fd = LibcFd<K>;
+    type Pidfd = LibcFd<K>;
     type UnixSocket = LibcSocket<K>;
     type ForkGuard = HostForkGuard;
     type Worker = HostWorker<C>;
@@ -156,6 +164,9 @@ impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
     fn fork_worker<M: WorkerMain<Self>>(&self, data: &[u8], fds: &[&dyn AsDescriptor<Self>]) -> Result<HostWorker<C>, WorkerError> {
         worker::fork_worker::<C, K, M>(self.clock.clone(), data, fds)
     }
+
+    wait_impl!();
+    process_impl!();
 
     #[inline]
     #[track_caller]
@@ -179,19 +190,27 @@ impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
     }
     #[inline]
     #[track_caller]
-    fn munmap(&self, map: LibcMapping<K>, range: Range<usize>) -> GivenBack<Unmapped<LibcMapping<K>>, LibcMapping<K>> {
+    fn munmap(&self, map: LibcMapping<K>, range: Range<usize>) -> Result<Unmapped<LibcMapping<K>>, HandBackError<LibcMapping<K>>> {
         let (at, (start, end)) = (map.as_ptr(), (range.start, range.end));
         typed!(@given self, Munmap, map, ("{at:p} {start:#x}..{end:#x}"), self.munmap_body(map, range))
     }
     #[inline]
     #[track_caller]
-    fn munmap_adjacent(&self, maps: Vec<LibcMapping<K>>) -> GivenBack<(), Vec<LibcMapping<K>>> {
+    fn munmap_adjacent(&self, maps: Vec<LibcMapping<K>>) -> Result<(), HandBackError<Vec<LibcMapping<K>>>> {
         let (at, n) = (maps.first().map(Mapping::as_ptr), maps.len());
         typed!(@given self, MunmapAdjacent, maps, ("{at:?} {n} mappings"), self.munmap_adjacent_body(maps))
     }
     #[inline]
     #[track_caller]
-    fn mmap_fixed(&self, reservation: LibcMapping<K>, range: Range<usize>, fd: &impl AsDescriptor<Self>, offset: u64, prot: Prot, flags: MapFlags) -> GivenBack<LibcMapping<K>, Vec<LibcMapping<K>>> {
+    fn mmap_fixed(
+        &self,
+        reservation: LibcMapping<K>,
+        range: Range<usize>,
+        fd: &impl AsDescriptor<Self>,
+        offset: u64,
+        prot: Prot,
+        flags: MapFlags,
+    ) -> Result<LibcMapping<K>, HandBackError<Vec<LibcMapping<K>>>> {
         let (at, (start, end)) = (reservation.as_ptr(), (range.start, range.end));
         typed!(@given self, MmapFixed, vec_of(reservation), ("{at:p} {start:#x}..{end:#x} {} {offset:#x} {prot:?} {flags:?}", fd.as_descriptor()), self.mmap_fixed_body(reservation, range, fd, offset, prot, flags))
     }
@@ -416,14 +435,6 @@ impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
     }
     #[inline]
     #[track_caller]
-    fn fcntl_getfl(&self, fd: &impl AsDescriptor<Self>) -> io::Result<i32> {
-        typed!(self, FcntlGetfl, ("{}", fd.as_descriptor()), 'call: {
-            let fd = ok!('call, fd.as_descriptor().fd());
-            self.kernel.fcntl(fd, Fcntl::GetFl)
-        })
-    }
-    #[inline]
-    #[track_caller]
     fn fcntl_getfd(&self, fd: &impl AsDescriptor<Self>) -> io::Result<i32> {
         typed!(self, FcntlGetfd, ("{}", fd.as_descriptor()), 'call: {
             let fd = ok!('call, fd.as_descriptor().fd());
@@ -438,14 +449,6 @@ impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
             let b = ok!('call, b.as_descriptor().fd());
             self.kernel.kcmp_file(a, b)
         })
-    }
-    /// Closes the descriptor through the kernel. Refused by the kernel's `enter`, the descriptor
-    /// is still released, by its drop, as Linux releases it whatever `close` answers.
-    #[inline]
-    #[track_caller]
-    fn close(&self, fd: LibcFd<K>) -> io::Result<()> {
-        let n = fd.as_fd().as_raw_fd();
-        typed!(self, Close, ("{n}"), self.kernel.close(fd.into_parts().0))
     }
     #[inline]
     #[track_caller]
@@ -464,7 +467,7 @@ impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
     }
     #[inline]
     #[track_caller]
-    fn gettid(&self) -> Pid {
+    fn gettid(&self) -> Tid {
         typed!(@sure self, Gettid, (""), self.kernel.gettid())
     }
     #[inline]
@@ -569,40 +572,11 @@ impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
         typed!(self, Setpriority, ("{pid:?} {nice}"), {
             let who = match pid {
                 Some(p) => p,
-                None => self.kernel.gettid(),
+                // `setpriority(PRIO_PROCESS)` takes a thread's ID for that thread alone.
+                None => Pid::from_raw(self.kernel.gettid().as_raw()).expect("invariant: an ID is positive"),
             };
             self.kernel.setpriority(who, nice)
         })
-    }
-    #[inline]
-    fn futex_wait(&self, word: &AtomicU32, expected: u32, deadline: Option<Timestamp>) -> WaitResult {
-        self.wait_on(word, expected, deadline)
-    }
-    #[inline]
-    fn poll(&self, fds: &mut [PollFd<'_, Self>], deadline: Option<Timestamp>) -> io::Result<usize> {
-        self.poll_until(fds, deadline)
-    }
-    #[inline]
-    fn futex_wake(&self, word: &AtomicU32, n: u32) -> u32 {
-        raw::futex_wake(word, n)
-    }
-    #[inline]
-    fn spin_wait(&self, word: &AtomicU32, expected: u32) {
-        while word.load(atomic::Ordering::Acquire) == expected {
-            hint::spin_loop();
-        }
-    }
-    #[inline]
-    fn spin_wait64(&self, word: &AtomicU64, expected: u64) {
-        while word.load(atomic::Ordering::Acquire) == expected {
-            hint::spin_loop();
-        }
-    }
-    #[inline]
-    fn spin_until(&self, _watch: &[Watched<'_>], mut done: impl FnMut() -> bool) {
-        while !done() {
-            hint::spin_loop();
-        }
     }
     #[inline]
     #[track_caller]
@@ -637,14 +611,9 @@ impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
     }
     #[inline]
     #[track_caller]
-    unsafe fn clone_vm(&self, body: extern "C" fn(*mut c_void) -> c_int, arg: *mut c_void, stack: &LibcMapping<K>, flags: CloneVm) -> io::Result<ClonedPid> {
+    unsafe fn clone_vm(&self, body: extern "C" fn(*mut c_void) -> c_int, arg: *mut c_void, stack: &LibcMapping<K>, flags: CloneVm) -> io::Result<Pid> {
         // SAFETY: the caller's contract (`Os::clone_vm`'s `# Safety`), passed on.
         typed!(self, CloneVm, ("{stack:?} {flags:?}"), unsafe { self.clone_vm_body(body, arg, stack, flags) })
-    }
-    #[inline]
-    #[track_caller]
-    fn waitpid_wall(&self, pid: ClonedPid) -> io::Result<ClonedExit> {
-        typed!(self, WaitpidWall, ("{pid:?}"), self.kernel.waitpid_wall(&pid))
     }
     #[inline]
     #[track_caller]

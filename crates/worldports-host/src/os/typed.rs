@@ -2,6 +2,8 @@
 
 use std::io;
 
+use worldports::HandBackError;
+
 /// The value of `$answer`, or its error as the answer of the block labelled `$call`: `?` for a
 /// typed call's body, which must reach the kernel's `leave`.
 macro_rules! ok {
@@ -24,10 +26,10 @@ impl<T> Outcome for io::Result<T> {
         self.as_ref().map(drop)
     }
 }
-impl<T, R> Outcome for Result<T, (io::Error, R)> {
+impl<T, R> Outcome for Result<T, HandBackError<R>> {
     #[inline(always)]
     fn outcome(&self) -> Result<(), &io::Error> {
-        self.as_ref().map(drop).map_err(|(e, _)| e)
+        self.as_ref().map(drop).map_err(|refused| &refused.error)
     }
 }
 
@@ -36,7 +38,7 @@ impl<T, R> Outcome for Result<T, (io::Error, R)> {
 ///
 /// - `typed!(os, Marker, ("{detail}"), body)`: a call answering `io::Result`, whose refusal is
 ///   the kernel's error;
-/// - `typed!(@given os, Marker, back, ...)`: a call answering `GivenBack`, whose refusal gives
+/// - `typed!(@given os, Marker, back, ...)`: a call answering `HandBackError`, whose refusal gives
 ///   `back` back;
 /// - `typed!(@sure os, Marker, ...)`: a call that cannot fail on Linux, whose refusal is a bug of
 ///   the kernel's implementation, and panics.
@@ -45,7 +47,7 @@ macro_rules! typed {
         typed!(@made $os, $marker, |e| return Err(e), ($($detail)*), $body)
     };
     (@given $os:expr, $marker:ident, $back:expr, ($($detail:tt)*), $body:expr) => {
-        typed!(@made $os, $marker, |e| return Err((e, $back)), ($($detail)*), $body)
+        typed!(@made $os, $marker, |e| return Err(HandBackError { error: e, value: $back }), ($($detail)*), $body)
     };
     (@sure $os:expr, $marker:ident, ($($detail:tt)*), $body:expr) => {{
         let detail = |f: &mut fmt::Formatter<'_>| write!(f, $($detail)*);

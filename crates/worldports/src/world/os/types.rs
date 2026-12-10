@@ -4,10 +4,9 @@
 
 use core::{
     fmt,
-    num::NonZeroI32,
     sync::atomic::{AtomicU32, AtomicU64, Ordering},
 };
-use std::{io, string::String, vec::Vec};
+use std::{string::String, vec::Vec};
 
 use crate::world::flags::flag_set;
 
@@ -490,32 +489,6 @@ impl Signal {
     }
 }
 
-/// One process's PID in the caller's namespace: never 0 or negative.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[repr(transparent)]
-pub struct Pid(NonZeroI32);
-
-impl Pid {
-    /// PID 1, `init`: the parent an orphan is given.
-    pub const INIT: Self = Self(NonZeroI32::new(1).expect("invariant: 1 is non-zero"));
-    /// Returns the PID `n`, if it names one process (positive).
-    #[must_use]
-    pub const fn from_raw(n: i32) -> Option<Self> {
-        if n <= 0 {
-            return None;
-        }
-        match NonZeroI32::new(n) {
-            Some(v) => Some(Self(v)),
-            None => None,
-        }
-    }
-    /// Returns its number.
-    #[must_use]
-    pub const fn raw(self) -> i32 {
-        self.0.get()
-    }
-}
-
 /// A capability (`capabilities(7)`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -607,7 +580,7 @@ flag_set! {
     }
 }
 
-/// A word `spin_until` watches: a 32-bit or a 64-bit atomic.
+/// A word `spin_until_by` watches: a 32-bit or a 64-bit atomic.
 #[derive(Clone, Copy, Debug)]
 pub enum Watched<'a> {
     /// A 32-bit word.
@@ -685,21 +658,3 @@ impl Pthread {
         self.0
     }
 }
-
-/// How a wait ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum WaitResult {
-    /// A wake arrived (or, as the kernel allows, the wait ended spuriously).
-    Woken,
-    /// The word no longer held the expected value when the wait began.
-    Changed,
-    /// The deadline passed.
-    TimedOut,
-    /// A signal interrupted the wait.
-    Interrupted,
-}
-
-/// A call's result when it gives back what it was handed on a refusal: the error, and the
-/// mappings still the caller's.
-pub type GivenBack<T, M> = Result<T, (io::Error, M)>;

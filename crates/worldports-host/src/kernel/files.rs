@@ -15,13 +15,6 @@ use crate::linux::fs::{self as raw_fs, OfdCommand};
 
 #[expect(clippy::missing_errors_doc, reason = "each call's errors are the Linux call's, as for `Kernel`")]
 impl Linux {
-    /// `openat(2)` of `path` under `dir` (`None`: the working directory) with the `O_*` flags
-    /// and mode.
-    #[inline]
-    #[track_caller]
-    pub fn openat(self, dir: Option<BorrowedFd<'_>>, path: &Path, flags: c_int, mode: u32) -> io::Result<OwnedFd> {
-        raw_fs::openat(dir, path, flags, mode)
-    }
     /// `fstatat(2)` of `name` under `dir`.
     #[inline]
     #[track_caller]

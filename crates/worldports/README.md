@@ -176,6 +176,9 @@ mod tests {
     struct FeedDir(PathBuf);
 
     impl Env for FeedDir {
+        fn args_os(&self) -> Vec<OsString> {
+            Vec::new()
+        }
         fn var_os(&self, key: &str) -> Option<OsString> {
             (key == "SPX_FEED_DIR").then(|| self.0.clone().into())
         }
@@ -426,6 +429,9 @@ use worldports::Env;
 struct MapEnv(Arc<Mutex<BTreeMap<String, String>>>);
 
 impl Env for MapEnv {
+    fn args_os(&self) -> Vec<OsString> {
+        Vec::new()
+    }
     fn var_os(&self, key: &str) -> Option<OsString> {
         self.0.lock().expect("never poisoned").get(key).map(OsString::from)
     }

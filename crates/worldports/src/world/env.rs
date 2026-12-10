@@ -1,15 +1,18 @@
 //! The environment part: `Env`.
 
-use std::{ffi::OsString, path::PathBuf, string::String, vec::Vec};
+use std::{ffi::OsString, io, path::PathBuf, string::String, vec::Vec};
 
-/// The environment variables, read only.
+use super::unsupported;
+
+/// The process's start state: its arguments, its environment variables (read only) and its
+/// working directory.
 ///
 /// Setting a variable is `unsafe` in Rust 2024, because another thread may read the
 /// environment at the same moment; a child process that needs a variable is given it when it
 /// is spawned.
 ///
-/// A test that replaces the environment implements `var_os` and `vars`; `var` and `temp_dir`
-/// follow from `var_os`.
+/// A test that replaces the environment implements `args_os`, `var_os` and `vars`; `var` and
+/// `temp_dir` follow from `var_os`, and `current_dir` answers `Unsupported` unless implemented.
 ///
 /// ```
 /// use std::ffi::OsString;
@@ -21,6 +24,9 @@ use std::{ffi::OsString, path::PathBuf, string::String, vec::Vec};
 /// struct FeedDir(String);
 ///
 /// impl Env for FeedDir {
+///     fn args_os(&self) -> Vec<OsString> {
+///         vec!["spx-feed".into()]
+///     }
 ///     fn var_os(&self, key: &str) -> Option<OsString> {
 ///         (key == "SPX_FEED_DIR").then(|| self.0.clone().into())
 ///     }
@@ -32,8 +38,16 @@ use std::{ffi::OsString, path::PathBuf, string::String, vec::Vec};
 /// assert_eq!(FeedDir("/srv/feeds".into()).var("SPX_FEED_DIR").as_deref(), Some("/srv/feeds"));
 /// assert_eq!(FeedDir("/srv/feeds".into()).temp_dir(), std::path::Path::new("/tmp"));
 /// ```
-#[diagnostic::on_unimplemented(message = "`{Self}` is not an environment part: it does not implement `Env`", label = "an environment part implements `var_os` and `vars`")]
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not an environment part: it does not implement `Env`",
+    label = "an environment part implements `args_os`, `var_os` and `vars`"
+)]
 pub trait Env: Clone + Send + Sync {
+    /// Returns the program's arguments, its name first, as the kernel passed them.
+    ///
+    /// There is no UTF-8 form: a program converts with `into_string()` where it needs text.
+    fn args_os(&self) -> Vec<OsString>;
+
     /// Returns the variable, or `None` when it is unset.
     fn var_os(&self, key: &str) -> Option<OsString>;
 
@@ -49,5 +63,14 @@ pub trait Env: Clone + Send + Sync {
     /// `TMPDIR` when it is set, else `/tmp`.
     fn temp_dir(&self) -> PathBuf {
         self.var_os("TMPDIR").map_or_else(|| PathBuf::from("/tmp"), PathBuf::from)
+    }
+
+    /// Returns the process's working directory (`getcwd(3)`).
+    ///
+    /// # Errors
+    /// As `getcwd(3)`: `NotFound` when the directory was removed. The default answers
+    /// `Unsupported`.
+    fn current_dir(&self) -> io::Result<PathBuf> {
+        Err(unsupported())
     }
 }

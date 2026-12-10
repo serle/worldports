@@ -4,8 +4,8 @@
 //! Doors: none; these pin the contract's values.
 
 use worldports::{
-    Advice, DiscardAdvice, FallocateFlags, FlockOp, GetrandomFlags, LoadFlags, MapFlags, MemfdFlags, MlockAllFlags, MsyncFlags, PollFlags, ProcessAdvice, Prot, RlimitResource, SchedPolicy, Seals,
-    Signal, StatFlags, StatxMask, UnlinkFlags, XattrFlags, makedev,
+    Advice, DiscardAdvice, FallocateFlags, FlockOp, GetrandomFlags, LoadFlags, MapFlags, MemfdFlags, MlockAllFlags, MsyncFlags, ProcessAdvice, Prot, RlimitResource, SchedPolicy, Seals, Signal,
+    StatFlags, StatxMask, UnlinkFlags, XattrFlags, makedev,
 };
 
 #[test]
@@ -63,13 +63,6 @@ fn every_flag_is_linuxs_value() {
     assert_eq!(MemfdFlags::HUGETLB.bits(), libc::MFD_HUGETLB, "MemfdFlags::HUGETLB");
     assert_eq!(GetrandomFlags::NONBLOCK.bits(), libc::GRND_NONBLOCK, "GetrandomFlags::NONBLOCK");
     assert_eq!(GetrandomFlags::RANDOM.bits(), libc::GRND_RANDOM, "GetrandomFlags::RANDOM");
-    assert_eq!(PollFlags::IN.bits(), libc::POLLIN, "PollFlags::IN");
-    assert_eq!(PollFlags::PRI.bits(), libc::POLLPRI, "PollFlags::PRI");
-    assert_eq!(PollFlags::OUT.bits(), libc::POLLOUT, "PollFlags::OUT");
-    assert_eq!(PollFlags::RDHUP.bits(), libc::POLLRDHUP, "PollFlags::RDHUP");
-    assert_eq!(PollFlags::ERR.bits(), libc::POLLERR, "PollFlags::ERR");
-    assert_eq!(PollFlags::HUP.bits(), libc::POLLHUP, "PollFlags::HUP");
-    assert_eq!(PollFlags::NVAL.bits(), libc::POLLNVAL, "PollFlags::NVAL");
 }
 
 #[test]

@@ -86,6 +86,9 @@ mod tests {
     struct FeedDir(PathBuf);
 
     impl Env for FeedDir {
+        fn args_os(&self) -> Vec<OsString> {
+            Vec::new()
+        }
         fn var_os(&self, key: &str) -> Option<OsString> {
             (key == "SPX_FEED_DIR").then(|| self.0.clone().into())
         }
@@ -223,8 +226,8 @@ is the call's answer, and the call has no effect: a refused `munmap` gives the m
 ```rust
 use std::{io, sync::{Arc, atomic::{AtomicU32, Ordering}}};
 
-use worldports::{MapFlags, Prot, prelude::*};
-use worldports_host::{TypedCall, Host, Kernel, SiteObserver};
+use worldports::{HandBackError, MapFlags, Prot, prelude::*};
+use worldports_host::{Host, Kernel, RawCall, SiteObserver, TypedCall};
 
 /// Refuses the second `os.munmap` with `ENOMEM`.
 #[derive(Clone, Default)]
@@ -233,6 +236,9 @@ struct SecondUnmapFails(Arc<AtomicU32>);
 impl SiteObserver for SecondUnmapFails {}
 // SAFETY: every call is the real one; `enter` only refuses.
 unsafe impl Kernel for SecondUnmapFails {
+    fn admits_real(&self, _: RawCall) -> bool {
+        true // the real waits too
+    }
     fn enter(&self, call: &TypedCall<'_>) -> io::Result<()> {
         if call.entry() == "os.munmap" && self.0.fetch_add(1, Ordering::Relaxed) == 1 {
             return Err(io::Error::from_raw_os_error(libc::ENOMEM));
@@ -243,18 +249,21 @@ unsafe impl Kernel for SecondUnmapFails {
 
 let w = Host::with_kernel(SecondUnmapFails::default());
 let map = w.os().mmap_anon(8192, Prot::READ | Prot::WRITE, MapFlags::PRIVATE)?;
-let kept = w.os().munmap(map, 0..4096).map_err(|(e, _)| e)?.tail.expect("the second page");
-let (e, back) = w.os().munmap(kept, 0..4096).unwrap_err();
-assert_eq!(e.raw_os_error(), Some(libc::ENOMEM)); // refused, with no effect:
-assert_eq!(back.len(), 4096); // the page is given back, still mapped
+let kept = w.os().munmap(map, 0..4096).map_err(|e| e.error)?.tail.expect("the second page");
+let HandBackError { error, value } = w.os().munmap(kept, 0..4096).unwrap_err();
+assert_eq!(error.raw_os_error(), Some(libc::ENOMEM)); // refused, with no effect:
+assert_eq!(value.len(), 4096); // the page is given back, still mapped
 # Ok::<(), io::Error>(())
 ```
 
 - **In a composed world,** give the part and `sites` the same kernel,
   `parts! { clock: c.clone(), os: LibcOs::with_kernel(c, k.clone()), sites: k }`, and a fault
   declared on a labelled site reaches the kernel before the call it labels.
-- **The waits are not kernel calls:** `futex_wait`, `futex_wake`, `poll`, the spins, the fork
-  guard and `fork_worker` go to the system directly; a simulator overrides them in its own `Os`.
+- **The waits are not kernel methods:** `futex_wait_by`, `poll`, `poll_by` and the spins ask the
+  kernel's `admits_real` first, and wait for real only if it admits them; a kernel that models
+  time refuses them (`Unsupported`, or a panic naming the call where the wait has no error), and
+  its simulator overrides them in its own `Os`. `futex_wake`, the fork guard and `fork_worker` go
+  to the system directly.
 - **Workers** start only over a kernel a worker can rebuild from nothing (`Kernel::for_worker`,
   `Linux`); over any other, `fork_worker` answers `Unavailable`.
 - **A forgotten override is the real call:** a wrapper that means to fake a call must override it.
@@ -268,7 +277,7 @@ assert_eq!(back.len(), 4096); // the page is given back, still mapped
   promise. A fault that happens after the effect (a crash model's lost answer) answers `Ok` and
   records the fault, or ends the process; it never answers `Err` after acting.
 - **`Linux` is a typed system-call library** of its own: `Linux.memfd_create(..)`,
-  `Linux.statx(..)`; its file calls (`openat`, `statx`, `fsync`, …) are its own, as no typed part
+  `Linux.statx(..)`; its file calls (`statx`, `fstatat`, `fsync`, …) are its own, as no typed part
   makes them. Over `Linux`, the hooks are empty and inlined, and compile to nothing.
 
 ## Moving time
@@ -334,7 +343,7 @@ Most of `Host`'s calls are the `std` call or the system call itself. These diffe
     forever.
   - It is not tokio's timer, so tokio's paused time neither moves it nor waits for it; use
     `TokioClock` for that.
-- **Deadlines of the system calls** (`futex_wait`, `poll`, a worker's `wait`) are read on the
+- **Deadlines of the system calls** (`futex_wait_by`, `poll_by`, a worker's `wait`) are read on the
   world's clock, and the time left is waited in real time. `parts! { clock: ManualClock::at(t) }`
   builds `LibcOs::reading(clock)`, so a deadline 100 ms ahead on that clock waits 100 ms, whatever
   year the clock reads. While the wait runs, the clock is not watched: advancing it does not end

@@ -1,6 +1,6 @@
 //! `Host`'s environment, `StdEnv`.
 
-use std::{env, ffi::OsString, path::PathBuf};
+use std::{env, ffi::OsString, io, path::PathBuf};
 
 use worldports::Env;
 
@@ -9,6 +9,11 @@ use worldports::Env;
 pub struct StdEnv;
 
 impl Env for StdEnv {
+    #[inline]
+    fn args_os(&self) -> Vec<OsString> {
+        env::args_os().collect()
+    }
+
     #[inline]
     fn var(&self, key: &str) -> Option<String> {
         env::var(key).ok()
@@ -27,5 +32,10 @@ impl Env for StdEnv {
     #[inline]
     fn temp_dir(&self) -> PathBuf {
         env::temp_dir()
+    }
+
+    #[inline]
+    fn current_dir(&self) -> io::Result<PathBuf> {
+        env::current_dir()
     }
 }

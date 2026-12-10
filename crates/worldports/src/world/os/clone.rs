@@ -1,8 +1,6 @@
 //! The values of a memory-sharing helper: `clone(2)` with `CLONE_VM`, and the `__WALL` wait that
 //! reaps it.
 
-use core::{fmt, num::NonZeroI32};
-
 use super::Signal;
 use crate::world::flags::flag_set;
 
@@ -33,43 +31,6 @@ impl CloneVm {
     pub const fn with_exit_signal(self, signal: Signal) -> Self {
         Self::from_bits_retain((self.bits() & !0xff) | (signal.raw().cast_unsigned() as u64 & 0xff))
     }
-}
-
-/// A `clone_vm` helper's process id: waited for once, by [`Os::waitpid_wall`](super::Os::waitpid_wall),
-/// which takes it.
-///
-/// It is not a [`Pid`](super::Pid) and converts to none: the helper shares the caller's memory
-/// and is no participant, so no call that names a process takes it.
-#[must_use = "a helper not waited for stays a zombie until the process exits"]
-#[derive(PartialEq, Eq, Hash)]
-pub struct ClonedPid(NonZeroI32);
-
-impl ClonedPid {
-    /// Returns the id of helper `pid`; a world makes it in `clone_vm`.
-    pub const fn new(pid: NonZeroI32) -> Self {
-        Self(pid)
-    }
-    /// Returns the helper's process id.
-    #[must_use]
-    pub const fn raw(&self) -> i32 {
-        self.0.get()
-    }
-}
-
-impl fmt::Debug for ClonedPid {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "ClonedPid({})", self.0)
-    }
-}
-
-/// How a `clone_vm` helper ended, as `waitpid_wall` answers it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum ClonedExit {
-    /// The helper's body returned, or it called `_exit`, with this status (`WEXITSTATUS`).
-    Exited(i32),
-    /// A signal ended it (`WTERMSIG`): a `SIGBUS` past a huge-page grant, say.
-    Signalled(Signal),
 }
 
 #[cfg(test)]
