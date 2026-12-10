@@ -1,7 +1,5 @@
 //! The clocks `Host` and `Parts` read: `SystemClock`, `ManualClock`, `TokioClock`, and the
 //! `ProcessClock` a zero-sized `Host` lends.
-//!
-//! Design: .notes/design/WORLDPORTS.md §05
 
 mod manual;
 mod system;

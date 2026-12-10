@@ -1,6 +1,4 @@
 //! Descriptors without a kernel: how a part names an open resource in a call.
-//!
-//! Design: .notes/design/WORLDPORTS.md §01b
 
 /// A part that names open resources in its calls, and what it reads from one.
 ///

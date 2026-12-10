@@ -1,6 +1,4 @@
 //! `foreign_part!`: the impls that let a test's own part sit beside `Host`'s in one world.
-//!
-//! Design: .notes/design/WORLDPORTS.md §04
 
 /// Writes the impls a part of a test's own needs to sit beside `Host`'s parts in one world.
 ///

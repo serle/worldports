@@ -1,6 +1,4 @@
 //! `LibcOs`'s resources and the range helpers its calls share.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use core::{
     fmt,

@@ -1,6 +1,4 @@
 //! `HostForkGuard`: the fork-detection library's guard, behind the contract's trait.
-//!
-//! Design: .notes/design/WORLDPORTS.md §05a
 
 use worldports::ForkGuard;
 

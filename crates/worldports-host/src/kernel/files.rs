@@ -1,7 +1,5 @@
 //! The file calls of `Linux`: system calls no typed part of `Host` makes (its files are
 //! `std::fs`'s), kept as a library of typed calls for a world that models files itself.
-//!
-//! Design: .notes/design/KERNEL.md
 
 use core::ffi::{CStr, c_int};
 use std::{

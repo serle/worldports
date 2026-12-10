@@ -1,6 +1,4 @@
 //! `Live`: `Host`'s endpoint and store, the program's own client.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use std::vec::Vec;
 

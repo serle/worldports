@@ -1,6 +1,4 @@
 //! The `release-scan` lane: what a `Host` program's release binary carries that it did not ask for.
-//!
-//! Design: .notes/design/WORLDPORTS.md §06 ("Who owns the site tables"), §09
 
 use std::{collections::HashMap, fs, process::Command};
 

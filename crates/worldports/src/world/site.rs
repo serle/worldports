@@ -6,8 +6,6 @@
 //! ignores labels compiles the view to the call itself; a test world journals each labelled call
 //! (`quotes.save fs.sync_all`) and fires a fault declared on the site, through its
 //! [`World::enter_site`] and the hooks beside it.
-//!
-//! Design: .notes/design/WORLDPORTS.md §06
 
 use core::{
     any::Any,

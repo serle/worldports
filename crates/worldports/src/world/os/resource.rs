@@ -1,7 +1,5 @@
 //! The `Os` resources: a mapping (one run of pages), a descriptor, a Unix-domain socket. Each
 //! is released when dropped, and can be kept for the rest of the process with `leak()`.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use core::{fmt, ops::Range};
 use std::{io, vec::Vec};

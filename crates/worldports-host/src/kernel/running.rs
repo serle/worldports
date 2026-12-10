@@ -1,7 +1,5 @@
 //! The running kernel, read once per process: what `Host::checked` and `Host`'s debug backstop
 //! check.
-//!
-//! Design: .notes/design/WORLDPORTS.md §07
 
 use core::any::TypeId;
 use std::{format, io, sync::OnceLock};

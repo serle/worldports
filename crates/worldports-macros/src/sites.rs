@@ -1,6 +1,4 @@
 //! `sites!`: a library's table of sites, each a call of a world's part it labels, or a point.
-//!
-//! Design: .notes/design/WORLDPORTS.md §06
 
 use proc_macro2::{Span, TokenStream, TokenTree};
 use quote::quote;

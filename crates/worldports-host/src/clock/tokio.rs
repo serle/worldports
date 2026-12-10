@@ -1,6 +1,4 @@
 //! `TokioClock`: tokio's clock, for an async program on tokio.
-//!
-//! Design: .notes/design/WORLDPORTS.md §05
 
 use core::future::Future;
 use std::{sync::OnceLock, thread};

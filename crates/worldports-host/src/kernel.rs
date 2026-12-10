@@ -1,7 +1,5 @@
 //! `Kernel`: the system calls `Host`'s parts are built on, as a trait a test or a simulator can
 //! substitute; `Linux`, the running kernel; and the running kernel's version, read once.
-//!
-//! Design: .notes/design/KERNEL.md
 
 mod files;
 mod hooks;

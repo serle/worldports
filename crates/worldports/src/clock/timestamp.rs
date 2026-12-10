@@ -1,6 +1,4 @@
 //! `Timestamp`: nanoseconds since the Unix epoch, shown as RFC 3339.
-//!
-//! Design: .notes/design/WORLDPORTS.md §05
 
 use core::{fmt, ops, str::FromStr, time::Duration};
 

@@ -1,7 +1,5 @@
 //! The kernel floor as values: `KernelVersion` and `KernelTooOld`. Reading the running kernel is
 //! an implementation's job.
-//!
-//! Design: .notes/design/WORLDPORTS.md §07
 
 use core::fmt;
 

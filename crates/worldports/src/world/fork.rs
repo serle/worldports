@@ -1,7 +1,5 @@
 //! Fork detection: a guard an object keeps from its construction, which says whether the
 //! process has forked since.
-//!
-//! Design: .notes/design/WORLDPORTS.md §05a
 
 use core::{fmt, mem, ops::Deref};
 use std::panic;

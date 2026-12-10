@@ -1,6 +1,4 @@
 //! The C library's POSIX shared-memory calls `PosixShm` makes: `shm_open` and `shm_unlink`.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use core::ffi::{CStr, c_int};
 use std::{io, os::fd::OwnedFd};

@@ -1,6 +1,4 @@
 //! `SystemClock`: the system's clock, with one timer thread for every `sleep_until` in the process.
-//!
-//! Design: .notes/design/WORLDPORTS.md §05
 
 use core::{
     cmp, mem,

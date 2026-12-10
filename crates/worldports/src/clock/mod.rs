@@ -1,6 +1,4 @@
 //! Time: the `Clock` a program reads, `Spawn` for its threads, and `Timestamp`.
-//!
-//! Design: .notes/design/WORLDPORTS.md §05
 
 use core::future::Future;
 #[cfg(feature = "std")]

@@ -1,7 +1,5 @@
 //! `Parts`, a world composed from parts, and `parts!`, which fills every part not named with
 //! `Host`'s.
-//!
-//! Design: .notes/design/WORLDPORTS.md §04
 
 use core::any::Any;
 use std::{net::SocketAddr, sync::OnceLock};

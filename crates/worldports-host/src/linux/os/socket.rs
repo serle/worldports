@@ -1,7 +1,5 @@
 //! The Unix-socket calls `Os` makes: a socket pair, bind, connect and accept on a path, and
 //! descriptors passed over a socket (`SCM_RIGHTS`).
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use core::{ffi::c_int, mem, ptr};
 use std::{

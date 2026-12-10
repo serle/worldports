@@ -1,8 +1,6 @@
 //! What a [`Kernel`](super::Kernel) is told besides the calls: the typed call being made
 //! (`TypedCall`), a resource kept for good (`Leaked`), and the program's labelled sites
 //! (`SiteObserver`).
-//!
-//! Design: .notes/design/KERNEL.md
 
 use core::{any::Any, fmt, num::NonZeroUsize, ptr::NonNull};
 use std::os::fd::BorrowedFd;

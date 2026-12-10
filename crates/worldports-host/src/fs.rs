@@ -1,6 +1,4 @@
 //! `Host`'s files: `std::fs` and the kernel's `*at` and descriptor calls.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use core::ffi::CStr;
 use std::{

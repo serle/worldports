@@ -1,6 +1,4 @@
 //! `Host`'s loader: `dlopen`, `dlsym` and the link map, through the C library.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use core::{
     ffi::{CStr, c_int, c_void},
@@ -301,7 +299,7 @@ mod tests {
         use std::{thread, time::Duration};
 
         // The kernel check `loader()` makes in debug builds is a `OnceLock`: a child forked while
-        // a thread runs its first check would wait on it forever (WORLDPORTS.md, "`Host`'s state
+        // a thread runs its first check would wait on it forever (worldports.md, "`Host`'s state
         // in a forked child"). Made once here, it is only read after.
         let _ = crate::running_kernel();
         let stop = AtomicBool::new(false);

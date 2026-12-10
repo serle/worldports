@@ -1,7 +1,5 @@
 //! `Host`'s system calls, `LibcOs`: each typed call over a `Kernel`, announced to it, and its
 //! resources.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02, .notes/design/KERNEL.md
 
 #[macro_use]
 mod typed;

@@ -1,8 +1,6 @@
 //! Handing a descriptor to code that takes an `OwnedFd`: a C library, a device's import call,
 //! std. `Host`'s resources give the descriptor up; a world whose descriptors are not real refuses
 //! and gives the resource back.
-//!
-//! Design: .notes/design/WORLDPORTS.md §01b
 
 use core::fmt;
 use std::{fs::File, os::fd::OwnedFd};

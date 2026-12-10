@@ -1,7 +1,5 @@
 //! `LibcOs`'s waits: `futex_wait`, `poll` and the spins, which read their deadlines on the
 //! world's clock and are not calls of the `Kernel` (a simulator models them in its own `Os`).
-//!
-//! Design: .notes/design/KERNEL.md
 
 use core::sync::atomic::AtomicU32;
 use std::{io, os::fd::AsRawFd, vec::Vec};

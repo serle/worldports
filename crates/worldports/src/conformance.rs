@@ -22,8 +22,6 @@
 //! // A loader that loads nothing: rules 5 and 8 are the ones it can break.
 //! loader_coherence(&loader, None).expect("the loader is coherent");
 //! ```
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use core::ffi::CStr;
 use std::{

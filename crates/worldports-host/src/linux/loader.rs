@@ -1,7 +1,5 @@
 //! The C library's dynamic-linker calls `DlLoader` makes, one function each: `dlopen`,
 //! `dlclose`, `dlinfo`, `dlsym`/`dlvsym`, `dladdr`/`dladdr1`, `dl_iterate_phdr`.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use core::{
     ffi::{CStr, c_int, c_void},

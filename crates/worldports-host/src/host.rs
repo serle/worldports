@@ -1,6 +1,4 @@
 //! `Host`, the production world: zero-sized, its parts thin calls over `std`.
-//!
-//! Design: .notes/design/WORLDPORTS.md §04, §07
 
 use core::{
     any::{self, Any},

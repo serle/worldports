@@ -1,6 +1,4 @@
 //! The kernel calls `StdFs` makes, one function each.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use core::{
     ffi::{CStr, c_int},

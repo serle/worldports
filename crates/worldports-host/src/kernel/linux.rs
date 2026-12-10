@@ -1,6 +1,4 @@
 //! `Linux`: the running kernel, each method of `Kernel` the system call itself.
-//!
-//! Design: .notes/design/KERNEL.md
 
 use core::{sync::atomic::AtomicU32, time::Duration};
 use std::io;

@@ -1,7 +1,5 @@
 //! The bodies of `LibcOs`'s typed calls that check or convert before or after their kernel calls:
 //! each runs between the kernel's `enter` and `leave`, which `LibcOs`'s `Os` impl makes around it.
-//!
-//! Design: .notes/design/KERNEL.md
 
 use core::{
     ffi::{c_int, c_void},

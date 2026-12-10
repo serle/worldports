@@ -1,7 +1,5 @@
 //! The values of the typed `ioctl` doors: a page scan of the caller's own mappings
 //! (`PAGEMAP_SCAN`), and the device control calls of IOMMUFD and a DFL FPGA port.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use core::ops::{Range, RangeInclusive};
 use std::vec::Vec;

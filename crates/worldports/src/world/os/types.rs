@@ -1,8 +1,6 @@
 //! The values `Os`'s calls take and answer: each the kernel's integer in a `#[repr(transparent)]`
 //! newtype with named constants (the contract names no dependency's type), or a small
 //! record of the kernel's answer.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use core::{
     fmt,

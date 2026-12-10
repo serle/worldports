@@ -1,6 +1,4 @@
 //! The program's own network ports and data tables: `Port`, `Endpoint`, `Table`, `Store`.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use std::{net::SocketAddr, string::String, vec::Vec};
 

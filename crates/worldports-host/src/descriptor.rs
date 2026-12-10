@@ -1,7 +1,5 @@
 //! `HostDescriptor`: what `Host`'s parts read from a resource named in a call, a borrowed
 //! descriptor or none.
-//!
-//! Design: .notes/design/WORLDPORTS.md §01b
 
 use core::fmt;
 use std::{

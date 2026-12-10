@@ -1,6 +1,4 @@
 //! The shared-memory part: `Shm` and its regions.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use std::{fmt, io};
 

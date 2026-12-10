@@ -5,8 +5,6 @@
 //! ```compile_fail,E0603
 //! use worldports::world::World;
 //! ```
-//!
-//! Design: .notes/design/WORLDPORTS.md §02, §03
 
 mod descriptor;
 mod env;

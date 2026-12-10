@@ -1,8 +1,6 @@
 //! The advice `Os` gives the kernel about pages: `madvise(2)`'s [`Advice`], and for
 //! `process_madvise(2)` the [`ProcessAdvice`] that keeps contents and the [`DiscardAdvice`]
 //! that discards them, which only the `unsafe` call takes.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 /// An advice `Os::madvise` gives (`madvise(2)`'s `advice`).
 ///

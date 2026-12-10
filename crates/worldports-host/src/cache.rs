@@ -1,7 +1,5 @@
 //! `Cache`: where a composed world keeps the values a library caches per world
 //! (`World::cached`), its own or the process's.
-//!
-//! Design: .notes/design/WORLDPORTS.md §04
 
 use core::{
     any::Any,

@@ -1,6 +1,4 @@
 //! `ManualClock`: a clock that moves only when a test moves it.
-//!
-//! Design: .notes/design/WORLDPORTS.md §05
 
 use core::{
     fmt,

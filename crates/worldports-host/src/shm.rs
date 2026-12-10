@@ -1,6 +1,4 @@
 //! `Host`'s shared memory: POSIX `shm_open` regions, mapped shared, over a `Kernel`.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02, .notes/design/KERNEL.md
 
 use core::{
     fmt,

@@ -1,6 +1,4 @@
 //! `HostWorker`: a worker process forked by the fork server, behind the contract's trait.
-//!
-//! Design: .notes/design/WORLDPORTS.md §05a
 
 use core::{fmt, time::Duration};
 use std::{

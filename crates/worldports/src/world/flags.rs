@@ -1,8 +1,6 @@
 //! The kernel's values the world's calls take and answer, as this crate's own types: each flag set
 //! a `#[repr(transparent)]` newtype over the kernel's integer with named constants, so
 //! the contract names no dependency's type.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use std::vec::Vec;
 

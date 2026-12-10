@@ -41,7 +41,6 @@ Each crate's README is its documentation:
 | `tests/world/fixtures/outside` | a whole world, every part, built from the contract alone |
 | `xtask` | the lanes: `cargo xtask ci`, `onedep`, `release-scan`, `msrv`, `miri`, `docsrs`, `public-api`, `names` |
 | `ARCHITECTURE.md` | the codemap and its invariants |
-| `.notes/design` | the design notes |
 
 Run `cargo xtask ci` before a change. It runs fmt, clippy, the contract's boundary (its
 dependencies, and no name of an implementation), the README's program built alone on the default

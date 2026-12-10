@@ -1,7 +1,5 @@
 //! A memory-sharing helper: `clone(2)` with `CLONE_VM` on a stack the caller owns, and the `__WALL`
 //! wait that reaps it.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use core::{
     ffi::{c_int, c_void},

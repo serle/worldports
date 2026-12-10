@@ -1,7 +1,5 @@
 //! Workers: processes that run one function of the program and exit, started by
 //! `Os::fork_worker`.
-//!
-//! Design: .notes/design/WORLDPORTS.md §05a
 
 use core::fmt;
 use std::{io, vec::Vec};

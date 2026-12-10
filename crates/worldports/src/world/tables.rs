@@ -1,6 +1,4 @@
 //! `sites!` and the site tables a binary links, which `Sites::linked()` reads.
-//!
-//! Design: .notes/design/WORLDPORTS.md §06
 
 use super::Sites;
 

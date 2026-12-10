@@ -1,6 +1,4 @@
 //! The kernel calls `LibcOs` makes, one function each.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use core::{
     cmp::Ordering,

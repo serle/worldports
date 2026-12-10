@@ -1,7 +1,5 @@
 //! The values of a memory-sharing helper: `clone(2)` with `CLONE_VM`, and the `__WALL` wait that
 //! reaps it.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use core::{fmt, num::NonZeroI32};
 

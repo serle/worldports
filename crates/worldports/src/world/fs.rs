@@ -1,6 +1,4 @@
 //! The files part: `Fs`, the values its calls take and return.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use core::ffi::CStr;
 use std::{

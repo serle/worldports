@@ -1,7 +1,5 @@
 //! `Kept<T>`: a set that only grows, read and added to without a lock, so a forked child finds
 //! it whole whatever another thread of the parent was doing at the fork.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use core::{
     marker::PhantomData,

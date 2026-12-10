@@ -1,8 +1,7 @@
 # Codemap
 
 worldports is three shipping crates, the contract, its reference implementation and the
-contract's proc macro, and the test-only packages that check them. The design is `.notes/design/WORLDPORTS.md`; its §09 is the
-source of this map.
+contract's proc macro, and the test-only packages that check them.
 
 ## Crates
 

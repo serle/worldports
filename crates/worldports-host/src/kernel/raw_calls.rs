@@ -1,6 +1,4 @@
 //! `RAW_CALLS`: the `Kernel` methods each typed call and each release of a resource may call.
-//!
-//! Design: .notes/design/KERNEL.md
 
 /// The [`Kernel`](crate::Kernel) methods one typed call, or one release of a resource, may call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,7 +1,5 @@
 //! The repository's lanes: `cargo xtask <lane>`. `cargo xtask ci` runs every lane a change must
 //! pass on the pinned toolchain; the others need a second toolchain or the maintainer's word list.
-//!
-//! Design: .notes/design/WORLDPORTS.md §09
 
 use std::{
     env, fs,

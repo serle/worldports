@@ -4,8 +4,6 @@
 //! the raw call; a simulator passes to the kernel a call whose effect is on the caller's own
 //! memory, descriptors or threads, and answers from its model a call whose answer depends on the
 //! machine.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02, §03
 
 mod advice;
 mod clone;

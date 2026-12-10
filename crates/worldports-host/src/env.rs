@@ -1,6 +1,4 @@
 //! `Host`'s environment, `StdEnv`.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use std::{env, ffi::OsString, path::PathBuf};
 

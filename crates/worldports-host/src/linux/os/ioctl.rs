@@ -1,8 +1,6 @@
 //! The typed `ioctl`s `Os` makes: `PAGEMAP_SCAN` on the caller's own page tables, and the device
 //! control requests of IOMMUFD (`/dev/iommu`) and a DFL FPGA port (`/dev/dfl-port.N`). Each
 //! request's structure is the kernel's (v7.0 uapi), its size checked at compile time.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use core::{mem::size_of, ops::Range};
 use std::{

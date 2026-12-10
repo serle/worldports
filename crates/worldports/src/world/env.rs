@@ -1,6 +1,4 @@
 //! The environment part: `Env`.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use std::{ffi::OsString, path::PathBuf, string::String, vec::Vec};
 

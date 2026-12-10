@@ -1,6 +1,4 @@
 //! The values of `Os::poll`: a resource and the readiness asked of it.
-//!
-//! Design: .notes/design/WORLDPORTS.md §02
 
 use core::fmt;
 
