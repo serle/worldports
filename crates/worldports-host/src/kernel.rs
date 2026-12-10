@@ -8,6 +8,7 @@ mod files;
 mod hooks;
 mod linux;
 mod memory_rows;
+mod net_rows;
 mod process_rows;
 mod raw_call;
 mod raw_calls;
@@ -22,6 +23,7 @@ use core::{
 };
 use std::{
     io::{self, IoSlice, IoSliceMut},
+    net::SocketAddr,
     os::fd::{BorrowedFd, OwnedFd},
     path::Path,
     vec::Vec,
@@ -29,8 +31,9 @@ use std::{
 
 use worldports::{
     CapSet, CloneVm, CpuSet, DrvInfo, EncryptionKey, EncryptionPolicy, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileTimes, GetrandomFlags, IoasMapFlags, IommuOption, IovaRanges,
-    KernelVersion, KeyStatus, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, PageScan, PageScanReport, Pgid, Pid, Prot,
-    Pthread, Reach, RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, Signal, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Tid, Uname, WallClockId, WallTime,
+    KernelVersion, KeyStatus, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NetAddr, NodeMask, PageScan, PageScanReport, Pgid, Pid,
+    Prot, Pthread, Reach, RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, Shutdown, Signal, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy,
+    ThreadStack, Tid, Uname, WallClockId, WallTime,
 };
 
 pub use self::device::DeviceLinux;
@@ -41,13 +44,14 @@ pub use self::hooks::{Leaked, SiteObserver, TypedCall};
 pub use self::linux::Linux;
 pub(crate) use self::linux::timespec;
 use self::memory_rows::memory_rows;
+use self::net_rows::net_rows;
 use self::process_rows::process_rows;
 pub use self::raw_call::RawCall;
 pub use self::raw_calls::{RAW_CALLS, RawCalls};
 pub use self::running::StartupError;
 pub use self::running::running_kernel;
 pub(crate) use self::running::{backstop, check_of, seeded_on};
-use crate::linux::{fs as raw_fs, os as raw, shm as raw_shm, storage as raw_storage};
+use crate::linux::{fs as raw_fs, net as raw_net, os as raw, shm as raw_shm, storage as raw_storage};
 pub use crate::linux::{fs::OfdCommand, os::Fcntl, os::Prctl};
 
 /// The error a refused real call answers: `Unsupported`, naming the call.
@@ -160,7 +164,7 @@ fn wraps(addr: NonNull<u8>, len: usize) -> io::Result<()> {
 ///   `Err`, as Linux's do over several mappings or a hole; the typed parts rely on no answer of
 ///   theirs, so a fault model may apply part of one and then fail it.
 /// - **Own descriptors:** every `OwnedFd` answered (`memfd_create`, `memfd_secret`, `dup`,
-///   `dup_cloexec`, `pidfd_open`, the `unix_*` calls, `recv_fds`, `shm_open`) is a descriptor
+///   `dup_cloexec`, `pidfd_open`, `socket`, `socketpair`, `accept4`, `recv_fds`, `shm_open`) is a descriptor
 ///   nothing else owns, and `close` closes only the descriptor it is given.
 /// - **True facts:** `fstat` and `fstatfs` describe the descriptor they are given (a region is
 ///   mapped at `fstat`'s size; a hugetlbfs file's page is `fstatfs`'s block size), `ftruncate`
@@ -170,7 +174,8 @@ fn wraps(addr: NonNull<u8>, len: usize) -> io::Result<()> {
 ///
 /// An implementation that forwards each call to [`Linux`] (or to the method's default), and
 /// refuses with an `Err` instead of making the call, keeps all of these: a refusal has no effect
-/// to trust. Counts (`getrandom`, `send_fds`, `recv_fds`, `process_madvise`) need no promise:
+/// to trust. Counts (`getrandom`, `sendto`, `recvfrom`, `send_fds`, `recv_fds`, `getsockopt`,
+/// `process_madvise`) need no promise:
 /// the typed parts check them.
 ///
 /// **A fault after the effect.** A crash model's "the unmap happened, and the answer was lost"
@@ -288,5 +293,6 @@ pub unsafe trait Kernel: SiteObserver + Clone + Send + Sync + 'static {
     memory_rows!();
     process_rows!();
     device_rows!();
+    net_rows!();
     file_rows!();
 }

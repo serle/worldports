@@ -29,7 +29,7 @@ use core::{
     ops::Range,
     sync::atomic::{AtomicU32, AtomicU64},
 };
-use std::{io, path::Path, vec, vec::Vec};
+use std::{io, vec, vec::Vec};
 
 pub use self::advice::{Advice, DiscardAdvice, ProcessAdvice};
 pub use self::clone::CloneVm;
@@ -44,7 +44,7 @@ pub use self::ids::{ExitStatus, Pgid, Pid, Tid};
 use self::memory_calls::memory_calls;
 pub use self::poll::{Interest, PollEntry, Readiness, WaitEnd};
 use self::process_calls::process_calls;
-pub use self::resource::{Fd, FdsTruncated, Mapping, UnixSocket};
+pub use self::resource::{Fd, FdsTruncated, Mapping};
 pub use self::status::{AccessMode, EventfdFlags, StatusFlag, StatusFlags};
 pub use self::types::{
     Cap, CapSet, CpuSet, DrvInfo, GetrandomFlags, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Prot, Pthread, Rlimit, RlimitResource,
@@ -82,8 +82,6 @@ pub trait Os: Send + Sync + Sized + Clone + Descriptors {
     type Mapping: Mapping;
     /// A descriptor this part made: closed when dropped.
     type Fd: Fd + AsDescriptor<Self>;
-    /// A Unix-domain socket this part made.
-    type UnixSocket: UnixSocket + AsDescriptor<Self>;
     /// A process descriptor (a pidfd), from [`Os::pidfd_open`]: polled for its process's end.
     type Pidfd: AsDescriptor<Self> + Leak + Send + Sync + 'static;
     /// What a long-lived object keeps to know it is in a forked child: [`Os::fork_guard`].

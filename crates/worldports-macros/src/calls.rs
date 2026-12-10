@@ -6,11 +6,11 @@ use proc_macro2::TokenStream;
 use quote::quote;
 
 /// The parts a site's call belongs to, in the order the errors list them.
-pub(crate) const PARTS: &[&str] = &["fs", "shm", "env", "os", "loader", "random", "threads"];
+pub(crate) const PARTS: &[&str] = &["fs", "shm", "env", "os", "net", "loader", "random", "threads"];
 
 /// Every part name, the unlabelled ones included: a library's name is never one of them, so a
 /// site's first segment says whether it names a part's call or a library's site.
-pub(crate) const PART_NAMES: &[&str] = &["fs", "shm", "env", "os", "loader", "random", "threads", "clock", "endpoint", "store"];
+pub(crate) const PART_NAMES: &[&str] = &["fs", "shm", "env", "os", "net", "loader", "random", "threads", "clock", "endpoint", "store"];
 
 /// The calls of each part a site may label, the `unsafe` ones included.
 pub(crate) const CALLS: &[(&str, &[&str])] = &[
@@ -153,12 +153,6 @@ pub(crate) const CALLS: &[(&str, &[&str])] = &[
             "spin_until_by",
             "poll",
             "poll_by",
-            "unix_pair",
-            "unix_bind",
-            "unix_connect",
-            "unix_accept",
-            "send_fds",
-            "recv_fds",
             "ethtool_drvinfo",
             "process_madvise_discard",
             "clone_vm",
@@ -168,6 +162,65 @@ pub(crate) const CALLS: &[(&str, &[&str])] = &[
             "iommufd_unmap",
             "dfl_port_dma_map",
             "dfl_port_dma_unmap",
+        ],
+    ),
+    (
+        "net",
+        &[
+            "resolve_by",
+            "stats",
+            "tcp_socket",
+            "tcp_listen",
+            "tcp_accept",
+            "tcp_accept_by",
+            "tcp_connect_start",
+            "tcp_connect_by",
+            "udp_bind",
+            "udp_connect",
+            "unix_stream_listen",
+            "unix_stream_accept",
+            "unix_stream_accept_by",
+            "unix_stream_connect",
+            "unix_stream_connect_by",
+            "unix_stream_pair",
+            "unix_seqpacket_listen",
+            "unix_seqpacket_accept",
+            "unix_seqpacket_accept_by",
+            "unix_seqpacket_connect",
+            "unix_seqpacket_connect_by",
+            "unix_seqpacket_pair",
+            "send",
+            "send_by",
+            "recv",
+            "recv_by",
+            "send_to",
+            "send_to_by",
+            "recv_from",
+            "recv_from_by",
+            "send_msg",
+            "send_msg_by",
+            "recv_msg",
+            "recv_msg_by",
+            "send_batch",
+            "send_batch_by",
+            "recv_batch",
+            "recv_batch_by",
+            "send_fds",
+            "send_fds_by",
+            "recv_fds",
+            "recv_fds_by",
+            "received_socket",
+            "socket_of",
+            "recv_errqueue",
+            "recv_errqueue_by",
+            "setsockopt",
+            "sock_info",
+            "local_addr",
+            "peer_addr",
+            "take_error",
+            "shutdown",
+            "poll",
+            "poll_by",
         ],
     ),
     (

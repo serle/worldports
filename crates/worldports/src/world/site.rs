@@ -408,12 +408,6 @@ calls! { Os = Os.os, os:
     SpinUntilBy = "os.spin_until_by" => fn spin_until_by[T](watch: &[Watched<'_>], deadline: Timestamp, done: impl FnMut() -> Option<T>) -> Option<T>;
     Poll = "os.poll" => fn poll(entries: &mut [PollEntry<'_, P>]) -> io::Result<Option<NonZeroUsize>>;
     PollBy = "os.poll_by" => fn poll_by(entries: &mut [PollEntry<'_, P>], deadline: Timestamp) -> io::Result<Option<NonZeroUsize>>;
-    UnixPair = "os.unix_pair" => fn unix_pair() -> io::Result<(P::UnixSocket, P::UnixSocket)>;
-    UnixBind = "os.unix_bind" => fn unix_bind(path: &Path) -> io::Result<P::UnixSocket>;
-    UnixConnect = "os.unix_connect" => fn unix_connect(path: &Path) -> io::Result<P::UnixSocket>;
-    UnixAccept = "os.unix_accept" => fn unix_accept(listener: &P::UnixSocket) -> io::Result<P::UnixSocket>;
-    SendFds = "os.send_fds" => fn send_fds(socket: &P::UnixSocket, fds: &[&dyn AsDescriptor<P>], bytes: &[u8]) -> io::Result<usize>;
-    RecvFds = "os.recv_fds" => fn recv_fds(socket: &P::UnixSocket, buf: &mut [u8], max_fds: usize) -> io::Result<(usize, Vec<P::Fd>)>;
     EthtoolDrvinfo = "os.ethtool_drvinfo" => fn ethtool_drvinfo(ifname: &str) -> io::Result<DrvInfo>;
     ; unsafe:
     ProcessMadviseDiscard = "os.process_madvise_discard" => fn process_madvise_discard(pidfd: &impl AsDescriptor<P>, ranges: &[(usize, usize)], advice: DiscardAdvice) -> io::Result<usize>;
@@ -425,6 +419,9 @@ calls! { Os = Os.os, os:
     DflPortDmaMap = "os.dfl_port_dma_map" => fn dfl_port_dma_map(port: &impl AsDescriptor<P>, map: &P::Mapping, range: Range<usize>) -> io::Result<u64>;
     DflPortDmaUnmap = "os.dfl_port_dma_unmap" => fn dfl_port_dma_unmap(port: &impl AsDescriptor<P>, iova: u64) -> io::Result<()>;
 }
+
+mod net_calls;
+pub use self::net_calls::net;
 
 calls! { Loader = Loader.loader, loader:
     InProcess = "loader.in_process" => fn in_process(soname: &CStr) -> Option<Library>;
@@ -446,14 +443,14 @@ calls! { Loader = Loader.loader, loader:
 
 #[cfg(all(test, feature = "macros"))]
 mod tests {
-    use super::{World, env, fs, loader, os, random, shm, threads};
+    use super::{World, env, fs, loader, net, os, random, shm, threads};
     use crate::{Port, Table};
 
     /// `sites!` checks a row's call against its own list, since a proc macro cannot read this
     /// crate: the list and the markers must name the same calls.
     #[test]
     fn the_macros_calls_are_the_markers() {
-        let mut markers: Vec<&str> = [fs::ENTRIES, shm::ENTRIES, env::ENTRIES, os::ENTRIES, loader::ENTRIES, random::ENTRIES, threads::ENTRIES].concat();
+        let mut markers: Vec<&str> = [fs::ENTRIES, shm::ENTRIES, env::ENTRIES, os::ENTRIES, net::ENTRIES, loader::ENTRIES, random::ENTRIES, threads::ENTRIES].concat();
         let mut listed: Vec<&str> = worldports_macros::call_entries!().to_vec();
         markers.sort_unstable();
         listed.sort_unstable();
@@ -464,7 +461,7 @@ mod tests {
     /// below are `World`'s accessors, which `accessors` compiles against.
     #[test]
     fn the_macros_part_names_are_the_worlds() {
-        const PARTS: [&str; 10] = ["clock", "fs", "env", "os", "shm", "loader", "random", "threads", "endpoint", "store"];
+        const PARTS: [&str; 11] = ["clock", "fs", "env", "os", "net", "shm", "loader", "random", "threads", "endpoint", "store"];
         let mut listed: Vec<&str> = worldports_macros::part_names!().to_vec();
         listed.sort_unstable();
         let mut parts = PARTS.to_vec();
@@ -477,7 +474,7 @@ mod tests {
     /// they were. Adding one means adding it to both by hand.
     #[expect(dead_code, reason = "compiled for its names, never called")]
     fn accessors<W: World, P: Port, T: Table>(w: &W) {
-        let _ = (w.clock(), w.fs(), w.env(), w.os(), w.shm(), w.loader(), w.random(), w.threads());
+        let _ = (w.clock(), w.fs(), w.env(), w.os(), w.net(), w.shm(), w.loader(), w.random(), w.threads());
         let _ = (W::endpoint::<P>, W::store::<T>);
     }
 }

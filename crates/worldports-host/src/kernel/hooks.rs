@@ -59,7 +59,7 @@ pub enum Leaked<'a> {
     },
     /// A descriptor (`LibcFd`).
     Fd(BorrowedFd<'a>),
-    /// A Unix-domain socket (`LibcSocket`).
+    /// A socket (`LibcTcpStream`, `LibcUnixSeqpacket`, and the other sockets of `LibcNet`).
     Socket(BorrowedFd<'a>),
     /// A shared-memory region and its descriptor (`PosixRegion`).
     Region {

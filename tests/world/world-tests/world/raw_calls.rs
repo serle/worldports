@@ -8,13 +8,10 @@ use std::{collections::BTreeSet, sync::atomic::Ordering::Relaxed, thread};
 use worldports_host::{Host, Kernel, Linux, Prctl, RAW_CALLS, RawCall};
 
 use self::tracing::{RELEASE, Stopped, Tracing};
-use crate::{
-    alone,
-    kernel::{NOT_KERNEL_CALLS, catalogue, every_call},
-};
+use crate::{alone, kernel::every_call, net::not_a_kernel_call};
 
 /// The call methods that answer an `io::Result`, which [`Tracing`] can refuse.
-const FAILABLE: [RawCall; 79] = [
+const FAILABLE: [RawCall; 88] = [
     RawCall::Pread,
     RawCall::Pwrite,
     RawCall::Preadv2,
@@ -84,12 +81,21 @@ const FAILABLE: [RawCall; 79] = [
     RawCall::IommufdUnmap,
     RawCall::DflPortDmaMap,
     RawCall::DflPortDmaUnmap,
-    RawCall::UnixPair,
-    RawCall::UnixBind,
-    RawCall::UnixConnect,
-    RawCall::UnixAccept,
     RawCall::SendFds,
     RawCall::RecvFds,
+    RawCall::Socket,
+    RawCall::Socketpair,
+    RawCall::Bind,
+    RawCall::Listen,
+    RawCall::Accept4,
+    RawCall::Connect,
+    RawCall::Sendto,
+    RawCall::Recvfrom,
+    RawCall::Getsockname,
+    RawCall::Getpeername,
+    RawCall::Shutdown,
+    RawCall::Setsockopt,
+    RawCall::Getsockopt,
     RawCall::ShmOpen,
     RawCall::ShmUnlink,
     RawCall::Fstat,
@@ -195,13 +201,14 @@ fn every_error_path_makes_only_the_calls_of_its_row() {
 fn the_table_covers_the_catalogue_and_names_kernel_methods() {
     let rows: BTreeSet<&str> = RAW_CALLS.iter().map(|r| r.entry).collect();
     for e in catalogue() {
-        assert_eq!(rows.contains(e), !NOT_KERNEL_CALLS.contains(&e), "{e}");
+        assert_eq!(rows.contains(e), !not_a_kernel_call(e), "{e}");
     }
     let methods: BTreeSet<&str> = [
         include_str!("../../../../crates/worldports-host/src/kernel.rs"),
         include_str!("../../../../crates/worldports-host/src/kernel/memory_rows.rs"),
         include_str!("../../../../crates/worldports-host/src/kernel/process_rows.rs"),
         include_str!("../../../../crates/worldports-host/src/kernel/device_rows.rs"),
+        include_str!("../../../../crates/worldports-host/src/kernel/net_rows.rs"),
         include_str!("../../../../crates/worldports-host/src/kernel/file_rows.rs"),
     ]
     .into_iter()
@@ -224,3 +231,36 @@ fn the_table_covers_the_catalogue_and_names_kernel_methods() {
     assert_eq!(traced, named, "`Tracing` overrides every call method");
     assert!(FAILABLE.iter().all(|c| named.contains(c.name())), "a failable call is a method");
 }
+
+/// The `os.`, `net.`, `shm.`, `random.` and `threads.` entries of the contract's catalogue, read from its call lists.
+pub(crate) fn catalogue() -> Vec<&'static str> {
+    let sources = [
+        include_str!("../../../../crates/worldports/src/world/site.rs"),
+        include_str!("../../../../crates/worldports/src/world/site/net_calls.rs"),
+    ];
+    sources
+        .iter()
+        .flat_map(|source| source.split('"'))
+        .filter(|s| {
+            (s.starts_with("os.") || s.starts_with("net.") || s.starts_with("shm.") || s.starts_with("random.") || s.starts_with("threads.") || FS_KERNEL_CALLS.contains(s))
+                && s[s.find('.').unwrap_or(0) + 1..].bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        })
+        .collect()
+}
+
+/// The files part's calls that reach its kernel: its storage calls. Its whole-file and path calls
+/// are `std::fs`'s, outside any kernel.
+const FS_KERNEL_CALLS: [&str; 12] = [
+    "fs.read_at",
+    "fs.write_at",
+    "fs.read_at_with",
+    "fs.write_at_with",
+    "fs.rename_at",
+    "fs.file_flags",
+    "fs.encryption_policy",
+    "fs.encryption_key_status",
+    "fs.set_times",
+    "fs.sync_file_range",
+    "fs.statx",
+    "fs.fallocate",
+];

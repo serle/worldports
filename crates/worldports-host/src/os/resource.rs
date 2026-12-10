@@ -14,7 +14,7 @@ use std::{
 };
 
 use crate::{IntoOwnedFd, IntoOwnedFdError, Kernel, Leaked, Linux};
-use worldports::{Fd, Leak, Mapping, UnixSocket};
+use worldports::{Fd, Leak, Mapping};
 
 /// A run [`LibcOs`](super::LibcOs) mapped: one `munmap` of the run, through its kernel, when
 /// dropped.
@@ -130,6 +130,12 @@ impl<K: Kernel> LibcFd<K> {
     pub(crate) fn into_parts(self) -> (OwnedFd, K) {
         self.0.into_parts()
     }
+    /// Tells the kernel the socket is kept ([`Kernel::leak`]), then forgets it, open.
+    #[track_caller]
+    pub(crate) fn leak_socket(self) {
+        self.0.kernel.leak(Leaked::Socket(self.as_fd()));
+        let _ = self.into_parts().0.into_raw_fd();
+    }
 }
 impl<K: Kernel> fmt::Debug for LibcFd<K> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -172,34 +178,6 @@ impl<K: Kernel> IntoOwnedFd for LibcFd<K> {
             Ok(()) => Ok(self.into_parts().0),
             Err(_) => Err(IntoOwnedFdError::new(self)),
         }
-    }
-}
-
-/// A Unix-domain socket [`LibcOs`](super::LibcOs) made: closed through its kernel when dropped.
-pub struct LibcSocket<K: Kernel = Linux>(Closing<K>);
-impl<K: Kernel> LibcSocket<K> {
-    /// The socket, owned, closed through `kernel`.
-    pub(crate) const fn new(fd: OwnedFd, kernel: K) -> Self {
-        Self(Closing::new(fd, kernel))
-    }
-}
-impl<K: Kernel> fmt::Debug for LibcSocket<K> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "LibcSocket({:?})", self.0)
-    }
-}
-impl<K: Kernel> Leak for LibcSocket<K> {
-    /// Tells the kernel the socket is kept ([`Kernel::leak`]), then forgets it, open.
-    #[track_caller]
-    fn leak(self) {
-        self.0.kernel.leak(Leaked::Socket(self.as_fd()));
-        let _ = self.0.into_parts().0.into_raw_fd();
-    }
-}
-impl<K: Kernel> UnixSocket for LibcSocket<K> {}
-impl<K: Kernel> AsFd for LibcSocket<K> {
-    fn as_fd(&self) -> BorrowedFd<'_> {
-        self.0.fd.as_fd()
     }
 }
 

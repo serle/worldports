@@ -1,4 +1,4 @@
-//! The `Os` resources: a mapping (one run of pages), a descriptor, a Unix-domain socket. Each
+//! The `Os` resources: a mapping (one run of pages) and a descriptor. Each
 //! is released when dropped, and can be kept for the rest of the process with `leak()`.
 
 use core::{fmt, ops::Range};
@@ -58,11 +58,7 @@ pub trait Mapping: fmt::Debug + Send + Sync + Leak {
 /// A descriptor `Os` made (a memfd, a pidfd, a duplicate), `Os::Fd`: closed when dropped.
 pub trait Fd: fmt::Debug + Send + Sync + Leak + 'static {}
 
-/// A Unix-domain socket `Os` made, `Os::UnixSocket`: `send_fds` and `recv_fds` are `Os` calls on
-/// it.
-pub trait UnixSocket: fmt::Debug + Send + Sync + Leak {}
-
-/// The error [`Os::recv_fds`](crate::Os::recv_fds) answers for a message with more than `max_fds`
+/// The error [`Net::recv_fds`](crate::Net::recv_fds) answers for a message with more than `max_fds`
 /// descriptors.
 ///
 /// `recvmsg(2)` flags it `MSG_CTRUNC`: the kernel closed the descriptors past the room, so the

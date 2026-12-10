@@ -230,7 +230,8 @@ and only the program's `main` (through the default) names the real one.
 | `clock()` | `Clock` | the time, sleeps and deadlines, and the cycle counter |
 | `fs()` | `Fs` | whole files, file handles, positional and per-call-flagged I/O, directory descriptors, durability and writeback, renames without overwrite, file times, attributes and flags, encryption facts, locks, extended attributes |
 | `env()` | `Env` | environment variables, read only |
-| `os()` | `Os` | mappings and huge pages, memory policy, memfds and seals, descriptors, processes, limits, scheduling, futex waits and polls, Unix sockets, devices, fork detection and worker processes |
+| `os()` | `Os` | mappings and huge pages, memory policy, memfds and seals, descriptors, processes, limits, scheduling, futex waits and polls, devices, fork detection and worker processes |
+| `net()` | `Net` | TCP, UDP and Unix sockets, the bytes and descriptors they carry, their options and facts, and readiness |
 | `shm()` | `Shm` | named shared-memory regions |
 | `loader()` | `Loader` | `dlopen`, symbols, and what an address belongs to |
 | `random()` | `Random` | the kernel's randomness, and reproducible streams drawn from a seed |
@@ -258,7 +259,7 @@ assert_eq!(book(&worldports_host::Host)?, 4096);
 ```
 
 Each type a part returns has an alias by world, so a struct names what it holds without spelling
-out the part: `FileOf<W>`, `DirOf<W>`, `FdOf<W>`, `MappingOf<W>`, `RegionOf<W>`, `WorkerOf<W>`,
+out the part: `FileOf<W>`, `DirOf<W>`, `FdOf<W>`, `MappingOf<W>`, `RegionOf<W>`, `TcpOf<W>`, `WorkerOf<W>`,
 `ForkGuardOf<W>`.
 
 ### Detecting a fork
@@ -392,7 +393,7 @@ part; a deterministic simulator implements the whole world and answers every cal
   `+ Scheduled<Self::Threads>`, so a part that blocks a thread in the kernel never sits beside a
   simulated `Threads`, nor a simulated part beside real threads. A part that never blocks is
   scheduled by every `Threads`: `impl<T: Threads> Scheduled<T> for MapEnv {}`.
-- **A stand-in** for each part a world does not have: `NoFs`, `NoEnv`, `NoOs`, `NoShm`,
+- **A stand-in** for each part a world does not have: `NoFs`, `NoEnv`, `NoOs`, `NoNet`, `NoShm`,
   `NoLoader`, `NoRandom` and `NoThreads`, each refusing every call that can fail with
   `Unsupported` and answering empty where a call cannot fail; their resources are `Never`.
 - **Every call that can fail has a default** that answers `ErrorKind::Unsupported`, so a double
@@ -405,7 +406,7 @@ part; a deterministic simulator implements the whole world and answers every cal
   `Pid::from_raw`, `FdsTruncated::new`, …) and, where they are plain records, public fields.
 - **A part that forwards to another part makes what it forwards its own:** the descriptors of an
   `Ok`, and the cut a `recv_fds` error carries, which a caller downcasts to by the world's own
-  `FdsTruncated<FdOf<W>>`: `inner.recv_fds(..).map_err(|e| FdsTruncated::rewrap(e, Mine))`.
+  `FdsTruncated<ReceivedFdOf<W>>`: `inner.recv_fds(..).map_err(|e| FdsTruncated::rewrap(e, Mine))`.
   Forwarded unchanged, it still holds the inner part's type and every caller's downcast misses
   it; `conformance::fds_truncation` checks it.
 - **A loader is an `unsafe impl`:** a program calls the addresses its lookups answer, so a loader

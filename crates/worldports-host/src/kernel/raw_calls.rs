@@ -40,9 +40,11 @@ impl RawCalls {
 /// A simulator that models a typed call must override every method of its row, or that method
 /// reaches the real kernel, unless its [`admits_real`](crate::Kernel::admits_real) refuses it:
 /// `RAW_CALLS` lets its tests check it overrides each. A release has no `enter`: a resource's drop
-/// calls `munmap` or `close` directly. The pure waits (`poll`, `poll_by`, `futex_wait_by`, the
-/// spins, and the threads' locks, park and barrier), the fork guard and `fork_worker` are not
-/// here: they reach no `Kernel` method, and each wait asks `admits_real` before it waits.
+/// calls `munmap` or `close` directly. The pure waits (`os.poll`, `os.poll_by`, `net.poll`,
+/// `net.poll_by`, `futex_wait_by`, the spins, and the threads' locks, park and barrier), the
+/// network's `_by` forms (each makes its plain call's typed call between waits), `net.stats`, the
+/// fork guard and `fork_worker` are not here: they reach no `Kernel` method under their own
+/// entry, and each wait asks `admits_real` before it waits.
 /// `threads.spawn` makes no kernel call itself: the thread it starts opens its own pidfd
 /// (`gettid`, `pidfd_open_thread`, and `close` when its handle is already gone), outside any
 /// typed call, and its row is `LibcThreads::spawn thread`, listed with the releases.
@@ -68,6 +70,34 @@ pub const RAW_CALLS: &[RawCalls] = &[
     RawCalls::new("fs.sync_file_range", &[RawCall::SyncFileRange]),
     RawCalls::new("fs.write_at", &[RawCall::Pwrite]),
     RawCalls::new("fs.write_at_with", &[RawCall::Pwritev2]),
+    RawCalls::new("net.local_addr", &[RawCall::Getsockname]),
+    RawCalls::new("net.peer_addr", &[RawCall::Getpeername]),
+    RawCalls::new("net.received_socket", &[RawCall::Getsockopt]),
+    RawCalls::new("net.recv", &[RawCall::Recvfrom]),
+    RawCalls::new("net.recv_fds", &[RawCall::RecvFds]),
+    RawCalls::new("net.recv_from", &[RawCall::Recvfrom]),
+    RawCalls::new("net.send", &[RawCall::Sendto]),
+    RawCalls::new("net.send_fds", &[RawCall::SendFds]),
+    RawCalls::new("net.send_to", &[RawCall::Sendto]),
+    RawCalls::new("net.setsockopt", &[RawCall::Setsockopt]),
+    RawCalls::new("net.shutdown", &[RawCall::Shutdown]),
+    RawCalls::new("net.sock_info", &[RawCall::Getsockopt]),
+    RawCalls::new("net.socket_of", &[RawCall::Getsockopt]),
+    RawCalls::new("net.take_error", &[RawCall::Getsockopt]),
+    RawCalls::new("net.tcp_accept", &[RawCall::Accept4]),
+    RawCalls::new("net.tcp_connect_start", &[RawCall::Close, RawCall::Connect, RawCall::Setsockopt, RawCall::Socket]),
+    RawCalls::new("net.tcp_listen", &[RawCall::Bind, RawCall::Close, RawCall::Listen, RawCall::Setsockopt, RawCall::Socket]),
+    RawCalls::new("net.tcp_socket", &[RawCall::Close, RawCall::Setsockopt, RawCall::Socket]),
+    RawCalls::new("net.udp_bind", &[RawCall::Bind, RawCall::Close, RawCall::Setsockopt, RawCall::Socket]),
+    RawCalls::new("net.udp_connect", &[RawCall::Connect]),
+    RawCalls::new("net.unix_seqpacket_accept", &[RawCall::Accept4]),
+    RawCalls::new("net.unix_seqpacket_connect", &[RawCall::Close, RawCall::Connect, RawCall::Setsockopt, RawCall::Socket]),
+    RawCalls::new("net.unix_seqpacket_listen", &[RawCall::Bind, RawCall::Close, RawCall::Listen, RawCall::Setsockopt, RawCall::Socket]),
+    RawCalls::new("net.unix_seqpacket_pair", &[RawCall::Socketpair]),
+    RawCalls::new("net.unix_stream_accept", &[RawCall::Accept4]),
+    RawCalls::new("net.unix_stream_connect", &[RawCall::Close, RawCall::Connect, RawCall::Setsockopt, RawCall::Socket]),
+    RawCalls::new("net.unix_stream_listen", &[RawCall::Bind, RawCall::Close, RawCall::Listen, RawCall::Setsockopt, RawCall::Socket]),
+    RawCalls::new("net.unix_stream_pair", &[RawCall::Socketpair]),
     RawCalls::new("os.add_seals", &[RawCall::Fcntl]),
     RawCalls::new("os.capget", &[RawCall::Capget]),
     RawCalls::new("os.clock_gettime", &[RawCall::ClockGettime]),
@@ -142,23 +172,17 @@ pub const RAW_CALLS: &[RawCalls] = &[
     RawCalls::new("os.process_madvise_discard", &[RawCall::ProcessMadvise]),
     RawCalls::new("os.pthread_getattr_np", &[RawCall::PthreadGetattrNp]),
     RawCalls::new("os.pthread_self", &[RawCall::PthreadSelf]),
-    RawCalls::new("os.recv_fds", &[RawCall::RecvFds]),
     RawCalls::new("os.sched_getaffinity", &[RawCall::SchedGetaffinity]),
     RawCalls::new("os.sched_getcpu", &[RawCall::SchedGetcpu]),
     RawCalls::new("os.sched_getscheduler", &[RawCall::SchedGetscheduler]),
     RawCalls::new("os.sched_setaffinity", &[RawCall::SchedSetaffinity]),
     RawCalls::new("os.sched_setscheduler", &[RawCall::SchedSetscheduler]),
-    RawCalls::new("os.send_fds", &[RawCall::SendFds]),
     RawCalls::new("os.set_mempolicy", &[RawCall::SetMempolicy]),
     RawCalls::new("os.setpgid", &[RawCall::Setpgid]),
     RawCalls::new("os.setpriority", &[RawCall::Gettid, RawCall::Setpriority]),
     RawCalls::new("os.setrlimit", &[RawCall::Setrlimit]),
     RawCalls::new("os.umask", &[RawCall::Close, RawCall::Openat, RawCall::Read]),
     RawCalls::new("os.uname", &[RawCall::Uname]),
-    RawCalls::new("os.unix_accept", &[RawCall::UnixAccept]),
-    RawCalls::new("os.unix_bind", &[RawCall::UnixBind]),
-    RawCalls::new("os.unix_connect", &[RawCall::UnixConnect]),
-    RawCalls::new("os.unix_pair", &[RawCall::UnixPair]),
     RawCalls::new("os.waitpid_wall", &[RawCall::Wait4]),
     RawCalls::new("os.waitpid_wall_by", &[RawCall::Close, RawCall::PidfdOpen, RawCall::Wait4]),
     RawCalls::new("random.fill", &[RawCall::Getrandom]),
@@ -171,7 +195,6 @@ pub const RAW_CALLS: &[RawCalls] = &[
     RawCalls::new("threads.yield_now", &[RawCall::SchedYield]),
     RawCalls::new("LibcMapping::drop", &[RawCall::Munmap]),
     RawCalls::new("LibcFd::drop", &[RawCall::Close]),
-    RawCalls::new("LibcSocket::drop", &[RawCall::Close]),
     RawCalls::new("PosixRegion::drop", &[RawCall::Close, RawCall::Munmap]),
     RawCalls::new("LibcJoinHandle::drop", &[RawCall::Close]),
     RawCalls::new("LibcThreads::spawn thread", &[RawCall::Close, RawCall::Gettid, RawCall::PidfdOpenThread]),

@@ -204,7 +204,7 @@ fn boundary() -> Lane {
     // The public API, as the blessed snapshot records it, names no real descriptor: a double or a
     // simulator must be able to implement every signature without one.
     let api = fs::read_to_string(root()?.join("crates/worldports/public-api.txt"))?;
-    for line in api.lines() {
+    for line in api.lines().filter(|l| !borrows_a_library_descriptor(l)) {
         refused.extend(DESCRIPTOR_TYPES.iter().filter(|t| names_word(line, t)).map(|t| format!("the public API names `{t}`: {line}")));
     }
     if refused.is_empty() {
@@ -212,6 +212,13 @@ fn boundary() -> Lane {
     } else {
         Err(Failure::Step(format!("the contract crosses its boundary: {refused:?}")))
     }
+}
+
+/// Whether `line` is `LibraryFd`'s own: the one contract type that holds a real descriptor, a
+/// library's, borrowed. A part reads it only in `Descriptors::library_descriptor`, which a double
+/// answers without looking at it, so no implementation needs a real descriptor.
+fn borrows_a_library_descriptor(line: &str) -> bool {
+    line.contains("worldports::LibraryFd<'_>::") || line.contains("for worldports::LibraryFd<'_>")
 }
 
 /// Whether `line` names `word` as a whole path segment (`OwnedFd`, not `OwnedFdError`).

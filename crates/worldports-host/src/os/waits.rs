@@ -2,7 +2,7 @@
 //! eventfd's calls and of `waitpid_wall`. Each reads its deadline on the world's clock, and asks
 //! its kernel's [`admits_real`](Kernel::admits_real) before it waits for real.
 
-use core::{hint, num::NonZeroUsize, sync::atomic::AtomicU32};
+use core::{hint, num::NonZeroUsize, sync::atomic::AtomicU32, time::Duration};
 use std::{
     io,
     os::fd::{AsRawFd, BorrowedFd},
@@ -140,6 +140,40 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
                 Err(e) => return Err(e),
             }
+        }
+    }
+
+    /// `ppoll(2)` of one descriptor for `interest`: a look when `deadline` is `None`, else a wait
+    /// until it is ready or `deadline`, again for the time left after a signal (`EINTR`). `None`
+    /// when it is ready for nothing asked and reports no error or hang-up.
+    pub(crate) fn poll_one(&self, fd: BorrowedFd<'_>, interest: Interest, deadline: Option<Timestamp>) -> io::Result<Option<Readiness>> {
+        self.admit_wait(RawCall::Ppoll)?;
+        let mut one = [libc::pollfd {
+            fd: fd.as_raw_fd(),
+            events: events_of(interest)?,
+            revents: 0,
+        }];
+        loop {
+            let timeout = deadline.map_or(NOW, |d| self.timeout_to(d));
+            match raw::poll(&mut one, Some(&timeout)) {
+                Ok(0) => return Ok(None),
+                Ok(_) => return Ok(Some(readiness_of(one[0].revents))),
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
+    /// Waits on nothing until `deadline` or `step` from now, whichever is sooner: a pause between
+    /// two tries of a call no descriptor's readiness announces (a Unix connect to a full backlog).
+    pub(crate) fn pause(&self, deadline: Timestamp, step: Duration) -> io::Result<()> {
+        self.admit_wait(RawCall::Ppoll)?;
+        let left = deadline - self.clock.now();
+        let timeout = crate::kernel::timespec(left.min(step));
+        match raw::poll(&mut [], Some(&timeout)) {
+            Ok(_) => Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => Ok(()),
+            Err(e) => Err(e),
         }
     }
 

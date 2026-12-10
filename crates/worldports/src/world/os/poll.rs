@@ -55,12 +55,15 @@ flag_set! {
 /// and a socket, and a future holding the list across an `.await` stays `Send`.
 ///
 /// ```
-/// use worldports::{AsDescriptor, Descriptors, Interest, PollEntry, Readiness};
+/// use worldports::{AsDescriptor, Descriptors, Interest, LibraryFd, PollEntry, Readiness};
 ///
 /// /// A part whose resources are numbered.
 /// struct Numbered;
 /// impl Descriptors for Numbered {
 ///     type Descriptor<'a> = u32;
+///     fn library_descriptor(_: &LibraryFd<'_>) -> u32 {
+///         u32::MAX
+///     }
 /// }
 /// struct Feed(u32);
 /// impl AsDescriptor<Numbered> for Feed {

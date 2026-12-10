@@ -122,7 +122,7 @@ pub struct StatFs {
 /// ```
 /// use std::{collections::HashMap, io, path::Path, sync::{Arc, Mutex}};
 ///
-/// use worldports::{Descriptors, Fs, Leak, Reach};
+/// use worldports::{Descriptors, Fs, Leak, LibraryFd, Reach};
 ///
 /// /// An in-memory store of whole files; it opens none.
 /// #[derive(Clone, Default)]
@@ -130,6 +130,7 @@ pub struct StatFs {
 ///
 /// impl Descriptors for Files {
 ///     type Descriptor<'a> = ();
+///     fn library_descriptor(_: &LibraryFd<'_>) {}
 /// }
 /// impl Fs for Files {
 ///     type File = Blob;

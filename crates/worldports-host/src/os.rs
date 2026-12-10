@@ -20,14 +20,14 @@ use core::{
 use std::{
     io,
     os::fd::{AsFd, RawFd},
-    path::Path,
     vec::Vec,
 };
 
+pub(crate) use self::calls::counted;
 use self::calls::{MADV_COLLAPSE, MADV_GUARD_INSTALL, MADV_POPULATE_READ, MADV_POPULATE_WRITE, run_of, stack_of, vec_of};
 use self::process::process_impl;
 pub(crate) use self::resource::{IOV_MAX, fixed_survivors, inside, runs};
-pub use self::resource::{LibcFd, LibcMapping, LibcSocket};
+pub use self::resource::{LibcFd, LibcMapping};
 use self::typed::Outcome;
 use self::waits::wait_impl;
 use crate::{Fcntl, HostForkGuard, HostWorker, Kernel, Linux, Prctl, SystemClock, TypedCall, linux::os as raw, worker};
@@ -145,7 +145,6 @@ impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
     type Mapping = LibcMapping<K>;
     type Fd = LibcFd<K>;
     type Pidfd = LibcFd<K>;
-    type UnixSocket = LibcSocket<K>;
     type ForkGuard = HostForkGuard;
     type Worker = HostWorker<C>;
 
@@ -576,37 +575,6 @@ impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
             };
             self.kernel.setpriority(who, nice)
         })
-    }
-    #[inline]
-    #[track_caller]
-    fn unix_pair(&self) -> io::Result<(LibcSocket<K>, LibcSocket<K>)> {
-        typed!(self, UnixPair, (""), self.kernel.unix_pair().map(|(a, b)| (self.socket(a), self.socket(b))))
-    }
-    #[inline]
-    #[track_caller]
-    fn unix_bind(&self, path: &Path) -> io::Result<LibcSocket<K>> {
-        typed!(self, UnixBind, ("{}", path.display()), self.kernel.unix_bind(path).map(|s| self.socket(s)))
-    }
-    #[inline]
-    #[track_caller]
-    fn unix_connect(&self, path: &Path) -> io::Result<LibcSocket<K>> {
-        typed!(self, UnixConnect, ("{}", path.display()), self.kernel.unix_connect(path).map(|s| self.socket(s)))
-    }
-    #[inline]
-    #[track_caller]
-    fn unix_accept(&self, listener: &LibcSocket<K>) -> io::Result<LibcSocket<K>> {
-        typed!(self, UnixAccept, ("{listener:?}"), self.kernel.unix_accept(listener.as_fd()).map(|s| self.socket(s)))
-    }
-    #[inline]
-    #[track_caller]
-    fn send_fds(&self, socket: &LibcSocket<K>, fds: &[&dyn AsDescriptor<Self>], bytes: &[u8]) -> io::Result<usize> {
-        typed!(self, SendFds, ("{socket:?} {} fds {} bytes", fds.len(), bytes.len()), self.send_fds_body(socket, fds, bytes))
-    }
-    #[inline]
-    #[track_caller]
-    fn recv_fds(&self, socket: &LibcSocket<K>, buf: &mut [u8], max_fds: usize) -> io::Result<(usize, Vec<LibcFd<K>>)> {
-        let room = buf.len();
-        typed!(self, RecvFds, ("{socket:?} {room} bytes {max_fds} fds"), self.recv_fds_body(socket, buf, max_fds))
     }
     #[inline]
     #[track_caller]

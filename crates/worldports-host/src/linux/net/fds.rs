@@ -1,5 +1,4 @@
-//! The Unix-socket calls `Os` makes: a socket pair, bind, connect and accept on a path, and
-//! descriptors passed over a socket (`SCM_RIGHTS`).
+//! Descriptors passed over a Unix socket (`SCM_RIGHTS`).
 
 use core::{ffi::c_int, mem, ptr};
 use std::{
@@ -9,67 +8,9 @@ use std::{
     vec::Vec,
 };
 
-use super::{check, owned};
 use worldports::FdsTruncated;
 
-/// `socketpair(2)` `AF_UNIX` `SOCK_SEQPACKET`, close-on-exec.
-pub(crate) fn unix_pair() -> io::Result<(OwnedFd, OwnedFd)> {
-    let mut fds = [0 as c_int; 2];
-    // SAFETY: `fds` holds two writable descriptors.
-    check(unsafe { libc::socketpair(libc::AF_UNIX, libc::SOCK_SEQPACKET | libc::SOCK_CLOEXEC, 0, fds.as_mut_ptr()) })?;
-    // SAFETY: `socketpair` succeeded, so `fds[0]` is a new descriptor nobody else owns.
-    let a = unsafe { owned(fds[0])? };
-    // SAFETY: as `fds[0]`.
-    let b = unsafe { owned(fds[1])? };
-    Ok((a, b))
-}
-/// A `sockaddr_un` for `path` (at most 107 bytes).
-fn sockaddr(path: &[u8]) -> io::Result<(libc::sockaddr_un, libc::socklen_t)> {
-    // SAFETY: an all-zero `sockaddr_un` is valid.
-    let mut a: libc::sockaddr_un = unsafe { mem::zeroed() };
-    if path.len() >= a.sun_path.len() {
-        return Err(io::Error::from_raw_os_error(libc::ENAMETOOLONG));
-    }
-    a.sun_family = libc::sa_family_t::try_from(libc::AF_UNIX).unwrap_or(1);
-    for (d, s) in a.sun_path.iter_mut().zip(path) {
-        *d = libc::c_char::from_ne_bytes([*s]);
-    }
-    let len = libc::socklen_t::try_from(mem::offset_of!(libc::sockaddr_un, sun_path) + path.len() + 1).unwrap_or(0);
-    Ok((a, len))
-}
-/// A new `AF_UNIX` `SOCK_SEQPACKET` socket, close-on-exec.
-fn unix_socket() -> io::Result<OwnedFd> {
-    // SAFETY: no pointer argument; the descriptor returned is new.
-    let fd = unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_SEQPACKET | libc::SOCK_CLOEXEC, 0) };
-    // SAFETY: `fd` is the call's result: -1, or a new descriptor nobody else owns.
-    unsafe { owned(fd) }
-}
-/// `bind(2)` to `path` and `listen(2)`.
-pub(crate) fn unix_bind(path: &[u8]) -> io::Result<OwnedFd> {
-    let s = unix_socket()?;
-    let (a, len) = sockaddr(path)?;
-    // SAFETY: `a` is a live `sockaddr_un` of `len` bytes.
-    check(unsafe { libc::bind(s.as_raw_fd(), (&raw const a).cast(), len) })?;
-    // SAFETY: no pointer argument.
-    check(unsafe { libc::listen(s.as_raw_fd(), 16) })?;
-    Ok(s)
-}
-/// `connect(2)` to `path`.
-pub(crate) fn unix_connect(path: &[u8]) -> io::Result<OwnedFd> {
-    let s = unix_socket()?;
-    let (a, len) = sockaddr(path)?;
-    // SAFETY: `a` is a live `sockaddr_un` of `len` bytes.
-    check(unsafe { libc::connect(s.as_raw_fd(), (&raw const a).cast(), len) })?;
-    Ok(s)
-}
-/// `accept4(2)`, close-on-exec.
-pub(crate) fn unix_accept(listener: BorrowedFd<'_>) -> io::Result<OwnedFd> {
-    // SAFETY: null address arguments: the peer's address is not asked for.
-    let fd = unsafe { libc::accept4(listener.as_raw_fd(), ptr::null_mut(), ptr::null_mut(), libc::SOCK_CLOEXEC) };
-    // SAFETY: `fd` is the call's result: -1, or a new descriptor nobody else owns.
-    unsafe { owned(fd) }
-}
-/// `sendmsg(2)` of `bytes` with `fds` as `SCM_RIGHTS`.
+/// `sendmsg(2)` of `bytes` with `fds` as `SCM_RIGHTS`, never waiting (`MSG_DONTWAIT`).
 pub(crate) fn send_fds(socket: BorrowedFd<'_>, fds: &[BorrowedFd<'_>], bytes: &[u8]) -> io::Result<usize> {
     let raw: Vec<c_int> = fds.iter().map(AsRawFd::as_raw_fd).collect();
     let data_len = u32::try_from(size_of_val(raw.as_slice())).map_err(|_| io::Error::from_raw_os_error(libc::EINVAL))?;
@@ -105,11 +46,12 @@ pub(crate) fn send_fds(socket: BorrowedFd<'_>, fds: &[BorrowedFd<'_>], bytes: &[
         unsafe { ptr::copy_nonoverlapping(raw.as_ptr().cast::<u8>(), data, size_of_val(raw.as_slice())) };
     }
     // SAFETY: `msg` names live buffers (`iov` over `bytes`, `control`), read by the kernel.
-    let r = unsafe { libc::sendmsg(socket.as_raw_fd(), &raw const msg, libc::MSG_NOSIGNAL) };
+    let r = unsafe { libc::sendmsg(socket.as_raw_fd(), &raw const msg, libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL) };
     usize::try_from(r).map_err(|_| io::Error::last_os_error())
 }
+
 /// Receives one message into `buf` with at most `max_fds` descriptors, close-on-exec
-/// (`recvmsg(2)`); a message whose descriptors were cut (`MSG_CTRUNC`) is
+/// (`recvmsg(2)`, never waiting); a message whose descriptors were cut (`MSG_CTRUNC`) is
 /// `FdsTruncated<OwnedFd>`, which the typed call gives its own descriptors.
 pub(crate) fn recv_fds(socket: BorrowedFd<'_>, buf: &mut [u8], max_fds: usize) -> io::Result<(usize, Vec<OwnedFd>)> {
     let einval = || io::Error::from_raw_os_error(libc::EINVAL);
@@ -140,7 +82,7 @@ pub(crate) fn recv_fds(socket: BorrowedFd<'_>, buf: &mut [u8], max_fds: usize) -
         usize::try_from(unsafe { libc::CMSG_LEN(data_len) }).unwrap_or(0)
     };
     // SAFETY: `msg` names live, writable buffers the kernel fills.
-    let n = unsafe { libc::recvmsg(socket.as_raw_fd(), &raw mut msg, libc::MSG_CMSG_CLOEXEC) };
+    let n = unsafe { libc::recvmsg(socket.as_raw_fd(), &raw mut msg, libc::MSG_DONTWAIT | libc::MSG_CMSG_CLOEXEC) };
     let n = usize::try_from(n).map_err(|_| io::Error::last_os_error())?;
     let mut fds = vec![];
     // SAFETY: `msg` was filled by the kernel; the first header, if any, is inside `control`.

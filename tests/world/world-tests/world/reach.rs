@@ -14,7 +14,9 @@ use std::{
     time::Duration,
 };
 
-use worldports::{BelowFloor, Clock, Descriptors, DeviceFloor, FallocateFlags, Fs, KernelFeature, KernelVersion, Never, OpenOptions, Reach, RwFlags, Scheduled, Threads, World, reaches_real_device};
+use worldports::{
+    BelowFloor, Clock, Descriptors, DeviceFloor, FallocateFlags, Fs, KernelFeature, KernelVersion, LibraryFd, Never, OpenOptions, Reach, RwFlags, Scheduled, Threads, World, reaches_real_device,
+};
 use worldports_host::{DeviceLinux, Host, Kernel, RawCall, SiteObserver, SystemClock, foreign_part, parts};
 
 use crate::mixed::MixFs;
@@ -54,6 +56,7 @@ struct Borrowed(MixFs);
 
 impl Descriptors for Borrowed {
     type Descriptor<'a> = ();
+    fn library_descriptor(_: &LibraryFd<'_>) {}
 }
 
 foreign_part! { part: Borrowed, resources: [] }

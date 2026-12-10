@@ -12,6 +12,7 @@ use core::{
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::{self, IoSlice, IoSliceMut},
+    net::SocketAddr,
     os::fd::{BorrowedFd, OwnedFd},
     panic,
     path::Path,
@@ -23,8 +24,9 @@ use std::{
 
 use worldports::{
     CapSet, CloneVm, CpuSet, DrvInfo, EncryptionKey, EncryptionPolicy, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileTimes, GetrandomFlags, IoasMapFlags, IommuOption, IovaRanges,
-    KeyStatus, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, PageScan, PageScanReport, Pgid, Pid, Prot, Pthread, Reach,
-    RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, Signal, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Tid, Uname, WallClockId, WallTime,
+    KeyStatus, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NetAddr, NodeMask, PageScan, PageScanReport, Pgid, Pid, Prot, Pthread,
+    Reach, RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, Shutdown, Signal, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Tid,
+    Uname, WallClockId, WallTime,
 };
 use worldports_host::{Fcntl, Kernel, Leaked, Linux, Prctl, RawCall, SiteObserver, TypedCall};
 
@@ -438,25 +440,70 @@ unsafe impl Kernel for Tracing {
         // SAFETY: the caller's contract, passed on to `Linux`.
         unsafe { Linux.dfl_port_dma_unmap(port, iova) }
     }
-    fn unix_pair(&self) -> io::Result<(OwnedFd, OwnedFd)> {
-        self.saw(RawCall::UnixPair);
-        self.fault(RawCall::UnixPair)?;
-        Linux.unix_pair()
+    fn socket(&self, domain: SocketDomain, kind: SocketKind) -> io::Result<OwnedFd> {
+        self.saw(RawCall::Socket);
+        self.fault(RawCall::Socket)?;
+        Linux.socket(domain, kind)
     }
-    fn unix_bind(&self, path: &Path) -> io::Result<OwnedFd> {
-        self.saw(RawCall::UnixBind);
-        self.fault(RawCall::UnixBind)?;
-        Linux.unix_bind(path)
+    fn socketpair(&self, kind: SocketKind) -> io::Result<(OwnedFd, OwnedFd)> {
+        self.saw(RawCall::Socketpair);
+        self.fault(RawCall::Socketpair)?;
+        Linux.socketpair(kind)
     }
-    fn unix_connect(&self, path: &Path) -> io::Result<OwnedFd> {
-        self.saw(RawCall::UnixConnect);
-        self.fault(RawCall::UnixConnect)?;
-        Linux.unix_connect(path)
+    fn bind(&self, fd: BorrowedFd<'_>, addr: &NetAddr) -> io::Result<()> {
+        self.saw(RawCall::Bind);
+        self.fault(RawCall::Bind)?;
+        Linux.bind(fd, addr)
     }
-    fn unix_accept(&self, listener: BorrowedFd<'_>) -> io::Result<OwnedFd> {
-        self.saw(RawCall::UnixAccept);
-        self.fault(RawCall::UnixAccept)?;
-        Linux.unix_accept(listener)
+    fn listen(&self, fd: BorrowedFd<'_>, backlog: u32) -> io::Result<()> {
+        self.saw(RawCall::Listen);
+        self.fault(RawCall::Listen)?;
+        Linux.listen(fd, backlog)
+    }
+    fn accept4(&self, fd: BorrowedFd<'_>) -> io::Result<(OwnedFd, NetAddr)> {
+        self.saw(RawCall::Accept4);
+        self.fault(RawCall::Accept4)?;
+        Linux.accept4(fd)
+    }
+    fn connect(&self, fd: BorrowedFd<'_>, addr: &NetAddr) -> io::Result<()> {
+        self.saw(RawCall::Connect);
+        self.fault(RawCall::Connect)?;
+        Linux.connect(fd, addr)
+    }
+    fn sendto(&self, fd: BorrowedFd<'_>, buf: &[u8], to: Option<SocketAddr>) -> io::Result<usize> {
+        self.saw(RawCall::Sendto);
+        self.fault(RawCall::Sendto)?;
+        Linux.sendto(fd, buf, to)
+    }
+    fn recvfrom(&self, fd: BorrowedFd<'_>, buf: &mut [u8]) -> io::Result<(usize, NetAddr)> {
+        self.saw(RawCall::Recvfrom);
+        self.fault(RawCall::Recvfrom)?;
+        Linux.recvfrom(fd, buf)
+    }
+    fn getsockname(&self, fd: BorrowedFd<'_>) -> io::Result<NetAddr> {
+        self.saw(RawCall::Getsockname);
+        self.fault(RawCall::Getsockname)?;
+        Linux.getsockname(fd)
+    }
+    fn getpeername(&self, fd: BorrowedFd<'_>) -> io::Result<NetAddr> {
+        self.saw(RawCall::Getpeername);
+        self.fault(RawCall::Getpeername)?;
+        Linux.getpeername(fd)
+    }
+    fn shutdown(&self, fd: BorrowedFd<'_>, how: Shutdown) -> io::Result<()> {
+        self.saw(RawCall::Shutdown);
+        self.fault(RawCall::Shutdown)?;
+        Linux.shutdown(fd, how)
+    }
+    fn setsockopt(&self, fd: BorrowedFd<'_>, opt: SockOpt) -> io::Result<()> {
+        self.saw(RawCall::Setsockopt);
+        self.fault(RawCall::Setsockopt)?;
+        Linux.setsockopt(fd, opt)
+    }
+    fn getsockopt(&self, fd: BorrowedFd<'_>, level: c_int, name: c_int, value: &mut [u8]) -> io::Result<usize> {
+        self.saw(RawCall::Getsockopt);
+        self.fault(RawCall::Getsockopt)?;
+        Linux.getsockopt(fd, level, name, value)
     }
     fn send_fds(&self, socket: BorrowedFd<'_>, fds: &[BorrowedFd<'_>], bytes: &[u8]) -> io::Result<usize> {
         self.saw(RawCall::SendFds);

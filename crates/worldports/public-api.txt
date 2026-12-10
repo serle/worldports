@@ -40,7 +40,7 @@ pub fn worldports::conformance::LoaderProbe<'a>::clone(&self) -> Self
 impl<'a> core::fmt::Debug for worldports::conformance::LoaderProbe<'a>
 pub fn worldports::conformance::LoaderProbe<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Copy for worldports::conformance::LoaderProbe<'a>
-pub fn worldports::conformance::fds_truncation<O: worldports::Os>(&O) -> core::result::Result<(), worldports::conformance::CutIncoherence>
+pub fn worldports::conformance::fds_truncation<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::CutIncoherence>
 pub fn worldports::conformance::loader_coherence<L: worldports::Loader>(&L, core::option::Option<worldports::conformance::LoaderProbe<'_>>) -> core::result::Result<(), worldports::conformance::Incoherence>
 pub mod worldports::prelude
 pub trait worldports::prelude::AtomicFlag: core::marker::Send + core::marker::Sync + core::default::Default + core::fmt::Debug + 'static
@@ -505,12 +505,139 @@ pub fn worldports::Never::as_ptr(&self) -> *mut u8
 pub fn worldports::Never::is_empty(&self) -> bool
 pub fn worldports::Never::len(&self) -> usize
 pub unsafe fn worldports::Never::zero(&self, core::ops::range::Range<usize>)
+pub trait worldports::prelude::Net: worldports::Descriptors + core::clone::Clone + core::marker::Send + core::marker::Sync + core::marker::Sized + 'static
+pub type worldports::prelude::Net::ReceivedFd: worldports::Fd + worldports::AsDescriptor<Self>
+pub type worldports::prelude::Net::ReceivedSocket: worldports::AsSocket<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::prelude::Net::TcpListener: worldports::AsSocket<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::prelude::Net::TcpStream: worldports::AsSocket<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::prelude::Net::UdpSocket: worldports::AsSocket<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::prelude::Net::UnixSeqpacket: worldports::AsSocket<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::prelude::Net::UnixSeqpacketListener: worldports::AsSocket<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::prelude::Net::UnixStream: worldports::AsSocket<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::prelude::Net::UnixStreamListener: worldports::AsSocket<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub fn worldports::prelude::Net::local_addr(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
+pub fn worldports::prelude::Net::peer_addr(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
+pub fn worldports::prelude::Net::poll(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::Interest) -> core::io::error::Result<core::option::Option<worldports::Readiness>>
+pub fn worldports::prelude::Net::poll_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::Interest, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::Readiness>>
+pub fn worldports::prelude::Net::received_socket(&self, Self::ReceivedFd) -> core::result::Result<Self::ReceivedSocket, worldports::HandBackError<Self::ReceivedFd>>
+pub fn worldports::prelude::Net::recv(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [u8]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::prelude::Net::recv_batch(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [worldports::RecvMsg<'_>]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::prelude::Net::recv_batch_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [worldports::RecvMsg<'_>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::prelude::Net::recv_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::prelude::Net::recv_errqueue(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<core::option::Option<worldports::TxStamp>>
+pub fn worldports::prelude::Net::recv_errqueue_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::TxStamp>>
+pub fn worldports::prelude::Net::recv_fds(&self, &Self::UnixSeqpacket, &mut [u8], usize) -> core::io::error::Result<core::option::Option<(usize, alloc::vec::Vec<Self::ReceivedFd>)>>
+pub fn worldports::prelude::Net::recv_fds_by(&self, &Self::UnixSeqpacket, &mut [u8], usize, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(usize, alloc::vec::Vec<Self::ReceivedFd>)>>
+pub fn worldports::prelude::Net::recv_from(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [u8]) -> core::io::error::Result<core::option::Option<(usize, worldports::NetAddr)>>
+pub fn worldports::prelude::Net::recv_from_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<(usize, worldports::NetAddr)>>
+pub fn worldports::prelude::Net::recv_msg(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut worldports::RecvMsg<'_>) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::prelude::Net::recv_msg_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut worldports::RecvMsg<'_>, worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::prelude::Net::resolve_by(&self, &str, u16, worldports::Timestamp) -> core::io::error::Result<core::option::Option<alloc::vec::Vec<core::net::socket_addr::SocketAddr>>>
+pub fn worldports::prelude::Net::send(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[u8]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::prelude::Net::send_batch(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[worldports::SendMsg<'_>]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::prelude::Net::send_batch_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[worldports::SendMsg<'_>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::prelude::Net::send_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::prelude::Net::send_fds(&self, &Self::UnixSeqpacket, &[&(dyn worldports::AsDescriptor<Self> + core::marker::Sync)], &[u8]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::prelude::Net::send_fds_by(&self, &Self::UnixSeqpacket, &[&(dyn worldports::AsDescriptor<Self> + core::marker::Sync)], &[u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::prelude::Net::send_msg(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &worldports::SendMsg<'_>) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::prelude::Net::send_msg_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &worldports::SendMsg<'_>, worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::prelude::Net::send_to(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[u8], core::net::socket_addr::SocketAddr) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::prelude::Net::send_to_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[u8], core::net::socket_addr::SocketAddr, worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::prelude::Net::setsockopt(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::SockOpt) -> core::io::error::Result<()>
+pub fn worldports::prelude::Net::shutdown(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::Shutdown) -> core::io::error::Result<()>
+pub fn worldports::prelude::Net::sock_info(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::SockInfo>
+pub fn worldports::prelude::Net::socket_of<'a>(&self, &'a (dyn worldports::AsDescriptor<Self> + core::marker::Sync)) -> core::io::error::Result<core::option::Option<worldports::SocketView<'a, Self>>>
+pub fn worldports::prelude::Net::stats(&self) -> worldports::NetStats
+pub fn worldports::prelude::Net::take_error(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<core::option::Option<core::io::error::Error>>
+pub fn worldports::prelude::Net::tcp_accept(&self, &Self::TcpListener) -> core::io::error::Result<core::option::Option<(Self::TcpStream, worldports::NetAddr)>>
+pub fn worldports::prelude::Net::tcp_accept_by(&self, &Self::TcpListener, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(Self::TcpStream, worldports::NetAddr)>>
+pub fn worldports::prelude::Net::tcp_connect_by(&self, core::net::socket_addr::SocketAddr, &[worldports::SockOpt], worldports::Timestamp) -> core::io::error::Result<core::option::Option<Self::TcpStream>>
+pub fn worldports::prelude::Net::tcp_connect_start(&self, core::net::socket_addr::SocketAddr, &[worldports::SockOpt]) -> core::io::error::Result<Self::TcpStream>
+pub fn worldports::prelude::Net::tcp_listen(&self, core::net::socket_addr::SocketAddr, u32, &[worldports::SockOpt]) -> core::io::error::Result<Self::TcpListener>
+pub fn worldports::prelude::Net::tcp_socket(&self, worldports::IpFamily, &[worldports::SockOpt]) -> core::io::error::Result<Self::TcpStream>
+pub fn worldports::prelude::Net::udp_bind(&self, core::net::socket_addr::SocketAddr, &[worldports::SockOpt]) -> core::io::error::Result<Self::UdpSocket>
+pub fn worldports::prelude::Net::udp_connect(&self, &Self::UdpSocket, core::net::socket_addr::SocketAddr) -> core::io::error::Result<()>
+pub fn worldports::prelude::Net::unix_seqpacket_accept(&self, &Self::UnixSeqpacketListener) -> core::io::error::Result<core::option::Option<(Self::UnixSeqpacket, worldports::NetAddr)>>
+pub fn worldports::prelude::Net::unix_seqpacket_accept_by(&self, &Self::UnixSeqpacketListener, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(Self::UnixSeqpacket, worldports::NetAddr)>>
+pub fn worldports::prelude::Net::unix_seqpacket_connect(&self, &std::path::Path, &[worldports::SockOpt]) -> core::io::error::Result<core::option::Option<Self::UnixSeqpacket>>
+pub fn worldports::prelude::Net::unix_seqpacket_connect_by(&self, &std::path::Path, &[worldports::SockOpt], worldports::Timestamp) -> core::io::error::Result<core::option::Option<Self::UnixSeqpacket>>
+pub fn worldports::prelude::Net::unix_seqpacket_listen(&self, &std::path::Path, u32, &[worldports::SockOpt]) -> core::io::error::Result<Self::UnixSeqpacketListener>
+pub fn worldports::prelude::Net::unix_seqpacket_pair(&self) -> core::io::error::Result<(Self::UnixSeqpacket, Self::UnixSeqpacket)>
+pub fn worldports::prelude::Net::unix_stream_accept(&self, &Self::UnixStreamListener) -> core::io::error::Result<core::option::Option<(Self::UnixStream, worldports::NetAddr)>>
+pub fn worldports::prelude::Net::unix_stream_accept_by(&self, &Self::UnixStreamListener, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(Self::UnixStream, worldports::NetAddr)>>
+pub fn worldports::prelude::Net::unix_stream_connect(&self, &std::path::Path, &[worldports::SockOpt]) -> core::io::error::Result<core::option::Option<Self::UnixStream>>
+pub fn worldports::prelude::Net::unix_stream_connect_by(&self, &std::path::Path, &[worldports::SockOpt], worldports::Timestamp) -> core::io::error::Result<core::option::Option<Self::UnixStream>>
+pub fn worldports::prelude::Net::unix_stream_listen(&self, &std::path::Path, u32, &[worldports::SockOpt]) -> core::io::error::Result<Self::UnixStreamListener>
+pub fn worldports::prelude::Net::unix_stream_pair(&self) -> core::io::error::Result<(Self::UnixStream, Self::UnixStream)>
+impl worldports::Net for worldports::NoNet
+pub type worldports::NoNet::ReceivedFd = worldports::Never
+pub type worldports::NoNet::ReceivedSocket = worldports::Never
+pub type worldports::NoNet::TcpListener = worldports::Never
+pub type worldports::NoNet::TcpStream = worldports::Never
+pub type worldports::NoNet::UdpSocket = worldports::Never
+pub type worldports::NoNet::UnixSeqpacket = worldports::Never
+pub type worldports::NoNet::UnixSeqpacketListener = worldports::Never
+pub type worldports::NoNet::UnixStream = worldports::Never
+pub type worldports::NoNet::UnixStreamListener = worldports::Never
+pub fn worldports::NoNet::local_addr(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
+pub fn worldports::NoNet::peer_addr(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
+pub fn worldports::NoNet::poll(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::Interest) -> core::io::error::Result<core::option::Option<worldports::Readiness>>
+pub fn worldports::NoNet::poll_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::Interest, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::Readiness>>
+pub fn worldports::NoNet::received_socket(&self, Self::ReceivedFd) -> core::result::Result<Self::ReceivedSocket, worldports::HandBackError<Self::ReceivedFd>>
+pub fn worldports::NoNet::recv(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [u8]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::recv_batch(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [worldports::RecvMsg<'_>]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::recv_batch_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [worldports::RecvMsg<'_>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::recv_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::recv_errqueue(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<core::option::Option<worldports::TxStamp>>
+pub fn worldports::NoNet::recv_errqueue_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::TxStamp>>
+pub fn worldports::NoNet::recv_fds(&self, &Self::UnixSeqpacket, &mut [u8], usize) -> core::io::error::Result<core::option::Option<(usize, alloc::vec::Vec<Self::ReceivedFd>)>>
+pub fn worldports::NoNet::recv_fds_by(&self, &Self::UnixSeqpacket, &mut [u8], usize, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(usize, alloc::vec::Vec<Self::ReceivedFd>)>>
+pub fn worldports::NoNet::recv_from(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [u8]) -> core::io::error::Result<core::option::Option<(usize, worldports::NetAddr)>>
+pub fn worldports::NoNet::recv_from_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<(usize, worldports::NetAddr)>>
+pub fn worldports::NoNet::recv_msg(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut worldports::RecvMsg<'_>) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::recv_msg_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut worldports::RecvMsg<'_>, worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::resolve_by(&self, &str, u16, worldports::Timestamp) -> core::io::error::Result<core::option::Option<alloc::vec::Vec<core::net::socket_addr::SocketAddr>>>
+pub fn worldports::NoNet::send(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[u8]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_batch(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[worldports::SendMsg<'_>]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_batch_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[worldports::SendMsg<'_>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_fds(&self, &Self::UnixSeqpacket, &[&(dyn worldports::AsDescriptor<Self> + core::marker::Sync)], &[u8]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_fds_by(&self, &Self::UnixSeqpacket, &[&(dyn worldports::AsDescriptor<Self> + core::marker::Sync)], &[u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_msg(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &worldports::SendMsg<'_>) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_msg_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &worldports::SendMsg<'_>, worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_to(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[u8], core::net::socket_addr::SocketAddr) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_to_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[u8], core::net::socket_addr::SocketAddr, worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::setsockopt(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::SockOpt) -> core::io::error::Result<()>
+pub fn worldports::NoNet::shutdown(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::Shutdown) -> core::io::error::Result<()>
+pub fn worldports::NoNet::sock_info(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::SockInfo>
+pub fn worldports::NoNet::socket_of<'a>(&self, &'a (dyn worldports::AsDescriptor<Self> + core::marker::Sync)) -> core::io::error::Result<core::option::Option<worldports::SocketView<'a, Self>>>
+pub fn worldports::NoNet::stats(&self) -> worldports::NetStats
+pub fn worldports::NoNet::take_error(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<core::option::Option<core::io::error::Error>>
+pub fn worldports::NoNet::tcp_accept(&self, &Self::TcpListener) -> core::io::error::Result<core::option::Option<(Self::TcpStream, worldports::NetAddr)>>
+pub fn worldports::NoNet::tcp_accept_by(&self, &Self::TcpListener, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(Self::TcpStream, worldports::NetAddr)>>
+pub fn worldports::NoNet::tcp_connect_by(&self, core::net::socket_addr::SocketAddr, &[worldports::SockOpt], worldports::Timestamp) -> core::io::error::Result<core::option::Option<Self::TcpStream>>
+pub fn worldports::NoNet::tcp_connect_start(&self, core::net::socket_addr::SocketAddr, &[worldports::SockOpt]) -> core::io::error::Result<Self::TcpStream>
+pub fn worldports::NoNet::tcp_listen(&self, core::net::socket_addr::SocketAddr, u32, &[worldports::SockOpt]) -> core::io::error::Result<Self::TcpListener>
+pub fn worldports::NoNet::tcp_socket(&self, worldports::IpFamily, &[worldports::SockOpt]) -> core::io::error::Result<Self::TcpStream>
+pub fn worldports::NoNet::udp_bind(&self, core::net::socket_addr::SocketAddr, &[worldports::SockOpt]) -> core::io::error::Result<Self::UdpSocket>
+pub fn worldports::NoNet::udp_connect(&self, &Self::UdpSocket, core::net::socket_addr::SocketAddr) -> core::io::error::Result<()>
+pub fn worldports::NoNet::unix_seqpacket_accept(&self, &Self::UnixSeqpacketListener) -> core::io::error::Result<core::option::Option<(Self::UnixSeqpacket, worldports::NetAddr)>>
+pub fn worldports::NoNet::unix_seqpacket_accept_by(&self, &Self::UnixSeqpacketListener, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(Self::UnixSeqpacket, worldports::NetAddr)>>
+pub fn worldports::NoNet::unix_seqpacket_connect(&self, &std::path::Path, &[worldports::SockOpt]) -> core::io::error::Result<core::option::Option<Self::UnixSeqpacket>>
+pub fn worldports::NoNet::unix_seqpacket_connect_by(&self, &std::path::Path, &[worldports::SockOpt], worldports::Timestamp) -> core::io::error::Result<core::option::Option<Self::UnixSeqpacket>>
+pub fn worldports::NoNet::unix_seqpacket_listen(&self, &std::path::Path, u32, &[worldports::SockOpt]) -> core::io::error::Result<Self::UnixSeqpacketListener>
+pub fn worldports::NoNet::unix_seqpacket_pair(&self) -> core::io::error::Result<(Self::UnixSeqpacket, Self::UnixSeqpacket)>
+pub fn worldports::NoNet::unix_stream_accept(&self, &Self::UnixStreamListener) -> core::io::error::Result<core::option::Option<(Self::UnixStream, worldports::NetAddr)>>
+pub fn worldports::NoNet::unix_stream_accept_by(&self, &Self::UnixStreamListener, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(Self::UnixStream, worldports::NetAddr)>>
+pub fn worldports::NoNet::unix_stream_connect(&self, &std::path::Path, &[worldports::SockOpt]) -> core::io::error::Result<core::option::Option<Self::UnixStream>>
+pub fn worldports::NoNet::unix_stream_connect_by(&self, &std::path::Path, &[worldports::SockOpt], worldports::Timestamp) -> core::io::error::Result<core::option::Option<Self::UnixStream>>
+pub fn worldports::NoNet::unix_stream_listen(&self, &std::path::Path, u32, &[worldports::SockOpt]) -> core::io::error::Result<Self::UnixStreamListener>
+pub fn worldports::NoNet::unix_stream_pair(&self) -> core::io::error::Result<(Self::UnixStream, Self::UnixStream)>
 pub trait worldports::prelude::Os: core::marker::Send + core::marker::Sync + core::marker::Sized + core::clone::Clone + worldports::Descriptors
 pub type worldports::prelude::Os::Fd: worldports::Fd + worldports::AsDescriptor<Self>
 pub type worldports::prelude::Os::ForkGuard: worldports::ForkGuard
 pub type worldports::prelude::Os::Mapping: worldports::Mapping
 pub type worldports::prelude::Os::Pidfd: worldports::AsDescriptor<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
-pub type worldports::prelude::Os::UnixSocket: worldports::UnixSocket + worldports::AsDescriptor<Self>
 pub type worldports::prelude::Os::Worker: worldports::Worker + worldports::AsDescriptor<Self>
 pub fn worldports::prelude::Os::add_seals(&self, &impl worldports::AsDescriptor<Self>, worldports::Seals) -> core::io::error::Result<()>
 pub fn worldports::prelude::Os::capget(&self) -> core::io::error::Result<worldports::CapSet>
@@ -594,13 +721,11 @@ pub fn worldports::prelude::Os::process_madvise(&self, &impl worldports::AsDescr
 pub unsafe fn worldports::prelude::Os::process_madvise_discard(&self, &impl worldports::AsDescriptor<Self>, &[(usize, usize)], worldports::DiscardAdvice) -> core::io::error::Result<usize>
 pub fn worldports::prelude::Os::pthread_getattr_np(&self) -> core::io::error::Result<worldports::ThreadStack>
 pub fn worldports::prelude::Os::pthread_self(&self) -> worldports::Pthread
-pub fn worldports::prelude::Os::recv_fds(&self, &Self::UnixSocket, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<Self::Fd>)>
 pub fn worldports::prelude::Os::sched_getaffinity(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::CpuSet>
 pub fn worldports::prelude::Os::sched_getcpu(&self) -> core::io::error::Result<u32>
 pub fn worldports::prelude::Os::sched_getscheduler(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::SchedPolicy>
 pub fn worldports::prelude::Os::sched_setaffinity(&self, core::option::Option<worldports::Pid>, &worldports::CpuSet) -> core::io::error::Result<()>
 pub fn worldports::prelude::Os::sched_setscheduler(&self, core::option::Option<worldports::Pid>, worldports::SchedPolicy, i32) -> core::io::error::Result<()>
-pub fn worldports::prelude::Os::send_fds(&self, &Self::UnixSocket, &[&dyn worldports::AsDescriptor<Self>], &[u8]) -> core::io::error::Result<usize>
 pub fn worldports::prelude::Os::set_mempolicy(&self, worldports::MemPolicy, worldports::MemPolicyFlags, &worldports::NodeMask) -> core::io::error::Result<()>
 pub fn worldports::prelude::Os::setpgid(&self, worldports::Pid, worldports::Pgid) -> core::io::error::Result<()>
 pub fn worldports::prelude::Os::setpriority(&self, core::option::Option<worldports::Pid>, i32) -> core::io::error::Result<()>
@@ -610,10 +735,6 @@ pub fn worldports::prelude::Os::spin_wait64_by(&self, &core::sync::atomic::Atomi
 pub fn worldports::prelude::Os::spin_wait_by(&self, &core::sync::atomic::AtomicU32, u32, worldports::Timestamp) -> core::option::Option<u32>
 pub fn worldports::prelude::Os::umask(&self) -> core::io::error::Result<u32>
 pub fn worldports::prelude::Os::uname(&self) -> core::io::error::Result<worldports::Uname>
-pub fn worldports::prelude::Os::unix_accept(&self, &Self::UnixSocket) -> core::io::error::Result<Self::UnixSocket>
-pub fn worldports::prelude::Os::unix_bind(&self, &std::path::Path) -> core::io::error::Result<Self::UnixSocket>
-pub fn worldports::prelude::Os::unix_connect(&self, &std::path::Path) -> core::io::error::Result<Self::UnixSocket>
-pub fn worldports::prelude::Os::unix_pair(&self) -> core::io::error::Result<(Self::UnixSocket, Self::UnixSocket)>
 pub fn worldports::prelude::Os::waitpid_wall(&self, worldports::Pid) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
 pub fn worldports::prelude::Os::waitpid_wall_by(&self, worldports::Pid, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
 impl worldports::Os for worldports::NoOs
@@ -621,7 +742,6 @@ pub type worldports::NoOs::Fd = worldports::Never
 pub type worldports::NoOs::ForkGuard = worldports::NoOs
 pub type worldports::NoOs::Mapping = worldports::Never
 pub type worldports::NoOs::Pidfd = worldports::Never
-pub type worldports::NoOs::UnixSocket = worldports::Never
 pub type worldports::NoOs::Worker = worldports::Never
 pub fn worldports::NoOs::add_seals(&self, &impl worldports::AsDescriptor<Self>, worldports::Seals) -> core::io::error::Result<()>
 pub fn worldports::NoOs::capget(&self) -> core::io::error::Result<worldports::CapSet>
@@ -705,13 +825,11 @@ pub fn worldports::NoOs::process_madvise(&self, &impl worldports::AsDescriptor<S
 pub unsafe fn worldports::NoOs::process_madvise_discard(&self, &impl worldports::AsDescriptor<Self>, &[(usize, usize)], worldports::DiscardAdvice) -> core::io::error::Result<usize>
 pub fn worldports::NoOs::pthread_getattr_np(&self) -> core::io::error::Result<worldports::ThreadStack>
 pub fn worldports::NoOs::pthread_self(&self) -> worldports::Pthread
-pub fn worldports::NoOs::recv_fds(&self, &Self::UnixSocket, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<Self::Fd>)>
 pub fn worldports::NoOs::sched_getaffinity(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::CpuSet>
 pub fn worldports::NoOs::sched_getcpu(&self) -> core::io::error::Result<u32>
 pub fn worldports::NoOs::sched_getscheduler(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::SchedPolicy>
 pub fn worldports::NoOs::sched_setaffinity(&self, core::option::Option<worldports::Pid>, &worldports::CpuSet) -> core::io::error::Result<()>
 pub fn worldports::NoOs::sched_setscheduler(&self, core::option::Option<worldports::Pid>, worldports::SchedPolicy, i32) -> core::io::error::Result<()>
-pub fn worldports::NoOs::send_fds(&self, &Self::UnixSocket, &[&dyn worldports::AsDescriptor<Self>], &[u8]) -> core::io::error::Result<usize>
 pub fn worldports::NoOs::set_mempolicy(&self, worldports::MemPolicy, worldports::MemPolicyFlags, &worldports::NodeMask) -> core::io::error::Result<()>
 pub fn worldports::NoOs::setpgid(&self, worldports::Pid, worldports::Pgid) -> core::io::error::Result<()>
 pub fn worldports::NoOs::setpriority(&self, core::option::Option<worldports::Pid>, i32) -> core::io::error::Result<()>
@@ -721,10 +839,6 @@ pub fn worldports::NoOs::spin_wait64_by(&self, &core::sync::atomic::AtomicU64, u
 pub fn worldports::NoOs::spin_wait_by(&self, &core::sync::atomic::AtomicU32, u32, worldports::Timestamp) -> core::option::Option<u32>
 pub fn worldports::NoOs::umask(&self) -> core::io::error::Result<u32>
 pub fn worldports::NoOs::uname(&self) -> core::io::error::Result<worldports::Uname>
-pub fn worldports::NoOs::unix_accept(&self, &Self::UnixSocket) -> core::io::error::Result<Self::UnixSocket>
-pub fn worldports::NoOs::unix_bind(&self, &std::path::Path) -> core::io::error::Result<Self::UnixSocket>
-pub fn worldports::NoOs::unix_connect(&self, &std::path::Path) -> core::io::error::Result<Self::UnixSocket>
-pub fn worldports::NoOs::unix_pair(&self) -> core::io::error::Result<(Self::UnixSocket, Self::UnixSocket)>
 pub fn worldports::NoOs::waitpid_wall(&self, worldports::Pid) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
 pub fn worldports::NoOs::waitpid_wall_by(&self, worldports::Pid, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
 pub trait worldports::prelude::Random: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
@@ -821,11 +935,12 @@ pub trait worldports::prelude::World: core::clone::Clone + core::marker::Send + 
 pub type worldports::prelude::World::Clock: worldports::Clock + worldports::Scheduled<Self::Threads>
 pub type worldports::prelude::World::Endpoint<P: worldports::Port>: worldports::Endpoint<P>
 pub type worldports::prelude::World::Env: worldports::Env + worldports::Scheduled<Self::Threads>
-pub type worldports::prelude::World::Fs: worldports::Fs<Fileworldports::AsDescriptor<Self::Os>, Dirworldports::AsDescriptor<Self::Os>> + worldports::Scheduled<Self::Threads>
+pub type worldports::prelude::World::Fs: worldports::Fs<Fileworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Net>, Dirworldports::AsDescriptor<Self::Os>> + worldports::Scheduled<Self::Threads>
 pub type worldports::prelude::World::Loader: worldports::Loader + worldports::Scheduled<Self::Threads>
-pub type worldports::prelude::World::Os: worldports::Os<Fdworldports::AsDescriptor<Self::Fs>, Pidfdworldports::AsDescriptor<Self::Fs>, UnixSocketworldports::AsDescriptor<Self::Fs>> + worldports::Scheduled<Self::Threads>
+pub type worldports::prelude::World::Net: worldports::Net<TcpStreamworldports::AsDescriptor<Self::Os>, TcpListenerworldports::AsDescriptor<Self::Os>, UdpSocketworldports::AsDescriptor<Self::Os>, UnixStreamworldports::AsDescriptor<Self::Os>, UnixStreamListenerworldports::AsDescriptor<Self::Os>, UnixSeqpacketworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Fs>, UnixSeqpacketListenerworldports::AsDescriptor<Self::Os>, ReceivedFdworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Fs>, ReceivedSocketworldports::AsDescriptor<Self::Os>> + worldports::Scheduled<Self::Threads>
+pub type worldports::prelude::World::Os: worldports::Os<Fdworldports::AsDescriptor<Self::Fs> + worldports::AsDescriptor<Self::Net>, Pidfdworldports::AsDescriptor<Self::Fs> + worldports::AsDescriptor<Self::Net>> + worldports::Scheduled<Self::Threads>
 pub type worldports::prelude::World::Random: worldports::Random + worldports::Scheduled<Self::Threads>
-pub type worldports::prelude::World::Shm: worldports::Shm<Regionworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Fs>> + worldports::Scheduled<Self::Threads>
+pub type worldports::prelude::World::Shm: worldports::Shm<Regionworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Fs> + worldports::AsDescriptor<Self::Net>> + worldports::Scheduled<Self::Threads>
 pub type worldports::prelude::World::Store<T: worldports::Table>: worldports::Store<T>
 pub type worldports::prelude::World::Threads: worldports::Threads + worldports::Scheduled<Self::Threads>
 pub fn worldports::prelude::World::at<C: worldports::Call>(&self, worldports::Site<C>) -> worldports::At<'_, Self, C>
@@ -838,6 +953,7 @@ pub fn worldports::prelude::World::env(&self) -> &Self::Env
 pub fn worldports::prelude::World::fs(&self) -> &Self::Fs
 pub fn worldports::prelude::World::leave_site(&self)
 pub fn worldports::prelude::World::loader(&self) -> &Self::Loader
+pub fn worldports::prelude::World::net(&self) -> &Self::Net
 pub fn worldports::prelude::World::os(&self) -> &Self::Os
 pub fn worldports::prelude::World::random(&self) -> &Self::Random
 pub fn worldports::prelude::World::reach_point(&self, &'static str, core::option::Option<&mut dyn core::any::Any>)
@@ -1134,6 +1250,27 @@ impl core::hash::Hash for worldports::DiscardAdvice
 pub fn worldports::DiscardAdvice::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::DiscardAdvice
 impl core::marker::StructuralPartialEq for worldports::DiscardAdvice
+pub enum worldports::Ecn
+pub worldports::Ecn::Ce
+pub worldports::Ecn::Ect0
+pub worldports::Ecn::Ect1
+pub worldports::Ecn::NotEct
+impl worldports::Ecn
+pub const fn worldports::Ecn::from_tos(u8) -> Self
+pub const fn worldports::Ecn::to_tos(self) -> u8
+impl core::clone::Clone for worldports::Ecn
+pub fn worldports::Ecn::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Ecn
+impl core::cmp::PartialEq for worldports::Ecn
+pub fn worldports::Ecn::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::Ecn
+pub fn worldports::Ecn::default() -> Self
+impl core::fmt::Debug for worldports::Ecn
+pub fn worldports::Ecn::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::Ecn
+pub fn worldports::Ecn::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::Ecn
+impl core::marker::StructuralPartialEq for worldports::Ecn
 pub enum worldports::EncryptionKey
 pub worldports::EncryptionKey::Descriptor([u8; 8])
 pub worldports::EncryptionKey::Identifier([u8; 16])
@@ -1213,6 +1350,20 @@ impl core::hash::Hash for worldports::IommuOption
 pub fn worldports::IommuOption::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::IommuOption
 impl core::marker::StructuralPartialEq for worldports::IommuOption
+pub enum worldports::IpFamily
+pub worldports::IpFamily::V4
+pub worldports::IpFamily::V6
+impl core::clone::Clone for worldports::IpFamily
+pub fn worldports::IpFamily::clone(&self) -> Self
+impl core::cmp::Eq for worldports::IpFamily
+impl core::cmp::PartialEq for worldports::IpFamily
+pub fn worldports::IpFamily::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::IpFamily
+pub fn worldports::IpFamily::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::IpFamily
+pub fn worldports::IpFamily::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::IpFamily
+impl core::marker::StructuralPartialEq for worldports::IpFamily
 #[non_exhaustive] pub enum worldports::KernelFeature
 pub worldports::KernelFeature::AtomicWrite
 pub worldports::KernelFeature::PidfdExitInfo
@@ -1302,6 +1453,36 @@ impl core::hash::Hash for worldports::MemPolicy
 pub fn worldports::MemPolicy::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::MemPolicy
 impl core::marker::StructuralPartialEq for worldports::MemPolicy
+pub enum worldports::MtuDiscover
+pub worldports::MtuDiscover::Do
+pub worldports::MtuDiscover::Dont
+pub worldports::MtuDiscover::Probe
+impl core::clone::Clone for worldports::MtuDiscover
+pub fn worldports::MtuDiscover::clone(&self) -> Self
+impl core::cmp::Eq for worldports::MtuDiscover
+impl core::cmp::PartialEq for worldports::MtuDiscover
+pub fn worldports::MtuDiscover::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::MtuDiscover
+pub fn worldports::MtuDiscover::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::MtuDiscover
+pub fn worldports::MtuDiscover::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::MtuDiscover
+impl core::marker::StructuralPartialEq for worldports::MtuDiscover
+pub enum worldports::NetAddr
+pub worldports::NetAddr::Ip(core::net::socket_addr::SocketAddr)
+pub worldports::NetAddr::Unix(std::path::PathBuf)
+pub worldports::NetAddr::UnixAbstract(alloc::vec::Vec<u8>)
+pub worldports::NetAddr::Unnamed
+impl core::clone::Clone for worldports::NetAddr
+pub fn worldports::NetAddr::clone(&self) -> Self
+impl core::cmp::Eq for worldports::NetAddr
+impl core::cmp::PartialEq for worldports::NetAddr
+pub fn worldports::NetAddr::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::NetAddr
+pub fn worldports::NetAddr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::NetAddr
+pub fn worldports::NetAddr::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for worldports::NetAddr
 #[non_exhaustive] pub enum worldports::PageSize
 pub worldports::PageSize::Base
 pub worldports::PageSize::Huge1G
@@ -1390,6 +1571,92 @@ impl core::hash::Hash for worldports::SchedPolicy
 pub fn worldports::SchedPolicy::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::SchedPolicy
 impl core::marker::StructuralPartialEq for worldports::SchedPolicy
+pub enum worldports::Shutdown
+pub worldports::Shutdown::Both
+pub worldports::Shutdown::Read
+pub worldports::Shutdown::Write
+impl core::clone::Clone for worldports::Shutdown
+pub fn worldports::Shutdown::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Shutdown
+impl core::cmp::PartialEq for worldports::Shutdown
+pub fn worldports::Shutdown::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::Shutdown
+pub fn worldports::Shutdown::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::Shutdown
+pub fn worldports::Shutdown::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::Shutdown
+impl core::marker::StructuralPartialEq for worldports::Shutdown
+#[non_exhaustive] pub enum worldports::SockOpt
+pub worldports::SockOpt::Broadcast(bool)
+pub worldports::SockOpt::BusyPoll(core::time::Duration)
+pub worldports::SockOpt::KeepAlive(core::option::Option<core::time::Duration>)
+pub worldports::SockOpt::KeepAliveCount(u32)
+pub worldports::SockOpt::KeepAliveInterval(core::time::Duration)
+pub worldports::SockOpt::MtuDiscover(worldports::MtuDiscover)
+pub worldports::SockOpt::MulticastJoin
+pub worldports::SockOpt::MulticastJoin::group: core::net::ip_addr::IpAddr
+pub worldports::SockOpt::MulticastJoin::interface: u32
+pub worldports::SockOpt::MulticastLeave
+pub worldports::SockOpt::MulticastLeave::group: core::net::ip_addr::IpAddr
+pub worldports::SockOpt::MulticastLeave::interface: u32
+pub worldports::SockOpt::MulticastLoop(bool)
+pub worldports::SockOpt::MulticastTtl(u32)
+pub worldports::SockOpt::NoDelay(bool)
+pub worldports::SockOpt::PktInfo(bool)
+pub worldports::SockOpt::PreferBusyPoll(bool)
+pub worldports::SockOpt::RecvBuffer(usize)
+pub worldports::SockOpt::RecvTos(bool)
+pub worldports::SockOpt::ReuseAddr(bool)
+pub worldports::SockOpt::ReusePort(bool)
+pub worldports::SockOpt::SendBuffer(usize)
+pub worldports::SockOpt::TcpUserTimeout(core::time::Duration)
+pub worldports::SockOpt::Timestamping(worldports::TimestampFlags)
+pub worldports::SockOpt::Tos(u8)
+pub worldports::SockOpt::Ttl(u32)
+pub worldports::SockOpt::UdpGro(bool)
+pub worldports::SockOpt::UdpSegment(u16)
+impl core::clone::Clone for worldports::SockOpt
+pub fn worldports::SockOpt::clone(&self) -> Self
+impl core::cmp::Eq for worldports::SockOpt
+impl core::cmp::PartialEq for worldports::SockOpt
+pub fn worldports::SockOpt::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::SockOpt
+pub fn worldports::SockOpt::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::SockOpt
+pub fn worldports::SockOpt::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::SockOpt
+impl core::marker::StructuralPartialEq for worldports::SockOpt
+pub enum worldports::SocketDomain
+pub worldports::SocketDomain::Inet
+pub worldports::SocketDomain::Inet6
+pub worldports::SocketDomain::Other(i32)
+pub worldports::SocketDomain::Unix
+impl core::clone::Clone for worldports::SocketDomain
+pub fn worldports::SocketDomain::clone(&self) -> Self
+impl core::cmp::Eq for worldports::SocketDomain
+impl core::cmp::PartialEq for worldports::SocketDomain
+pub fn worldports::SocketDomain::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::SocketDomain
+pub fn worldports::SocketDomain::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::SocketDomain
+pub fn worldports::SocketDomain::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::SocketDomain
+impl core::marker::StructuralPartialEq for worldports::SocketDomain
+pub enum worldports::SocketKind
+pub worldports::SocketKind::Datagram
+pub worldports::SocketKind::Seqpacket
+pub worldports::SocketKind::Stream
+impl core::clone::Clone for worldports::SocketKind
+pub fn worldports::SocketKind::clone(&self) -> Self
+impl core::cmp::Eq for worldports::SocketKind
+impl core::cmp::PartialEq for worldports::SocketKind
+pub fn worldports::SocketKind::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::SocketKind
+pub fn worldports::SocketKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::SocketKind
+pub fn worldports::SocketKind::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::SocketKind
+impl core::marker::StructuralPartialEq for worldports::SocketKind
 #[non_exhaustive] pub enum worldports::StatusFlag
 pub worldports::StatusFlag::Append
 pub worldports::StatusFlag::NonBlock
@@ -1632,6 +1899,114 @@ impl<W: worldports::World<Loader = P>, P: worldports::Loader> worldports::At<'_,
 pub fn worldports::At<'_, W, loader::SymbolAt>::symbol_at(self, core::ptr::non_null::NonNull<core::ffi::c_void>) -> core::option::Option<alloc::ffi::c_str::CString>
 impl<W: worldports::World<Loader = P>, P: worldports::Loader> worldports::At<'_, W, loader::VersionedSymbol>
 pub fn worldports::At<'_, W, loader::VersionedSymbol>::versioned_symbol(self, worldports::Library, &core::ffi::c_str::CStr, &core::ffi::c_str::CStr) -> core::option::Option<core::ptr::non_null::NonNull<core::ffi::c_void>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::LocalAddr>
+pub fn worldports::At<'_, W, net::LocalAddr>::local_addr(self, &impl worldports::AsSocket<P> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::PeerAddr>
+pub fn worldports::At<'_, W, net::PeerAddr>::peer_addr(self, &impl worldports::AsSocket<P> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::Poll>
+pub fn worldports::At<'_, W, net::Poll>::poll(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, worldports::Interest) -> core::io::error::Result<core::option::Option<worldports::Readiness>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::PollBy>
+pub fn worldports::At<'_, W, net::PollBy>::poll_by(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, worldports::Interest, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::Readiness>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::ReceivedSocket>
+pub fn worldports::At<'_, W, net::ReceivedSocket>::received_socket(self, <P as worldports::Net>::ReceivedFd) -> core::result::Result<<P as worldports::Net>::ReceivedSocket, worldports::HandBackError<<P as worldports::Net>::ReceivedFd>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::Recv>
+pub fn worldports::At<'_, W, net::Recv>::recv(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, &mut [u8]) -> core::io::error::Result<core::option::Option<usize>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::RecvBatch>
+pub fn worldports::At<'_, W, net::RecvBatch>::recv_batch(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, &mut [worldports::RecvMsg<'_>]) -> core::io::error::Result<core::option::Option<usize>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::RecvBatchBy>
+pub fn worldports::At<'_, W, net::RecvBatchBy>::recv_batch_by(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, &mut [worldports::RecvMsg<'_>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::RecvBy>
+pub fn worldports::At<'_, W, net::RecvBy>::recv_by(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, &mut [u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::RecvErrqueue>
+pub fn worldports::At<'_, W, net::RecvErrqueue>::recv_errqueue(self, &impl worldports::AsSocket<P> + ?core::marker::Sized) -> core::io::error::Result<core::option::Option<worldports::TxStamp>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::RecvErrqueueBy>
+pub fn worldports::At<'_, W, net::RecvErrqueueBy>::recv_errqueue_by(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::TxStamp>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::RecvFds>
+pub fn worldports::At<'_, W, net::RecvFds>::recv_fds(self, &<P as worldports::Net>::UnixSeqpacket, &mut [u8], usize) -> core::io::error::Result<core::option::Option<(usize, alloc::vec::Vec<<P as worldports::Net>::ReceivedFd>)>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::RecvFdsBy>
+pub fn worldports::At<'_, W, net::RecvFdsBy>::recv_fds_by(self, &<P as worldports::Net>::UnixSeqpacket, &mut [u8], usize, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(usize, alloc::vec::Vec<<P as worldports::Net>::ReceivedFd>)>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::RecvFrom>
+pub fn worldports::At<'_, W, net::RecvFrom>::recv_from(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, &mut [u8]) -> core::io::error::Result<core::option::Option<(usize, worldports::NetAddr)>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::RecvFromBy>
+pub fn worldports::At<'_, W, net::RecvFromBy>::recv_from_by(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, &mut [u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<(usize, worldports::NetAddr)>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::RecvMsg>
+pub fn worldports::At<'_, W, net::RecvMsg>::recv_msg(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, &mut worldports::RecvMsg<'_>) -> core::io::error::Result<core::option::Option<usize>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::RecvMsgBy>
+pub fn worldports::At<'_, W, net::RecvMsgBy>::recv_msg_by(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, &mut worldports::RecvMsg<'_>, worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::ResolveBy>
+pub fn worldports::At<'_, W, net::ResolveBy>::resolve_by(self, &str, u16, worldports::Timestamp) -> core::io::error::Result<core::option::Option<alloc::vec::Vec<core::net::socket_addr::SocketAddr>>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::Send>
+pub fn worldports::At<'_, W, net::Send>::send(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, &[u8]) -> core::io::error::Result<core::option::Option<usize>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::SendBatch>
+pub fn worldports::At<'_, W, net::SendBatch>::send_batch(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, &[worldports::SendMsg<'_>]) -> core::io::error::Result<core::option::Option<usize>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::SendBatchBy>
+pub fn worldports::At<'_, W, net::SendBatchBy>::send_batch_by(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, &[worldports::SendMsg<'_>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::SendBy>
+pub fn worldports::At<'_, W, net::SendBy>::send_by(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, &[u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::SendFds>
+pub fn worldports::At<'_, W, net::SendFds>::send_fds(self, &<P as worldports::Net>::UnixSeqpacket, &[&(dyn worldports::AsDescriptor<P> + core::marker::Sync)], &[u8]) -> core::io::error::Result<core::option::Option<usize>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::SendFdsBy>
+pub fn worldports::At<'_, W, net::SendFdsBy>::send_fds_by(self, &<P as worldports::Net>::UnixSeqpacket, &[&(dyn worldports::AsDescriptor<P> + core::marker::Sync)], &[u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::SendMsg>
+pub fn worldports::At<'_, W, net::SendMsg>::send_msg(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, &worldports::SendMsg<'_>) -> core::io::error::Result<core::option::Option<usize>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::SendMsgBy>
+pub fn worldports::At<'_, W, net::SendMsgBy>::send_msg_by(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, &worldports::SendMsg<'_>, worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::SendTo>
+pub fn worldports::At<'_, W, net::SendTo>::send_to(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, &[u8], core::net::socket_addr::SocketAddr) -> core::io::error::Result<core::option::Option<usize>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::SendToBy>
+pub fn worldports::At<'_, W, net::SendToBy>::send_to_by(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, &[u8], core::net::socket_addr::SocketAddr, worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::Setsockopt>
+pub fn worldports::At<'_, W, net::Setsockopt>::setsockopt(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, worldports::SockOpt) -> core::io::error::Result<()>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::Shutdown>
+pub fn worldports::At<'_, W, net::Shutdown>::shutdown(self, &impl worldports::AsSocket<P> + ?core::marker::Sized, worldports::Shutdown) -> core::io::error::Result<()>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::SockInfo>
+pub fn worldports::At<'_, W, net::SockInfo>::sock_info(self, &impl worldports::AsSocket<P> + ?core::marker::Sized) -> core::io::error::Result<worldports::SockInfo>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::SocketOf>
+pub fn worldports::At<'_, W, net::SocketOf>::socket_of<'a>(self, &'a (dyn worldports::AsDescriptor<P> + core::marker::Sync)) -> core::io::error::Result<core::option::Option<worldports::SocketView<'a, P>>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::Stats>
+pub fn worldports::At<'_, W, net::Stats>::stats(self) -> worldports::NetStats
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::TakeError>
+pub fn worldports::At<'_, W, net::TakeError>::take_error(self, &impl worldports::AsSocket<P> + ?core::marker::Sized) -> core::io::error::Result<core::option::Option<core::io::error::Error>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::TcpAccept>
+pub fn worldports::At<'_, W, net::TcpAccept>::tcp_accept(self, &<P as worldports::Net>::TcpListener) -> core::io::error::Result<core::option::Option<(<P as worldports::Net>::TcpStream, worldports::NetAddr)>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::TcpAcceptBy>
+pub fn worldports::At<'_, W, net::TcpAcceptBy>::tcp_accept_by(self, &<P as worldports::Net>::TcpListener, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(<P as worldports::Net>::TcpStream, worldports::NetAddr)>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::TcpConnectBy>
+pub fn worldports::At<'_, W, net::TcpConnectBy>::tcp_connect_by(self, core::net::socket_addr::SocketAddr, &[worldports::SockOpt], worldports::Timestamp) -> core::io::error::Result<core::option::Option<<P as worldports::Net>::TcpStream>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::TcpConnectStart>
+pub fn worldports::At<'_, W, net::TcpConnectStart>::tcp_connect_start(self, core::net::socket_addr::SocketAddr, &[worldports::SockOpt]) -> core::io::error::Result<<P as worldports::Net>::TcpStream>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::TcpListen>
+pub fn worldports::At<'_, W, net::TcpListen>::tcp_listen(self, core::net::socket_addr::SocketAddr, u32, &[worldports::SockOpt]) -> core::io::error::Result<<P as worldports::Net>::TcpListener>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::TcpSocket>
+pub fn worldports::At<'_, W, net::TcpSocket>::tcp_socket(self, worldports::IpFamily, &[worldports::SockOpt]) -> core::io::error::Result<<P as worldports::Net>::TcpStream>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::UdpBind>
+pub fn worldports::At<'_, W, net::UdpBind>::udp_bind(self, core::net::socket_addr::SocketAddr, &[worldports::SockOpt]) -> core::io::error::Result<<P as worldports::Net>::UdpSocket>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::UdpConnect>
+pub fn worldports::At<'_, W, net::UdpConnect>::udp_connect(self, &<P as worldports::Net>::UdpSocket, core::net::socket_addr::SocketAddr) -> core::io::error::Result<()>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::UnixSeqpacketAccept>
+pub fn worldports::At<'_, W, net::UnixSeqpacketAccept>::unix_seqpacket_accept(self, &<P as worldports::Net>::UnixSeqpacketListener) -> core::io::error::Result<core::option::Option<(<P as worldports::Net>::UnixSeqpacket, worldports::NetAddr)>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::UnixSeqpacketAcceptBy>
+pub fn worldports::At<'_, W, net::UnixSeqpacketAcceptBy>::unix_seqpacket_accept_by(self, &<P as worldports::Net>::UnixSeqpacketListener, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(<P as worldports::Net>::UnixSeqpacket, worldports::NetAddr)>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::UnixSeqpacketConnect>
+pub fn worldports::At<'_, W, net::UnixSeqpacketConnect>::unix_seqpacket_connect(self, &std::path::Path, &[worldports::SockOpt]) -> core::io::error::Result<core::option::Option<<P as worldports::Net>::UnixSeqpacket>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::UnixSeqpacketConnectBy>
+pub fn worldports::At<'_, W, net::UnixSeqpacketConnectBy>::unix_seqpacket_connect_by(self, &std::path::Path, &[worldports::SockOpt], worldports::Timestamp) -> core::io::error::Result<core::option::Option<<P as worldports::Net>::UnixSeqpacket>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::UnixSeqpacketListen>
+pub fn worldports::At<'_, W, net::UnixSeqpacketListen>::unix_seqpacket_listen(self, &std::path::Path, u32, &[worldports::SockOpt]) -> core::io::error::Result<<P as worldports::Net>::UnixSeqpacketListener>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::UnixSeqpacketPair>
+pub fn worldports::At<'_, W, net::UnixSeqpacketPair>::unix_seqpacket_pair(self) -> core::io::error::Result<(<P as worldports::Net>::UnixSeqpacket, <P as worldports::Net>::UnixSeqpacket)>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::UnixStreamAccept>
+pub fn worldports::At<'_, W, net::UnixStreamAccept>::unix_stream_accept(self, &<P as worldports::Net>::UnixStreamListener) -> core::io::error::Result<core::option::Option<(<P as worldports::Net>::UnixStream, worldports::NetAddr)>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::UnixStreamAcceptBy>
+pub fn worldports::At<'_, W, net::UnixStreamAcceptBy>::unix_stream_accept_by(self, &<P as worldports::Net>::UnixStreamListener, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(<P as worldports::Net>::UnixStream, worldports::NetAddr)>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::UnixStreamConnect>
+pub fn worldports::At<'_, W, net::UnixStreamConnect>::unix_stream_connect(self, &std::path::Path, &[worldports::SockOpt]) -> core::io::error::Result<core::option::Option<<P as worldports::Net>::UnixStream>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::UnixStreamConnectBy>
+pub fn worldports::At<'_, W, net::UnixStreamConnectBy>::unix_stream_connect_by(self, &std::path::Path, &[worldports::SockOpt], worldports::Timestamp) -> core::io::error::Result<core::option::Option<<P as worldports::Net>::UnixStream>>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::UnixStreamListen>
+pub fn worldports::At<'_, W, net::UnixStreamListen>::unix_stream_listen(self, &std::path::Path, u32, &[worldports::SockOpt]) -> core::io::error::Result<<P as worldports::Net>::UnixStreamListener>
+impl<W: worldports::World<Net = P>, P: worldports::Net> worldports::At<'_, W, net::UnixStreamPair>
+pub fn worldports::At<'_, W, net::UnixStreamPair>::unix_stream_pair(self) -> core::io::error::Result<(<P as worldports::Net>::UnixStream, <P as worldports::Net>::UnixStream)>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::AddSeals>
 pub fn worldports::At<'_, W, os::AddSeals>::add_seals(self, &impl worldports::AsDescriptor<P>, worldports::Seals) -> core::io::error::Result<()>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Capget>
@@ -1792,8 +2167,6 @@ impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::
 pub fn worldports::At<'_, W, os::PthreadGetattrNp>::pthread_getattr_np(self) -> core::io::error::Result<worldports::ThreadStack>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::PthreadSelf>
 pub fn worldports::At<'_, W, os::PthreadSelf>::pthread_self(self) -> worldports::Pthread
-impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::RecvFds>
-pub fn worldports::At<'_, W, os::RecvFds>::recv_fds(self, &<P as worldports::Os>::UnixSocket, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<<P as worldports::Os>::Fd>)>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::SchedGetaffinity>
 pub fn worldports::At<'_, W, os::SchedGetaffinity>::sched_getaffinity(self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::CpuSet>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::SchedGetcpu>
@@ -1804,8 +2177,6 @@ impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::
 pub fn worldports::At<'_, W, os::SchedSetaffinity>::sched_setaffinity(self, core::option::Option<worldports::Pid>, &worldports::CpuSet) -> core::io::error::Result<()>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::SchedSetscheduler>
 pub fn worldports::At<'_, W, os::SchedSetscheduler>::sched_setscheduler(self, core::option::Option<worldports::Pid>, worldports::SchedPolicy, i32) -> core::io::error::Result<()>
-impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::SendFds>
-pub fn worldports::At<'_, W, os::SendFds>::send_fds(self, &<P as worldports::Os>::UnixSocket, &[&dyn worldports::AsDescriptor<P>], &[u8]) -> core::io::error::Result<usize>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::SetMempolicy>
 pub fn worldports::At<'_, W, os::SetMempolicy>::set_mempolicy(self, worldports::MemPolicy, worldports::MemPolicyFlags, &worldports::NodeMask) -> core::io::error::Result<()>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Setpgid>
@@ -1824,14 +2195,6 @@ impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::
 pub fn worldports::At<'_, W, os::Umask>::umask(self) -> core::io::error::Result<u32>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::Uname>
 pub fn worldports::At<'_, W, os::Uname>::uname(self) -> core::io::error::Result<worldports::Uname>
-impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::UnixAccept>
-pub fn worldports::At<'_, W, os::UnixAccept>::unix_accept(self, &<P as worldports::Os>::UnixSocket) -> core::io::error::Result<<P as worldports::Os>::UnixSocket>
-impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::UnixBind>
-pub fn worldports::At<'_, W, os::UnixBind>::unix_bind(self, &std::path::Path) -> core::io::error::Result<<P as worldports::Os>::UnixSocket>
-impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::UnixConnect>
-pub fn worldports::At<'_, W, os::UnixConnect>::unix_connect(self, &std::path::Path) -> core::io::error::Result<<P as worldports::Os>::UnixSocket>
-impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::UnixPair>
-pub fn worldports::At<'_, W, os::UnixPair>::unix_pair(self) -> core::io::error::Result<(<P as worldports::Os>::UnixSocket, <P as worldports::Os>::UnixSocket)>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::WaitpidWall>
 pub fn worldports::At<'_, W, os::WaitpidWall>::waitpid_wall(self, worldports::Pid) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::WaitpidWallBy>
@@ -2483,6 +2846,21 @@ impl core::hash::Hash for worldports::Library
 pub fn worldports::Library::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::Library
 impl core::marker::StructuralPartialEq for worldports::Library
+pub struct worldports::LibraryFd<'a>(_)
+impl worldports::LibraryFd<'_>
+pub unsafe const fn worldports::LibraryFd<'_>::borrow_raw(std::os::fd::raw::RawFd) -> Self
+impl std::os::fd::owned::AsFd for worldports::LibraryFd<'_>
+pub fn worldports::LibraryFd<'_>::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>
+impl std::os::fd::raw::AsRawFd for worldports::LibraryFd<'_>
+pub fn worldports::LibraryFd<'_>::as_raw_fd(&self) -> std::os::fd::raw::RawFd
+impl<'a> core::clone::Clone for worldports::LibraryFd<'a>
+pub fn worldports::LibraryFd<'a>::clone(&self) -> Self
+impl<'a> core::fmt::Debug for worldports::LibraryFd<'a>
+pub fn worldports::LibraryFd<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for worldports::LibraryFd<'a>
+impl<P: worldports::Descriptors + ?core::marker::Sized> worldports::AsDescriptor<P> for worldports::LibraryFd<'_>
+pub fn worldports::LibraryFd<'_>::as_descriptor(&self) -> <P as worldports::Descriptors>::Descriptor
+impl<P: worldports::Descriptors + ?core::marker::Sized> worldports::AsSocket<P> for worldports::LibraryFd<'_>
 #[repr(transparent)] pub struct worldports::LoadFlags(_)
 impl worldports::LoadFlags
 pub const worldports::LoadFlags::DEEPBIND: Self
@@ -2759,6 +3137,21 @@ impl core::marker::StructuralPartialEq for worldports::MsyncFlags
 impl core::ops::bit::BitOr for worldports::MsyncFlags
 pub type worldports::MsyncFlags::Output = worldports::MsyncFlags
 pub fn worldports::MsyncFlags::bitor(self, Self) -> Self
+pub struct worldports::NetStats
+pub worldports::NetStats::resolve_leaks: u64
+impl core::clone::Clone for worldports::NetStats
+pub fn worldports::NetStats::clone(&self) -> Self
+impl core::cmp::Eq for worldports::NetStats
+impl core::cmp::PartialEq for worldports::NetStats
+pub fn worldports::NetStats::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::NetStats
+pub fn worldports::NetStats::default() -> Self
+impl core::fmt::Debug for worldports::NetStats
+pub fn worldports::NetStats::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::NetStats
+pub fn worldports::NetStats::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::NetStats
+impl core::marker::StructuralPartialEq for worldports::NetStats
 pub struct worldports::Never(_)
 impl core::clone::Clone for worldports::Never
 pub fn worldports::Never::clone(&self) -> Self
@@ -2783,13 +3176,13 @@ impl worldports::ShmRegion for worldports::Never
 pub fn worldports::Never::as_ptr(&self) -> *mut u8
 pub fn worldports::Never::is_empty(&self) -> bool
 pub fn worldports::Never::len(&self) -> usize
-impl worldports::UnixSocket for worldports::Never
 impl worldports::Worker for worldports::Never
 pub fn worldports::Never::output(&self) -> impl alloc::io::read::Read + use<'_>
 pub fn worldports::Never::pid(&self) -> worldports::Pid
 pub fn worldports::Never::wait(&self, core::option::Option<worldports::Timestamp>) -> core::io::error::Result<core::option::Option<worldports::WorkerExit>>
 impl<P: worldports::Descriptors + ?core::marker::Sized> worldports::AsDescriptor<P> for worldports::Never
 pub fn worldports::Never::as_descriptor(&self) -> <P as worldports::Descriptors>::Descriptor
+impl<P: worldports::Descriptors + ?core::marker::Sized> worldports::AsSocket<P> for worldports::Never
 pub struct worldports::NoBarrier(_)
 impl core::clone::Clone for worldports::NoBarrier
 pub fn worldports::NoBarrier::clone(&self) -> Self
@@ -2842,6 +3235,7 @@ impl core::marker::Copy for worldports::NoFs
 impl core::marker::StructuralPartialEq for worldports::NoFs
 impl worldports::Descriptors for worldports::NoFs
 pub type worldports::NoFs::Descriptor<'a> = ()
+pub fn worldports::NoFs::library_descriptor(&worldports::LibraryFd<'_>)
 impl worldports::Fs for worldports::NoFs
 pub type worldports::NoFs::Dir = worldports::Never
 pub type worldports::NoFs::File = worldports::Never
@@ -2931,6 +3325,106 @@ impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoLoader
 pub struct worldports::NoMutex<T>(_)
 impl<T> core::fmt::Debug for worldports::NoMutex<T>
 pub fn worldports::NoMutex<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct worldports::NoNet
+impl core::clone::Clone for worldports::NoNet
+pub fn worldports::NoNet::clone(&self) -> Self
+impl core::cmp::Eq for worldports::NoNet
+impl core::cmp::PartialEq for worldports::NoNet
+pub fn worldports::NoNet::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::NoNet
+pub fn worldports::NoNet::default() -> Self
+impl core::fmt::Debug for worldports::NoNet
+pub fn worldports::NoNet::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::NoNet
+pub fn worldports::NoNet::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::NoNet
+impl core::marker::StructuralPartialEq for worldports::NoNet
+impl worldports::AsDescriptor<worldports::NoNet> for std::fs::File
+pub fn std::fs::File::as_descriptor(&self)
+impl worldports::AsDescriptor<worldports::NoNet> for std::io::pipe::PipeReader
+pub fn std::io::pipe::PipeReader::as_descriptor(&self)
+impl worldports::AsDescriptor<worldports::NoNet> for std::io::pipe::PipeWriter
+pub fn std::io::pipe::PipeWriter::as_descriptor(&self)
+impl worldports::AsDescriptor<worldports::NoNet> for std::net::tcp::TcpListener
+pub fn std::net::tcp::TcpListener::as_descriptor(&self)
+impl worldports::AsDescriptor<worldports::NoNet> for std::net::tcp::TcpStream
+pub fn std::net::tcp::TcpStream::as_descriptor(&self)
+impl worldports::AsDescriptor<worldports::NoNet> for std::net::udp::UdpSocket
+pub fn std::net::udp::UdpSocket::as_descriptor(&self)
+impl worldports::AsDescriptor<worldports::NoNet> for std::os::unix::net::datagram::UnixDatagram
+pub fn std::os::unix::net::datagram::UnixDatagram::as_descriptor(&self)
+impl worldports::AsDescriptor<worldports::NoNet> for std::os::unix::net::listener::UnixListener
+pub fn std::os::unix::net::listener::UnixListener::as_descriptor(&self)
+impl worldports::AsDescriptor<worldports::NoNet> for std::os::unix::net::stream::UnixStream
+pub fn std::os::unix::net::stream::UnixStream::as_descriptor(&self)
+impl worldports::Descriptors for worldports::NoNet
+pub type worldports::NoNet::Descriptor<'a> = ()
+pub fn worldports::NoNet::library_descriptor(&worldports::LibraryFd<'_>)
+impl worldports::Net for worldports::NoNet
+pub type worldports::NoNet::ReceivedFd = worldports::Never
+pub type worldports::NoNet::ReceivedSocket = worldports::Never
+pub type worldports::NoNet::TcpListener = worldports::Never
+pub type worldports::NoNet::TcpStream = worldports::Never
+pub type worldports::NoNet::UdpSocket = worldports::Never
+pub type worldports::NoNet::UnixSeqpacket = worldports::Never
+pub type worldports::NoNet::UnixSeqpacketListener = worldports::Never
+pub type worldports::NoNet::UnixStream = worldports::Never
+pub type worldports::NoNet::UnixStreamListener = worldports::Never
+pub fn worldports::NoNet::local_addr(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
+pub fn worldports::NoNet::peer_addr(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
+pub fn worldports::NoNet::poll(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::Interest) -> core::io::error::Result<core::option::Option<worldports::Readiness>>
+pub fn worldports::NoNet::poll_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::Interest, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::Readiness>>
+pub fn worldports::NoNet::received_socket(&self, Self::ReceivedFd) -> core::result::Result<Self::ReceivedSocket, worldports::HandBackError<Self::ReceivedFd>>
+pub fn worldports::NoNet::recv(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [u8]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::recv_batch(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [worldports::RecvMsg<'_>]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::recv_batch_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [worldports::RecvMsg<'_>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::recv_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::recv_errqueue(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<core::option::Option<worldports::TxStamp>>
+pub fn worldports::NoNet::recv_errqueue_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::TxStamp>>
+pub fn worldports::NoNet::recv_fds(&self, &Self::UnixSeqpacket, &mut [u8], usize) -> core::io::error::Result<core::option::Option<(usize, alloc::vec::Vec<Self::ReceivedFd>)>>
+pub fn worldports::NoNet::recv_fds_by(&self, &Self::UnixSeqpacket, &mut [u8], usize, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(usize, alloc::vec::Vec<Self::ReceivedFd>)>>
+pub fn worldports::NoNet::recv_from(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [u8]) -> core::io::error::Result<core::option::Option<(usize, worldports::NetAddr)>>
+pub fn worldports::NoNet::recv_from_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<(usize, worldports::NetAddr)>>
+pub fn worldports::NoNet::recv_msg(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut worldports::RecvMsg<'_>) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::recv_msg_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut worldports::RecvMsg<'_>, worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::resolve_by(&self, &str, u16, worldports::Timestamp) -> core::io::error::Result<core::option::Option<alloc::vec::Vec<core::net::socket_addr::SocketAddr>>>
+pub fn worldports::NoNet::send(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[u8]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_batch(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[worldports::SendMsg<'_>]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_batch_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[worldports::SendMsg<'_>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_fds(&self, &Self::UnixSeqpacket, &[&(dyn worldports::AsDescriptor<Self> + core::marker::Sync)], &[u8]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_fds_by(&self, &Self::UnixSeqpacket, &[&(dyn worldports::AsDescriptor<Self> + core::marker::Sync)], &[u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_msg(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &worldports::SendMsg<'_>) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_msg_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &worldports::SendMsg<'_>, worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_to(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[u8], core::net::socket_addr::SocketAddr) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_to_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[u8], core::net::socket_addr::SocketAddr, worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::setsockopt(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::SockOpt) -> core::io::error::Result<()>
+pub fn worldports::NoNet::shutdown(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::Shutdown) -> core::io::error::Result<()>
+pub fn worldports::NoNet::sock_info(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::SockInfo>
+pub fn worldports::NoNet::socket_of<'a>(&self, &'a (dyn worldports::AsDescriptor<Self> + core::marker::Sync)) -> core::io::error::Result<core::option::Option<worldports::SocketView<'a, Self>>>
+pub fn worldports::NoNet::stats(&self) -> worldports::NetStats
+pub fn worldports::NoNet::take_error(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<core::option::Option<core::io::error::Error>>
+pub fn worldports::NoNet::tcp_accept(&self, &Self::TcpListener) -> core::io::error::Result<core::option::Option<(Self::TcpStream, worldports::NetAddr)>>
+pub fn worldports::NoNet::tcp_accept_by(&self, &Self::TcpListener, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(Self::TcpStream, worldports::NetAddr)>>
+pub fn worldports::NoNet::tcp_connect_by(&self, core::net::socket_addr::SocketAddr, &[worldports::SockOpt], worldports::Timestamp) -> core::io::error::Result<core::option::Option<Self::TcpStream>>
+pub fn worldports::NoNet::tcp_connect_start(&self, core::net::socket_addr::SocketAddr, &[worldports::SockOpt]) -> core::io::error::Result<Self::TcpStream>
+pub fn worldports::NoNet::tcp_listen(&self, core::net::socket_addr::SocketAddr, u32, &[worldports::SockOpt]) -> core::io::error::Result<Self::TcpListener>
+pub fn worldports::NoNet::tcp_socket(&self, worldports::IpFamily, &[worldports::SockOpt]) -> core::io::error::Result<Self::TcpStream>
+pub fn worldports::NoNet::udp_bind(&self, core::net::socket_addr::SocketAddr, &[worldports::SockOpt]) -> core::io::error::Result<Self::UdpSocket>
+pub fn worldports::NoNet::udp_connect(&self, &Self::UdpSocket, core::net::socket_addr::SocketAddr) -> core::io::error::Result<()>
+pub fn worldports::NoNet::unix_seqpacket_accept(&self, &Self::UnixSeqpacketListener) -> core::io::error::Result<core::option::Option<(Self::UnixSeqpacket, worldports::NetAddr)>>
+pub fn worldports::NoNet::unix_seqpacket_accept_by(&self, &Self::UnixSeqpacketListener, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(Self::UnixSeqpacket, worldports::NetAddr)>>
+pub fn worldports::NoNet::unix_seqpacket_connect(&self, &std::path::Path, &[worldports::SockOpt]) -> core::io::error::Result<core::option::Option<Self::UnixSeqpacket>>
+pub fn worldports::NoNet::unix_seqpacket_connect_by(&self, &std::path::Path, &[worldports::SockOpt], worldports::Timestamp) -> core::io::error::Result<core::option::Option<Self::UnixSeqpacket>>
+pub fn worldports::NoNet::unix_seqpacket_listen(&self, &std::path::Path, u32, &[worldports::SockOpt]) -> core::io::error::Result<Self::UnixSeqpacketListener>
+pub fn worldports::NoNet::unix_seqpacket_pair(&self) -> core::io::error::Result<(Self::UnixSeqpacket, Self::UnixSeqpacket)>
+pub fn worldports::NoNet::unix_stream_accept(&self, &Self::UnixStreamListener) -> core::io::error::Result<core::option::Option<(Self::UnixStream, worldports::NetAddr)>>
+pub fn worldports::NoNet::unix_stream_accept_by(&self, &Self::UnixStreamListener, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(Self::UnixStream, worldports::NetAddr)>>
+pub fn worldports::NoNet::unix_stream_connect(&self, &std::path::Path, &[worldports::SockOpt]) -> core::io::error::Result<core::option::Option<Self::UnixStream>>
+pub fn worldports::NoNet::unix_stream_connect_by(&self, &std::path::Path, &[worldports::SockOpt], worldports::Timestamp) -> core::io::error::Result<core::option::Option<Self::UnixStream>>
+pub fn worldports::NoNet::unix_stream_listen(&self, &std::path::Path, u32, &[worldports::SockOpt]) -> core::io::error::Result<Self::UnixStreamListener>
+pub fn worldports::NoNet::unix_stream_pair(&self) -> core::io::error::Result<(Self::UnixStream, Self::UnixStream)>
+impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoNet
 pub struct worldports::NoOs
 impl core::clone::Clone for worldports::NoOs
 pub fn worldports::NoOs::clone(&self) -> Self
@@ -2947,6 +3441,7 @@ impl core::marker::Copy for worldports::NoOs
 impl core::marker::StructuralPartialEq for worldports::NoOs
 impl worldports::Descriptors for worldports::NoOs
 pub type worldports::NoOs::Descriptor<'a> = ()
+pub fn worldports::NoOs::library_descriptor(&worldports::LibraryFd<'_>)
 impl worldports::ForkGuard for worldports::NoOs
 pub fn worldports::NoOs::assert(&self)
 pub fn worldports::NoOs::check(&self) -> core::result::Result<(), worldports::Forked>
@@ -2956,7 +3451,6 @@ pub type worldports::NoOs::Fd = worldports::Never
 pub type worldports::NoOs::ForkGuard = worldports::NoOs
 pub type worldports::NoOs::Mapping = worldports::Never
 pub type worldports::NoOs::Pidfd = worldports::Never
-pub type worldports::NoOs::UnixSocket = worldports::Never
 pub type worldports::NoOs::Worker = worldports::Never
 pub fn worldports::NoOs::add_seals(&self, &impl worldports::AsDescriptor<Self>, worldports::Seals) -> core::io::error::Result<()>
 pub fn worldports::NoOs::capget(&self) -> core::io::error::Result<worldports::CapSet>
@@ -3040,13 +3534,11 @@ pub fn worldports::NoOs::process_madvise(&self, &impl worldports::AsDescriptor<S
 pub unsafe fn worldports::NoOs::process_madvise_discard(&self, &impl worldports::AsDescriptor<Self>, &[(usize, usize)], worldports::DiscardAdvice) -> core::io::error::Result<usize>
 pub fn worldports::NoOs::pthread_getattr_np(&self) -> core::io::error::Result<worldports::ThreadStack>
 pub fn worldports::NoOs::pthread_self(&self) -> worldports::Pthread
-pub fn worldports::NoOs::recv_fds(&self, &Self::UnixSocket, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<Self::Fd>)>
 pub fn worldports::NoOs::sched_getaffinity(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::CpuSet>
 pub fn worldports::NoOs::sched_getcpu(&self) -> core::io::error::Result<u32>
 pub fn worldports::NoOs::sched_getscheduler(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::SchedPolicy>
 pub fn worldports::NoOs::sched_setaffinity(&self, core::option::Option<worldports::Pid>, &worldports::CpuSet) -> core::io::error::Result<()>
 pub fn worldports::NoOs::sched_setscheduler(&self, core::option::Option<worldports::Pid>, worldports::SchedPolicy, i32) -> core::io::error::Result<()>
-pub fn worldports::NoOs::send_fds(&self, &Self::UnixSocket, &[&dyn worldports::AsDescriptor<Self>], &[u8]) -> core::io::error::Result<usize>
 pub fn worldports::NoOs::set_mempolicy(&self, worldports::MemPolicy, worldports::MemPolicyFlags, &worldports::NodeMask) -> core::io::error::Result<()>
 pub fn worldports::NoOs::setpgid(&self, worldports::Pid, worldports::Pgid) -> core::io::error::Result<()>
 pub fn worldports::NoOs::setpriority(&self, core::option::Option<worldports::Pid>, i32) -> core::io::error::Result<()>
@@ -3056,10 +3548,6 @@ pub fn worldports::NoOs::spin_wait64_by(&self, &core::sync::atomic::AtomicU64, u
 pub fn worldports::NoOs::spin_wait_by(&self, &core::sync::atomic::AtomicU32, u32, worldports::Timestamp) -> core::option::Option<u32>
 pub fn worldports::NoOs::umask(&self) -> core::io::error::Result<u32>
 pub fn worldports::NoOs::uname(&self) -> core::io::error::Result<worldports::Uname>
-pub fn worldports::NoOs::unix_accept(&self, &Self::UnixSocket) -> core::io::error::Result<Self::UnixSocket>
-pub fn worldports::NoOs::unix_bind(&self, &std::path::Path) -> core::io::error::Result<Self::UnixSocket>
-pub fn worldports::NoOs::unix_connect(&self, &std::path::Path) -> core::io::error::Result<Self::UnixSocket>
-pub fn worldports::NoOs::unix_pair(&self) -> core::io::error::Result<(Self::UnixSocket, Self::UnixSocket)>
 pub fn worldports::NoOs::waitpid_wall(&self, worldports::Pid) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
 pub fn worldports::NoOs::waitpid_wall_by(&self, worldports::Pid, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
 impl worldports::Scheduled<worldports::NoThreads> for worldports::NoOs
@@ -3098,6 +3586,7 @@ impl core::marker::Copy for worldports::NoShm
 impl core::marker::StructuralPartialEq for worldports::NoShm
 impl worldports::Descriptors for worldports::NoShm
 pub type worldports::NoShm::Descriptor<'a> = ()
+pub fn worldports::NoShm::library_descriptor(&worldports::LibraryFd<'_>)
 impl worldports::Shm for worldports::NoShm
 pub type worldports::NoShm::Region = worldports::Never
 pub fn worldports::NoShm::create(&self, &str, usize, worldports::PageSize) -> core::io::error::Result<Self::Region>
@@ -3338,6 +3827,26 @@ impl core::hash::Hash for worldports::Pgid
 pub fn worldports::Pgid::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::Pgid
 impl core::marker::StructuralPartialEq for worldports::Pgid
+pub struct worldports::PhcTime
+pub worldports::PhcTime::nanos: u32
+pub worldports::PhcTime::secs: i64
+impl core::clone::Clone for worldports::PhcTime
+pub fn worldports::PhcTime::clone(&self) -> Self
+impl core::cmp::Eq for worldports::PhcTime
+impl core::cmp::Ord for worldports::PhcTime
+pub fn worldports::PhcTime::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for worldports::PhcTime
+pub fn worldports::PhcTime::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for worldports::PhcTime
+pub fn worldports::PhcTime::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::default::Default for worldports::PhcTime
+pub fn worldports::PhcTime::default() -> Self
+impl core::fmt::Debug for worldports::PhcTime
+pub fn worldports::PhcTime::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::PhcTime
+pub fn worldports::PhcTime::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::PhcTime
+impl core::marker::StructuralPartialEq for worldports::PhcTime
 #[repr(transparent)] pub struct worldports::Pid(_)
 impl worldports::Pid
 pub const worldports::Pid::INIT: Self
@@ -3471,6 +3980,33 @@ impl core::marker::StructuralPartialEq for worldports::Readiness
 impl core::ops::bit::BitOr for worldports::Readiness
 pub type worldports::Readiness::Output = worldports::Readiness
 pub fn worldports::Readiness::bitor(self, Self) -> Self
+pub struct worldports::RecvMeta
+pub worldports::RecvMeta::dst: core::option::Option<core::net::ip_addr::IpAddr>
+pub worldports::RecvMeta::ecn: worldports::Ecn
+pub worldports::RecvMeta::from: core::option::Option<core::net::socket_addr::SocketAddr>
+pub worldports::RecvMeta::hardware_stamp: core::option::Option<worldports::PhcTime>
+pub worldports::RecvMeta::len: usize
+pub worldports::RecvMeta::software_stamp: core::option::Option<worldports::WallTime>
+pub worldports::RecvMeta::stride: core::option::Option<u16>
+pub worldports::RecvMeta::truncated: bool
+impl core::clone::Clone for worldports::RecvMeta
+pub fn worldports::RecvMeta::clone(&self) -> Self
+impl core::cmp::Eq for worldports::RecvMeta
+impl core::cmp::PartialEq for worldports::RecvMeta
+pub fn worldports::RecvMeta::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::RecvMeta
+pub fn worldports::RecvMeta::default() -> Self
+impl core::fmt::Debug for worldports::RecvMeta
+pub fn worldports::RecvMeta::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports::RecvMeta
+impl core::marker::StructuralPartialEq for worldports::RecvMeta
+pub struct worldports::RecvMsg<'a>
+pub worldports::RecvMsg::buf: &'a mut [u8]
+pub worldports::RecvMsg::meta: worldports::RecvMeta
+impl<'a> worldports::RecvMsg<'a>
+pub fn worldports::RecvMsg<'a>::new(&'a mut [u8]) -> Self
+impl<'a> core::fmt::Debug for worldports::RecvMsg<'a>
+pub fn worldports::RecvMsg<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[repr(transparent)] pub struct worldports::RenameFlags(_)
 impl worldports::RenameFlags
 pub const worldports::RenameFlags::EXCHANGE: Self
@@ -3574,6 +4110,30 @@ impl core::marker::StructuralPartialEq for worldports::Seals
 impl core::ops::bit::BitOr for worldports::Seals
 pub type worldports::Seals::Output = worldports::Seals
 pub fn worldports::Seals::bitor(self, Self) -> Self
+pub struct worldports::SendMeta
+pub worldports::SendMeta::ecn: worldports::Ecn
+pub worldports::SendMeta::segment: core::option::Option<u16>
+pub worldports::SendMeta::src: core::option::Option<core::net::ip_addr::IpAddr>
+pub worldports::SendMeta::to: core::option::Option<core::net::socket_addr::SocketAddr>
+impl core::clone::Clone for worldports::SendMeta
+pub fn worldports::SendMeta::clone(&self) -> Self
+impl core::cmp::Eq for worldports::SendMeta
+impl core::cmp::PartialEq for worldports::SendMeta
+pub fn worldports::SendMeta::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::SendMeta
+pub fn worldports::SendMeta::default() -> Self
+impl core::fmt::Debug for worldports::SendMeta
+pub fn worldports::SendMeta::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports::SendMeta
+impl core::marker::StructuralPartialEq for worldports::SendMeta
+pub struct worldports::SendMsg<'a>
+pub worldports::SendMsg::bytes: &'a [u8]
+pub worldports::SendMsg::meta: worldports::SendMeta
+impl<'a> core::clone::Clone for worldports::SendMsg<'a>
+pub fn worldports::SendMsg<'a>::clone(&self) -> Self
+impl<'a> core::fmt::Debug for worldports::SendMsg<'a>
+pub fn worldports::SendMsg<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for worldports::SendMsg<'a>
 #[repr(transparent)] pub struct worldports::Signal(_)
 impl worldports::Signal
 pub const worldports::Signal::BUS: Self
@@ -3618,6 +4178,33 @@ pub fn worldports::Sites::clone(&self) -> Self
 impl core::fmt::Debug for worldports::Sites
 pub fn worldports::Sites::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for worldports::Sites
+pub struct worldports::SockInfo
+pub worldports::SockInfo::incoming_cpu: core::option::Option<u32>
+pub worldports::SockInfo::napi_id: core::option::Option<u32>
+pub worldports::SockInfo::tcp: core::option::Option<worldports::TcpInfo>
+impl core::clone::Clone for worldports::SockInfo
+pub fn worldports::SockInfo::clone(&self) -> Self
+impl core::cmp::Eq for worldports::SockInfo
+impl core::cmp::PartialEq for worldports::SockInfo
+pub fn worldports::SockInfo::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::SockInfo
+pub fn worldports::SockInfo::default() -> Self
+impl core::fmt::Debug for worldports::SockInfo
+pub fn worldports::SockInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::SockInfo
+pub fn worldports::SockInfo::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::SockInfo
+impl core::marker::StructuralPartialEq for worldports::SockInfo
+pub struct worldports::SocketView<'a, N: worldports::Net>
+impl<'a, N: worldports::Net> worldports::SocketView<'a, N>
+pub const fn worldports::SocketView<'a, N>::domain(&self) -> worldports::SocketDomain
+pub const fn worldports::SocketView<'a, N>::kind(&self) -> worldports::SocketKind
+pub fn worldports::SocketView<'a, N>::new(&'a (dyn worldports::AsDescriptor<N> + core::marker::Sync), worldports::SocketKind, worldports::SocketDomain) -> Self
+impl<N: worldports::Net> core::fmt::Debug for worldports::SocketView<'_, N>
+pub fn worldports::SocketView<'_, N>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<N: worldports::Net> worldports::AsDescriptor<N> for worldports::SocketView<'_, N>
+pub fn worldports::SocketView<'_, N>::as_descriptor(&self) -> <N as worldports::Descriptors>::Descriptor
+impl<N: worldports::Net> worldports::AsSocket<N> for worldports::SocketView<'_, N>
 #[repr(transparent)] pub struct worldports::StatFlags(_)
 impl worldports::StatFlags
 pub const worldports::StatFlags::EMPTY_PATH: Self
@@ -3838,6 +4425,25 @@ impl core::marker::StructuralPartialEq for worldports::SyncRangeFlags
 impl core::ops::bit::BitOr for worldports::SyncRangeFlags
 pub type worldports::SyncRangeFlags::Output = worldports::SyncRangeFlags
 pub fn worldports::SyncRangeFlags::bitor(self, Self) -> Self
+pub struct worldports::TcpInfo
+pub worldports::TcpInfo::retransmits: u32
+pub worldports::TcpInfo::rtt: core::time::Duration
+pub worldports::TcpInfo::rtt_var: core::time::Duration
+pub worldports::TcpInfo::state: u8
+pub worldports::TcpInfo::unacked: u32
+impl core::clone::Clone for worldports::TcpInfo
+pub fn worldports::TcpInfo::clone(&self) -> Self
+impl core::cmp::Eq for worldports::TcpInfo
+impl core::cmp::PartialEq for worldports::TcpInfo
+pub fn worldports::TcpInfo::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::TcpInfo
+pub fn worldports::TcpInfo::default() -> Self
+impl core::fmt::Debug for worldports::TcpInfo
+pub fn worldports::TcpInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::TcpInfo
+pub fn worldports::TcpInfo::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::TcpInfo
+impl core::marker::StructuralPartialEq for worldports::TcpInfo
 pub struct worldports::ThreadMemPolicy
 pub worldports::ThreadMemPolicy::flags: worldports::MemPolicyFlags
 pub worldports::ThreadMemPolicy::nodes: worldports::NodeMask
@@ -3964,6 +4570,55 @@ pub fn worldports::Timestamp::sub(self, Self) -> core::time::Duration
 impl core::ops::arith::Sub<core::time::Duration> for worldports::Timestamp
 pub type worldports::Timestamp::Output = worldports::Timestamp
 pub fn worldports::Timestamp::sub(self, core::time::Duration) -> Self
+#[repr(transparent)] pub struct worldports::TimestampFlags(_)
+impl worldports::TimestampFlags
+pub const worldports::TimestampFlags::OPT_ID: Self
+pub const worldports::TimestampFlags::OPT_TSONLY: Self
+pub const worldports::TimestampFlags::RAW_HARDWARE: Self
+pub const worldports::TimestampFlags::RX_HARDWARE: Self
+pub const worldports::TimestampFlags::RX_SOFTWARE: Self
+pub const worldports::TimestampFlags::SOFTWARE: Self
+pub const worldports::TimestampFlags::TX_HARDWARE: Self
+pub const worldports::TimestampFlags::TX_SOFTWARE: Self
+pub const fn worldports::TimestampFlags::bits(self) -> u32
+pub const fn worldports::TimestampFlags::contains(self, Self) -> bool
+pub const fn worldports::TimestampFlags::empty() -> Self
+pub const fn worldports::TimestampFlags::from_bits_retain(u32) -> Self
+pub const fn worldports::TimestampFlags::from_bits_truncate(u32) -> Self
+pub const fn worldports::TimestampFlags::intersects(self, Self) -> bool
+pub const fn worldports::TimestampFlags::is_empty(self) -> bool
+pub const fn worldports::TimestampFlags::union(self, Self) -> Self
+impl core::clone::Clone for worldports::TimestampFlags
+pub fn worldports::TimestampFlags::clone(&self) -> Self
+impl core::cmp::Eq for worldports::TimestampFlags
+impl core::cmp::PartialEq for worldports::TimestampFlags
+pub fn worldports::TimestampFlags::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::TimestampFlags
+pub fn worldports::TimestampFlags::default() -> Self
+impl core::fmt::Debug for worldports::TimestampFlags
+pub fn worldports::TimestampFlags::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::TimestampFlags
+pub fn worldports::TimestampFlags::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::TimestampFlags
+impl core::marker::StructuralPartialEq for worldports::TimestampFlags
+impl core::ops::bit::BitOr for worldports::TimestampFlags
+pub type worldports::TimestampFlags::Output = worldports::TimestampFlags
+pub fn worldports::TimestampFlags::bitor(self, Self) -> Self
+pub struct worldports::TxStamp
+pub worldports::TxStamp::hardware: core::option::Option<worldports::PhcTime>
+pub worldports::TxStamp::id: core::option::Option<u32>
+pub worldports::TxStamp::software: core::option::Option<worldports::WallTime>
+impl core::clone::Clone for worldports::TxStamp
+pub fn worldports::TxStamp::clone(&self) -> Self
+impl core::cmp::Eq for worldports::TxStamp
+impl core::cmp::PartialEq for worldports::TxStamp
+pub fn worldports::TxStamp::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::TxStamp
+pub fn worldports::TxStamp::default() -> Self
+impl core::fmt::Debug for worldports::TxStamp
+pub fn worldports::TxStamp::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports::TxStamp
+impl core::marker::StructuralPartialEq for worldports::TxStamp
 pub struct worldports::Uname
 pub worldports::Uname::machine: alloc::string::String
 pub worldports::Uname::nodename: alloc::string::String
@@ -4100,10 +4755,39 @@ pub type worldports::XattrFlags::Output = worldports::XattrFlags
 pub fn worldports::XattrFlags::bitor(self, Self) -> Self
 pub trait worldports::AsDescriptor<P: worldports::Descriptors + ?core::marker::Sized>
 pub fn worldports::AsDescriptor::as_descriptor(&self) -> <P as worldports::Descriptors>::Descriptor
+impl worldports::AsDescriptor<worldports::NoNet> for std::fs::File
+pub fn std::fs::File::as_descriptor(&self)
+impl worldports::AsDescriptor<worldports::NoNet> for std::io::pipe::PipeReader
+pub fn std::io::pipe::PipeReader::as_descriptor(&self)
+impl worldports::AsDescriptor<worldports::NoNet> for std::io::pipe::PipeWriter
+pub fn std::io::pipe::PipeWriter::as_descriptor(&self)
+impl worldports::AsDescriptor<worldports::NoNet> for std::net::tcp::TcpListener
+pub fn std::net::tcp::TcpListener::as_descriptor(&self)
+impl worldports::AsDescriptor<worldports::NoNet> for std::net::tcp::TcpStream
+pub fn std::net::tcp::TcpStream::as_descriptor(&self)
+impl worldports::AsDescriptor<worldports::NoNet> for std::net::udp::UdpSocket
+pub fn std::net::udp::UdpSocket::as_descriptor(&self)
+impl worldports::AsDescriptor<worldports::NoNet> for std::os::unix::net::datagram::UnixDatagram
+pub fn std::os::unix::net::datagram::UnixDatagram::as_descriptor(&self)
+impl worldports::AsDescriptor<worldports::NoNet> for std::os::unix::net::listener::UnixListener
+pub fn std::os::unix::net::listener::UnixListener::as_descriptor(&self)
+impl worldports::AsDescriptor<worldports::NoNet> for std::os::unix::net::stream::UnixStream
+pub fn std::os::unix::net::stream::UnixStream::as_descriptor(&self)
+impl<N: worldports::Net> worldports::AsDescriptor<N> for worldports::SocketView<'_, N>
+pub fn worldports::SocketView<'_, N>::as_descriptor(&self) -> <N as worldports::Descriptors>::Descriptor
 impl<P: worldports::Descriptors + ?core::marker::Sized, R: worldports::AsDescriptor<P> + ?core::marker::Sized> worldports::AsDescriptor<P> for &R
 pub fn &R::as_descriptor(&self) -> <P as worldports::Descriptors>::Descriptor
+impl<P: worldports::Descriptors + ?core::marker::Sized> worldports::AsDescriptor<P> for worldports::LibraryFd<'_>
+pub fn worldports::LibraryFd<'_>::as_descriptor(&self) -> <P as worldports::Descriptors>::Descriptor
 impl<P: worldports::Descriptors + ?core::marker::Sized> worldports::AsDescriptor<P> for worldports::Never
 pub fn worldports::Never::as_descriptor(&self) -> <P as worldports::Descriptors>::Descriptor
+pub trait worldports::AsPidfd<P: worldports::Descriptors + ?core::marker::Sized>: worldports::AsDescriptor<P>
+impl<P: worldports::Descriptors + ?core::marker::Sized, R: worldports::AsPidfd<P> + ?core::marker::Sized> worldports::AsPidfd<P> for &R
+pub trait worldports::AsSocket<P: worldports::Descriptors + ?core::marker::Sized>: worldports::AsDescriptor<P>
+impl<N: worldports::Net> worldports::AsSocket<N> for worldports::SocketView<'_, N>
+impl<P: worldports::Descriptors + ?core::marker::Sized, R: worldports::AsSocket<P> + ?core::marker::Sized> worldports::AsSocket<P> for &R
+impl<P: worldports::Descriptors + ?core::marker::Sized> worldports::AsSocket<P> for worldports::LibraryFd<'_>
+impl<P: worldports::Descriptors + ?core::marker::Sized> worldports::AsSocket<P> for worldports::Never
 pub trait worldports::AtomicFlag: core::marker::Send + core::marker::Sync + core::default::Default + core::fmt::Debug + 'static
 pub fn worldports::AtomicFlag::as_std(&self) -> &core::sync::atomic::AtomicBool
 pub fn worldports::AtomicFlag::compare_exchange(&self, bool, bool, core::sync::atomic::Ordering, core::sync::atomic::Ordering) -> core::result::Result<bool, bool>
@@ -4410,12 +5094,19 @@ pub fn worldports::Clock::ticks(&self) -> worldports::Ticks
 pub fn worldports::Clock::ticks_ordered(&self) -> worldports::Ticks
 pub trait worldports::Descriptors
 pub type worldports::Descriptors::Descriptor<'a> where Self: 'a
+pub fn worldports::Descriptors::library_descriptor<'a>(&'a worldports::LibraryFd<'_>) -> Self::Descriptor
 impl worldports::Descriptors for worldports::NoFs
 pub type worldports::NoFs::Descriptor<'a> = ()
+pub fn worldports::NoFs::library_descriptor(&worldports::LibraryFd<'_>)
+impl worldports::Descriptors for worldports::NoNet
+pub type worldports::NoNet::Descriptor<'a> = ()
+pub fn worldports::NoNet::library_descriptor(&worldports::LibraryFd<'_>)
 impl worldports::Descriptors for worldports::NoOs
 pub type worldports::NoOs::Descriptor<'a> = ()
+pub fn worldports::NoOs::library_descriptor(&worldports::LibraryFd<'_>)
 impl worldports::Descriptors for worldports::NoShm
 pub type worldports::NoShm::Descriptor<'a> = ()
+pub fn worldports::NoShm::library_descriptor(&worldports::LibraryFd<'_>)
 pub trait worldports::Discard: worldports::world::hand_back::sealed::Sealed
 pub trait worldports::Endpoint<P: worldports::Port>: core::marker::Send + core::marker::Sync
 pub fn worldports::Endpoint::call(&self, <P as worldports::Port>::Req) -> impl core::future::future::Future<Output = core::result::Result<<P as worldports::Port>::Resp, worldports::CallError>> + core::marker::Send
@@ -4598,12 +5289,139 @@ pub fn worldports::Never::as_ptr(&self) -> *mut u8
 pub fn worldports::Never::is_empty(&self) -> bool
 pub fn worldports::Never::len(&self) -> usize
 pub unsafe fn worldports::Never::zero(&self, core::ops::range::Range<usize>)
+pub trait worldports::Net: worldports::Descriptors + core::clone::Clone + core::marker::Send + core::marker::Sync + core::marker::Sized + 'static
+pub type worldports::Net::ReceivedFd: worldports::Fd + worldports::AsDescriptor<Self>
+pub type worldports::Net::ReceivedSocket: worldports::AsSocket<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::Net::TcpListener: worldports::AsSocket<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::Net::TcpStream: worldports::AsSocket<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::Net::UdpSocket: worldports::AsSocket<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::Net::UnixSeqpacket: worldports::AsSocket<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::Net::UnixSeqpacketListener: worldports::AsSocket<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::Net::UnixStream: worldports::AsSocket<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::Net::UnixStreamListener: worldports::AsSocket<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub fn worldports::Net::local_addr(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
+pub fn worldports::Net::peer_addr(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
+pub fn worldports::Net::poll(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::Interest) -> core::io::error::Result<core::option::Option<worldports::Readiness>>
+pub fn worldports::Net::poll_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::Interest, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::Readiness>>
+pub fn worldports::Net::received_socket(&self, Self::ReceivedFd) -> core::result::Result<Self::ReceivedSocket, worldports::HandBackError<Self::ReceivedFd>>
+pub fn worldports::Net::recv(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [u8]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::Net::recv_batch(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [worldports::RecvMsg<'_>]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::Net::recv_batch_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [worldports::RecvMsg<'_>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::Net::recv_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::Net::recv_errqueue(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<core::option::Option<worldports::TxStamp>>
+pub fn worldports::Net::recv_errqueue_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::TxStamp>>
+pub fn worldports::Net::recv_fds(&self, &Self::UnixSeqpacket, &mut [u8], usize) -> core::io::error::Result<core::option::Option<(usize, alloc::vec::Vec<Self::ReceivedFd>)>>
+pub fn worldports::Net::recv_fds_by(&self, &Self::UnixSeqpacket, &mut [u8], usize, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(usize, alloc::vec::Vec<Self::ReceivedFd>)>>
+pub fn worldports::Net::recv_from(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [u8]) -> core::io::error::Result<core::option::Option<(usize, worldports::NetAddr)>>
+pub fn worldports::Net::recv_from_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<(usize, worldports::NetAddr)>>
+pub fn worldports::Net::recv_msg(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut worldports::RecvMsg<'_>) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::Net::recv_msg_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut worldports::RecvMsg<'_>, worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::Net::resolve_by(&self, &str, u16, worldports::Timestamp) -> core::io::error::Result<core::option::Option<alloc::vec::Vec<core::net::socket_addr::SocketAddr>>>
+pub fn worldports::Net::send(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[u8]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::Net::send_batch(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[worldports::SendMsg<'_>]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::Net::send_batch_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[worldports::SendMsg<'_>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::Net::send_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::Net::send_fds(&self, &Self::UnixSeqpacket, &[&(dyn worldports::AsDescriptor<Self> + core::marker::Sync)], &[u8]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::Net::send_fds_by(&self, &Self::UnixSeqpacket, &[&(dyn worldports::AsDescriptor<Self> + core::marker::Sync)], &[u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::Net::send_msg(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &worldports::SendMsg<'_>) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::Net::send_msg_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &worldports::SendMsg<'_>, worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::Net::send_to(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[u8], core::net::socket_addr::SocketAddr) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::Net::send_to_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[u8], core::net::socket_addr::SocketAddr, worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::Net::setsockopt(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::SockOpt) -> core::io::error::Result<()>
+pub fn worldports::Net::shutdown(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::Shutdown) -> core::io::error::Result<()>
+pub fn worldports::Net::sock_info(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::SockInfo>
+pub fn worldports::Net::socket_of<'a>(&self, &'a (dyn worldports::AsDescriptor<Self> + core::marker::Sync)) -> core::io::error::Result<core::option::Option<worldports::SocketView<'a, Self>>>
+pub fn worldports::Net::stats(&self) -> worldports::NetStats
+pub fn worldports::Net::take_error(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<core::option::Option<core::io::error::Error>>
+pub fn worldports::Net::tcp_accept(&self, &Self::TcpListener) -> core::io::error::Result<core::option::Option<(Self::TcpStream, worldports::NetAddr)>>
+pub fn worldports::Net::tcp_accept_by(&self, &Self::TcpListener, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(Self::TcpStream, worldports::NetAddr)>>
+pub fn worldports::Net::tcp_connect_by(&self, core::net::socket_addr::SocketAddr, &[worldports::SockOpt], worldports::Timestamp) -> core::io::error::Result<core::option::Option<Self::TcpStream>>
+pub fn worldports::Net::tcp_connect_start(&self, core::net::socket_addr::SocketAddr, &[worldports::SockOpt]) -> core::io::error::Result<Self::TcpStream>
+pub fn worldports::Net::tcp_listen(&self, core::net::socket_addr::SocketAddr, u32, &[worldports::SockOpt]) -> core::io::error::Result<Self::TcpListener>
+pub fn worldports::Net::tcp_socket(&self, worldports::IpFamily, &[worldports::SockOpt]) -> core::io::error::Result<Self::TcpStream>
+pub fn worldports::Net::udp_bind(&self, core::net::socket_addr::SocketAddr, &[worldports::SockOpt]) -> core::io::error::Result<Self::UdpSocket>
+pub fn worldports::Net::udp_connect(&self, &Self::UdpSocket, core::net::socket_addr::SocketAddr) -> core::io::error::Result<()>
+pub fn worldports::Net::unix_seqpacket_accept(&self, &Self::UnixSeqpacketListener) -> core::io::error::Result<core::option::Option<(Self::UnixSeqpacket, worldports::NetAddr)>>
+pub fn worldports::Net::unix_seqpacket_accept_by(&self, &Self::UnixSeqpacketListener, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(Self::UnixSeqpacket, worldports::NetAddr)>>
+pub fn worldports::Net::unix_seqpacket_connect(&self, &std::path::Path, &[worldports::SockOpt]) -> core::io::error::Result<core::option::Option<Self::UnixSeqpacket>>
+pub fn worldports::Net::unix_seqpacket_connect_by(&self, &std::path::Path, &[worldports::SockOpt], worldports::Timestamp) -> core::io::error::Result<core::option::Option<Self::UnixSeqpacket>>
+pub fn worldports::Net::unix_seqpacket_listen(&self, &std::path::Path, u32, &[worldports::SockOpt]) -> core::io::error::Result<Self::UnixSeqpacketListener>
+pub fn worldports::Net::unix_seqpacket_pair(&self) -> core::io::error::Result<(Self::UnixSeqpacket, Self::UnixSeqpacket)>
+pub fn worldports::Net::unix_stream_accept(&self, &Self::UnixStreamListener) -> core::io::error::Result<core::option::Option<(Self::UnixStream, worldports::NetAddr)>>
+pub fn worldports::Net::unix_stream_accept_by(&self, &Self::UnixStreamListener, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(Self::UnixStream, worldports::NetAddr)>>
+pub fn worldports::Net::unix_stream_connect(&self, &std::path::Path, &[worldports::SockOpt]) -> core::io::error::Result<core::option::Option<Self::UnixStream>>
+pub fn worldports::Net::unix_stream_connect_by(&self, &std::path::Path, &[worldports::SockOpt], worldports::Timestamp) -> core::io::error::Result<core::option::Option<Self::UnixStream>>
+pub fn worldports::Net::unix_stream_listen(&self, &std::path::Path, u32, &[worldports::SockOpt]) -> core::io::error::Result<Self::UnixStreamListener>
+pub fn worldports::Net::unix_stream_pair(&self) -> core::io::error::Result<(Self::UnixStream, Self::UnixStream)>
+impl worldports::Net for worldports::NoNet
+pub type worldports::NoNet::ReceivedFd = worldports::Never
+pub type worldports::NoNet::ReceivedSocket = worldports::Never
+pub type worldports::NoNet::TcpListener = worldports::Never
+pub type worldports::NoNet::TcpStream = worldports::Never
+pub type worldports::NoNet::UdpSocket = worldports::Never
+pub type worldports::NoNet::UnixSeqpacket = worldports::Never
+pub type worldports::NoNet::UnixSeqpacketListener = worldports::Never
+pub type worldports::NoNet::UnixStream = worldports::Never
+pub type worldports::NoNet::UnixStreamListener = worldports::Never
+pub fn worldports::NoNet::local_addr(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
+pub fn worldports::NoNet::peer_addr(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::NetAddr>
+pub fn worldports::NoNet::poll(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::Interest) -> core::io::error::Result<core::option::Option<worldports::Readiness>>
+pub fn worldports::NoNet::poll_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::Interest, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::Readiness>>
+pub fn worldports::NoNet::received_socket(&self, Self::ReceivedFd) -> core::result::Result<Self::ReceivedSocket, worldports::HandBackError<Self::ReceivedFd>>
+pub fn worldports::NoNet::recv(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [u8]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::recv_batch(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [worldports::RecvMsg<'_>]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::recv_batch_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [worldports::RecvMsg<'_>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::recv_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::recv_errqueue(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<core::option::Option<worldports::TxStamp>>
+pub fn worldports::NoNet::recv_errqueue_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::TxStamp>>
+pub fn worldports::NoNet::recv_fds(&self, &Self::UnixSeqpacket, &mut [u8], usize) -> core::io::error::Result<core::option::Option<(usize, alloc::vec::Vec<Self::ReceivedFd>)>>
+pub fn worldports::NoNet::recv_fds_by(&self, &Self::UnixSeqpacket, &mut [u8], usize, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(usize, alloc::vec::Vec<Self::ReceivedFd>)>>
+pub fn worldports::NoNet::recv_from(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [u8]) -> core::io::error::Result<core::option::Option<(usize, worldports::NetAddr)>>
+pub fn worldports::NoNet::recv_from_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut [u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<(usize, worldports::NetAddr)>>
+pub fn worldports::NoNet::recv_msg(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut worldports::RecvMsg<'_>) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::recv_msg_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &mut worldports::RecvMsg<'_>, worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::resolve_by(&self, &str, u16, worldports::Timestamp) -> core::io::error::Result<core::option::Option<alloc::vec::Vec<core::net::socket_addr::SocketAddr>>>
+pub fn worldports::NoNet::send(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[u8]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_batch(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[worldports::SendMsg<'_>]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_batch_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[worldports::SendMsg<'_>], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_fds(&self, &Self::UnixSeqpacket, &[&(dyn worldports::AsDescriptor<Self> + core::marker::Sync)], &[u8]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_fds_by(&self, &Self::UnixSeqpacket, &[&(dyn worldports::AsDescriptor<Self> + core::marker::Sync)], &[u8], worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_msg(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &worldports::SendMsg<'_>) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_msg_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &worldports::SendMsg<'_>, worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_to(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[u8], core::net::socket_addr::SocketAddr) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::send_to_by(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, &[u8], core::net::socket_addr::SocketAddr, worldports::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports::NoNet::setsockopt(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::SockOpt) -> core::io::error::Result<()>
+pub fn worldports::NoNet::shutdown(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized, worldports::Shutdown) -> core::io::error::Result<()>
+pub fn worldports::NoNet::sock_info(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::SockInfo>
+pub fn worldports::NoNet::socket_of<'a>(&self, &'a (dyn worldports::AsDescriptor<Self> + core::marker::Sync)) -> core::io::error::Result<core::option::Option<worldports::SocketView<'a, Self>>>
+pub fn worldports::NoNet::stats(&self) -> worldports::NetStats
+pub fn worldports::NoNet::take_error(&self, &impl worldports::AsSocket<Self> + ?core::marker::Sized) -> core::io::error::Result<core::option::Option<core::io::error::Error>>
+pub fn worldports::NoNet::tcp_accept(&self, &Self::TcpListener) -> core::io::error::Result<core::option::Option<(Self::TcpStream, worldports::NetAddr)>>
+pub fn worldports::NoNet::tcp_accept_by(&self, &Self::TcpListener, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(Self::TcpStream, worldports::NetAddr)>>
+pub fn worldports::NoNet::tcp_connect_by(&self, core::net::socket_addr::SocketAddr, &[worldports::SockOpt], worldports::Timestamp) -> core::io::error::Result<core::option::Option<Self::TcpStream>>
+pub fn worldports::NoNet::tcp_connect_start(&self, core::net::socket_addr::SocketAddr, &[worldports::SockOpt]) -> core::io::error::Result<Self::TcpStream>
+pub fn worldports::NoNet::tcp_listen(&self, core::net::socket_addr::SocketAddr, u32, &[worldports::SockOpt]) -> core::io::error::Result<Self::TcpListener>
+pub fn worldports::NoNet::tcp_socket(&self, worldports::IpFamily, &[worldports::SockOpt]) -> core::io::error::Result<Self::TcpStream>
+pub fn worldports::NoNet::udp_bind(&self, core::net::socket_addr::SocketAddr, &[worldports::SockOpt]) -> core::io::error::Result<Self::UdpSocket>
+pub fn worldports::NoNet::udp_connect(&self, &Self::UdpSocket, core::net::socket_addr::SocketAddr) -> core::io::error::Result<()>
+pub fn worldports::NoNet::unix_seqpacket_accept(&self, &Self::UnixSeqpacketListener) -> core::io::error::Result<core::option::Option<(Self::UnixSeqpacket, worldports::NetAddr)>>
+pub fn worldports::NoNet::unix_seqpacket_accept_by(&self, &Self::UnixSeqpacketListener, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(Self::UnixSeqpacket, worldports::NetAddr)>>
+pub fn worldports::NoNet::unix_seqpacket_connect(&self, &std::path::Path, &[worldports::SockOpt]) -> core::io::error::Result<core::option::Option<Self::UnixSeqpacket>>
+pub fn worldports::NoNet::unix_seqpacket_connect_by(&self, &std::path::Path, &[worldports::SockOpt], worldports::Timestamp) -> core::io::error::Result<core::option::Option<Self::UnixSeqpacket>>
+pub fn worldports::NoNet::unix_seqpacket_listen(&self, &std::path::Path, u32, &[worldports::SockOpt]) -> core::io::error::Result<Self::UnixSeqpacketListener>
+pub fn worldports::NoNet::unix_seqpacket_pair(&self) -> core::io::error::Result<(Self::UnixSeqpacket, Self::UnixSeqpacket)>
+pub fn worldports::NoNet::unix_stream_accept(&self, &Self::UnixStreamListener) -> core::io::error::Result<core::option::Option<(Self::UnixStream, worldports::NetAddr)>>
+pub fn worldports::NoNet::unix_stream_accept_by(&self, &Self::UnixStreamListener, worldports::Timestamp) -> core::io::error::Result<core::option::Option<(Self::UnixStream, worldports::NetAddr)>>
+pub fn worldports::NoNet::unix_stream_connect(&self, &std::path::Path, &[worldports::SockOpt]) -> core::io::error::Result<core::option::Option<Self::UnixStream>>
+pub fn worldports::NoNet::unix_stream_connect_by(&self, &std::path::Path, &[worldports::SockOpt], worldports::Timestamp) -> core::io::error::Result<core::option::Option<Self::UnixStream>>
+pub fn worldports::NoNet::unix_stream_listen(&self, &std::path::Path, u32, &[worldports::SockOpt]) -> core::io::error::Result<Self::UnixStreamListener>
+pub fn worldports::NoNet::unix_stream_pair(&self) -> core::io::error::Result<(Self::UnixStream, Self::UnixStream)>
 pub trait worldports::Os: core::marker::Send + core::marker::Sync + core::marker::Sized + core::clone::Clone + worldports::Descriptors
 pub type worldports::Os::Fd: worldports::Fd + worldports::AsDescriptor<Self>
 pub type worldports::Os::ForkGuard: worldports::ForkGuard
 pub type worldports::Os::Mapping: worldports::Mapping
 pub type worldports::Os::Pidfd: worldports::AsDescriptor<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
-pub type worldports::Os::UnixSocket: worldports::UnixSocket + worldports::AsDescriptor<Self>
 pub type worldports::Os::Worker: worldports::Worker + worldports::AsDescriptor<Self>
 pub fn worldports::Os::add_seals(&self, &impl worldports::AsDescriptor<Self>, worldports::Seals) -> core::io::error::Result<()>
 pub fn worldports::Os::capget(&self) -> core::io::error::Result<worldports::CapSet>
@@ -4687,13 +5505,11 @@ pub fn worldports::Os::process_madvise(&self, &impl worldports::AsDescriptor<Sel
 pub unsafe fn worldports::Os::process_madvise_discard(&self, &impl worldports::AsDescriptor<Self>, &[(usize, usize)], worldports::DiscardAdvice) -> core::io::error::Result<usize>
 pub fn worldports::Os::pthread_getattr_np(&self) -> core::io::error::Result<worldports::ThreadStack>
 pub fn worldports::Os::pthread_self(&self) -> worldports::Pthread
-pub fn worldports::Os::recv_fds(&self, &Self::UnixSocket, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<Self::Fd>)>
 pub fn worldports::Os::sched_getaffinity(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::CpuSet>
 pub fn worldports::Os::sched_getcpu(&self) -> core::io::error::Result<u32>
 pub fn worldports::Os::sched_getscheduler(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::SchedPolicy>
 pub fn worldports::Os::sched_setaffinity(&self, core::option::Option<worldports::Pid>, &worldports::CpuSet) -> core::io::error::Result<()>
 pub fn worldports::Os::sched_setscheduler(&self, core::option::Option<worldports::Pid>, worldports::SchedPolicy, i32) -> core::io::error::Result<()>
-pub fn worldports::Os::send_fds(&self, &Self::UnixSocket, &[&dyn worldports::AsDescriptor<Self>], &[u8]) -> core::io::error::Result<usize>
 pub fn worldports::Os::set_mempolicy(&self, worldports::MemPolicy, worldports::MemPolicyFlags, &worldports::NodeMask) -> core::io::error::Result<()>
 pub fn worldports::Os::setpgid(&self, worldports::Pid, worldports::Pgid) -> core::io::error::Result<()>
 pub fn worldports::Os::setpriority(&self, core::option::Option<worldports::Pid>, i32) -> core::io::error::Result<()>
@@ -4703,10 +5519,6 @@ pub fn worldports::Os::spin_wait64_by(&self, &core::sync::atomic::AtomicU64, u64
 pub fn worldports::Os::spin_wait_by(&self, &core::sync::atomic::AtomicU32, u32, worldports::Timestamp) -> core::option::Option<u32>
 pub fn worldports::Os::umask(&self) -> core::io::error::Result<u32>
 pub fn worldports::Os::uname(&self) -> core::io::error::Result<worldports::Uname>
-pub fn worldports::Os::unix_accept(&self, &Self::UnixSocket) -> core::io::error::Result<Self::UnixSocket>
-pub fn worldports::Os::unix_bind(&self, &std::path::Path) -> core::io::error::Result<Self::UnixSocket>
-pub fn worldports::Os::unix_connect(&self, &std::path::Path) -> core::io::error::Result<Self::UnixSocket>
-pub fn worldports::Os::unix_pair(&self) -> core::io::error::Result<(Self::UnixSocket, Self::UnixSocket)>
 pub fn worldports::Os::waitpid_wall(&self, worldports::Pid) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
 pub fn worldports::Os::waitpid_wall_by(&self, worldports::Pid, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
 impl worldports::Os for worldports::NoOs
@@ -4714,7 +5526,6 @@ pub type worldports::NoOs::Fd = worldports::Never
 pub type worldports::NoOs::ForkGuard = worldports::NoOs
 pub type worldports::NoOs::Mapping = worldports::Never
 pub type worldports::NoOs::Pidfd = worldports::Never
-pub type worldports::NoOs::UnixSocket = worldports::Never
 pub type worldports::NoOs::Worker = worldports::Never
 pub fn worldports::NoOs::add_seals(&self, &impl worldports::AsDescriptor<Self>, worldports::Seals) -> core::io::error::Result<()>
 pub fn worldports::NoOs::capget(&self) -> core::io::error::Result<worldports::CapSet>
@@ -4798,13 +5609,11 @@ pub fn worldports::NoOs::process_madvise(&self, &impl worldports::AsDescriptor<S
 pub unsafe fn worldports::NoOs::process_madvise_discard(&self, &impl worldports::AsDescriptor<Self>, &[(usize, usize)], worldports::DiscardAdvice) -> core::io::error::Result<usize>
 pub fn worldports::NoOs::pthread_getattr_np(&self) -> core::io::error::Result<worldports::ThreadStack>
 pub fn worldports::NoOs::pthread_self(&self) -> worldports::Pthread
-pub fn worldports::NoOs::recv_fds(&self, &Self::UnixSocket, &mut [u8], usize) -> core::io::error::Result<(usize, alloc::vec::Vec<Self::Fd>)>
 pub fn worldports::NoOs::sched_getaffinity(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::CpuSet>
 pub fn worldports::NoOs::sched_getcpu(&self) -> core::io::error::Result<u32>
 pub fn worldports::NoOs::sched_getscheduler(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::SchedPolicy>
 pub fn worldports::NoOs::sched_setaffinity(&self, core::option::Option<worldports::Pid>, &worldports::CpuSet) -> core::io::error::Result<()>
 pub fn worldports::NoOs::sched_setscheduler(&self, core::option::Option<worldports::Pid>, worldports::SchedPolicy, i32) -> core::io::error::Result<()>
-pub fn worldports::NoOs::send_fds(&self, &Self::UnixSocket, &[&dyn worldports::AsDescriptor<Self>], &[u8]) -> core::io::error::Result<usize>
 pub fn worldports::NoOs::set_mempolicy(&self, worldports::MemPolicy, worldports::MemPolicyFlags, &worldports::NodeMask) -> core::io::error::Result<()>
 pub fn worldports::NoOs::setpgid(&self, worldports::Pid, worldports::Pgid) -> core::io::error::Result<()>
 pub fn worldports::NoOs::setpriority(&self, core::option::Option<worldports::Pid>, i32) -> core::io::error::Result<()>
@@ -4814,10 +5623,6 @@ pub fn worldports::NoOs::spin_wait64_by(&self, &core::sync::atomic::AtomicU64, u
 pub fn worldports::NoOs::spin_wait_by(&self, &core::sync::atomic::AtomicU32, u32, worldports::Timestamp) -> core::option::Option<u32>
 pub fn worldports::NoOs::umask(&self) -> core::io::error::Result<u32>
 pub fn worldports::NoOs::uname(&self) -> core::io::error::Result<worldports::Uname>
-pub fn worldports::NoOs::unix_accept(&self, &Self::UnixSocket) -> core::io::error::Result<Self::UnixSocket>
-pub fn worldports::NoOs::unix_bind(&self, &std::path::Path) -> core::io::error::Result<Self::UnixSocket>
-pub fn worldports::NoOs::unix_connect(&self, &std::path::Path) -> core::io::error::Result<Self::UnixSocket>
-pub fn worldports::NoOs::unix_pair(&self) -> core::io::error::Result<(Self::UnixSocket, Self::UnixSocket)>
 pub fn worldports::NoOs::waitpid_wall(&self, worldports::Pid) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
 pub fn worldports::NoOs::waitpid_wall_by(&self, worldports::Pid, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
 pub trait worldports::Port: core::marker::Sized + 'static
@@ -4840,6 +5645,7 @@ impl worldports::Scheduled<worldports::NoThreads> for worldports::NoThreads
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoEnv
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoFs
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoLoader
+impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoNet
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoRandom
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoShm
 pub trait worldports::Shm: core::marker::Send + core::marker::Sync + core::marker::Sized + core::clone::Clone + worldports::Descriptors
@@ -4927,8 +5733,6 @@ pub fn worldports::NoThreads::spin_hint(&self)
 pub fn worldports::NoThreads::thread_of<R: core::marker::Send + 'static>(&self, &worldports::NoJoinHandle<R>) -> worldports::NoThread
 pub fn worldports::NoThreads::unpark(&self, &worldports::NoThread)
 pub fn worldports::NoThreads::yield_now(&self)
-pub trait worldports::UnixSocket: core::fmt::Debug + core::marker::Send + core::marker::Sync + worldports::Leak
-impl worldports::UnixSocket for worldports::Never
 pub trait worldports::Word: worldports::world::threads::atomic::sealed::Sealed + core::marker::Copy + core::cmp::Eq + core::fmt::Debug + core::marker::Send + core::marker::Sync + 'static
 pub type worldports::Word::Std: worldports::AtomicWord<Self>
 impl worldports::Word for i16
@@ -4965,11 +5769,12 @@ pub trait worldports::World: core::clone::Clone + core::marker::Send + core::mar
 pub type worldports::World::Clock: worldports::Clock + worldports::Scheduled<Self::Threads>
 pub type worldports::World::Endpoint<P: worldports::Port>: worldports::Endpoint<P>
 pub type worldports::World::Env: worldports::Env + worldports::Scheduled<Self::Threads>
-pub type worldports::World::Fs: worldports::Fs<Fileworldports::AsDescriptor<Self::Os>, Dirworldports::AsDescriptor<Self::Os>> + worldports::Scheduled<Self::Threads>
+pub type worldports::World::Fs: worldports::Fs<Fileworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Net>, Dirworldports::AsDescriptor<Self::Os>> + worldports::Scheduled<Self::Threads>
 pub type worldports::World::Loader: worldports::Loader + worldports::Scheduled<Self::Threads>
-pub type worldports::World::Os: worldports::Os<Fdworldports::AsDescriptor<Self::Fs>, Pidfdworldports::AsDescriptor<Self::Fs>, UnixSocketworldports::AsDescriptor<Self::Fs>> + worldports::Scheduled<Self::Threads>
+pub type worldports::World::Net: worldports::Net<TcpStreamworldports::AsDescriptor<Self::Os>, TcpListenerworldports::AsDescriptor<Self::Os>, UdpSocketworldports::AsDescriptor<Self::Os>, UnixStreamworldports::AsDescriptor<Self::Os>, UnixStreamListenerworldports::AsDescriptor<Self::Os>, UnixSeqpacketworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Fs>, UnixSeqpacketListenerworldports::AsDescriptor<Self::Os>, ReceivedFdworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Fs>, ReceivedSocketworldports::AsDescriptor<Self::Os>> + worldports::Scheduled<Self::Threads>
+pub type worldports::World::Os: worldports::Os<Fdworldports::AsDescriptor<Self::Fs> + worldports::AsDescriptor<Self::Net>, Pidfdworldports::AsDescriptor<Self::Fs> + worldports::AsDescriptor<Self::Net>> + worldports::Scheduled<Self::Threads>
 pub type worldports::World::Random: worldports::Random + worldports::Scheduled<Self::Threads>
-pub type worldports::World::Shm: worldports::Shm<Regionworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Fs>> + worldports::Scheduled<Self::Threads>
+pub type worldports::World::Shm: worldports::Shm<Regionworldports::AsDescriptor<Self::Os> + worldports::AsDescriptor<Self::Fs> + worldports::AsDescriptor<Self::Net>> + worldports::Scheduled<Self::Threads>
 pub type worldports::World::Store<T: worldports::Table>: worldports::Store<T>
 pub type worldports::World::Threads: worldports::Threads + worldports::Scheduled<Self::Threads>
 pub fn worldports::World::at<C: worldports::Call>(&self, worldports::Site<C>) -> worldports::At<'_, Self, C>
@@ -4982,6 +5787,7 @@ pub fn worldports::World::env(&self) -> &Self::Env
 pub fn worldports::World::fs(&self) -> &Self::Fs
 pub fn worldports::World::leave_site(&self)
 pub fn worldports::World::loader(&self) -> &Self::Loader
+pub fn worldports::World::net(&self) -> &Self::Net
 pub fn worldports::World::os(&self) -> &Self::Os
 pub fn worldports::World::random(&self) -> &Self::Random
 pub fn worldports::World::reach_point(&self, &'static str, core::option::Option<&mut dyn core::any::Any>)
@@ -5004,6 +5810,15 @@ pub type worldports::MappingOf<W> = <<W as worldports::World>::Os as worldports:
 pub type worldports::MutexGuardOf<'a, W, T> = <<W as worldports::World>::Threads as worldports::Threads>::MutexGuard
 pub type worldports::MutexOf<W, T> = <<W as worldports::World>::Threads as worldports::Threads>::Mutex
 pub type worldports::PidfdOf<W> = <<W as worldports::World>::Os as worldports::Os>::Pidfd
+pub type worldports::ReceivedFdOf<W> = <<W as worldports::World>::Net as worldports::Net>::ReceivedFd
+pub type worldports::ReceivedSocketOf<W> = <<W as worldports::World>::Net as worldports::Net>::ReceivedSocket
 pub type worldports::RegionOf<W> = <<W as worldports::World>::Shm as worldports::Shm>::Region
+pub type worldports::TcpListenerOf<W> = <<W as worldports::World>::Net as worldports::Net>::TcpListener
+pub type worldports::TcpOf<W> = <<W as worldports::World>::Net as worldports::Net>::TcpStream
 pub type worldports::ThreadOf<W> = <<W as worldports::World>::Threads as worldports::Threads>::Thread
+pub type worldports::UdpOf<W> = <<W as worldports::World>::Net as worldports::Net>::UdpSocket
+pub type worldports::UnixSeqpacketListenerOf<W> = <<W as worldports::World>::Net as worldports::Net>::UnixSeqpacketListener
+pub type worldports::UnixSeqpacketOf<W> = <<W as worldports::World>::Net as worldports::Net>::UnixSeqpacket
+pub type worldports::UnixStreamListenerOf<W> = <<W as worldports::World>::Net as worldports::Net>::UnixStreamListener
+pub type worldports::UnixStreamOf<W> = <<W as worldports::World>::Net as worldports::Net>::UnixStream
 pub type worldports::WorkerOf<W> = <<W as worldports::World>::Os as worldports::Os>::Worker

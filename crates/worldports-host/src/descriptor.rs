@@ -12,7 +12,7 @@ use std::{
     },
 };
 
-use worldports::{AsDescriptor, Clock, Descriptors};
+use worldports::{AsDescriptor, Clock, Descriptors, LibraryFd, NoNet};
 
 use crate::{HostWorker, Kernel};
 
@@ -77,10 +77,15 @@ macro_rules! host_descriptors {
     ([$($g:tt)*] $part:ty) => {
         impl<$($g)*> Descriptors for $part {
             type Descriptor<'a> = HostDescriptor<'a> where Self: 'a;
+            #[inline]
+            fn library_descriptor<'a>(fd: &'a LibraryFd<'_>) -> HostDescriptor<'a> {
+                HostDescriptor::new(fd.as_fd())
+            }
         }
         host_descriptors!(@each [$($g)*] $part; File, OwnedFd, BorrowedFd<'_>, UnixStream, UnixListener, UnixDatagram, TcpStream, TcpListener, UdpSocket, PipeReader, PipeWriter,
             crate::StdDir);
-        host_descriptors!(@kernel [$($g)*] $part; LibcFd, LibcSocket, PosixRegion);
+        host_descriptors!(@kernel [$($g)*] $part; LibcFd, PosixRegion, LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener,
+            LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket);
         impl<W: Clock, $($g)*> AsDescriptor<$part> for HostWorker<W> {
             #[inline]
             fn as_descriptor(&self) -> HostDescriptor<'_> {
@@ -113,3 +118,27 @@ macro_rules! host_descriptors {
 host_descriptors!([K: Kernel] crate::StdFs<K>);
 host_descriptors!([C: Clock, K: Kernel] crate::LibcOs<C, K>);
 host_descriptors!([K: Kernel] crate::PosixShm<K>);
+host_descriptors!([C: Clock, K: Kernel] crate::LibcNet<C, K>);
+
+/// Writes `AsDescriptor` of a contract stand-in for every resource type of `Host`'s own, so a
+/// world of `Host`'s parts takes the stand-in in one line (`parts! { net: NoNet }`); the contract
+/// writes std's.
+macro_rules! stand_in_descriptors {
+    ($part:ty; [$($kernel:ident),*]) => {
+        $(impl<R: Kernel> AsDescriptor<$part> for crate::$kernel<R> {
+            #[inline]
+            fn as_descriptor(&self) {}
+        })*
+        impl<W: Clock> AsDescriptor<$part> for HostWorker<W> {
+            #[inline]
+            fn as_descriptor(&self) {}
+        }
+    };
+}
+
+impl AsDescriptor<NoNet> for crate::StdDir {
+    #[inline]
+    fn as_descriptor(&self) {}
+}
+
+stand_in_descriptors!(NoNet; [LibcFd, PosixRegion, LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket]);

@@ -1,6 +1,6 @@
-//! `Kernel`'s rows for devices, Unix-domain sockets, shared memory and file facts.
+//! `Kernel`'s rows for devices, shared memory and file facts.
 
-/// Expands to `Kernel`'s rows for devices, Unix-domain sockets, shared memory and file facts.
+/// Expands to `Kernel`'s rows for devices, shared memory and file facts.
 macro_rules! device_rows {
     () => {
         /// `ioctl(SIOCETHTOOL, ETHTOOL_GDRVINFO)` on network interface `ifname`, through a socket
@@ -85,50 +85,6 @@ macro_rules! device_rows {
             admit!(self, DflPortDmaUnmap);
             // SAFETY: the caller's contract, which is `raw::dfl_port_dma_unmap`'s.
             unsafe { raw::dfl_port_dma_unmap(port, iova) }
-        }
-
-        /// `socketpair(AF_UNIX, SOCK_STREAM)`, close-on-exec.
-        #[inline]
-        #[track_caller]
-        fn unix_pair(&self) -> io::Result<(OwnedFd, OwnedFd)> {
-            admit!(self, UnixPair);
-            raw::unix_pair()
-        }
-        /// `socket(2)` and `bind(2)` then `listen(2)` of a Unix stream socket at `path`.
-        #[inline]
-        #[track_caller]
-        fn unix_bind(&self, path: &Path) -> io::Result<OwnedFd> {
-            admit!(self, UnixBind);
-            raw::unix_bind(path.as_os_str().as_encoded_bytes())
-        }
-        /// `socket(2)` and `connect(2)` of a Unix stream socket to `path`.
-        #[inline]
-        #[track_caller]
-        fn unix_connect(&self, path: &Path) -> io::Result<OwnedFd> {
-            admit!(self, UnixConnect);
-            raw::unix_connect(path.as_os_str().as_encoded_bytes())
-        }
-        /// `accept4(2)`, close-on-exec.
-        #[inline]
-        #[track_caller]
-        fn unix_accept(&self, listener: BorrowedFd<'_>) -> io::Result<OwnedFd> {
-            admit!(self, UnixAccept);
-            raw::unix_accept(listener)
-        }
-        /// `sendmsg(2)` of `bytes` with `fds` as `SCM_RIGHTS`: the bytes sent.
-        #[inline]
-        #[track_caller]
-        fn send_fds(&self, socket: BorrowedFd<'_>, fds: &[BorrowedFd<'_>], bytes: &[u8]) -> io::Result<usize> {
-            admit!(self, SendFds);
-            raw::send_fds(socket, fds, bytes)
-        }
-        /// `recvmsg(2)` into `buf`, taking up to `max_fds` descriptors: the bytes read and the
-        /// descriptors.
-        #[inline]
-        #[track_caller]
-        fn recv_fds(&self, socket: BorrowedFd<'_>, buf: &mut [u8], max_fds: usize) -> io::Result<(usize, Vec<OwnedFd>)> {
-            admit!(self, RecvFds);
-            raw::recv_fds(socket, buf, max_fds)
         }
 
         /// `shm_open(3)` of `name`, read and write, close-on-exec: a new region, exclusively, mode

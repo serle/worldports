@@ -8,7 +8,7 @@
 ///
 /// A world states which resources cross between its parts, so a double of one part answers to
 /// the bounds of the others: without this, an in-memory files part beside `Host`'s system calls
-/// writes seven impls by hand.
+/// writes a dozen impls by hand.
 ///
 /// The part and its resources are named as types with no parameters of their own: a generic
 /// part (`MemFs<T>`) writes the impls by hand, or names one instance (`MemFs<Quotes>`).
@@ -16,7 +16,7 @@
 /// ```
 /// # use std::{io, path::Path};
 /// # use worldports::{DirEntry, Fs, Leak, Metadata, OpenOptions, Reach};
-/// use worldports::{AsDescriptor, Descriptors};
+/// use worldports::{AsDescriptor, Descriptors, LibraryFd};
 /// use worldports_host::{foreign_part, parts};
 ///
 /// /// Files that are never found.
@@ -28,6 +28,9 @@
 ///
 /// impl Descriptors for NoFiles {
 ///     type Descriptor<'a> = Option<u32>; // `None`: not one of its own
+///     fn library_descriptor(_: &LibraryFd<'_>) -> Option<u32> {
+///         None
+///     }
 /// }
 /// impl AsDescriptor<NoFiles> for Never {
 ///     fn as_descriptor(&self) -> Option<u32> {
@@ -69,6 +72,12 @@ macro_rules! foreign_part {
                     $crate::HostDescriptor::FOREIGN
                 }
             }
+            impl<C: $crate::__worldports::Clock, K: $crate::Kernel> $crate::__worldports::AsDescriptor<$crate::LibcNet<C, K>> for $resource {
+                #[inline]
+                fn as_descriptor(&self) -> $crate::HostDescriptor<'_> {
+                    $crate::HostDescriptor::FOREIGN
+                }
+            }
             impl<K: $crate::Kernel> $crate::__worldports::AsDescriptor<$crate::PosixShm<K>> for $resource {
                 #[inline]
                 fn as_descriptor(&self) -> $crate::HostDescriptor<'_> {
@@ -79,7 +88,15 @@ macro_rules! foreign_part {
         $crate::foreign_part!(@host $part; [] ::std::fs::File);
         $crate::foreign_part!(@host $part; [] $crate::StdDir);
         $crate::foreign_part!(@host $part; [K: $crate::Kernel] $crate::LibcFd<K>);
-        $crate::foreign_part!(@host $part; [K: $crate::Kernel] $crate::LibcSocket<K>);
+        $crate::foreign_part!(@host $part; [K: $crate::Kernel] $crate::LibcTcpStream<K>);
+        $crate::foreign_part!(@host $part; [K: $crate::Kernel] $crate::LibcTcpListener<K>);
+        $crate::foreign_part!(@host $part; [K: $crate::Kernel] $crate::LibcUdpSocket<K>);
+        $crate::foreign_part!(@host $part; [K: $crate::Kernel] $crate::LibcUnixStream<K>);
+        $crate::foreign_part!(@host $part; [K: $crate::Kernel] $crate::LibcUnixStreamListener<K>);
+        $crate::foreign_part!(@host $part; [K: $crate::Kernel] $crate::LibcUnixSeqpacket<K>);
+        $crate::foreign_part!(@host $part; [K: $crate::Kernel] $crate::LibcUnixSeqpacketListener<K>);
+        $crate::foreign_part!(@host $part; [K: $crate::Kernel] $crate::LibcReceivedFd<K>);
+        $crate::foreign_part!(@host $part; [K: $crate::Kernel] $crate::LibcReceivedSocket<K>);
         $crate::foreign_part!(@host $part; [K: $crate::Kernel] $crate::PosixRegion<K>);
     };
     (@host $part:ty; [$($g:tt)*] $resource:ty) => {

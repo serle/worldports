@@ -7,19 +7,14 @@ use core::{
     ops::Range,
     ptr::{self, NonNull},
 };
-use std::{
-    io,
-    os::fd::{AsFd, OwnedFd},
-    vec,
-    vec::Vec,
-};
+use std::{io, os::fd::OwnedFd, vec, vec::Vec};
 
-use super::{IOV_MAX, LibcFd, LibcMapping, LibcOs, LibcSocket, fixed_survivors, inside, runs};
+use super::{IOV_MAX, LibcFd, LibcMapping, LibcOs, fixed_survivors, inside, runs};
 use crate::{
     Kernel,
     linux::os::{MAP_FIXED_NOREPLACE, stack_range},
 };
-use worldports::{AsDescriptor, Clock, CloneVm, FdsTruncated, HandBackError, MapFlags, Mapping, Pid, Prot, ThreadStack, Unmapped};
+use worldports::{AsDescriptor, Clock, CloneVm, HandBackError, MapFlags, Mapping, Pid, Prot, ThreadStack, Unmapped};
 
 /// `MAP_ANONYMOUS`.
 const MAP_ANONYMOUS: c_int = libc::MAP_ANONYMOUS;
@@ -35,7 +30,7 @@ fn einval() -> io::Error {
 /// Returns the count `n` a kernel answered for a buffer of `room`, after checking it fits: a
 /// count past the buffer is a bug of the kernel's implementation, not a condition to report.
 #[track_caller]
-pub(super) fn counted(call: &str, n: usize, room: usize) -> usize {
+pub(crate) fn counted(call: &str, n: usize, room: usize) -> usize {
     assert!(n <= room, "Kernel::{call} answered {n} for a buffer of {room}: a kernel's count never exceeds the buffer it was given");
     n
 }
@@ -232,31 +227,6 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
 
     #[inline]
     #[track_caller]
-    pub(super) fn send_fds_body(&self, socket: &LibcSocket<K>, fds: &[&dyn AsDescriptor<Self>], bytes: &[u8]) -> io::Result<usize> {
-        let fds = fds.iter().map(|r| r.as_descriptor().fd()).collect::<io::Result<Vec<_>>>()?;
-        let n = self.kernel.send_fds(socket.as_fd(), &fds, bytes)?;
-        Ok(counted("send_fds", n, bytes.len()))
-    }
-
-    #[inline]
-    #[track_caller]
-    pub(super) fn recv_fds_body(&self, socket: &LibcSocket<K>, buf: &mut [u8], max_fds: usize) -> io::Result<(usize, Vec<LibcFd<K>>)> {
-        let room = buf.len();
-        let (n, fds) = self.kernel.recv_fds(socket.as_fd(), buf, max_fds).map_err(|e| self.truncated(e))?;
-        counted("recv_fds", fds.len(), max_fds);
-        let fds = fds.into_iter().map(|fd| LibcFd::new(fd, self.kernel.clone())).collect();
-        Ok((counted("recv_fds", n, room), fds))
-    }
-
-    /// The kernel's error, with a cut message's descriptors (`FdsTruncated<OwnedFd>`) made this
-    /// part's own (`FdsTruncated<LibcFd<K>>`), so the caller's downcast by its world finds them.
-    #[cold]
-    fn truncated(&self, e: io::Error) -> io::Error {
-        FdsTruncated::rewrap(e, |fd: OwnedFd| LibcFd::new(fd, self.kernel.clone()))
-    }
-
-    #[inline]
-    #[track_caller]
     pub(super) unsafe fn clone_vm_body(&self, body: extern "C" fn(*mut c_void) -> c_int, arg: *mut c_void, stack: &LibcMapping<K>, flags: CloneVm) -> io::Result<Pid> {
         let top = NonNull::new(stack.as_ptr().wrapping_add(stack.len())).ok_or_else(einval)?;
         // SAFETY: `stack` is the caller's to give the helper and `body` is sound on `arg` there
@@ -271,11 +241,6 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
     #[inline(always)]
     pub(super) fn fd(&self, fd: OwnedFd) -> LibcFd<K> {
         LibcFd::new(fd, self.kernel.clone())
-    }
-    /// A socket this part's kernel made, closed through it.
-    #[inline(always)]
-    pub(super) fn socket(&self, fd: OwnedFd) -> LibcSocket<K> {
-        LibcSocket::new(fd, self.kernel.clone())
     }
     /// `madvise` of `range` of `map` with the advice's value.
     #[inline]

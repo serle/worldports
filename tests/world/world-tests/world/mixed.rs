@@ -11,7 +11,7 @@ use std::{
 };
 
 use outside::{MemDir, MemFile, MemFs, Token};
-use worldports::{AsDescriptor, Clock, Descriptors, DirEntry, Fs, Interest, Metadata, OpenOptions, Os, PollEntry, Reach, Readiness, Scheduled, Threads, World};
+use worldports::{AsDescriptor, Clock, Descriptors, DirEntry, Fs, Interest, LibraryFd, Metadata, Net, OpenOptions, Os, PollEntry, Reach, Readiness, Scheduled, Threads, World};
 use worldports_host::{Host, foreign_part, parts};
 
 /// The in-memory files of [`MemFs`], made fit to sit beside the host's `Os`: its own two
@@ -33,6 +33,9 @@ impl worldports::Leak for MixDir {}
 
 impl Descriptors for MixFs {
     type Descriptor<'a> = Option<Token>;
+    fn library_descriptor(_: &LibraryFd<'_>) -> Option<Token> {
+        None
+    }
 }
 
 impl AsDescriptor<MixFs> for MixFile {
@@ -122,7 +125,7 @@ fn polling_a_doubles_file_marks_it_in_error_and_does_not_wait() {
     let w = parts! { fs: MixFs::default() };
     w.fs().write("/spx.last", "6050.25").expect("in memory");
     let file = w.fs().open("/spx.last", OpenOptions::new().read(true)).expect("in memory");
-    let (a, _b) = w.os().unix_pair().expect("a pair");
+    let (a, _b) = w.net().unix_seqpacket_pair().expect("a pair");
     let mut fds = [PollEntry::new(&file, Interest::READABLE), PollEntry::new(&a, Interest::WRITABLE)];
     let far = w.clock().now() + Duration::from_secs(3600);
     assert_eq!(w.os().poll_by(&mut fds, far).expect("poll").map(NonZeroUsize::get), Some(2));
@@ -138,7 +141,7 @@ fn polling_a_doubles_file_marks_it_in_error_and_does_not_wait() {
 
 #[test]
 fn a_poll_past_the_stack_set_answers_as_a_small_one() {
-    let (a, _b) = Host.os().unix_pair().expect("a pair");
+    let (a, _b) = Host.net().unix_seqpacket_pair().expect("a pair");
     let mut fds: Vec<_> = (0..100).map(|_| PollEntry::new(&a, Interest::WRITABLE)).collect();
     assert_eq!(Host.os().poll(&mut fds).expect("poll").map(NonZeroUsize::get), Some(100));
     assert!(fds.iter().all(|p| p.readiness.contains(Readiness::WRITABLE)));

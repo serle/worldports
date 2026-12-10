@@ -1,49 +1,9 @@
-//! `Os`'s calls on Unix-domain sockets, devices and randomness.
+//! `Os`'s calls on devices and randomness.
 
-/// Expands to `Os`'s calls on Unix-domain sockets, devices and randomness.
+/// Expands to `Os`'s calls on devices and randomness.
 macro_rules! device_calls {
     () => {
         fallible! {
-            // ------------------------------------------------------------------ Unix-domain sockets
-
-            /// Creates a connected pair of Unix sockets (`socketpair(2)` `AF_UNIX`, `SOCK_SEQPACKET`,
-            /// close-on-exec).
-            ///
-            /// # Errors
-            /// As `socketpair(2)`.
-            fn unix_pair(&self) -> io::Result<(Self::UnixSocket, Self::UnixSocket)>;
-            /// Listens on a Unix socket at `path` (`socket(2)` `AF_UNIX` `SOCK_SEQPACKET`, `bind(2)`,
-            /// `listen(2)`).
-            ///
-            /// # Errors
-            /// As `bind(2)` and `listen(2)`.
-            fn unix_bind(&self, path: &Path) -> io::Result<Self::UnixSocket>;
-            /// Connects to the Unix socket at `path` (`socket(2)` `AF_UNIX` `SOCK_SEQPACKET`,
-            /// `connect(2)`).
-            ///
-            /// # Errors
-            /// As `connect(2)`.
-            fn unix_connect(&self, path: &Path) -> io::Result<Self::UnixSocket>;
-            /// Accepts a connection on a listening socket, close-on-exec (`accept4(2)`).
-            ///
-            /// # Errors
-            /// As `accept(2)`.
-            fn unix_accept(&self, listener: &Self::UnixSocket) -> io::Result<Self::UnixSocket>;
-            /// Sends `bytes` with `fds` as `SCM_RIGHTS` (`sendmsg(2)`), and returns the bytes sent.
-            ///
-            /// # Errors
-            /// As `sendmsg(2)`.
-            fn send_fds(&self, socket: &Self::UnixSocket, fds: &[&dyn AsDescriptor<Self>], bytes: &[u8]) -> io::Result<usize>;
-            /// Receives one message into `buf` with at most `max_fds` descriptors (`recvmsg(2)`,
-            /// `SCM_RIGHTS`, close-on-exec), and returns the bytes received and the descriptors.
-            ///
-            /// # Errors
-            /// As `recvmsg(2)`; and [`FdsTruncated`] (inside the `io::Error`, kind `Other`) when the
-            /// message carried more descriptors than `max_fds`, holding those that arrived. The cut
-            /// holds this part's own descriptors, `FdsTruncated<Self::Fd>`: a part forwarding to
-            /// another part's `recv_fds` makes its cut its own with [`FdsTruncated::rewrap`].
-            fn recv_fds(&self, socket: &Self::UnixSocket, buf: &mut [u8], max_fds: usize) -> io::Result<(usize, Vec<Self::Fd>)>;
-
             // ------------------------------------------------------------------ devices and randomness
 
             /// Returns the driver information of interface `ifname` (`ioctl` `SIOCETHTOOL` with

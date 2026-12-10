@@ -15,8 +15,8 @@ use std::{
 };
 
 use worldports::{
-    Arch, CpuFeatures, Fd, ForkGuard, HandBackError, Leak, MapFlags, Mapping, MemfdFlags, Os, Pgid, Pid, Prot, Pthread, Tid, Timestamp, UnixSocket, Unmapped, WaitEnd, WallClockId, WallTime, Watched,
-    Worker, WorkerExit,
+    Arch, CpuFeatures, Fd, ForkGuard, HandBackError, Leak, MapFlags, Mapping, MemfdFlags, Os, Pgid, Pid, Prot, Pthread, Tid, Timestamp, Unmapped, WaitEnd, WallClockId, WallTime, Watched, Worker,
+    WorkerExit,
 };
 
 use crate::{Token, descriptor::Open};
@@ -79,19 +79,6 @@ impl Drop for MemFd {
     }
 }
 
-/// A Unix-domain socket the bench made.
-#[derive(Debug)]
-pub struct MemSocket(Token);
-
-impl MemSocket {
-    pub(crate) const fn token(&self) -> Token {
-        self.0
-    }
-}
-
-impl Leak for MemSocket {}
-impl UnixSocket for MemSocket {}
-
 /// The bench's process never forks, so its guard never fires.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NeverForked;
@@ -133,7 +120,6 @@ impl Os for MemOs {
     type Mapping = HeapMapping;
     type Fd = MemFd;
     type Pidfd = MemFd;
-    type UnixSocket = MemSocket;
     type ForkGuard = NeverForked;
     type Worker = NoWorker;
 

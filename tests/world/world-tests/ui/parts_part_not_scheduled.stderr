@@ -14,7 +14,7 @@ help: the trait `Scheduled<NoThreads>` is not implemented for `RealOnly`
 22 | impl Scheduled<LibcThreads> for RealOnly {}
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = help: for that trait implementation, expected `LibcThreads`, found `NoThreads`
-   = note: required for `Parts<SystemClock, StdFs, RealOnly, LibcOs, PosixShm, DlLoader, LibcRandom, NoThreads>` to implement `World`
+   = note: required for `Parts<SystemClock, StdFs, RealOnly, LibcOs, LibcNet, PosixShm, DlLoader, LibcRandom, NoThreads>` to implement `World`
 note: required by a bound in `in_world`
   --> ui/parts_part_not_scheduled.rs:25:16
    |

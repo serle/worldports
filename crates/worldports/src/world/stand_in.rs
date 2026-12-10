@@ -15,15 +15,18 @@ use core::{
 };
 use std::{
     ffi::OsString,
-    io,
+    fs::File,
+    io::{self, PipeReader, PipeWriter},
+    net::{TcpListener, TcpStream, UdpSocket},
+    os::unix::net::{UnixDatagram, UnixListener, UnixStream},
     path::{Path, PathBuf},
 };
 
 #[cfg(target_arch = "x86_64")]
 use super::{Arch, CpuFeatures};
 use super::{
-    AsDescriptor, Descriptors, Env, Fd, ForkGuard, Fs, Leak, Library, LoadedObject, Loader, Mapping, NoThreads, Os, Pid, Reach, Scheduled, Shm, ShmRegion, Threads, UnixSocket, Worker, WorkerExit,
-    loader::Issuer,
+    AsDescriptor, AsSocket, Descriptors, Env, Fd, ForkGuard, Fs, Leak, Library, LibraryFd, LoadedObject, Loader, Mapping, Net, NoThreads, Os, Pid, Reach, Scheduled, Shm, ShmRegion, Threads, Worker,
+    WorkerExit, loader::Issuer,
 };
 use super::{Pgid, Pthread, Tid, WaitEnd, Watched};
 use crate::{Timestamp, WallClockId, WallTime};
@@ -48,7 +51,8 @@ impl fmt::Debug for Never {
 
 impl Leak for Never {}
 impl Fd for Never {}
-impl UnixSocket for Never {}
+
+impl<P: Descriptors + ?Sized> AsSocket<P> for Never {}
 
 impl<P: Descriptors + ?Sized> AsDescriptor<P> for Never {
     fn as_descriptor(&self) -> P::Descriptor<'_> {
@@ -100,15 +104,17 @@ macro_rules! stand_in {
     ($($part:ident),*) => {$(
         impl Descriptors for $part {
             type Descriptor<'a> = ();
+            fn library_descriptor(_: &LibraryFd<'_>) {}
         }
         impl<T: Threads> Scheduled<T> for $part {}
     )*};
 }
 
-stand_in!(NoFs, NoShm);
+stand_in!(NoFs, NoShm, NoNet);
 
 impl Descriptors for NoOs {
     type Descriptor<'a> = ();
+    fn library_descriptor(_: &LibraryFd<'_>) {}
 }
 
 /// `NoOs` answers a wait at once from the word, which is right only where no other thread can
@@ -129,6 +135,36 @@ impl Fs for NoFs {
         unsafe { Reach::simulated_by::<Self>() }
     }
 }
+
+/// The network of a world with none: every call answers `Unsupported`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct NoNet;
+
+impl Net for NoNet {
+    type TcpStream = Never;
+    type TcpListener = Never;
+    type UdpSocket = Never;
+    type UnixStream = Never;
+    type UnixStreamListener = Never;
+    type UnixSeqpacket = Never;
+    type UnixSeqpacketListener = Never;
+    type ReceivedFd = Never;
+    type ReceivedSocket = Never;
+}
+
+/// std's files, sockets and pipes are descriptors of the network stand-in, so a world of real parts
+/// takes `NoNet` with no impl of its own. The raw descriptor types are not: the contract's
+/// signatures name none.
+macro_rules! std_descriptors {
+    ($part:ty; $($res:ty),*) => {$(
+        impl AsDescriptor<$part> for $res {
+            #[inline]
+            fn as_descriptor(&self) {}
+        }
+    )*};
+}
+
+std_descriptors!(NoNet; File, UnixStream, UnixListener, UnixDatagram, TcpStream, TcpListener, UdpSocket, PipeReader, PipeWriter);
 
 /// The environment of a world with none: no variables, no arguments, and `/` as the current
 /// directory.
@@ -175,7 +211,6 @@ impl ForkGuard for NoOs {
 impl Os for NoOs {
     type Mapping = Never;
     type Fd = Never;
-    type UnixSocket = Never;
     type Pidfd = Never;
     type ForkGuard = Self;
     type Worker = Never;

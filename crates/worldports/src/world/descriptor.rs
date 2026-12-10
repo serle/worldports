@@ -1,4 +1,7 @@
-//! Descriptors without a kernel: how a part names an open resource in a call.
+//! Descriptors without a kernel: how a part names an open resource in a call, a descriptor a C
+//! library handed out, and the marker of a socket.
+
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd};
 
 /// A part that names open resources in its calls, and what it reads from one.
 ///
@@ -9,6 +12,11 @@ pub trait Descriptors {
     type Descriptor<'a>
     where
         Self: 'a;
+
+    /// Returns what this part reads from a descriptor a C library handed out: the borrowed
+    /// number, for a part over the kernel; a part that cannot use one answers a value its calls
+    /// refuse with `Unsupported`.
+    fn library_descriptor<'a>(fd: &'a LibraryFd<'_>) -> Self::Descriptor<'a>;
 }
 
 /// A resource part `P` can name in a call: one of its own, or one of a sibling part's.
@@ -17,12 +25,15 @@ pub trait Descriptors {
 /// calls, a memfd to the files), so code generic over a world needs no bound of its own.
 ///
 /// ```
-/// use worldports::{AsDescriptor, Descriptors};
+/// use worldports::{AsDescriptor, Descriptors, LibraryFd};
 ///
 /// /// A part whose resources are numbered entries of its own table.
 /// struct Table;
 /// impl Descriptors for Table {
 ///     type Descriptor<'a> = usize;
+///     fn library_descriptor(_: &LibraryFd<'_>) -> usize {
+///         usize::MAX // no entry: the table's calls refuse it
+///     }
 /// }
 ///
 /// /// An open entry of that table.
@@ -51,3 +62,82 @@ impl<P: Descriptors + ?Sized, R: AsDescriptor<P> + ?Sized> AsDescriptor<P> for &
         (**self).as_descriptor()
     }
 }
+
+/// A descriptor a C library handed out (a device library's completion channel, an
+/// `AF_XDP` socket), borrowed so every part of a world can name it: it is a descriptor and a socket of
+/// every part.
+///
+/// The number enters only here, through `unsafe`: the library keeps it open, and its kind is the
+/// caller's promise, which the kernel checks at each call.
+///
+/// ```
+/// use std::os::fd::AsRawFd;
+///
+/// use worldports::LibraryFd;
+///
+/// let (ours, _theirs) = std::os::unix::net::UnixDatagram::pair()?;
+/// // SAFETY: `ours` stays open while `channel` lives.
+/// let channel = unsafe { LibraryFd::borrow_raw(ours.as_raw_fd()) };
+/// assert_eq!(channel.as_raw_fd(), ours.as_raw_fd());
+/// # Ok::<(), std::io::Error>(())
+/// ```
+#[derive(Clone, Copy, Debug)]
+pub struct LibraryFd<'a>(BorrowedFd<'a>);
+
+impl LibraryFd<'_> {
+    /// Returns the library's descriptor `fd`, borrowed.
+    ///
+    /// # Safety
+    ///
+    /// `fd` is open, and stays open while the value lives, as `BorrowedFd::borrow_raw` requires.
+    #[expect(unsafe_code, reason = "a raw number enters the world only here")]
+    #[must_use]
+    pub const unsafe fn borrow_raw(fd: RawFd) -> Self {
+        // SAFETY: the caller keeps `fd` open for the borrow.
+        Self(unsafe { BorrowedFd::borrow_raw(fd) })
+    }
+}
+
+impl AsFd for LibraryFd<'_> {
+    #[inline]
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0
+    }
+}
+
+impl AsRawFd for LibraryFd<'_> {
+    #[inline]
+    fn as_raw_fd(&self) -> RawFd {
+        self.0.as_raw_fd()
+    }
+}
+
+impl<P: Descriptors + ?Sized> AsDescriptor<P> for LibraryFd<'_> {
+    #[inline]
+    fn as_descriptor(&self) -> P::Descriptor<'_> {
+        P::library_descriptor(self)
+    }
+}
+
+/// Marks a resource that is a socket of the part `P`, so `Net`'s socket calls take it: the
+/// part's own sockets, a [`LibraryFd`], and a borrowed view the part checked.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a socket of `{P}`: it does not implement `AsSocket<{P}>`",
+    label = "a socket call takes a socket the part made, a `LibraryFd`, or a view `socket_of` checked",
+    note = "a descriptor of another kind can be checked with `net.socket_of(&fd)`"
+)]
+pub trait AsSocket<P: Descriptors + ?Sized>: AsDescriptor<P> {}
+
+impl<P: Descriptors + ?Sized> AsSocket<P> for LibraryFd<'_> {}
+
+impl<P: Descriptors + ?Sized, R: AsSocket<P> + ?Sized> AsSocket<P> for &R {}
+
+/// Marks a resource that is a process descriptor (a pidfd) of the part `P`, so a call that
+/// signals or waits on a process takes it and nothing else.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a process descriptor of `{P}`: it does not implement `AsPidfd<{P}>`",
+    label = "a process call takes a pidfd or a child"
+)]
+pub trait AsPidfd<P: Descriptors + ?Sized>: AsDescriptor<P> {}
+
+impl<P: Descriptors + ?Sized, R: AsPidfd<P> + ?Sized> AsPidfd<P> for &R {}

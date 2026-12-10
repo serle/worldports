@@ -18,7 +18,7 @@ use std::{
     time::Duration,
 };
 
-use worldports::{AtomicOf, AtomicWord, Clock, Env, Fs, Loader, MutexOf, NoEnv, NoFs, NoLoader, NoOs, NoRandom, NoShm, NoThreads, Os, Port, Random, Shm, Table, Threads, Timestamp, World};
+use worldports::{AtomicOf, AtomicWord, Clock, Env, Fs, Loader, MutexOf, Net, NoEnv, NoFs, NoLoader, NoNet, NoOs, NoRandom, NoShm, NoThreads, Os, Port, Random, Shm, Table, Threads, Timestamp, World};
 use worldports_host::{Host, ManualClock, Parts, SystemClock, TokioClock, parts};
 
 use crate::{
@@ -124,6 +124,7 @@ impl World for Nothing {
     type Fs = NoFs;
     type Env = NoEnv;
     type Os = NoOs;
+    type Net = NoNet;
     type Shm = NoShm;
     type Loader = NoLoader;
     type Random = NoRandom;
@@ -142,6 +143,9 @@ impl World for Nothing {
     }
     fn os(&self) -> &NoOs {
         &NoOs
+    }
+    fn net(&self) -> &NoNet {
+        &NoNet
     }
     fn shm(&self) -> &NoShm {
         &NoShm
@@ -169,6 +173,7 @@ fn the_stand_ins_refuse_or_answer_empty() {
     let unsupported = |r: io::Result<()>| r.map_err(|e| e.kind()) == Err(io::ErrorKind::Unsupported);
     assert!(unsupported(w.fs().read("/spx.close").map(drop)));
     assert!(unsupported(w.os().umask().map(drop)));
+    assert!(unsupported(w.net().unix_stream_pair().map(drop)));
     assert!(unsupported(w.shm().unlink("spx")));
     assert!(unsupported(w.random().fill(&mut [0; 8])));
     assert!(unsupported(w.threads().spawn("spx", || ()).map(drop)));

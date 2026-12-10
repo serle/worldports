@@ -72,6 +72,9 @@ macro_rules! bench_descriptors {
         $(
             impl worldports::Descriptors for $part {
                 type Descriptor<'a> = $crate::Token where Self: 'a;
+                fn library_descriptor(_: &worldports::LibraryFd<'_>) -> $crate::Token {
+                    $crate::Token(0) // no resource of the bench: every call refuses it
+                }
             }
             bench_descriptors!(@each $part, $res);
         )*
@@ -89,5 +92,17 @@ macro_rules! bench_descriptors {
 
 bench_descriptors! {
     parts: [MemFs, crate::MemOs, crate::MemShm],
-    resources: [crate::MemFile, crate::MemDir, crate::HeapMapping, crate::MemFd, crate::MemSocket, crate::HeapRegion, crate::NoWorker]
+    resources: [crate::MemFile, crate::MemDir, crate::HeapMapping, crate::MemFd, crate::HeapRegion, crate::NoWorker]
 }
+
+/// The bench has no network: each of its resources is a descriptor of the stand-in, which refuses
+/// every call.
+macro_rules! no_net {
+    ($($res:ty),*) => {$(
+        impl worldports::AsDescriptor<worldports::NoNet> for $res {
+            fn as_descriptor(&self) {}
+        }
+    )*};
+}
+
+no_net!(crate::MemFile, crate::MemDir, crate::HeapMapping, crate::MemFd, crate::HeapRegion, crate::NoWorker);

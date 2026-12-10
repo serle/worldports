@@ -13,7 +13,7 @@ use std::{
 };
 
 use outside::Bench;
-use worldports::{Clock, Interest, Os, PollEntry, Scheduled, Threads, Timestamp, WallClockId, WallTime, World};
+use worldports::{Clock, Interest, Net, Os, PollEntry, Scheduled, Threads, Timestamp, WallClockId, WallTime, World};
 use worldports_host::{Host, ManualClock, Parts, ProcessClock, SystemClock, parts};
 
 use crate::on_every_world;
@@ -166,7 +166,7 @@ fn the_system_calls_read_a_deadline_on_the_worlds_clock() {
         let futex = real_wait(start, |w, deadline| assert_eq!(w.os().futex_wait_by(&word, 7, deadline), None));
         assert!(futex >= Duration::from_millis(100) && futex < Duration::from_secs(2), "{start}: futex_wait_by waited {futex:?}");
 
-        let (a, _b) = Host.os().unix_pair().expect("a pair");
+        let (a, _b) = Host.net().unix_seqpacket_pair().expect("a pair");
         let poll = real_wait(start, |w, deadline| {
             let mut fds = [PollEntry::new(&a, Interest::READABLE)];
             assert_eq!(w.os().poll_by(&mut fds, deadline).expect("poll"), None);

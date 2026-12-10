@@ -196,7 +196,7 @@ answers a descriptor it does not know; `Host`'s resources are the double's
 ```rust
 use std::io;
 
-use worldports::{AsDescriptor, Descriptors, Leak};
+use worldports::{AsDescriptor, Descriptors, Leak, LibraryFd};
 use worldports_host::{LibcOs, foreign_part};
 
 /// A test's files part, held in memory.
@@ -206,6 +206,9 @@ struct MemFile(io::Cursor<Vec<u8>>);
 
 impl Descriptors for MemFs {
     type Descriptor<'a> = Option<usize>; // `None`: not one of its own
+    fn library_descriptor(_: &LibraryFd<'_>) -> Option<usize> {
+        None
+    }
 }
 impl Leak for MemFile {}
 
@@ -372,6 +375,11 @@ Most of `Host`'s calls are the `std` call or the system call itself. These diffe
 - **A resource another world made** reads as `HostDescriptor::FOREIGN`, and a call given one
   answers `EBADF`; in `poll` its entry is marked `NVAL` and the call does not wait, as Linux
   answers a descriptor it does not know.
+- **Every socket call** passes `MSG_DONTWAIT`, so a plain call on a blocking socket (a
+  library's, borrowed as a `LibraryFd`) answers at once, and every send passes `MSG_NOSIGNAL`: a
+  closed peer is `BrokenPipe`, never a `SIGPIPE`. A Unix connect to a full backlog answers
+  `Ok(None)`, and its `_by` form tries again each millisecond until the deadline; a TCP connect
+  by a deadline waits for the socket to be writable, then reads `SO_ERROR`.
 - **`poll`** converts each entry to the kernel's `pollfd` on the stack, for up to 64 entries; a
   larger set makes one allocation per call.
 - **The loader** answers only the library tokens it handed out (from `open`, `in_process` or
@@ -398,7 +406,7 @@ Most of `Host`'s calls are the `std` call or the system call itself. These diffe
   own, without handlers. `enable_workers!` adds the fork server's constructor, which registers
   childsafe's handlers before `main`; without it they are registered at the first use of a
   `ChildSafe` lock or of the fork generation.
-- **In debug builds,** the first `fs()`, `os()`, `shm()` or `loader()` checks the kernel once (one
+- **In debug builds,** the first `fs()`, `os()`, `net()`, `shm()` or `loader()` checks the kernel once (one
   `uname`, cached) and panics on a kernel older than Linux 7.0. Release builds make no check.
 
 ## Platform

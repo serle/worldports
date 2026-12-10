@@ -372,16 +372,16 @@ pub(crate) fn readiness<W: World>(w: &W) -> Vec<String> {
     let os = w.os();
     let me = os.pidfd_open(os.getpid()).expect("pidfd_open");
     let far = w.clock().now() + Duration::from_secs(60);
-    let (a, b) = os.unix_pair().expect("unix_pair");
+    let (a, b) = w.net().unix_seqpacket_pair().expect("unix_seqpacket_pair");
     let before = os.poll(&mut [PollEntry::new(&b, Interest::READABLE)]);
-    os.send_fds(&a, &[], b"x").expect("send");
+    w.net().send(&a, b"x").expect("send").expect("room");
     let after = os.poll_by(&mut [PollEntry::new(&b, Interest::READABLE)], far).map(|n| n.map(NonZeroUsize::get));
     let alive = os.poll(&mut [PollEntry::new(&me, Interest::READABLE)]);
     let edge = os.poll(&mut [PollEntry::new(&b, Interest::READABLE | Interest::EDGE)]).map_err(|e| e.kind());
     vec![format!("ready before {before:?}, after {after:?}, a live process {alive:?}, edge {edge:?}")]
 }
 
-/// Doors: `os.poll`, `os.poll_by`, `os.unix_pair`, `os.send_fds`.
+/// Doors: `os.poll`, `os.poll_by`, `net.unix_seqpacket_pair`, `net.send`.
 #[test]
 #[cfg_attr(miri, ignore = "real polls")]
 fn readiness_answers_alike() {

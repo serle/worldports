@@ -25,12 +25,12 @@ use std::{
 };
 
 use worldports::{
-    DiscardAdvice, GetrandomFlags, HandBackError, IoasMapFlags, IommuOption, Leak, MapFlags, Mapping, MemfdFlags, MlockAllFlags, Os, PageSize, Point, ProcessAdvice, Prot, Random, Reach, Rlimit,
-    RlimitResource, Shm, ShmRegion, Site, Uname, WallClockId, WorkerError, WorkerMain, WorkerStart, World, os_calls,
+    DiscardAdvice, GetrandomFlags, HandBackError, IoasMapFlags, IommuOption, Leak, MapFlags, Mapping, MemfdFlags, MlockAllFlags, Net, Os, PageSize, Point, ProcessAdvice, Prot, Random, Reach, Rlimit,
+    RlimitResource, Shm, ShmRegion, Site, SocketKind, Uname, WallClockId, WorkerError, WorkerMain, WorkerStart, World, os_calls,
 };
 use worldports_host::{Cache, Host, IntoOwnedFd, Kernel, Leaked, LibcOs, Linux, ManualClock, PosixShm, RawCall, SiteObserver, SystemClock, TypedCall, parts};
 
-use crate::{every_part, fs_storage, os_ipc, os_memory, os_process, random, threads};
+use crate::{every_part, fs_storage, net, os_ipc, os_memory, os_process, random, raw_calls::catalogue, threads};
 
 const PAGE: usize = 4096;
 
@@ -116,35 +116,6 @@ unsafe impl Kernel for Counting {
 pub(crate) fn counted() -> Host<SystemClock, Counting> {
     Host::with_kernel(Counting::default())
 }
-
-/// The `os.`, `shm.`, `random.` and `threads.` entries of the contract's catalogue, read from its call lists.
-pub(crate) fn catalogue() -> Vec<&'static str> {
-    let source = include_str!("../../../../crates/worldports/src/world/site.rs");
-    source
-        .split('"')
-        .filter(|s| {
-            (s.starts_with("os.") || s.starts_with("shm.") || s.starts_with("random.") || s.starts_with("threads.") || FS_KERNEL_CALLS.contains(s))
-                && s[s.find('.').unwrap_or(0) + 1..].bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
-        })
-        .collect()
-}
-
-/// The files part's calls that reach its kernel: its storage calls. Its whole-file and path calls
-/// are `std::fs`'s, outside any kernel.
-const FS_KERNEL_CALLS: [&str; 12] = [
-    "fs.read_at",
-    "fs.write_at",
-    "fs.read_at_with",
-    "fs.write_at_with",
-    "fs.rename_at",
-    "fs.file_flags",
-    "fs.encryption_policy",
-    "fs.encryption_key_status",
-    "fs.set_times",
-    "fs.sync_file_range",
-    "fs.statx",
-    "fs.fallocate",
-];
 
 /// The calls that do not reach a [`Kernel`] method of their own: the draws derived from
 /// `random.fill`, the threads' locks, park and barrier, the waits and spins (each asks `Kernel::admits_real` first), the machine's
@@ -238,11 +209,11 @@ fn every_typed_call_announces_itself_and_closes() {
     for (entry, (enters, leaves)) in &calls {
         assert_eq!(enters, leaves, "{entry}: {enters} enter, {leaves} leave");
     }
-    let missing: Vec<_> = catalogue().into_iter().filter(|e| !NOT_KERNEL_CALLS.contains(e) && !calls.contains_key(e)).collect();
+    let missing: Vec<_> = catalogue().into_iter().filter(|e| !net::not_a_kernel_call(e) && !calls.contains_key(e)).collect();
     assert!(missing.is_empty(), "never announced: {missing:?}");
     let strays: Vec<_> = calls.keys().filter(|e| !catalogue().contains(e)).collect();
     assert!(strays.is_empty(), "announced, and not in the catalogue: {strays:?}");
-    for e in NOT_KERNEL_CALLS {
+    for e in NOT_KERNEL_CALLS.iter().chain(&net::NOT_KERNEL_CALLS) {
         assert!(!calls.contains_key(e), "{e} reached the kernel");
     }
 }
@@ -275,8 +246,8 @@ pub(crate) fn every_call<K: Kernel>(w: &Host<SystemClock, K>) {
     let run = RUN.fetch_add(1, Ordering::Relaxed);
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("kernel-{}-{run}", process::id()));
     let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("a directory for the sockets");
-    os_ipc::sockets(w, &dir.join("k.sock"));
+    net::sockets(w, &dir);
+    os_ipc::devices(w);
     fs::remove_dir_all(&dir).expect("clean up");
     the_rest(w);
 }
@@ -336,8 +307,8 @@ unsafe impl Kernel for Faulty {
     fn shm_open(&self, name: &CStr, create: bool) -> io::Result<OwnedFd> {
         self.counted(Linux.shm_open(name, create))
     }
-    fn unix_pair(&self) -> io::Result<(OwnedFd, OwnedFd)> {
-        self.counted(Linux.unix_pair())
+    fn socketpair(&self, kind: SocketKind) -> io::Result<(OwnedFd, OwnedFd)> {
+        self.counted(Linux.socketpair(kind))
     }
     fn dup(&self, fd: BorrowedFd<'_>) -> io::Result<OwnedFd> {
         self.counted(Linux.dup(fd))
@@ -357,7 +328,7 @@ fn a_refused_call_answers_the_kernels_errno_and_has_no_effect() {
     }
     refused("os.mmap_anon", |w| w.os().mmap_anon(PAGE, Prot::READ_WRITE, MapFlags::PRIVATE).map(drop));
     refused("os.memfd_create", |w| w.os().memfd_create(c"refused", MemfdFlags::CLOEXEC).map(drop));
-    refused("os.unix_pair", |w| w.os().unix_pair().map(drop));
+    refused("net.unix_seqpacket_pair", |w| w.net().unix_seqpacket_pair().map(drop));
     refused("shm.create", |w| w.shm().create("worldports-refused", PAGE, PageSize::Base).map(drop));
     refused("shm.open", |w| w.shm().open("worldports-refused").map(drop));
     let k = Faulty::on("os.dup");
@@ -540,7 +511,7 @@ fn a_kept_or_handed_out_resource_is_told_to_its_kernel() {
     let owned = fd.into_owned_fd().expect("Counting hands every descriptor over");
     assert!(owned.as_fd().try_clone_to_owned().is_ok());
     w.os().memfd_create(c"kept", MemfdFlags::CLOEXEC).expect("memfd_create").leak();
-    w.os().unix_pair().expect("unix_pair").0.leak();
+    w.net().unix_seqpacket_pair().expect("unix_seqpacket_pair").0.leak();
     let name = format!("worldports-kept-{}", process::id());
     w.shm().create(&name, PAGE, PageSize::Base).expect("shm create").leak();
     let _ = w.shm().unlink(&name);

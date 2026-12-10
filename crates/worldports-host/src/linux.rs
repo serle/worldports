@@ -2,6 +2,7 @@
 
 pub(crate) mod fs;
 pub(crate) mod loader;
+pub(crate) mod net;
 pub(crate) mod os;
 pub(crate) mod shm;
 pub(crate) mod storage;

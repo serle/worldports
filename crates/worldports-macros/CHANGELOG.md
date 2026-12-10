@@ -53,6 +53,20 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
 - `Statx` derives `Default`.
 - `Parts` gains the type parameter `Th: Threads` (default `LibcThreads<C>`) and the field
   `threads`, before `X`; its clock needs only `Clock`.
+- `Parts` gains the type parameter `N: Net` (default `LibcNet<C>`) and the field `net`, after
+  `os`; `parts!` takes the key `net`.
+- Unix sockets moved from `Os` to `Net`: `Os::unix_pair`, `unix_bind`, `unix_connect`,
+  `unix_accept`, `send_fds` and `recv_fds` are `Net::unix_seqpacket_pair`,
+  `unix_seqpacket_listen`, `unix_seqpacket_connect`, `unix_seqpacket_accept`, `send_fds` and
+  `recv_fds`, each a look answering `Ok(None)` for "nothing yet" beside its `_by` form. A cut
+  `recv_fds` carries `FdsTruncated<ReceivedFdOf<W>>`, and `conformance::fds_truncation` takes the
+  world.
+- `Descriptors::library_descriptor` is required: each part says what it reads from a library's
+  descriptor.
+- A world's `Fs::File`, `Os::Fd`, `Os::Pidfd` and `Shm::Region` cross to its network.
+- The `Kernel` rows `unix_pair`, `unix_bind`, `unix_connect` and `unix_accept` are `socket`,
+  `socketpair`, `bind`, `listen`, `accept4`, `connect`, `sendto`, `recvfrom`, `getsockname`,
+  `getpeername`, `shutdown`, `setsockopt` and `getsockopt`; `send_fds` and `recv_fds` never wait.
 
 ### Added
 
@@ -121,6 +135,26 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
 - The stand-ins: `NoFs`, `NoEnv`, `NoOs`, `NoShm`, `NoLoader`, `NoRandom` and `NoThreads`, each
   scheduled by every `Threads`, and `Never`, the resource none of them makes.
 - `StartupError`, and the startup check of a seeded random generator.
+- The `Net` part: `World::net`, and `Net` with TCP (`tcp_socket`, `tcp_listen`, `tcp_accept`,
+  `tcp_connect_start`, `tcp_connect_by`), UDP (`udp_bind`, `udp_connect`), Unix stream and
+  sequenced-packet sockets (listen, connect, accept and pair), bytes (`send`, `recv`, `send_to`,
+  `recv_from`), descriptors passed (`send_fds`, `recv_fds`), a received descriptor checked to be a
+  socket (`received_socket`, `socket_of` and `SocketView`), `setsockopt` (`SockOpt`), `sock_info`
+  (`SockInfo`, `TcpInfo`), `take_error`, `local_addr`, `peer_addr`, `shutdown`, `poll` and
+  `poll_by`, `stats`; each plain call a look answering `Ok(None)` for "nothing yet", each `_by`
+  form provided. The message, batch, error-queue and name calls (`send_msg`, `recv_msg`,
+  `send_batch`, `recv_batch`, `recv_errqueue`, `resolve_by`) are declared and answer
+  `Unsupported` for now. Their values: `NetAddr`, `IpFamily`, `Ecn`, `SendMeta`, `SendMsg`,
+  `RecvMeta`, `RecvMsg`, `PhcTime`, `TxStamp`, `TimestampFlags`, `MtuDiscover`, `Shutdown`,
+  `SocketKind`, `SocketDomain`, `NetStats`. The aliases `TcpOf` to `ReceivedSocketOf`, the call
+  markers `net_calls`, and `NoNet`.
+- `LibraryFd`, a library's descriptor borrowed (`unsafe fn borrow_raw`): a descriptor of every
+  part and a socket of every network. `AsSocket<P>` and `AsPidfd<P>`, the kinds a call takes.
+- `LibcNet` (zero-sized over `Linux` and `SystemClock`, lent from `Host`'s system calls) and its
+  handles `LibcTcpStream`, `LibcTcpListener`, `LibcUdpSocket`, `LibcUnixStream`,
+  `LibcUnixStreamListener`, `LibcUnixSeqpacket`, `LibcUnixSeqpacketListener`, `LibcReceivedFd`
+  and `LibcReceivedSocket`. Every byte call passes `MSG_DONTWAIT`, so a blocking library socket
+  never waits; every send passes `MSG_NOSIGNAL`.
 
 ### Removed
 
@@ -131,6 +165,7 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   joined with `join` or `join_by`.
 - `Os::close` (dropping a descriptor closes it), `WaitResult`, `GivenBack`, `ClonedPid`,
   `ClonedExit`, `PollFd` and `PollFlags`.
+- `UnixSocket`, `Os::UnixSocket` and `LibcSocket` (`Net`'s socket types).
 
 ## [0.2.0] - 2026-12-10
 
