@@ -21,7 +21,6 @@ pub(crate) enum Refusal {
     StaleFile,
     /// One slot named twice in one chain.
     #[error("a chain names one slot twice")]
-    #[cfg_attr(not(test), expect(dead_code, reason = "a program's pushed operations use it"))]
     RepeatedSlot,
     /// An offset or a length past the slot's end.
     #[error("past the slot's end")]
@@ -101,7 +100,10 @@ struct FileBook {
     cancelling: bool,
     /// The ring's own cancel is owed: the submission queue had no room.
     owed: bool,
+    /// The character device it holds.
     rdev: Option<u64>,
+    /// The NVMe namespace id of the device it holds, when it is a namespace device.
+    nsid: Option<u32>,
 }
 
 impl FileBook {
@@ -113,6 +115,7 @@ impl FileBook {
         cancelling: false,
         owed: false,
         rdev: None,
+        nsid: None,
     };
 }
 
@@ -138,7 +141,6 @@ pub(crate) enum Ended {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Owner {
     /// The program, with its token.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a program's pushed operations use it"))]
     Program(u64),
     /// The ring's own cancel of entry `file`, from an unregister.
     Recancel,
@@ -146,11 +148,34 @@ pub(crate) enum Owner {
     CancelAll,
 }
 
+/// How an operation's completion reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Tag {
+    /// A result and nothing more.
+    Plain,
+    /// A receive: its bytes are in the slot the kernel picked.
+    Recv,
+    /// A read: its bytes are in its slot.
+    Read,
+    /// An accept: its result is the entry the kernel filled.
+    Accept,
+    /// A poll: its result is the readiness.
+    Poll,
+    /// A timeout: `ETIME` is its firing.
+    Timeout,
+    /// An NVMe command: the completion's extra words are its result.
+    Nvme,
+    /// An NVMe command that moves its slot's bytes: a read's are the slot's.
+    NvmeRead,
+}
+
 /// One operation in flight.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct OpBook {
     /// Who completes it.
     pub(crate) owner: Owner,
+    /// How its completion reads.
+    pub(crate) tag: Tag,
     /// The slot it holds.
     pub(crate) slot: Option<u32>,
     /// The entry it names.
@@ -158,7 +183,6 @@ pub(crate) struct OpBook {
     /// The receive pool it picks from.
     pub(crate) group: Option<u16>,
     /// Completes more than once.
-    #[cfg_attr(not(all(test, worldports_loom)), expect(dead_code, reason = "a program's multishot operations read it"))]
     pub(crate) multishot: bool,
     /// The second or later operation of a chain: issued only once the one before completes.
     pub(crate) linked: bool,
@@ -171,6 +195,7 @@ impl OpBook {
     pub(crate) const fn new(owner: Owner) -> Self {
         Self {
             owner,
+            tag: Tag::Plain,
             slot: None,
             file: None,
             group: None,
@@ -357,7 +382,6 @@ impl Ledger {
 
     /// Checks every slot of a chain before any moves: each lent at its claim's generation, and
     /// no index twice.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a program's pushed operations use it"))]
     pub(crate) fn check_chain(&self, slots: &[(u32, u32)]) -> Result<(), Refusal> {
         for (n, &(i, generation)) in slots.iter().enumerate() {
             self.check_lent(i, generation)?;
@@ -407,7 +431,6 @@ impl Ledger {
 
     /// Lends done slot `i` to the program as a claim (`Completion::take_slot`), keeping its bytes;
     /// returns its new generation.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a program's pushed operations use it"))]
     pub(crate) fn take(&mut self, i: u32) -> u32 {
         debug_assert_eq!(self.slots[i as usize].place, Place::Done, "only a completion's slot is taken");
         let s = &mut self.slots[i as usize];
@@ -438,13 +461,41 @@ impl Ledger {
         let f = &mut self.files[i as usize];
         f.entry = Entry::Open;
         f.rdev = rdev;
+        f.nsid = None;
         f.generation
     }
 
+    /// Records that open entry `i` holds NVMe namespace `nsid`'s device.
+    pub(crate) fn set_nsid(&mut self, i: u32, nsid: u32) {
+        self.files[i as usize].nsid = Some(nsid);
+    }
+
+    /// Returns the NVMe namespace id of entry `i`'s device.
+    pub(crate) fn nsid(&self, i: u32) -> Option<u32> {
+        self.files[i as usize].nsid
+    }
+
     /// Whether entry `i` is in the kernel's accept range.
-    #[expect(dead_code, reason = "an accept into the kernel's range reads it")]
     pub(crate) const fn in_kernel_range(&self, i: u32) -> bool {
         i >= self.ring_files && (i as usize) < self.files.len()
+    }
+
+    /// Records entry `i` filled by the kernel's accept, and returns its generation; `None` for an
+    /// entry outside the kernel's range or not empty, which a kernel keeping its promises never
+    /// fills.
+    pub(crate) fn accepted(&mut self, i: u32) -> Option<u32> {
+        if !self.in_kernel_range(i) || self.files[i as usize].entry != Entry::Empty {
+            return None;
+        }
+        Some(self.opened(i, None))
+    }
+
+    /// Finds the operation in flight the program pushed with `token`: its `user_data`.
+    pub(crate) fn find(&self, token: u64) -> Option<u64> {
+        self.ops.iter().enumerate().find_map(|(k, op)| {
+            let op = op.as_ref().filter(|op| op.owner == Owner::Program(token))?;
+            Some(u64::try_from(k).ok()? | (u64::from(op.generation) << 32))
+        })
     }
 
     /// Checks that entry `i` is open at generation `generation`.
@@ -457,7 +508,6 @@ impl Ledger {
     }
 
     /// Returns entry `i`'s device number.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a program's pushed operations use it"))]
     pub(crate) fn rdev(&self, i: u32) -> Option<u64> {
         self.files[i as usize].rdev
     }
@@ -499,6 +549,7 @@ impl Ledger {
             }
             f.entry = Entry::Empty;
             f.rdev = None;
+            f.nsid = None;
         } else if f.entry != (Entry::Closing { stuck: true }) {
             if !was_closing {
                 self.closing += 1;
@@ -533,7 +584,6 @@ impl Ledger {
     }
 
     /// Whether the ring's cancel of entry `i` is in flight.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a program's pushed operations use it"))]
     pub(crate) fn cancelling(&self, i: u32) -> bool {
         self.files[i as usize].cancelling
     }

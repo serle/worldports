@@ -8,6 +8,7 @@ use super::{
     BUF_SIZE, BufRing, LibcRing, Regions, Words,
     layout::{Layout, MAX_SLOTS, Shape},
     ledger::Ledger,
+    prep::SCRATCH,
     queue::{Consumer, Producer},
 };
 use crate::{
@@ -55,6 +56,11 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
 
     /// Maps `len` bytes of private memory, populated.
     fn private_map(&self, len: usize) -> io::Result<LibcMapping<K>> {
+        self.private_map_of(len, MapFlags::POPULATE)
+    }
+
+    /// Maps `len` bytes of private memory, with `more` flags.
+    fn private_map_of(&self, len: usize, more: MapFlags) -> io::Result<LibcMapping<K>> {
         let len = pages(len)?;
         // SAFETY: no `MAP_FIXED`: the kernel picks the address.
         let p = unsafe {
@@ -62,7 +68,7 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
                 None,
                 len,
                 Prot::READ | Prot::WRITE,
-                MapFlags::from_bits_retain((MapFlags::PRIVATE | MapFlags::POPULATE).bits() | libc::MAP_ANONYMOUS),
+                MapFlags::from_bits_retain((MapFlags::PRIVATE | more).bits() | libc::MAP_ANONYMOUS),
                 None,
                 0,
             )
@@ -93,6 +99,7 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         let words = Words {
             sq_head: word(base, layout.sq_head),
             sq_tail: word(base, layout.sq_tail),
+            sq_flags: word(base, layout.sq_flags),
             cq_head: word(base, layout.cq_head),
             cq_tail: word(base, layout.cq_tail),
         };
@@ -100,6 +107,9 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         self.kernel.io_uring_register(ring_fd, RingRegister::SparseFiles { count: shape.files * 2 })?;
         self.kernel.io_uring_register(ring_fd, RingRegister::FileAllocRange { at: shape.files, count: shape.files })?;
         self.kernel.io_uring_register(ring_fd, RingRegister::SparseBuffers { count: MAX_SLOTS })?;
+        // Touched an operation at a time, so mapped without populating: a deep ring's scratch is
+        // large and most of it may never be used.
+        let scratch = self.private_map_of(layout.cq_entries as usize * SCRATCH, MapFlags::empty())?;
         let mut ring = LibcRing {
             sq: Producer::new(layout.sq_entries, 0),
             cq: Consumer::new(layout.cq_entries, 0),
@@ -108,6 +118,7 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
             sqe_size: layout.sqe_size,
             cqes: word(base, layout.cqes).cast(),
             cqe_size: layout.cqe_size,
+            scratch: NonNull::new(scratch.as_ptr()).unwrap_or_else(|| unreachable!("a mapping is never at 0")),
             slot_len: shape.slot_len,
             slot_at: Vec::new(),
             pools: Vec::new(),
@@ -120,6 +131,7 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
                 fd,
                 rings,
                 sqes,
+                scratch,
                 slots: Vec::new(),
                 buf_rings: Vec::new(),
             }),

@@ -30,7 +30,7 @@ const SPINS_PER_CLOCK_READ: u32 = 1024;
 const NOW: libc::timespec = libc::timespec { tv_sec: 0, tv_nsec: 0 };
 
 /// `poll(2)`'s events for `interest`, or `InvalidInput` for a modifier `ppoll` has no meaning for.
-fn events_of(interest: Interest) -> io::Result<i16> {
+pub(in crate::os) fn events_of(interest: Interest) -> io::Result<i16> {
     if interest.intersects(Interest::EDGE | Interest::ONESHOT) {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "`EDGE` and `ONESHOT` are a poller's, not `poll`'s"));
     }
@@ -48,7 +48,7 @@ fn events_of(interest: Interest) -> io::Result<i16> {
 }
 
 /// The readiness `poll(2)` reported in `revents`.
-fn readiness_of(revents: i16) -> Readiness {
+pub(in crate::os) fn readiness_of(revents: i16) -> Readiness {
     let mut ready = Readiness::empty();
     for (bit, seen) in [
         (libc::POLLIN, Readiness::READABLE),

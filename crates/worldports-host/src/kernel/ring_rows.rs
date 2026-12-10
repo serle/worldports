@@ -33,6 +33,21 @@ macro_rules! ring_rows {
             // SAFETY: this method's contract, passed on unchanged.
             unsafe { raw::io_uring_register_memory(ring, op) }
         }
+        /// `ioctl(NVME_IOCTL_ID)`: the namespace id of the namespace device `fd` (*NVMe facts*).
+        #[inline]
+        #[track_caller]
+        fn nvme_ns_id(&self, fd: BorrowedFd<'_>) -> io::Result<u32> {
+            admit!(self, NvmeNsId);
+            raw::nvme_ns_id(fd)
+        }
+        /// `ioctl(NVME_IOCTL_ADMIN_CMD)` of an Identify of the page `cns` names, of namespace
+        /// `nsid` (0 for the controller's pages) (*NVMe facts*).
+        #[inline]
+        #[track_caller]
+        fn nvme_identify(&self, fd: BorrowedFd<'_>, nsid: u32, cns: Cns) -> io::Result<IdentifyPage> {
+            admit!(self, NvmeIdentify);
+            raw::nvme_identify(fd, nsid, cns)
+        }
     };
 }
 

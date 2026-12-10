@@ -1,14 +1,17 @@
 //! The ring's calls on its table and its slots, and its submit: each checks the ring's fork
 //! guard, then the claim's ring and generation, before it changes anything.
 
-use std::{io, os::fd::AsFd};
+use std::{
+    io,
+    os::fd::{AsFd, BorrowedFd},
+};
 
 use super::{
     LibcRing,
     ledger::{Refusal, Unregistered},
 };
 use crate::{Kernel, RingRegister, kernel::RawCall, linux::os as raw, os::LibcOs};
-use worldports::{AsDescriptor, Clock, FixedFile, Group, HandBackError, RingIdentity, RingStats, Slot, StatxMask, makedev};
+use worldports::{AsDescriptor, Clock, Cns, FixedFile, Group, HandBackError, IdentifyPage, NvmeNamespace, RingIdentity, RingStats, Slot, StatxMask, makedev};
 
 /// `S_IFMT` and `S_IFCHR`: a character device's type bits.
 const S_IFMT: u16 = 0o170_000;
@@ -17,14 +20,14 @@ const S_IFCHR: u16 = 0o020_000;
 /// The `InvalidInput` of a refused claim.
 #[cold]
 #[inline(never)]
-fn refused(why: Refusal) -> io::Error {
+pub(super) fn refused(why: Refusal) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, why)
 }
 
 impl<K: Kernel> LibcRing<K> {
     /// Returns `slot`'s index once it is checked: this ring's, lent at its generation.
     #[inline]
-    fn lent(&self, slot: &Slot) -> io::Result<u32> {
+    pub(super) fn lent(&self, slot: &Slot) -> io::Result<u32> {
         let (i, generation) = self.identity.read_slot(slot)?;
         self.ledger.check_lent(i, generation).map_err(refused)?;
         Ok(i)
@@ -37,6 +40,7 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
     pub(in crate::os) fn ring_submitted(&self, ring: &mut LibcRing<K>) -> io::Result<u32> {
         ring.live()?;
         self.admit_wait(RawCall::IoUringEnter)?;
+        ring.pay_owed_cancels();
         raw::io_uring_enter(ring.as_fd(), ring.sq_pending(), 0, None)
     }
 
@@ -47,8 +51,14 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         let i = ring.ledger.vacant_entry().ok_or_else(|| io::Error::from_raw_os_error(libc::ENFILE))?;
         let st = self.kernel.statx(fd, StatxMask::MODE)?;
         let rdev = (st.mode & S_IFMT == S_IFCHR).then(|| makedev(st.rdev.0, st.rdev.1));
+        // A character device that answers an NVMe namespace id is a namespace device: the id is
+        // what the ring writes into an `nvme_raw` command. Any other answers `ENOTTY`.
+        let nsid = if rdev.is_some() { self.kernel.nvme_ns_id(fd).ok() } else { None };
         self.kernel.io_uring_register(ring.as_fd(), RingRegister::File { at: i, fd: Some(fd) })?;
         let generation = ring.ledger.opened(i, rdev);
+        if let Some(nsid) = nsid {
+            ring.ledger.set_nsid(i, nsid);
+        }
         Ok(ring.identity.fixed_file(i, generation, rdev))
     }
 
@@ -158,5 +168,86 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
             lost_slots: RingIdentity::lost_slots(),
             lost_fixed_files: RingIdentity::lost_fixed_files(),
         })
+    }
+}
+
+impl<C: Clock, K: Kernel> LibcOs<C, K> {
+    /// The device number of `fd`, a character device; `InvalidInput` for any other descriptor.
+    fn char_device(&self, fd: BorrowedFd<'_>) -> io::Result<u64> {
+        let st = self.kernel.statx(fd, StatxMask::MODE)?;
+        if st.mode & S_IFMT != S_IFCHR {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a character device: an NVMe namespace is read from its `/dev/ngXnY`"));
+        }
+        Ok(makedev(st.rdev.0, st.rdev.1))
+    }
+
+    /// `nvme_identify`: the page `cns` names, through the namespace device `fd`.
+    pub(in crate::os) fn nvme_identified(&self, fd: BorrowedFd<'_>, cns: Cns) -> io::Result<IdentifyPage> {
+        self.char_device(fd)?;
+        let nsid = match cns {
+            Cns::Namespace => self.kernel.nvme_ns_id(fd)?,
+            _ => 0,
+        };
+        self.kernel.nvme_identify(fd, nsid, cns)
+    }
+
+    /// `nvme_namespace`: the namespace of the character device `fd`, read from its Identify
+    /// Namespace page.
+    pub(in crate::os) fn nvme_namespace_of(&self, fd: BorrowedFd<'_>) -> io::Result<NvmeNamespace> {
+        let rdev = self.char_device(fd)?;
+        let nsid = self.kernel.nvme_ns_id(fd)?;
+        let page = self.kernel.nvme_identify(fd, nsid, Cns::Namespace)?;
+        let (lba_size, metadata_size, extended_lba) = lba_format(page.as_bytes())?;
+        // SAFETY: every value is the device's own, read from the device `rdev` names (the
+        // `Kernel`'s *NVMe facts*).
+        Ok(unsafe { NvmeNamespace::from_parts(rdev, nsid, lba_size, metadata_size, extended_lba) })
+    }
+}
+
+/// The block size, metadata size and interleaving of the format an Identify Namespace page says
+/// is in use: `FLBAS` (byte 26) picks one of the `LBAF` entries from byte 128, four bytes each
+/// (`MS` u16, `LBADS` u8 as a power of two).
+fn lba_format(page: &[u8; IdentifyPage::LEN]) -> io::Result<(u32, u16, bool)> {
+    let flbas = page[26];
+    let index = usize::from(flbas & 0x0F) | (usize::from((flbas >> 5) & 0x03) << 4);
+    let at = 128 + 4 * index;
+    let ms = u16::from_le_bytes([page[at], page[at + 1]]);
+    let lbads = page[at + 2];
+    // A block is at least 512 bytes (2^9); a page naming a smaller or absurd one is no format.
+    if !(9..32).contains(&lbads) {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "the Identify page names no block size"));
+    }
+    Ok((1 << lbads, ms, flbas & 0x10 != 0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lba_format;
+    use worldports::IdentifyPage;
+
+    /// An Identify Namespace page whose `FLBAS` is `flbas` and whose format `index` has
+    /// metadata `ms` and blocks of 2^`lbads` bytes.
+    fn page(flbas: u8, index: usize, ms: u16, lbads: u8) -> [u8; IdentifyPage::LEN] {
+        let mut p = [0; IdentifyPage::LEN];
+        p[26] = flbas;
+        let at = 128 + 4 * index;
+        p[at..at + 2].copy_from_slice(&ms.to_le_bytes());
+        p[at + 2] = lbads;
+        p
+    }
+
+    #[test]
+    fn the_format_in_use_is_the_one_flbas_names() {
+        assert_eq!(lba_format(&page(0x01, 1, 0, 12)).ok(), Some((4096, 0, false)));
+        assert_eq!(lba_format(&page(0x00, 0, 0, 9)).ok(), Some((512, 0, false)));
+        assert_eq!(lba_format(&page(0x12, 2, 8, 9)).ok(), Some((512, 8, true)), "bit 4: metadata interleaved");
+        assert_eq!(lba_format(&page(0x23, 19, 0, 12)).ok(), Some((4096, 0, false)), "bits 5 and 6 are the index's high bits");
+    }
+
+    #[test]
+    fn a_page_naming_no_block_size_is_refused() {
+        assert!(lba_format(&page(0, 0, 0, 0)).is_err());
+        assert!(lba_format(&page(0, 0, 0, 8)).is_err());
+        assert!(lba_format(&page(0, 0, 0, 32)).is_err());
     }
 }

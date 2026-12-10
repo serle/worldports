@@ -29,11 +29,11 @@ use std::{
 
 use super::CpuFeatures;
 use super::{
-    Advice, AsDescriptor, CapSet, CloneVm, CpuSet, DirEntry, DiscardAdvice, EncryptionPolicy, Env, Event, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileHandle, FileTimes, FixedFile,
-    FlockOp, Fs, Group, HandBackError, Interest, IoasMapFlags, IommuOption, IovaRanges, KeyStatus, Library, LoadFailure, LoadFlags, LoadedObject, Loader, MapFlags, MbindFlags, MemPolicy,
-    MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, OfdLock, OpenOptions, Os, PageScan, PageScanReport, PageSize, Pgid, Pid, PollEntry, ProcessAdvice, Prot,
-    Pthread, Random, RandomStream, RenameFlags, RingConfig, RingStats, Rlimit, RlimitResource, RwFlags, SchedPolicy, Seals, Shm, Signal, Slot, StatFlags, StatFs, StatusFlag, StatusFlags, Statx,
-    StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Threads, Tid, Token, Uname, UnlinkFlags, Unmapped, WaitEnd, Watched, World, XattrFlags,
+    Advice, AsDescriptor, CapSet, CloneVm, Cns, CpuSet, DirEntry, DiscardAdvice, EncryptionPolicy, Env, Event, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileHandle, FileTimes, FixedFile,
+    FlockOp, Fs, Group, HandBackError, IdentifyPage, Interest, IoasMapFlags, IommuOption, IovaRanges, KeyStatus, Library, LoadFailure, LoadFlags, LoadedObject, Loader, MapFlags, MbindFlags,
+    MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, NvmeNamespace, OfdLock, OpenOptions, Os, PageScan, PageScanReport, PageSize, Pgid, Pid, PollEntry,
+    ProcessAdvice, Prot, Pthread, Random, RandomStream, RenameFlags, RingConfig, RingOp, RingStats, Rlimit, RlimitResource, RwFlags, SchedPolicy, Seals, Shm, Signal, Slot, StatFlags, StatFs,
+    StatusFlag, StatusFlags, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Threads, Tid, Token, Uname, UnlinkFlags, Unmapped, WaitEnd, Watched, World, XattrFlags,
 };
 use crate::{Timestamp, WallClockId, WallTime};
 
@@ -423,6 +423,14 @@ calls! { Os = Os.os, os:
     RingSlotBytesMut = "os.ring_slot_bytes_mut" => fn ring_slot_bytes_mut['r](ring: &'r mut P::Ring, slot: &Slot) -> io::Result<&'r mut [u8]>;
     RingGiveBack = "os.ring_give_back" => fn ring_give_back(ring: &mut P::Ring, slot: Slot) -> Result<(), HandBackError<Slot>>;
     RingStats = "os.ring_stats" => fn ring_stats(ring: &P::Ring) -> io::Result<RingStats>;
+    RingPush = "os.ring_push" => fn ring_push['f](ring: &mut P::Ring, op: RingOp<'f>) -> Result<(), HandBackError<RingOp<'f>>>;
+    RingPushChain = "os.ring_push_chain" => fn ring_push_chain['f, const N: usize](ring: &mut P::Ring, ops: [RingOp<'f>; N]) -> Result<(), HandBackError<[RingOp<'f>; N]>>;
+    RingPushOrSubmit = "os.ring_push_or_submit" => fn ring_push_or_submit['f](ring: &mut P::Ring, op: RingOp<'f>) -> Result<(), HandBackError<RingOp<'f>>>;
+    RingSubmit = "os.ring_submit" => fn ring_submit(ring: &mut P::Ring) -> io::Result<u32>;
+    RingEnterBy = "os.ring_enter_by" => fn ring_enter_by(ring: &mut P::Ring, wait_for: u32, deadline: Timestamp) -> io::Result<Option<u32>>;
+    RingNext = "os.ring_next" => fn ring_next['r](ring: &'r mut P::Ring) -> io::Result<Option<P::Completion<'r>>>;
+    NvmeIdentify = "os.nvme_identify" => fn nvme_identify(fd: &impl AsDescriptor<P>, cns: Cns) -> io::Result<IdentifyPage>;
+    NvmeNamespace = "os.nvme_namespace" => fn nvme_namespace(fd: &impl AsDescriptor<P>) -> io::Result<NvmeNamespace>;
     ; unsafe:
     ProcessMadviseDiscard = "os.process_madvise_discard" => fn process_madvise_discard(pidfd: &impl AsDescriptor<P>, ranges: &[(usize, usize)], advice: DiscardAdvice) -> io::Result<usize>;
     CloneVm = "os.clone_vm" => fn clone_vm(body: extern "C" fn(*mut c_void) -> c_int, arg: *mut c_void, stack: &P::Mapping, flags: CloneVm) -> io::Result<Pid>;

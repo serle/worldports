@@ -11,7 +11,7 @@ use self::tracing::{RELEASE, Stopped, Tracing};
 use crate::{alone, kernel::every_call, net::not_a_kernel_call};
 
 /// The call methods that answer an `io::Result`, which [`Tracing`] can refuse.
-const FAILABLE: [RawCall; 124] = [
+const FAILABLE: [RawCall; 126] = [
     RawCall::Sigaction,
     RawCall::Sigaltstack,
     RawCall::PthreadSigmask,
@@ -127,6 +127,8 @@ const FAILABLE: [RawCall; 124] = [
     RawCall::IoUringSetup,
     RawCall::IoUringRegister,
     RawCall::IoUringRegisterMemory,
+    RawCall::NvmeNsId,
+    RawCall::NvmeIdentify,
     RawCall::Getsockname,
     RawCall::Getpeername,
     RawCall::Shutdown,
@@ -157,7 +159,9 @@ const WAITS: [RawCall; 7] = [
 /// tracing kernel cannot start, and the exit information only a worker's wait reads; and the
 /// reads of the world's own stdin of the kinds this run's stdin is not. Of the signals part: the
 /// eventfd a slot gets on its first claim in the process, which an earlier run has made already.
-const UNSEEN: [(&str, RawCall); 25] = [
+/// Of the ring: the Identify page of a namespace, which only an NVMe device answers.
+const UNSEEN: [(&str, RawCall); 26] = [
+    ("os.nvme_namespace", RawCall::NvmeIdentify),
     ("processes.fork_worker_by", RawCall::Getrlimit),
     ("signals.subscribe", RawCall::Eventfd2),
     ("os.mmap_anon_at", RawCall::DefaultHugePage),

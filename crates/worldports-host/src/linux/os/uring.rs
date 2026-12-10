@@ -371,3 +371,11 @@ pub(crate) fn io_uring_enter(ring: BorrowedFd<'_>, to_submit: u32, wait_for: u32
     let n = check_long(r)?;
     Ok(u32::try_from(n).unwrap_or(u32::MAX))
 }
+
+/// The kernel's `CLOCK_MONOTONIC` now: the clock an absolute ring timeout is read on.
+pub(crate) fn monotonic_now() -> libc::timespec {
+    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: `ts` is a live `timespec` the call writes; `CLOCK_MONOTONIC` always exists.
+    let _ = unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &raw mut ts) };
+    ts
+}

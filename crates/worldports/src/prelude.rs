@@ -3,4 +3,4 @@
 
 pub use crate::Clock;
 #[cfg(feature = "std")]
-pub use crate::{AtomicFlag, AtomicPointer, AtomicWord, Env, ForkGuard, Fs, Loader, Mapping, Net, Os, Processes, Random, Shm, ShmRegion, Signals, Threads, World};
+pub use crate::{AtomicFlag, AtomicPointer, AtomicWord, Completion, Env, ForkGuard, Fs, Loader, Mapping, Net, Os, Processes, Random, Shm, ShmRegion, Signals, Threads, World};

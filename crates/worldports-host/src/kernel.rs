@@ -35,11 +35,11 @@ use std::{
 };
 
 use worldports::{
-    AltStack, CapSet, CloneVm, CpuSet, Dcb, EncryptionKey, EncryptionPolicy, EthtoolChannels, EthtoolDrvInfo, EthtoolRingParam, EthtoolTsInfo, EventfdFlags, ExitStatus, FallocateFlags, FileFlags,
-    FileTimes, GetrandomFlags, Interface, IoasMapFlags, IommuOption, IovaRanges, KernelVersion, KeyStatus, Link, MapFlags, MaskHow, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata,
-    MlockAllFlags, MoveFlags, MsyncFlags, NetAddr, NodeMask, PageScan, PageScanReport, Pgid, PhcOffset, PhcTime, Pid, Prot, Pthread, RdmaDev, RdmaSys, Reach, RecvMsg, RenameFlags, Rlimit,
-    RlimitResource, RwFlags, SchedPolicy, SendMsg, Shutdown, SigAction, Signal, SignalSet, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack,
-    Tid, TxStamp, Uname, WallClockId, WallTime,
+    AltStack, CapSet, CloneVm, Cns, CpuSet, Dcb, EncryptionKey, EncryptionPolicy, EthtoolChannels, EthtoolDrvInfo, EthtoolRingParam, EthtoolTsInfo, EventfdFlags, ExitStatus, FallocateFlags,
+    FileFlags, FileTimes, GetrandomFlags, IdentifyPage, Interface, IoasMapFlags, IommuOption, IovaRanges, KernelVersion, KeyStatus, Link, MapFlags, MaskHow, MbindFlags, MemPolicy, MemPolicyFlags,
+    MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NetAddr, NodeMask, PageScan, PageScanReport, Pgid, PhcOffset, PhcTime, Pid, Prot, Pthread, RdmaDev, RdmaSys, Reach, RecvMsg,
+    RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, SendMsg, Shutdown, SigAction, Signal, SignalSet, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags,
+    ThreadMemPolicy, ThreadStack, Tid, TxStamp, Uname, WallClockId, WallTime,
 };
 
 pub use self::device::DeviceLinux;
@@ -209,7 +209,13 @@ fn wraps(addr: NonNull<u8>, len: usize) -> io::Result<()> {
 ///   operation the ring submitted and that has not finally completed (a multishot completes
 ///   finally once, without `IORING_CQE_F_MORE`), and a completion carrying
 ///   `IORING_CQE_F_BUFFER` names a buffer of the receive pool its operation picked from. The
-///   ring trusts both: it hands a slot back to the program when its operation completes.
+///   ring trusts both: it hands a slot back to the program when its operation completes. The
+///   ring's scratch, the memory an entry names for the kernel to read (a peer's address, a
+///   timeout's time), the kernel only reads, and not after the operation finally completes.
+/// - **NVMe facts:** `nvme_ns_id` answers the namespace id of the namespace device it is given,
+///   and `nvme_identify` writes at most the 4096-byte page it reads, and answers that namespace's
+///   own Identify page. A ring's NVMe read or write sizes its command from the block size the
+///   page names: an answer that named a smaller one would let the device write past a slot.
 /// - **As Linux:** `clone_vm` and `waitpid_wall` behave as Linux's, and `exit` does not return.
 /// - **Actions:** `sigaction` installs only the action it is given, and answers the action that
 ///   was installed. `Signals` installs its own handler through it, and a subscription relies on

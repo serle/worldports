@@ -13,7 +13,7 @@ contract's proc macro, and the test-only packages that check them.
 | `tests/world/world-tests` | tests | the one test binary of the tier, `world`, and the contract README's doc tests |
 | `tests/world/fixtures/nostd` | fixture | `Clock` and `Timestamp` build in a `#![no_std]` crate |
 | `tests/world/fixtures/onedep` | fixture | the README's program, with one line for each crate and one labelled call; the release scan's subject, with a feature per plant |
-| `tests/world/fixtures/outside` | fixture | a whole world, every part, built from the contract alone |
+| `tests/world/fixtures/outside` | fixture | a whole world, every part, built from the contract alone, its completion ring simulated in memory |
 | `xtask` | bin | the lanes |
 
 Every package under `tests/` is `publish = false`, version `0.0.0`, and is reached only as a
@@ -38,7 +38,7 @@ dev-dependency or by a lane.
 | `clock` | `ProcessClock`, `SystemClock` (step-free, from the process's anchor), `ManualClock`, `TokioClock`; `counter`, the cycle counter's reads and its rate, discovered once per process outside any `Kernel` |
 | `fs`, `env`, `os`, `shm`, `loader`, `random`, `net` | `StdFs` (its storage calls through its `Kernel`), `StdEnv`, `LibcOs` (each typed call between its kernel's `enter` and `leave`), `PosixShm`, `DlLoader`, `LibcRandom`, `Live` |
 | `threads` | `LibcThreads` (a cast of `LibcOs`), `LibcJoinHandle` and `LibcThread`; `word`, the mutex, condition variable and barrier algorithms written once over a futex, which the loom models (`--cfg worldports_loom`) run over an emulated one; `lock`, `LibcMutex`, `LibcCondvar`, `LibcBarrier`; the `Scheduled` impls of every host part |
-| `os::ring` | `LibcRing` over `io_uring`; `ledger`, the books of its slots, fixed-file entries and operations, with no `unsafe`; `queue`, the program's end of each ring the kernel shares, written over words; `layout`, the checks of the shape asked and the layout the kernel answered; `reap`, the completions and the drop's drain. The loom models run the queues and the books against a modelled kernel |
+| `os::ring` | `LibcRing` over `io_uring`; `ledger`, the books of its slots, fixed-file entries and operations, with no `unsafe`; `queue`, the program's end of each ring the kernel shares, written over words; `layout`, the checks of the shape asked and the layout the kernel answered; `prep`, an operation checked and encoded as an entry; `push`, the pushes, the submit and the bounded wait; `next`, `LibcCompletion` and `ring_next`; `reap`, the completions and the drop's drain; `os_impl`, the ring's block of `LibcOs`'s `Os` implementation. The loom models run the queues and the books against a modelled kernel |
 | `descriptor` | `HostDescriptor` and its `AsDescriptor` impls for every host resource and std descriptor type |
 | `fork` | `HostForkGuard` over childsafe |
 | `signals` | `LibcSignals` (a cast of `LibcOs`), `LibcSubscription`; `table`, the slot table's algorithm written once over words, which the loom models run over emulated ones; `handler`, the process's 64 slots, their guard on a wipe-on-fork page, and the handler, which makes only atomic operations and one `write(2)` per slot |
@@ -53,6 +53,9 @@ dev-dependency or by a lane.
 
 - A ring's slots stay mapped while any operation that may write them is in flight: its drop
   unmaps only once its books say nothing is, and otherwise keeps the ring (`Leaked::Ring`).
+- A ring push writes no entry until every claim the operation carries is checked against the
+  books, and a refused push hands the operation, its slot inside, back whole; a slot is the
+  kernel's only from its push to its operation's final completion.
 - The contract never names an implementation: no item, doc or doc link in `crates/worldports`
   names worldports-host or a type of it (the `boundary` lane).
 - The contract's normal dependencies are thiserror and, optionally, serde, worldports-macros

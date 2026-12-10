@@ -80,17 +80,16 @@ impl Producer {
         at
     }
 
-    /// Returns how many entries are filled and not yet published.
+    /// Returns the ring's entries.
     #[inline]
-    pub(crate) const fn unpublished(&self) -> u32 {
-        self.tail.wrapping_sub(self.published)
+    pub(crate) const fn entries(&self) -> u32 {
+        self.mask + 1
     }
 
-    /// Takes back the entries filled since the last publish, which the kernel has not seen.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a program's pushed operations use it"))]
+    /// Returns how many entries are published and not yet read past by the kernel's `head`.
     #[inline]
-    pub(crate) fn unfill(&mut self, n: u32) {
-        self.tail = self.tail.wrapping_sub(n);
+    pub(crate) fn pending(&self, head: &impl Shared<u32>) -> u32 {
+        self.published.wrapping_sub(head.load(Acquire))
     }
 
     /// Publishes every filled entry: stores the tail with `Release`, after the entries' writes.
@@ -130,6 +129,19 @@ impl Consumer {
         (tail.load(Acquire) != self.head).then_some(self.head & self.mask)
     }
 
+    /// Returns how many entries the kernel has posted and the program not yet read: the tail
+    /// loaded with `Acquire`.
+    #[inline]
+    pub(crate) fn ready(&self, tail: &impl Shared<u32>) -> u32 {
+        tail.load(Acquire).wrapping_sub(self.head)
+    }
+
+    /// Returns the ring's entries.
+    #[inline]
+    pub(crate) const fn entries(&self) -> u32 {
+        self.mask + 1
+    }
+
     /// Releases the entry [`Consumer::peek`] answered: stores the head with `Release`, after the
     /// entry's reads.
     #[inline]
@@ -152,12 +164,12 @@ mod tests {
         let at: Vec<u32> = (0..4).map(|_| p.next()).collect();
         assert_eq!(at, [2, 3, 0, 1]);
         assert_eq!(p.vacant(&head), 0);
-        assert_eq!(p.unpublished(), 4);
-        p.unfill(1);
+        assert_eq!(p.pending(&head), 0, "filled, not yet published");
         p.publish(&tail);
-        assert_eq!(tail.load(Relaxed), 1);
+        assert_eq!((tail.load(Relaxed), p.pending(&head)), (2, 4));
         head.store(0, Relaxed);
-        assert_eq!(p.vacant(&head), 3);
+        assert_eq!((p.vacant(&head), p.pending(&head)), (2, 2));
+        assert_eq!(p.entries(), 4);
     }
 
     #[test]

@@ -15,10 +15,15 @@ use std::{
 };
 
 use worldports::{
-    Arch, CpuFeatures, Fd, ForkGuard, HandBackError, Leak, MapFlags, Mapping, MemfdFlags, Never, Os, Pgid, Pid, Prot, Pthread, Tid, Timestamp, Unmapped, WaitEnd, WallClockId, WallTime, Watched,
+    Arch, AsDescriptor, CpuFeatures, Fd, FixedFile, ForkGuard, Group, HandBackError, Leak, MapFlags, Mapping, MemfdFlags, Os, Pgid, Pid, Prot, Pthread, RingConfig, RingOp, RingStats, Slot, Tid,
+    Timestamp, Unmapped, WaitEnd, WallClockId, WallTime, Watched,
 };
 
-use crate::{Token, descriptor::Open};
+use crate::{
+    Token,
+    descriptor::Open,
+    ring::{MemCompletion, MemRing},
+};
 
 /// The bench's system calls: anonymous memory and memfds on the heap, a process that never
 /// forks, futex waits that end at once (a spurious wake, which the contract allows).
@@ -93,7 +98,8 @@ impl Os for MemOs {
     type Fd = MemFd;
     type Pidfd = MemFd;
     type Poller = MemFd;
-    type Ring = Never;
+    type Ring = MemRing;
+    type Completion<'r> = MemCompletion<'r>;
     type ForkGuard = NeverForked;
 
     fn mmap_anon(&self, len: usize, _prot: Prot, _flags: MapFlags) -> io::Result<HeapMapping> {
@@ -111,6 +117,68 @@ impl Os for MemOs {
             });
         }
         Ok(Unmapped { head: None, tail: None })
+    }
+
+    fn ring_setup(&self, cfg: RingConfig) -> io::Result<MemRing> {
+        MemRing::new(&cfg)
+    }
+
+    fn ring_register(&self, ring: &mut MemRing, fd: &(impl AsDescriptor<Self> + ?Sized)) -> io::Result<FixedFile> {
+        ring.register(fd.as_descriptor())
+    }
+
+    fn ring_unregister(&self, ring: &mut MemRing, file: FixedFile) -> Result<(), HandBackError<FixedFile>> {
+        ring.unregister(file)
+    }
+
+    fn ring_recv_group(&self, ring: &MemRing) -> io::Result<Group> {
+        Ok(ring.group())
+    }
+
+    fn ring_take_slot(&self, ring: &mut MemRing) -> io::Result<Option<Slot>> {
+        Ok(ring.take_slot())
+    }
+
+    fn ring_fill(&self, ring: &mut MemRing, slot: &mut Slot, bytes: &[u8]) -> io::Result<usize> {
+        ring.fill(slot, 0, bytes, false)
+    }
+
+    fn ring_fill_at(&self, ring: &mut MemRing, slot: &mut Slot, at: usize, bytes: &[u8]) -> io::Result<usize> {
+        ring.fill(slot, at, bytes, true)
+    }
+
+    fn ring_give_back(&self, ring: &mut MemRing, slot: Slot) -> Result<(), HandBackError<Slot>> {
+        ring.give_back(slot)
+    }
+
+    fn ring_stats(&self, ring: &MemRing) -> io::Result<RingStats> {
+        Ok(ring.stats())
+    }
+
+    fn ring_push<'f>(&self, ring: &mut MemRing, op: RingOp<'f>) -> Result<(), HandBackError<RingOp<'f>>> {
+        ring.push([op]).map_err(|refused| {
+            let [op] = refused.value;
+            HandBackError { error: refused.error, value: op }
+        })
+    }
+
+    fn ring_push_chain<'f, const N: usize>(&self, ring: &mut MemRing, ops: [RingOp<'f>; N]) -> Result<(), HandBackError<[RingOp<'f>; N]>> {
+        ring.push(ops)
+    }
+
+    fn ring_submit(&self, ring: &mut MemRing) -> io::Result<u32> {
+        Ok(ring.submit())
+    }
+
+    /// The bench runs every operation at its submit, so a wait never waits: what is posted is
+    /// all there will be until the next push.
+    fn ring_enter_by(&self, ring: &mut MemRing, wait_for: u32, _deadline: Timestamp) -> io::Result<Option<u32>> {
+        let n = ring.submit();
+        Ok((ring.ready() >= wait_for as usize).then_some(n))
+    }
+
+    fn ring_next<'r>(&self, ring: &'r mut MemRing) -> io::Result<Option<MemCompletion<'r>>> {
+        Ok(ring.next())
     }
 
     fn memfd_create(&self, _name: &CStr, _flags: MemfdFlags) -> io::Result<MemFd> {

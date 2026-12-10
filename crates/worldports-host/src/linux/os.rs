@@ -20,6 +20,7 @@ use std::{
 mod clone;
 mod epoll;
 mod ioctl;
+mod nvme;
 mod process;
 mod uring;
 
@@ -27,9 +28,10 @@ pub(crate) use self::clone::{clone_vm, wait4};
 pub use self::epoll::EpollCtl;
 pub(crate) use self::epoll::{epoll_create1, epoll_ctl, epoll_pwait2};
 pub(crate) use self::ioctl::{dfl_port_dma_map, dfl_port_dma_unmap, iommufd_iova_ranges, iommufd_map, iommufd_option, iommufd_unmap, pagemap_scan};
+pub(crate) use self::nvme::{NvmePassthru, nvme_identify, nvme_ns_id};
 pub(crate) use self::process::{eventfd_count, eventfd2, getpgid, getpgrp, read, setpgid, write};
 pub use self::uring::{CqRingOffsets, RingMemory, RingParams, RingRegister, SqRingOffsets};
-pub(crate) use self::uring::{io_uring_enter, io_uring_register, io_uring_register_memory, io_uring_setup};
+pub(crate) use self::uring::{io_uring_enter, io_uring_register, io_uring_register_memory, io_uring_setup, monotonic_now};
 use worldports::{CapSet, CpuSet, MemPolicy, MemPolicyFlags, NodeMask, Pthread, Rlimit, RlimitResource, SchedPolicy, Seals, Signal, ThreadMemPolicy, ThreadStack, Uname, WallClockId, WallTime};
 
 /// A `-1` as the thread's `errno`.

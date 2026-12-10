@@ -165,6 +165,8 @@ pub worldports_host::RawCall::Msync
 pub worldports_host::RawCall::Munlock
 pub worldports_host::RawCall::Munlockall
 pub worldports_host::RawCall::Munmap
+pub worldports_host::RawCall::NvmeIdentify
+pub worldports_host::RawCall::NvmeNsId
 pub worldports_host::RawCall::Openat
 pub worldports_host::RawCall::PagemapScan
 pub worldports_host::RawCall::PhcGettime
@@ -434,6 +436,8 @@ pub fn worldports_host::DeviceLinux::msync(&self, core::ptr::non_null::NonNull<u
 pub fn worldports_host::DeviceLinux::munlock(&self, core::ptr::non_null::NonNull<u8>, usize) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::munlockall(&self) -> core::io::error::Result<()>
 pub unsafe fn worldports_host::DeviceLinux::munmap(&self, core::ptr::non_null::NonNull<u8>, core::num::nonzero::NonZeroUsize) -> core::io::error::Result<()>
+pub fn worldports_host::DeviceLinux::nvme_identify(&self, std::os::fd::owned::BorrowedFd<'_>, u32, worldports::world::ring::nvme::Cns) -> core::io::error::Result<worldports::world::ring::nvme::IdentifyPage>
+pub fn worldports_host::DeviceLinux::nvme_ns_id(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<u32>
 pub fn worldports_host::DeviceLinux::openat(&self, core::option::Option<std::os::fd::owned::BorrowedFd<'_>>, &std::path::Path, core::ffi::primitives::c_int, u32) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::DeviceLinux::pagemap_scan(&self, usize, core::ops::range::Range<usize>, &worldports::world::os::device::PageScan) -> core::io::error::Result<worldports::world::os::device::PageScanReport>
 pub fn worldports_host::DeviceLinux::phc_gettime(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::net::values::PhcTime>
@@ -652,6 +656,22 @@ pub fn worldports_host::LibcChild<R>::as_descriptor(&self)
 impl<R: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports::world::stand_in::NoNet> for worldports_host::LibcChild<R>
 pub fn worldports_host::LibcChild<R>::as_descriptor(&self)
 impl<R: worldports_host::Kernel> worldports::world::descriptor::AsPidfd<worldports::world::signals::none::NoSignals> for worldports_host::LibcChild<R>
+pub struct worldports_host::LibcCompletion<'r, K: worldports_host::Kernel>
+impl<K: worldports_host::Kernel> core::fmt::Debug for worldports_host::LibcCompletion<'_, K>
+pub fn worldports_host::LibcCompletion<'_, K>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<K: worldports_host::Kernel> core::ops::drop::Drop for worldports_host::LibcCompletion<'_, K>
+pub fn worldports_host::LibcCompletion<'_, K>::drop(&mut self)
+impl<K: worldports_host::Kernel> worldports::world::ring::completion::Completion for worldports_host::LibcCompletion<'_, K>
+pub fn worldports_host::LibcCompletion<'_, K>::bytes(&self) -> &[u8]
+pub fn worldports_host::LibcCompletion<'_, K>::meta(&self) -> core::option::Option<&worldports::world::net::values::RecvMeta>
+pub fn worldports_host::LibcCompletion<'_, K>::more(&self) -> bool
+pub fn worldports_host::LibcCompletion<'_, K>::no_buffers(&self) -> bool
+pub fn worldports_host::LibcCompletion<'_, K>::nvme(&self) -> core::option::Option<worldports::world::ring::nvme::NvmeCompletion>
+pub fn worldports_host::LibcCompletion<'_, K>::readiness(&self) -> core::option::Option<worldports::world::os::poll::Readiness>
+pub fn worldports_host::LibcCompletion<'_, K>::result(&self) -> core::io::error::Result<usize>
+pub fn worldports_host::LibcCompletion<'_, K>::take_fixed_file(&mut self) -> core::option::Option<worldports::world::ring::claims::FixedFile>
+pub fn worldports_host::LibcCompletion<'_, K>::take_slot(&mut self) -> core::option::Option<worldports::world::ring::claims::Slot>
+pub fn worldports_host::LibcCompletion<'_, K>::token(&self) -> worldports::world::os::poll::Token
 pub struct worldports_host::LibcCondvar
 impl core::default::Default for worldports_host::LibcCondvar
 pub fn worldports_host::LibcCondvar::default() -> Self
@@ -926,6 +946,7 @@ impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world:
 pub type worldports_host::LibcOs<C, K>::Descriptor<'a> where Self: 'a = worldports_host::HostDescriptor<'a>
 pub fn worldports_host::LibcOs<C, K>::library_descriptor<'a>(&'a worldports::world::descriptor::LibraryFd<'_>) -> worldports_host::HostDescriptor<'a>
 impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::os::Os for worldports_host::LibcOs<C, K>
+pub type worldports_host::LibcOs<C, K>::Completion<'r> = worldports_host::LibcCompletion<'r, K>
 pub type worldports_host::LibcOs<C, K>::Fd = worldports_host::LibcFd<K>
 pub type worldports_host::LibcOs<C, K>::ForkGuard = worldports_host::HostForkGuard
 pub type worldports_host::LibcOs<C, K>::Mapping = worldports_host::LibcMapping<K>
@@ -994,6 +1015,8 @@ pub fn worldports_host::LibcOs<C, K>::munlock_stack(&self, &worldports::world::o
 pub fn worldports_host::LibcOs<C, K>::munlockall(&self) -> core::io::error::Result<()>
 pub fn worldports_host::LibcOs<C, K>::munmap(&self, worldports_host::LibcMapping<K>, core::ops::range::Range<usize>) -> core::result::Result<worldports::world::os::types::Unmapped<worldports_host::LibcMapping<K>>, worldports::world::hand_back::HandBackError<worldports_host::LibcMapping<K>>>
 pub fn worldports_host::LibcOs<C, K>::munmap_adjacent(&self, alloc::vec::Vec<worldports_host::LibcMapping<K>>) -> core::result::Result<(), worldports::world::hand_back::HandBackError<alloc::vec::Vec<worldports_host::LibcMapping<K>>>>
+pub fn worldports_host::LibcOs<C, K>::nvme_identify(&self, &impl worldports::world::descriptor::AsDescriptor<Self>, worldports::world::ring::nvme::Cns) -> core::io::error::Result<worldports::world::ring::nvme::IdentifyPage>
+pub fn worldports_host::LibcOs<C, K>::nvme_namespace(&self, &impl worldports::world::descriptor::AsDescriptor<Self>) -> core::io::error::Result<worldports::world::ring::nvme::NvmeNamespace>
 pub fn worldports_host::LibcOs<C, K>::page_size(&self) -> core::num::nonzero::NonZeroUsize
 pub fn worldports_host::LibcOs<C, K>::pagemap_scan(&self, &worldports_host::LibcMapping<K>, core::ops::range::Range<usize>, &worldports::world::os::device::PageScan) -> core::io::error::Result<worldports::world::os::device::PageScanReport>
 pub fn worldports_host::LibcOs<C, K>::pagemap_scan_addresses(&self, core::ops::range::Range<usize>, &worldports::world::os::device::PageScan) -> core::io::error::Result<worldports::world::os::device::PageScanReport>
@@ -1017,16 +1040,21 @@ pub fn worldports_host::LibcOs<C, K>::process_madvise(&self, &impl worldports::w
 pub unsafe fn worldports_host::LibcOs<C, K>::process_madvise_discard(&self, &impl worldports::world::descriptor::AsDescriptor<Self>, &[(usize, usize)], worldports::world::os::advice::DiscardAdvice) -> core::io::error::Result<usize>
 pub fn worldports_host::LibcOs<C, K>::pthread_getattr_np(&self) -> core::io::error::Result<worldports::world::os::types::ThreadStack>
 pub fn worldports_host::LibcOs<C, K>::pthread_self(&self) -> worldports::world::os::types::Pthread
+pub fn worldports_host::LibcOs<C, K>::ring_enter_by(&self, &mut worldports_host::LibcRing<K>, u32, worldports::clock::timestamp::Timestamp) -> core::io::error::Result<core::option::Option<u32>>
 pub fn worldports_host::LibcOs<C, K>::ring_fill(&self, &mut worldports_host::LibcRing<K>, &mut worldports::world::ring::claims::Slot, &[u8]) -> core::io::error::Result<usize>
 pub fn worldports_host::LibcOs<C, K>::ring_fill_at(&self, &mut worldports_host::LibcRing<K>, &mut worldports::world::ring::claims::Slot, usize, &[u8]) -> core::io::error::Result<usize>
 pub fn worldports_host::LibcOs<C, K>::ring_give_back(&self, &mut worldports_host::LibcRing<K>, worldports::world::ring::claims::Slot) -> core::result::Result<(), worldports::world::hand_back::HandBackError<worldports::world::ring::claims::Slot>>
 pub fn worldports_host::LibcOs<C, K>::ring_new_recv_group(&self, &mut worldports_host::LibcRing<K>, u32) -> core::io::error::Result<worldports::world::ring::claims::Group>
+pub fn worldports_host::LibcOs<C, K>::ring_next<'r>(&self, &'r mut worldports_host::LibcRing<K>) -> core::io::error::Result<core::option::Option<worldports_host::LibcCompletion<'r, K>>>
+pub fn worldports_host::LibcOs<C, K>::ring_push<'f>(&self, &mut worldports_host::LibcRing<K>, worldports::world::ring::op::RingOp<'f>) -> core::result::Result<(), worldports::world::hand_back::HandBackError<worldports::world::ring::op::RingOp<'f>>>
+pub fn worldports_host::LibcOs<C, K>::ring_push_chain<'f, const N: usize>(&self, &mut worldports_host::LibcRing<K>, [worldports::world::ring::op::RingOp<'f>; N]) -> core::result::Result<(), worldports::world::hand_back::HandBackError<[worldports::world::ring::op::RingOp<'f>; N]>>
 pub fn worldports_host::LibcOs<C, K>::ring_recv_group(&self, &worldports_host::LibcRing<K>) -> core::io::error::Result<worldports::world::ring::claims::Group>
 pub fn worldports_host::LibcOs<C, K>::ring_register(&self, &mut worldports_host::LibcRing<K>, &impl worldports::world::descriptor::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::world::ring::claims::FixedFile>
 pub fn worldports_host::LibcOs<C, K>::ring_set_len(&self, &mut worldports_host::LibcRing<K>, &mut worldports::world::ring::claims::Slot, usize) -> core::io::error::Result<()>
 pub fn worldports_host::LibcOs<C, K>::ring_setup(&self, worldports::world::ring::config::RingConfig) -> core::io::error::Result<worldports_host::LibcRing<K>>
 pub fn worldports_host::LibcOs<C, K>::ring_slot_bytes_mut<'r>(&self, &'r mut worldports_host::LibcRing<K>, &worldports::world::ring::claims::Slot) -> core::io::error::Result<&'r mut [u8]>
 pub fn worldports_host::LibcOs<C, K>::ring_stats(&self, &worldports_host::LibcRing<K>) -> core::io::error::Result<worldports::world::ring::config::RingStats>
+pub fn worldports_host::LibcOs<C, K>::ring_submit(&self, &mut worldports_host::LibcRing<K>) -> core::io::error::Result<u32>
 pub fn worldports_host::LibcOs<C, K>::ring_take_slot(&self, &mut worldports_host::LibcRing<K>) -> core::io::error::Result<core::option::Option<worldports::world::ring::claims::Slot>>
 pub fn worldports_host::LibcOs<C, K>::ring_unregister(&self, &mut worldports_host::LibcRing<K>, worldports::world::ring::claims::FixedFile) -> core::result::Result<(), worldports::world::hand_back::HandBackError<worldports::world::ring::claims::FixedFile>>
 pub fn worldports_host::LibcOs<C, K>::sched_getaffinity(&self, core::option::Option<worldports::world::os::ids::Pid>) -> core::io::error::Result<worldports::world::os::types::CpuSet>
@@ -1885,6 +1913,8 @@ pub fn worldports_host::Linux::msync(&self, core::ptr::non_null::NonNull<u8>, us
 pub fn worldports_host::Linux::munlock(&self, core::ptr::non_null::NonNull<u8>, usize) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::munlockall(&self) -> core::io::error::Result<()>
 pub unsafe fn worldports_host::Linux::munmap(&self, core::ptr::non_null::NonNull<u8>, core::num::nonzero::NonZeroUsize) -> core::io::error::Result<()>
+pub fn worldports_host::Linux::nvme_identify(&self, std::os::fd::owned::BorrowedFd<'_>, u32, worldports::world::ring::nvme::Cns) -> core::io::error::Result<worldports::world::ring::nvme::IdentifyPage>
+pub fn worldports_host::Linux::nvme_ns_id(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<u32>
 pub fn worldports_host::Linux::openat(&self, core::option::Option<std::os::fd::owned::BorrowedFd<'_>>, &std::path::Path, core::ffi::primitives::c_int, u32) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::pagemap_scan(&self, usize, core::ops::range::Range<usize>, &worldports::world::os::device::PageScan) -> core::io::error::Result<worldports::world::os::device::PageScanReport>
 pub fn worldports_host::Linux::phc_gettime(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::net::values::PhcTime>
@@ -2566,6 +2596,8 @@ pub fn worldports_host::Kernel::msync(&self, core::ptr::non_null::NonNull<u8>, u
 pub fn worldports_host::Kernel::munlock(&self, core::ptr::non_null::NonNull<u8>, usize) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::munlockall(&self) -> core::io::error::Result<()>
 pub unsafe fn worldports_host::Kernel::munmap(&self, core::ptr::non_null::NonNull<u8>, core::num::nonzero::NonZeroUsize) -> core::io::error::Result<()>
+pub fn worldports_host::Kernel::nvme_identify(&self, std::os::fd::owned::BorrowedFd<'_>, u32, worldports::world::ring::nvme::Cns) -> core::io::error::Result<worldports::world::ring::nvme::IdentifyPage>
+pub fn worldports_host::Kernel::nvme_ns_id(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<u32>
 pub fn worldports_host::Kernel::openat(&self, core::option::Option<std::os::fd::owned::BorrowedFd<'_>>, &std::path::Path, core::ffi::primitives::c_int, u32) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Kernel::pagemap_scan(&self, usize, core::ops::range::Range<usize>, &worldports::world::os::device::PageScan) -> core::io::error::Result<worldports::world::os::device::PageScanReport>
 pub fn worldports_host::Kernel::phc_gettime(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::net::values::PhcTime>
@@ -2710,6 +2742,8 @@ pub fn worldports_host::DeviceLinux::msync(&self, core::ptr::non_null::NonNull<u
 pub fn worldports_host::DeviceLinux::munlock(&self, core::ptr::non_null::NonNull<u8>, usize) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::munlockall(&self) -> core::io::error::Result<()>
 pub unsafe fn worldports_host::DeviceLinux::munmap(&self, core::ptr::non_null::NonNull<u8>, core::num::nonzero::NonZeroUsize) -> core::io::error::Result<()>
+pub fn worldports_host::DeviceLinux::nvme_identify(&self, std::os::fd::owned::BorrowedFd<'_>, u32, worldports::world::ring::nvme::Cns) -> core::io::error::Result<worldports::world::ring::nvme::IdentifyPage>
+pub fn worldports_host::DeviceLinux::nvme_ns_id(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<u32>
 pub fn worldports_host::DeviceLinux::openat(&self, core::option::Option<std::os::fd::owned::BorrowedFd<'_>>, &std::path::Path, core::ffi::primitives::c_int, u32) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::DeviceLinux::pagemap_scan(&self, usize, core::ops::range::Range<usize>, &worldports::world::os::device::PageScan) -> core::io::error::Result<worldports::world::os::device::PageScanReport>
 pub fn worldports_host::DeviceLinux::phc_gettime(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::net::values::PhcTime>
@@ -2854,6 +2888,8 @@ pub fn worldports_host::Linux::msync(&self, core::ptr::non_null::NonNull<u8>, us
 pub fn worldports_host::Linux::munlock(&self, core::ptr::non_null::NonNull<u8>, usize) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::munlockall(&self) -> core::io::error::Result<()>
 pub unsafe fn worldports_host::Linux::munmap(&self, core::ptr::non_null::NonNull<u8>, core::num::nonzero::NonZeroUsize) -> core::io::error::Result<()>
+pub fn worldports_host::Linux::nvme_identify(&self, std::os::fd::owned::BorrowedFd<'_>, u32, worldports::world::ring::nvme::Cns) -> core::io::error::Result<worldports::world::ring::nvme::IdentifyPage>
+pub fn worldports_host::Linux::nvme_ns_id(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<u32>
 pub fn worldports_host::Linux::openat(&self, core::option::Option<std::os::fd::owned::BorrowedFd<'_>>, &std::path::Path, core::ffi::primitives::c_int, u32) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::pagemap_scan(&self, usize, core::ops::range::Range<usize>, &worldports::world::os::device::PageScan) -> core::io::error::Result<worldports::world::os::device::PageScanReport>
 pub fn worldports_host::Linux::phc_gettime(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::net::values::PhcTime>

@@ -27,7 +27,7 @@ use super::{
     AsDescriptor, AsPidfd, AsSocket, Descriptors, Env, Fd, ForkGuard, Fs, Leak, Library, LibraryFd, LoadedObject, Loader, Mapping, Net, NoProcesses, NoThreads, Os, Pid, Reach, Scheduled, Shm,
     ShmRegion, Threads, loader::Issuer,
 };
-use super::{Pgid, Pthread, Tid, WaitEnd, Watched};
+use super::{Completion, FixedFile, NvmeCompletion, Pgid, Pthread, Readiness, RecvMeta, Slot, Tid, Token, WaitEnd, Watched};
 use crate::{Timestamp, WallClockId, WallTime};
 
 /// The resource a stand-in names and never makes: it has no value, so every method on it is
@@ -57,6 +57,39 @@ impl<P: Descriptors + ?Sized> AsPidfd<P> for Never {}
 
 impl<P: Descriptors + ?Sized> AsDescriptor<P> for Never {
     fn as_descriptor(&self) -> P::Descriptor<'_> {
+        self.absurd()
+    }
+}
+
+impl Completion for Never {
+    fn token(&self) -> Token {
+        self.absurd()
+    }
+    fn result(&self) -> io::Result<usize> {
+        self.absurd()
+    }
+    fn bytes(&self) -> &[u8] {
+        self.absurd()
+    }
+    fn meta(&self) -> Option<&RecvMeta> {
+        self.absurd()
+    }
+    fn readiness(&self) -> Option<Readiness> {
+        self.absurd()
+    }
+    fn nvme(&self) -> Option<NvmeCompletion> {
+        self.absurd()
+    }
+    fn more(&self) -> bool {
+        self.absurd()
+    }
+    fn no_buffers(&self) -> bool {
+        self.absurd()
+    }
+    fn take_slot(&mut self) -> Option<Slot> {
+        self.absurd()
+    }
+    fn take_fixed_file(&mut self) -> Option<FixedFile> {
         self.absurd()
     }
 }
@@ -215,6 +248,7 @@ impl Os for NoOs {
     type Pidfd = Never;
     type Poller = Never;
     type Ring = Never;
+    type Completion<'r> = Never;
     type ForkGuard = Self;
 
     fn clock_gettime(&self, _clock: WallClockId) -> WallTime {

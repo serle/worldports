@@ -12,18 +12,21 @@ use super::{
 };
 use crate::{Kernel, RingRegister, kernel::RawCall, linux::os as raw};
 
-/// A completion the ring read: its operation's book when this was its final completion, the
-/// kernel's answer and flags, and the slot a receive pool gave it.
+/// A completion the ring read: its operation's book, whether this was its final completion,
+/// the kernel's answer and flags, the slot a receive pool gave it, and a big completion's first
+/// extra word.
 #[derive(Clone, Copy, Debug)]
-#[expect(dead_code, reason = "a program's completion reads them")]
 pub(crate) struct Reaped {
-    pub(crate) user_data: u64,
+    /// The operation, as the books held it; `None` for a `user_data` the books do not know.
+    pub(crate) book: Option<OpBook>,
+    /// This was the operation's final completion: it is ended in the books.
+    pub(crate) last: bool,
     pub(crate) res: i32,
     pub(crate) flags: u32,
-    /// The operation, ended, when this completion is its last.
-    pub(crate) ended: Option<OpBook>,
     /// The slot the kernel picked from a receive pool, done.
     pub(crate) picked: Option<u32>,
+    /// A 32-byte completion's first extra word (an NVMe command's result), else 0.
+    pub(crate) extra: u64,
 }
 
 impl<K: Kernel> LibcRing<K> {
@@ -37,38 +40,44 @@ impl<K: Kernel> LibcRing<K> {
         // `Layout::of`), 16-aligned; the tail loaded with `Acquire` by `peek` passed it, so the
         // kernel wrote it before, and it is not written again until the head below passes it.
         let cqe = unsafe { ptr::read(entry.cast::<Cqe>()) };
+        let extra = if self.cqe_size > size_of::<Cqe>() {
+            // SAFETY: a 32-byte completion's next 8 bytes, inside the same entry and 8-aligned,
+            // written by the kernel before the tail `peek` loaded.
+            unsafe { ptr::read(entry.wrapping_add(size_of::<Cqe>()).cast::<u64>()) }
+        } else {
+            0
+        };
         // SAFETY: as `sq_head`.
         self.cq.release(unsafe { self.words.cq_head.as_ref() });
         let user_data = cqe.user_data;
         let more = cqe.flags & CQE_F_MORE != 0;
-        let group = self.ledger.op(user_data).and_then(|op| op.group);
+        let book = self.ledger.op(user_data).copied();
+        let group = book.and_then(|op| op.group);
         let picked = (cqe.flags & CQE_F_BUFFER != 0).then(|| u32::from((cqe.flags >> 16) as u16)).and_then(|bid| {
             let len = u32::try_from(cqe.res).unwrap_or(0);
             group.and_then(|g| self.ledger.picked(g, bid, len)).map(|()| bid)
         });
-        let ended = if more {
-            None
-        } else {
-            self.ledger.end(user_data).map(|(op, ended)| {
+        let last = !more
+            && self.ledger.end(user_data).is_some_and(|(op, ended)| {
                 if let (Some(i), Ended::EmptyNow) = (op.file, ended) {
                     self.entry_empty(i);
                 }
-                op
-            })
-        };
-        let reaped = Reaped {
-            user_data,
-            res: cqe.res,
-            flags: cqe.flags,
-            ended,
-            picked,
-        };
-        if let Some(op) = ended
+                true
+            });
+        if let Some(op) = book
+            && last
             && !matches!(op.owner, Owner::Program(_))
         {
             self.settle_own(&op);
         }
-        Some(reaped)
+        Some(Reaped {
+            book,
+            last,
+            res: cqe.res,
+            flags: cqe.flags,
+            picked,
+            extra,
+        })
     }
 
     /// Empties entry `i`, which nothing names: the kernel's answer is checked, and a refusal
@@ -107,10 +116,11 @@ impl<K: Kernel> LibcRing<K> {
         if !self.ledger.room_for(1) || self.sq_vacant() == 0 {
             return false;
         }
+        debug_assert!(!self.ledger.cancelling(i), "one re-cancel per entry is in flight at a time");
         let mut op = OpBook::new(Owner::Recancel);
         op.file = Some(i);
         let user_data = self.ledger.begin(op);
-        let pushed = self.fill(&sqe::cancel_fixed_file(i, user_data));
+        let pushed = self.fill(&sqe::cancel_fixed_file(i, user_data), None);
         debug_assert!(pushed, "room was checked");
         self.publish();
         true
@@ -120,7 +130,7 @@ impl<K: Kernel> LibcRing<K> {
     /// program reads.
     pub(crate) fn reap_all(&mut self) {
         while let Some(r) = self.reap() {
-            let slot = r.picked.or_else(|| r.ended.filter(|op| matches!(op.owner, Owner::Program(_))).and_then(|op| op.slot));
+            let slot = r.picked.or_else(|| r.book.filter(|op| r.last && matches!(op.owner, Owner::Program(_))).and_then(|op| op.slot));
             if let Some(i) = slot {
                 let to = self.ledger.release(i);
                 self.home(i, to);
@@ -159,7 +169,7 @@ impl<K: Kernel> LibcRing<K> {
         while self.ledger.in_flight() > 0 {
             if !cancelled && self.ledger.room_for(1) && self.sq_vacant() > 0 {
                 let user_data = self.ledger.begin(OpBook::new(Owner::CancelAll));
-                let pushed = self.fill(&sqe::cancel_all(user_data));
+                let pushed = self.fill(&sqe::cancel_all(user_data), None);
                 debug_assert!(pushed, "room was checked");
                 self.publish();
                 cancelled = true;

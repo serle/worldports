@@ -225,6 +225,28 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   `io_uring_register` (`RingRegister`) and the `unsafe` `io_uring_register_memory`
   (`RingMemory`), with `RingParams`, `SqRingOffsets` and `CqRingOffsets`; the enters use
   `io_uring_enter` outside the trait, each asking `admits_real(RawCall::IoUringEnter)` first.
+- The completion driver's operations: `RingOp` (built by `recv`, `recv_multishot`, `send`,
+  `accept`, `accept_multishot`, `connect`, `shutdown`, `read`, `write`, `fsync`
+  (`SyncKind`), `sync_file_range`, `poll_add`, `poll_multishot`, `timeout`, `cancel`,
+  `cancel_fixed_file`, `nop`, and the NVMe passthrough `nvme_read`, `nvme_write`, `nvme_flush`
+  and `unsafe nvme_raw` (`NvmeCmd`)), read through `OpKind`. `ring_push`, `ring_push_chain`
+  (linked, all or none), `ring_push_or_submit`, `ring_submit` and `ring_enter_by`, which waits
+  until a number of completions are posted or a deadline on the world's clock passes; a full
+  queue answers `ResourceBusy` and every refusal hands the operation, and its slot, back.
+  `ring_next` lends one `Completion` at a time (`Os::Completion<'r>`): its token, result,
+  bytes, readiness, NVMe status and result (`NvmeCompletion`), whether more follow, and the
+  slot or accepted fixed file it holds, each taken once; its drop returns an untaken slot to a
+  pool and unregisters an untaken accepted socket. `nvme_namespace` (an opaque
+  `NvmeNamespace`, read from the namespace's character device) and `nvme_identify` (`Cns`,
+  `IdentifyPage`).
+- `LibcRing` runs every operation but the message forms (`recv_msg`, `send_to`, `send_msg`,
+  which answer `Unsupported`): a push checks the operation whole against the books before it
+  writes an entry; a timeout is absolute on `CLOCK_MONOTONIC`; a cancel ends the operation in
+  flight with that token; an NVMe operation is refused on a ring without `big_entries`, for a
+  namespace of another device than its fixed file's, for a format with metadata, or for a
+  transfer that is not 1 to 65,536 whole blocks. `ring_next` moves completions the kernel kept
+  for want of room into the queue. `LibcCompletion`. The `Kernel` rows `nvme_ns_id` and
+  `nvme_identify`, with the promise they answer the device's own facts.
 - `LibraryFd`, a library's descriptor borrowed (`unsafe fn borrow_raw`): a descriptor of every
   part and a socket of every network. `AsSocket<P>` and `AsPidfd<P>`, the kinds a call takes.
 - `LibcNet` (zero-sized over `Linux` and `SystemClock`, lent from `Host`'s system calls) and its

@@ -59,7 +59,7 @@ pub use self::{
     processes::{ChildFd, ChildPipes, Command, CommandEnv, NoProcesses, ProcessGroup, Processes, Stdio, WorkerError, WorkerMain, WorkerRequest, WorkerStart},
     random::{NoRandom, Random, RandomStream},
     reach::{Reach, reaches_real_device},
-    ring::{FixedFile, Group, RingConfig, RingIdentity, RingStats, Slot},
+    ring::{Cns, Completion, FixedFile, Group, IdentifyPage, NvmeCmd, NvmeCompletion, NvmeNamespace, OpKind, RingConfig, RingIdentity, RingOp, RingStats, Slot, SyncKind},
     shm::{PageSize, Shm, ShmRegion},
     signals::{AltStack, Disposition, MaskHow, NoSignals, SigAction, SigActionFlags, SigHandler, SignalSet, Signals},
     site::{

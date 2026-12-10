@@ -68,6 +68,90 @@ macro_rules! ring_calls {
             /// # Errors
             /// `Forked` in a forked child.
             fn ring_stats(&self, ring: &Self::Ring) -> io::Result<RingStats>;
+            /// Hands the kernel every operation pushed and not yet taken, and returns how many
+            /// it took. It never waits: a plain submit always has an answer.
+            ///
+            /// # Errors
+            /// `Forked` in a forked child; as `io_uring_enter(2)`: `EBUSY` or `EAGAIN` when the
+            /// completion queue is full, the pushed operations kept for the next submit.
+            fn ring_submit(&self, ring: &mut Self::Ring) -> io::Result<u32>;
+            /// Submits what is pushed, then waits until `wait_for` completions are ready, or
+            /// `deadline` on the world's clock: `Ok(Some(n))` with the count submitted, `Ok(None)`
+            /// at the deadline. The operations submitted are the kernel's either way.
+            ///
+            /// # Errors
+            /// As [`Os::ring_submit`].
+            fn ring_enter_by(&self, ring: &mut Self::Ring, wait_for: u32, deadline: Timestamp) -> io::Result<Option<u32>>;
+            /// Reads Identify page `cns` from the NVMe namespace's character device `fd`
+            /// (`/dev/ngXnY`), through the controller: an admin command, read at open.
+            ///
+            /// # Errors
+            /// `InvalidInput` for a descriptor that is not a character device; as `ioctl(2)`:
+            /// `ENOTTY` from a device that is not NVMe, and the device's refusal of the command.
+            fn nvme_identify(&self, fd: &impl AsDescriptor<Self>, cns: Cns) -> io::Result<IdentifyPage>;
+            /// Reads the namespace behind the NVMe character device `fd` (`/dev/ngXnY`): its
+            /// device number, its id, its block size and its metadata format, which a ring's
+            /// typed NVMe operations are checked against.
+            ///
+            /// # Errors
+            /// `InvalidInput` for a descriptor that is not a character device, the namespace's
+            /// block device included; as `fstat(2)` and `ioctl(2)`: `ENOTTY` from a device that
+            /// is not an NVMe namespace.
+            fn nvme_namespace(&self, fd: &impl AsDescriptor<Self>) -> io::Result<NvmeNamespace>;
+        }
+
+        /// Pushes `op` into `ring`'s submission queue, unsubmitted; a refusal hands it back
+        /// whole. A slot the operation carries is the kernel's from here until its final
+        /// completion.
+        ///
+        /// # Errors
+        /// `ResourceBusy` when the submission queue is full: submit and push again, as
+        /// [`Os::ring_push_or_submit`] does; `ResourceBusy` too while as many operations as the
+        /// completion queue holds are in flight or completed and not yet read with
+        /// [`Os::ring_next`]; `Unsupported` for an operation the world does not run;
+        /// `InvalidInput` for a foreign or stale claim, a slot
+        /// not lent at its claim's generation, an NVMe operation on a ring without
+        /// `big_entries`, or one whose namespace is not its fixed file's device or whose length
+        /// is not a whole number of blocks, at most 65,536; `Unsupported` for an NVMe read or
+        /// write on a namespace formatted with metadata; `Forked` in a forked child.
+        fn ring_push<'f>(&self, ring: &mut Self::Ring, op: RingOp<'f>) -> Result<(), HandBackError<RingOp<'f>>> {
+            let _ = ring;
+            Err(HandBackError { error: unsupported(), value: op })
+        }
+        /// Pushes `ops` as one linked chain: the kernel runs them in order, and a failure or a
+        /// short transfer completes the rest with `ECANCELED`. All or none: every operation is
+        /// checked before any is pushed.
+        ///
+        /// # Errors
+        /// As [`Os::ring_push`], for any operation of the chain; `ResourceBusy` when the queue
+        /// has fewer free entries than the chain; `InvalidInput` for one slot twice, a
+        /// multishot operation, or a chain longer than the queue. The chain is handed back.
+        fn ring_push_chain<'f, const N: usize>(&self, ring: &mut Self::Ring, ops: [RingOp<'f>; N]) -> Result<(), HandBackError<[RingOp<'f>; N]>> {
+            let _ = ring;
+            Err(HandBackError { error: unsupported(), value: ops })
+        }
+        /// Pushes `op`, and on `ResourceBusy` submits once and pushes again.
+        ///
+        /// # Errors
+        /// As [`Os::ring_push`] for the second push; the submit's own error, with the operation
+        /// handed back, when the submit fails.
+        fn ring_push_or_submit<'f>(&self, ring: &mut Self::Ring, op: RingOp<'f>) -> Result<(), HandBackError<RingOp<'f>>> {
+            match self.ring_push(ring, op) {
+                Err(refused) if refused.error.kind() == io::ErrorKind::ResourceBusy => match self.ring_submit(ring) {
+                    Ok(_) => self.ring_push(ring, refused.value),
+                    Err(error) => Err(HandBackError { error, value: refused.value }),
+                },
+                pushed => pushed,
+            }
+        }
+        /// Returns the next completion, lent until it is dropped; `Ok(None)` when none is posted.
+        /// Its drop moves the queue past it and returns its slot.
+        ///
+        /// # Errors
+        /// `Forked` in a forked child, where nothing will ever complete.
+        fn ring_next<'r>(&self, ring: &'r mut Self::Ring) -> io::Result<Option<Self::Completion<'r>>> {
+            let _ = ring;
+            Err(unsupported())
         }
 
         /// Returns every byte of `slot`, borrowed from `ring` until the next ring call.

@@ -24,11 +24,11 @@ use std::{
 };
 
 use worldports::{
-    AltStack, CapSet, CloneVm, CpuSet, Dcb, EncryptionKey, EncryptionPolicy, EthtoolChannels, EthtoolDrvInfo, EthtoolRingParam, EthtoolTsInfo, EventfdFlags, ExitStatus, FallocateFlags, FileFlags,
-    FileTimes, GetrandomFlags, Interface, IoasMapFlags, IommuOption, IovaRanges, KeyStatus, Link, MapFlags, MaskHow, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags,
-    MoveFlags, MsyncFlags, NetAddr, NodeMask, PageScan, PageScanReport, Pgid, PhcOffset, PhcTime, Pid, Prot, Pthread, RdmaDev, RdmaSys, Reach, RecvMsg, RenameFlags, Rlimit, RlimitResource, RwFlags,
-    SchedPolicy, SendMsg, Shutdown, SigAction, Signal, SignalSet, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Tid, TxStamp, Uname,
-    WallClockId, WallTime,
+    AltStack, CapSet, CloneVm, Cns, CpuSet, Dcb, EncryptionKey, EncryptionPolicy, EthtoolChannels, EthtoolDrvInfo, EthtoolRingParam, EthtoolTsInfo, EventfdFlags, ExitStatus, FallocateFlags,
+    FileFlags, FileTimes, GetrandomFlags, IdentifyPage, Interface, IoasMapFlags, IommuOption, IovaRanges, KeyStatus, Link, MapFlags, MaskHow, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags,
+    Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NetAddr, NodeMask, PageScan, PageScanReport, Pgid, PhcOffset, PhcTime, Pid, Prot, Pthread, RdmaDev, RdmaSys, Reach, RecvMsg, RenameFlags, Rlimit,
+    RlimitResource, RwFlags, SchedPolicy, SendMsg, Shutdown, SigAction, Signal, SignalSet, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack,
+    Tid, TxStamp, Uname, WallClockId, WallTime,
 };
 use worldports_host::{EpollCtl, Fcntl, Kernel, Leaked, Linux, NameLookup, Prctl, RawCall, RingMemory, RingParams, RingRegister, SiteObserver, SpawnPlan, TypedCall};
 
@@ -573,6 +573,14 @@ unsafe impl Kernel for Tracing {
         self.call(RawCall::IoUringRegisterMemory)?;
         // SAFETY: the caller's contract, passed on to `Linux`.
         unsafe { Linux.io_uring_register_memory(ring, op) }
+    }
+    fn nvme_ns_id(&self, fd: BorrowedFd<'_>) -> io::Result<u32> {
+        self.call(RawCall::NvmeNsId)?;
+        Linux.nvme_ns_id(fd)
+    }
+    fn nvme_identify(&self, fd: BorrowedFd<'_>, nsid: u32, cns: Cns) -> io::Result<IdentifyPage> {
+        self.call(RawCall::NvmeIdentify)?;
+        Linux.nvme_identify(fd, nsid, cns)
     }
     fn getsockname(&self, fd: BorrowedFd<'_>) -> io::Result<NetAddr> {
         self.call(RawCall::Getsockname)?;

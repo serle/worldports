@@ -52,7 +52,7 @@ pub use self::types::{
     SchedPolicy, Seals, ThreadMemPolicy, ThreadStack, Uname, Unmapped, Watched,
 };
 use self::wait_calls::wait_calls;
-use super::{AsDescriptor, Descriptors, FixedFile, ForkGuard, Group, HandBackError, Leak, RingConfig, RingStats, Slot};
+use super::{AsDescriptor, Cns, Completion, Descriptors, FixedFile, ForkGuard, Group, HandBackError, IdentifyPage, Leak, NvmeNamespace, RingConfig, RingOp, RingStats, Slot};
 use crate::{Timestamp, WallClockId, WallTime};
 
 /// Kernel objects other than file contents: mappings, memory policy, descriptors, processes'
@@ -93,6 +93,10 @@ pub trait Os: Send + Sync + Sized + Clone + Descriptors {
     /// it. It owns its slots' memory and its fixed-file table, and its drop waits for the
     /// kernel to finish with every slot before it unmaps them.
     type Ring: AsDescriptor<Self> + Leak + Send + Sync + 'static;
+    /// One completion of a ring, lent by [`Os::ring_next`]: it borrows the ring until dropped.
+    type Completion<'r>: Completion
+    where
+        Self: 'r;
     /// What a long-lived object keeps to know it is in a forked child: [`Os::fork_guard`].
     type ForkGuard: ForkGuard;
 

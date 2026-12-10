@@ -92,7 +92,7 @@ macro_rules! bench_descriptors {
 
 bench_descriptors! {
     parts: [MemFs, crate::MemOs, crate::MemShm],
-    resources: [crate::MemFile, crate::MemDir, crate::HeapMapping, crate::MemFd, crate::HeapRegion]
+    resources: [crate::MemFile, crate::MemDir, crate::HeapMapping, crate::MemFd, crate::HeapRegion, crate::MemRing]
 }
 
 /// The bench has no network, starts no process and catches no signal: each of its resources is

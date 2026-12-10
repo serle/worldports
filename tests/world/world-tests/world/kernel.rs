@@ -31,7 +31,7 @@ use worldports::{
 };
 use worldports_host::{Cache, Host, IntoOwnedFd, Kernel, Leaked, LibcOs, LibcProcesses, Linux, ManualClock, PosixShm, RawCall, SiteObserver, SystemClock, TypedCall, parts};
 
-use crate::{every_part, fs_storage, net, net_facts, os_memory, os_poller, os_process, os_ring, processes, random, raw_calls::catalogue, signals, threads};
+use crate::{every_part, fs_storage, net, net_facts, os_memory, os_poller, os_process, os_ring, os_ring_ops, processes, random, raw_calls::catalogue, signals, threads};
 
 const PAGE: usize = 4096;
 
@@ -121,7 +121,7 @@ pub(crate) fn counted() -> Host<SystemClock, Counting> {
 /// The calls that do not reach a [`Kernel`] method of their own: the draws derived from
 /// `random.fill`, the threads' locks, park and barrier, the waits and spins (each asks `Kernel::admits_real` first), the machine's
 /// facts read once, and the workers.
-pub(crate) const NOT_KERNEL_CALLS: [&str; 23] = [
+pub(crate) const NOT_KERNEL_CALLS: [&str; 26] = [
     "processes.pid",
     "random.next_u64",
     "random.stream",
@@ -136,6 +136,9 @@ pub(crate) const NOT_KERNEL_CALLS: [&str; 23] = [
     "os.futex_wait_by",
     "os.poller_wait",
     "os.poller_wait_by",
+    "os.ring_push_or_submit",
+    "os.ring_submit",
+    "os.ring_enter_by",
     "os.futex_wake",
     "os.spin_wait_by",
     "os.spin_wait64_by",
@@ -259,6 +262,7 @@ pub(crate) fn every_call<K: Kernel + Default>(w: &Host<SystemClock, K>) {
     net_facts::facts(w);
     os_poller::poller(w);
     os_ring::ring(w);
+    os_ring_ops::ops(w);
     fs::remove_dir_all(&dir).expect("clean up");
     the_rest(w);
 }

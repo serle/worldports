@@ -188,8 +188,18 @@ impl RawAddr {
         }
     }
 
-    fn as_ptr(&self) -> *const libc::sockaddr {
+    pub(crate) fn as_ptr(&self) -> *const libc::sockaddr {
         (&raw const self.storage).cast()
+    }
+
+    /// The IP address `addr`, encoded.
+    pub(crate) fn ip(addr: SocketAddr) -> Self {
+        Self::of(&NetAddr::Ip(addr)).unwrap_or_else(|_| unreachable!("an IP address always encodes"))
+    }
+
+    /// The bytes of the storage the address uses.
+    pub(crate) const fn len(&self) -> libc::socklen_t {
+        self.len
     }
 }
 

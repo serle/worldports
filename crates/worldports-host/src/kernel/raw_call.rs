@@ -300,6 +300,10 @@ raw_call! {
     IoUringRegister = "io_uring_register",
     #[doc = "`Kernel::io_uring_register_memory`."]
     IoUringRegisterMemory = "io_uring_register_memory",
+    #[doc = "`Kernel::nvme_ns_id`."]
+    NvmeNsId = "nvme_ns_id",
+    #[doc = "`Kernel::nvme_identify`."]
+    NvmeIdentify = "nvme_identify",
     #[doc = "`io_uring_enter(2)`: `os.ring_submit` and `os.ring_unregister` (no wait), `os.ring_enter_by`, and a ring's drain at its drop."]
     IoUringEnter = "io_uring_enter",
     #[doc = "`epoll_pwait2(2)`: `os.poller_wait` (a zero timeout) and `os.poller_wait_by`."]

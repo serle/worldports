@@ -43,7 +43,7 @@ pub use loader::DlLoader;
 pub use net::{
     LibcNet, LibcPhc, LibcReceivedFd, LibcReceivedSocket, LibcTcpListener, LibcTcpStream, LibcUdpSocket, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcUnixStream, LibcUnixStreamListener,
 };
-pub use os::{IntoOwnedFd, IntoOwnedFdError, LibcFd, LibcMapping, LibcOs, LibcPidfd, LibcPoller, LibcRing};
+pub use os::{IntoOwnedFd, IntoOwnedFdError, LibcCompletion, LibcFd, LibcMapping, LibcOs, LibcPidfd, LibcPoller, LibcRing};
 pub use parts::Parts;
 pub use processes::{LibcChild, LibcPipeReader, LibcPipeWriter, LibcProcesses, SpawnPlan};
 pub use random::LibcRandom;

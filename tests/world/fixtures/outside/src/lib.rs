@@ -10,6 +10,7 @@ mod loader;
 mod net;
 mod os;
 mod random;
+mod ring;
 mod shm;
 
 use std::{
@@ -27,6 +28,7 @@ pub use self::{
     net::Offline,
     os::{HeapMapping, MemFd, MemOs, NeverForked},
     random::SeededRandom,
+    ring::{MemCompletion, MemRing},
     shm::{HeapRegion, MemShm},
 };
 use worldports::{KernelTooOld, KernelVersion, NoNet, NoProcesses, NoSignals, NoThreads, Port, Scheduled, Table, Threads, Timestamp, World};

@@ -12,6 +12,10 @@ mod ledger;
 #[cfg(all(test, worldports_loom))]
 mod loom_models;
 mod made;
+mod next;
+mod os_impl;
+mod prep;
+mod push;
 mod queue;
 mod reap;
 mod sqe;
@@ -30,11 +34,13 @@ use std::{
 };
 
 use self::ledger::{Ledger, Return};
+pub use self::next::LibcCompletion;
+pub(super) use self::os_impl::ring_impl;
 use self::queue::{Consumer, Producer};
-use self::sqe::Sqe;
+use self::sqe::{self as sqe_, Sqe};
 use super::{LibcFd, LibcMapping};
-use crate::{HostForkGuard, Kernel, Leaked, Linux};
-use worldports::{ForkGuard, Forked, Leak, Mapping, RingIdentity};
+use crate::{HostForkGuard, Kernel, Leaked, Linux, linux::os::NvmePassthru};
+use worldports::{ForkGuard, Forked, Leak, RingIdentity};
 
 /// A completion ring [`LibcOs`](super::LibcOs) made: an `io_uring` descriptor, the mappings of
 /// its queues, its slots and its buffer rings, its books, and the fork guard of the process that
@@ -50,6 +56,8 @@ pub struct LibcRing<K: Kernel = Linux> {
     sqe_size: usize,
     cqes: NonNull<u8>,
     cqe_size: usize,
+    /// Each operation index's run of memory the kernel reads after the push (`prep::SCRATCH`).
+    scratch: NonNull<u8>,
     slot_len: u32,
     /// Each slot's address, by index.
     slot_at: Vec<NonNull<u8>>,
@@ -68,6 +76,7 @@ pub struct LibcRing<K: Kernel = Linux> {
 struct Words {
     sq_head: NonNull<AtomicU32>,
     sq_tail: NonNull<AtomicU32>,
+    sq_flags: NonNull<AtomicU32>,
     cq_head: NonNull<AtomicU32>,
     cq_tail: NonNull<AtomicU32>,
 }
@@ -84,7 +93,10 @@ struct Regions<K: Kernel> {
     fd: LibcFd<K>,
     #[expect(dead_code, reason = "held to be unmapped at the drop, after the descriptor closes")]
     rings: LibcMapping<K>,
+    #[expect(dead_code, reason = "held to be unmapped at the drop, after the descriptor closes")]
     sqes: LibcMapping<K>,
+    #[expect(dead_code, reason = "held to be unmapped at the drop: the kernel reads it for operations in flight")]
+    scratch: LibcMapping<K>,
     slots: Vec<LibcMapping<K>>,
     buf_rings: Vec<LibcMapping<K>>,
 }
@@ -112,6 +124,8 @@ impl<K: Kernel> AsFd for LibcRing<K> {
 
 /// The size of a buffer ring's entry, `struct io_uring_buf`.
 const BUF_SIZE: usize = 16;
+/// `IORING_SQ_CQ_OVERFLOW`, in the submission queue's flags.
+const SQ_CQ_OVERFLOW: u32 = 1 << 1;
 
 impl<K: Kernel> LibcRing<K> {
     /// `Ok`, or `Forked` in a forked child.
@@ -142,22 +156,39 @@ impl<K: Kernel> LibcRing<K> {
         self.sq.vacant(self.sq_head())
     }
 
-    /// Returns how many pushed entries the kernel has not yet taken.
+    /// Returns how many published entries the kernel has not yet taken: every push publishes.
     #[inline]
     fn sq_pending(&self) -> u32 {
-        self.sq.unpublished() + (self.sq_entries() - self.sq_vacant())
+        self.sq.pending(self.sq_head())
+    }
+
+    /// Returns the completion queue's entries.
+    #[inline]
+    fn cq_entries(&self) -> u32 {
+        self.cq.entries()
+    }
+
+    /// Whether the kernel holds completions the completion queue had no room for
+    /// (`IORING_SQ_CQ_OVERFLOW`): an enter moves them in.
+    #[inline]
+    fn cq_overflowed(&self) -> bool {
+        // SAFETY: as `sq_head`, a word of the queues' mapping, kept mapped by `regions`.
+        let flags = unsafe { self.words.sq_flags.as_ref() };
+        // Relaxed: the flag only says an enter is due; the completions it moves are read through
+        // the tail, with `Acquire`.
+        flags.load(core::sync::atomic::Ordering::Relaxed) & SQ_CQ_OVERFLOW != 0
     }
 
     /// Returns the submission queue's entries.
     #[inline]
     fn sq_entries(&self) -> u32 {
-        u32::try_from(self.regions.sqes.len() / self.sqe_size).unwrap_or(u32::MAX)
+        self.sq.entries()
     }
 
     /// Writes `sqe` into the next free submission entry, unpublished; `false` when none is free.
     #[inline]
     #[expect(clippy::cast_ptr_alignment, reason = "the entries' mapping is page-aligned and each entry 64 or 128 bytes")]
-    fn fill(&mut self, sqe: &Sqe) -> bool {
+    fn fill(&mut self, sqe: &Sqe, cmd: Option<&NvmePassthru>) -> bool {
         if self.sq_vacant() == 0 {
             return false;
         }
@@ -172,7 +203,13 @@ impl<K: Kernel> LibcRing<K> {
             // SAFETY: the entry's second 64 bytes, inside its 128 (big entries), the ring's as
             // above.
             unsafe { ptr::write_bytes(entry.wrapping_add(size_of::<Sqe>()), 0, size_of::<Sqe>()) };
+            if let Some(cmd) = cmd {
+                // SAFETY: the command's 72 bytes from offset 48 end at 120, inside the entry's
+                // 128, the ring's as above; offset 48 of a 64-aligned entry is 8-aligned.
+                unsafe { ptr::write(entry.wrapping_add(sqe_::CMD_AT).cast::<NvmePassthru>(), *cmd) };
+            }
         }
+        debug_assert!(self.big || cmd.is_none(), "an NVMe command needs a 128-byte entry");
         true
     }
 
