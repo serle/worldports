@@ -100,8 +100,9 @@ const FAILABLE: [RawCall; 79] = [
 const WAITS: [RawCall; 4] = [RawCall::Ppoll, RawCall::FutexWait, RawCall::Spin, RawCall::Clone3];
 
 /// The raw calls of a row that no test makes on this machine: a huge-page mapping's page size
-/// for `mmap_anon_at`, and the huge-page memfd of `shm.create`.
-const UNSEEN: [(&str, RawCall); 2] = [("os.mmap_anon_at", RawCall::DefaultHugePage), ("shm.create", RawCall::MemfdCreate)];
+/// for `mmap_anon_at`, the huge-page memfd of `shm.create`, and the task look of a plain
+/// `threads.join` of a thread that could not open its pidfd.
+const UNSEEN: [(&str, RawCall); 3] = [("os.mmap_anon_at", RawCall::DefaultHugePage), ("shm.create", RawCall::MemfdCreate), ("threads.join", RawCall::Openat)];
 
 /// Every raw call `Linux` is asked for under a typed call is in that call's row, every one asked
 /// for outside a typed call is a release's, and every row's call is seen (but [`UNSEEN`]).

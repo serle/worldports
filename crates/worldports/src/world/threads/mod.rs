@@ -138,6 +138,9 @@ pub trait Threads: Clone + Send + Sync + 'static {
 
     /// Returns a barrier of `n` threads.
     ///
+    /// At most `n` threads use it, as with std's `Barrier`: a generation's count is 16 bits, so
+    /// with more users a thread stalled for 65,536 generations could be counted in a later one.
+    ///
     /// # Panics
     /// When `n` is over 65,535.
     fn barrier(&self, n: NonZeroUsize) -> Self::Barrier;

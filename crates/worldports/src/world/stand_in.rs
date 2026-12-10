@@ -22,7 +22,8 @@ use std::{
 #[cfg(target_arch = "x86_64")]
 use super::CpuFeatures;
 use super::{
-    AsDescriptor, Descriptors, Env, Fd, ForkGuard, Fs, Leak, Library, LoadedObject, Loader, Mapping, Os, Pid, Scheduled, Shm, ShmRegion, Threads, UnixSocket, Worker, WorkerExit, loader::Issuer,
+    AsDescriptor, Descriptors, Env, Fd, ForkGuard, Fs, Leak, Library, LoadedObject, Loader, Mapping, NoThreads, Os, Pid, Scheduled, Shm, ShmRegion, Threads, UnixSocket, Worker, WorkerExit,
+    loader::Issuer,
 };
 use super::{Pgid, Pthread, Tid, WaitEnd, Watched};
 use crate::{Timestamp, WallClockId, WallTime};
@@ -104,7 +105,16 @@ macro_rules! stand_in {
     )*};
 }
 
-stand_in!(NoFs, NoOs, NoShm);
+stand_in!(NoFs, NoShm);
+
+impl Descriptors for NoOs {
+    type Descriptor<'a> = ();
+}
+
+/// `NoOs` answers a wait at once from the word, which is right only where no other thread can
+/// store it: it is scheduled by `NoThreads` alone. A simulator whose `Threads` runs one thread at
+/// a time states its own `impl Scheduled<SimThreads> for NoOs`.
+impl Scheduled<NoThreads> for NoOs {}
 
 /// The files of a world with none: every call answers `Unsupported`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

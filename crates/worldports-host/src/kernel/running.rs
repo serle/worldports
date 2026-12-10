@@ -1,7 +1,10 @@
 //! The running kernel, read once per process: what `Host::checked` and `Host`'s debug backstop
 //! check.
 
-use core::any::TypeId;
+use core::{
+    any::TypeId,
+    sync::atomic::{AtomicBool, Ordering},
+};
 use std::{format, io, sync::OnceLock};
 
 use super::{Kernel, Linux};
@@ -66,8 +69,9 @@ pub enum StartupError {
     RandomUnseeded,
 }
 
-/// Checks that `kernel`'s random generator is seeded: over [`Linux`], once per process, cached;
-/// over another, each time. A kernel that refuses the call (a test's) is not refused for it.
+/// Checks that `kernel`'s random generator is seeded: over [`Linux`], asked until it first answers
+/// seeded, which is then kept (a generator never becomes unseeded); over another, each time. A
+/// kernel that refuses the call (a test's) is not refused for it.
 pub(crate) fn seeded_on<K: Kernel>(kernel: &K) -> Result<(), StartupError> {
     let ask = || match kernel.getrandom(&mut [], GetrandomFlags::NONBLOCK) {
         Err(e) if e.raw_os_error() == Some(libc::EAGAIN) => Err(StartupError::RandomUnseeded),
@@ -77,8 +81,13 @@ pub(crate) fn seeded_on<K: Kernel>(kernel: &K) -> Result<(), StartupError> {
         return Ok(());
     }
     if TypeId::of::<K>() == TypeId::of::<Linux>() {
-        static SEEDED: OnceLock<Result<(), StartupError>> = OnceLock::new();
-        return SEEDED.get_or_init(ask).clone();
+        static SEEDED: AtomicBool = AtomicBool::new(false);
+        if SEEDED.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        ask()?;
+        SEEDED.store(true, Ordering::Relaxed);
+        return Ok(());
     }
     ask()
 }

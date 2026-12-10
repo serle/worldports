@@ -2896,7 +2896,7 @@ pub fn worldports::NoOs::unix_connect(&self, &std::path::Path) -> core::io::erro
 pub fn worldports::NoOs::unix_pair(&self) -> core::io::error::Result<(Self::UnixSocket, Self::UnixSocket)>
 pub fn worldports::NoOs::waitpid_wall(&self, worldports::Pid) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
 pub fn worldports::NoOs::waitpid_wall_by(&self, worldports::Pid, worldports::Timestamp) -> core::io::error::Result<core::option::Option<worldports::ExitStatus>>
-impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoOs
+impl worldports::Scheduled<worldports::NoThreads> for worldports::NoOs
 pub struct worldports::NoRandom
 impl core::clone::Clone for worldports::NoRandom
 pub fn worldports::NoRandom::clone(&self) -> Self
@@ -2966,6 +2966,7 @@ impl core::hash::Hash for worldports::NoThreads
 pub fn worldports::NoThreads::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::NoThreads
 impl core::marker::StructuralPartialEq for worldports::NoThreads
+impl worldports::Scheduled<worldports::NoThreads> for worldports::NoOs
 impl worldports::Scheduled<worldports::NoThreads> for worldports::NoThreads
 impl worldports::Threads for worldports::NoThreads
 pub type worldports::NoThreads::Atomic<V: worldports::Word> = <V as worldports::Word>::Std
@@ -3744,6 +3745,7 @@ impl core::marker::Copy for worldports::Tid
 impl core::marker::StructuralPartialEq for worldports::Tid
 pub struct worldports::Timestamp(_)
 impl worldports::Timestamp
+pub const worldports::Timestamp::MAX: Self
 pub const worldports::Timestamp::ZERO: Self
 pub const fn worldports::Timestamp::as_nanos(self) -> u64
 pub fn worldports::Timestamp::checked_add(self, core::time::Duration) -> core::option::Option<Self>
@@ -4647,11 +4649,11 @@ pub fn worldports::NoRandom::fill(&self, &mut [u8]) -> core::io::error::Result<(
 pub fn worldports::NoRandom::next_u64(&self) -> core::io::error::Result<u64>
 pub fn worldports::NoRandom::stream(&self, u64) -> core::io::error::Result<worldports::RandomStream>
 pub trait worldports::Scheduled<T: worldports::Threads>
+impl worldports::Scheduled<worldports::NoThreads> for worldports::NoOs
 impl worldports::Scheduled<worldports::NoThreads> for worldports::NoThreads
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoEnv
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoFs
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoLoader
-impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoOs
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoRandom
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoShm
 pub trait worldports::Shm: core::marker::Send + core::marker::Sync + core::marker::Sized + core::clone::Clone + worldports::Descriptors

@@ -750,7 +750,7 @@ pub fn worldports_host::Linux::pidfd_open(&self, worldports::world::os::ids::Pid
 pub fn worldports_host::Linux::pidfd_open_thread(&self, worldports::world::os::ids::Tid) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::prctl(&self, worldports_host::Prctl) -> core::io::error::Result<i32>
 pub fn worldports_host::Linux::pread(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8], u64) -> core::io::error::Result<usize>
-pub fn worldports_host::Linux::preadv2(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [core::io::io_slice::IoSliceMut<'_>], u64, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
+pub fn worldports_host::Linux::preadv2(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [core::io::io_slice::IoSliceMut<'_>], core::option::Option<u64>, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
 pub unsafe fn worldports_host::Linux::process_madvise(&self, std::os::fd::owned::BorrowedFd<'_>, &[(usize, usize)], core::ffi::primitives::c_int) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::pthread_getattr_np(&self) -> core::io::error::Result<worldports::world::os::types::ThreadStack>
 pub fn worldports_host::Linux::pthread_self(&self) -> worldports::world::os::types::Pthread
@@ -1224,7 +1224,7 @@ pub fn worldports_host::Kernel::pidfd_open(&self, worldports::world::os::ids::Pi
 pub fn worldports_host::Kernel::pidfd_open_thread(&self, worldports::world::os::ids::Tid) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Kernel::prctl(&self, worldports_host::Prctl) -> core::io::error::Result<i32>
 pub fn worldports_host::Kernel::pread(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8], u64) -> core::io::error::Result<usize>
-pub fn worldports_host::Kernel::preadv2(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [core::io::io_slice::IoSliceMut<'_>], u64, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
+pub fn worldports_host::Kernel::preadv2(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [core::io::io_slice::IoSliceMut<'_>], core::option::Option<u64>, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
 pub unsafe fn worldports_host::Kernel::process_madvise(&self, std::os::fd::owned::BorrowedFd<'_>, &[(usize, usize)], core::ffi::primitives::c_int) -> core::io::error::Result<usize>
 pub fn worldports_host::Kernel::pthread_getattr_np(&self) -> core::io::error::Result<worldports::world::os::types::ThreadStack>
 pub fn worldports_host::Kernel::pthread_self(&self) -> worldports::world::os::types::Pthread
@@ -1320,7 +1320,7 @@ pub fn worldports_host::Linux::pidfd_open(&self, worldports::world::os::ids::Pid
 pub fn worldports_host::Linux::pidfd_open_thread(&self, worldports::world::os::ids::Tid) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::prctl(&self, worldports_host::Prctl) -> core::io::error::Result<i32>
 pub fn worldports_host::Linux::pread(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [u8], u64) -> core::io::error::Result<usize>
-pub fn worldports_host::Linux::preadv2(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [core::io::io_slice::IoSliceMut<'_>], u64, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
+pub fn worldports_host::Linux::preadv2(&self, std::os::fd::owned::BorrowedFd<'_>, &mut [core::io::io_slice::IoSliceMut<'_>], core::option::Option<u64>, worldports::world::storage::RwFlags) -> core::io::error::Result<usize>
 pub unsafe fn worldports_host::Linux::process_madvise(&self, std::os::fd::owned::BorrowedFd<'_>, &[(usize, usize)], core::ffi::primitives::c_int) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::pthread_getattr_np(&self) -> core::io::error::Result<worldports::world::os::types::ThreadStack>
 pub fn worldports_host::Linux::pthread_self(&self) -> worldports::world::os::types::Pthread

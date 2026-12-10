@@ -8,7 +8,7 @@ use core::{
 #[cfg(target_arch = "x86_64")]
 use std::sync::OnceLock;
 use std::{
-    io,
+    io::{self, IoSliceMut},
     os::fd::{AsFd, BorrowedFd},
     path::Path,
     vec::Vec,
@@ -16,7 +16,7 @@ use std::{
 
 use super::LibcOs;
 use crate::{Kernel, linux::os as raw};
-use worldports::{AccessMode, Clock, ExitStatus, Pid, StatusFlag, StatusFlags, Timestamp};
+use worldports::{AccessMode, Clock, ExitStatus, Pid, RwFlags, StatusFlag, StatusFlags, Timestamp};
 #[cfg(target_arch = "x86_64")]
 use worldports::{CpuFeature, CpuFeatures};
 
@@ -123,10 +123,12 @@ fn detection() -> [(CpuFeature, bool); 62] {
 }
 
 impl<C: Clock, K: Kernel> LibcOs<C, K> {
-    /// Takes an eventfd's count: `None` while it is zero.
+    /// Takes an eventfd's count: `None` while it is zero. The read is `preadv2` with
+    /// `RWF_NOWAIT`, which an eventfd honours whatever its file flags say, so it never waits on a
+    /// descriptor whose `O_NONBLOCK` is clear.
     pub(super) fn eventfd_take(&self, fd: BorrowedFd<'_>) -> io::Result<Option<NonZeroU64>> {
         let mut count = [0; 8];
-        match self.kernel.read(fd, &mut count) {
+        match self.kernel.preadv2(fd, &mut [IoSliceMut::new(&mut count)], None, RwFlags::NOWAIT) {
             Ok(8) => Ok(raw::eventfd_count(count)),
             Ok(n) => Err(io::Error::new(io::ErrorKind::InvalidData, std::format!("an eventfd read answered {n} bytes, not 8"))),
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => Ok(None),
@@ -135,6 +137,10 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
     }
 
     /// Adds `n` to an eventfd's count: `None` while that would carry it past its maximum.
+    ///
+    /// The write is `write(2)`: an eventfd refuses `RWF_NOWAIT` on a write (`EOPNOTSUPP`), and has
+    /// no other per-call way not to wait. On a descriptor whose `O_NONBLOCK` is clear it waits
+    /// only while the count is within `n` of its maximum, 2^64 − 2.
     pub(super) fn eventfd_add(&self, fd: BorrowedFd<'_>, n: u64) -> io::Result<Option<()>> {
         if n == u64::MAX {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "an eventfd refuses a write of `u64::MAX`"));

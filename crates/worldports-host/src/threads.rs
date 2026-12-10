@@ -2,6 +2,8 @@
 //! and a futex mutex, condition variable and barrier.
 
 mod join;
+#[cfg(test)]
+mod join_tests;
 mod lock;
 #[cfg(all(test, worldports_loom))]
 mod loom_models;
@@ -15,7 +17,7 @@ use core::{
     ptr,
     sync::atomic::{self, AtomicU32, Ordering::Acquire},
 };
-use std::{io, os::fd::BorrowedFd, thread};
+use std::{format, io, os::fd::BorrowedFd, path::PathBuf, thread};
 
 use self::join::Pidfd;
 pub use self::join::{LibcJoinHandle, LibcThread};
@@ -140,9 +142,26 @@ impl<C: Clock, K: Kernel> LibcThreads<C, K> {
                     return Ok(None);
                 }
             }
+            // With no pidfd, a plain join looks for the thread's task instead: std's `join` would
+            // wait out its C destructors, and a look never waits.
+            Pidfd::None if deadline.is_none() && self.task_alive(h.tid())? => return Ok(None),
             Pidfd::None => {}
         }
         Ok(Some(h.finish()))
+    }
+
+    /// Whether the thread `tid` of this process still has its task (`/proc/self/task/<tid>`),
+    /// which the kernel removes once the thread has fully exited.
+    fn task_alive(&self, tid: i32) -> io::Result<bool> {
+        let path = PathBuf::from(format!("/proc/self/task/{tid}"));
+        match self.kernel().openat(None, &path, libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC, 0) {
+            Ok(fd) => {
+                let _ = self.kernel().close(fd);
+                Ok(true)
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e),
+        }
     }
 }
 

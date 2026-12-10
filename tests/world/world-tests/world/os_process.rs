@@ -9,7 +9,10 @@ use std::{
     num::{NonZeroU64, NonZeroUsize},
     os::fd::{AsFd, AsRawFd, BorrowedFd},
     ptr,
-    sync::atomic::{self, AtomicU32, AtomicU64},
+    sync::{
+        atomic::{self, AtomicU32, AtomicU64},
+        mpsc,
+    },
     thread,
     time::Duration,
 };
@@ -446,4 +449,24 @@ fn the_machines_facts_answer_alike() {
     assert_eq!(system[..4], ["page 4096", "umask Ok(true)", "name ok", "long name Err(InvalidInput)"]);
     alike(&system, &thread::spawn(|| facts(&parts! {})).join().expect("sim"));
     alike(&system, &thread::spawn(|| facts(&counted())).join().expect("over a kernel"));
+}
+
+/// A plain `eventfd_read` never waits, even on an eventfd whose `O_NONBLOCK` the program cleared.
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn a_plain_eventfd_read_never_waits_on_a_blocking_eventfd() {
+    let os = Host.os();
+    let fd = os.eventfd(0, EventfdFlags::default()).expect("eventfd");
+    os.fcntl_setfl(&fd, StatusFlag::NonBlock, false).expect("fcntl_setfl");
+    let (tx, rx) = mpsc::channel();
+    let reader = thread::spawn(move || {
+        let answer = Host.os().eventfd_read(&fd).map(|n| n.is_none());
+        let _ = tx.send(answer);
+        fd
+    });
+    let answer = rx.recv_timeout(Duration::from_secs(2)).expect("the read answered at once");
+    assert!(answer.expect("no error"), "nothing yet: `Ok(None)`");
+    let fd = reader.join().expect("no panic");
+    assert_eq!(os.eventfd_write(&fd, 3).expect("write"), Some(()));
+    assert_eq!(os.eventfd_read(&fd).expect("read").map(NonZeroU64::get), Some(3));
 }

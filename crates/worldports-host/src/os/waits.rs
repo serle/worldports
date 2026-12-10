@@ -125,7 +125,8 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         self.poll_entries(entries, || self.timeout_to(deadline))
     }
 
-    /// Waits until `fd` is ready for `events` or `deadline`: whether it is.
+    /// Waits until `fd` is ready for `events` or `deadline`: whether it is. A signal handled
+    /// during the wait (`EINTR`, which `ppoll` never restarts) waits again for the time left.
     pub(crate) fn wait_ready(&self, fd: BorrowedFd<'_>, events: i16, deadline: Timestamp) -> io::Result<bool> {
         self.admit_wait(RawCall::Ppoll)?;
         let mut one = [libc::pollfd {
@@ -133,7 +134,13 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
             events,
             revents: 0,
         }];
-        Ok(raw::poll(&mut one, Some(&self.timeout_to(deadline)))? > 0)
+        loop {
+            match raw::poll(&mut one, Some(&self.timeout_to(deadline))) {
+                Ok(n) => return Ok(n > 0),
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(e),
+            }
+        }
     }
 
     /// Repeats `look` until it answers `Some`, waiting for `fd` to be ready for `events` between

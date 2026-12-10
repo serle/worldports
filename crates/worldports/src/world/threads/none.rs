@@ -1,6 +1,6 @@
 //! `NoThreads`: the stand-in for a world of one thread.
 
-use core::{convert::Infallible, fmt, marker::PhantomData, num::NonZeroUsize, sync::atomic};
+use core::{cell::Cell, convert::Infallible, fmt, marker::PhantomData, num::NonZeroUsize, sync::atomic};
 use std::{
     io,
     sync::{Mutex, MutexGuard, TryLockError},
@@ -8,12 +8,19 @@ use std::{
 };
 
 use super::{Scheduled, Threads, Word};
+
 use crate::{Leak, Timestamp, world::unsupported};
+
+std::thread_local! {
+    /// The one thread's park permit: an `unpark` of itself, taken by its next `park_by`.
+    static PERMIT: Cell<bool> = const { Cell::new(false) };
+}
 
 /// The threads part of a world of one thread.
 ///
-/// `spawn` answers `Unsupported`, and nothing can wake a waiter, so `park_by` and
-/// `condvar_wait_by` answer `None` at once. The locks work: a lock
+/// `spawn` answers `Unsupported`, and no other thread can wake a waiter, so `park_by` answers
+/// `None` at once unless the thread unparked itself first (then `Some`, taking the permit), and
+/// `condvar_wait_by` answers `None` at once. The locks work: a lock
 /// with one thread can always be taken (unless that thread already holds it), so a program built
 /// on a single-threaded world keeps its locking code.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -87,10 +94,12 @@ impl Threads for NoThreads {
     }
 
     fn park_by(&self, _deadline: Timestamp) -> Option<()> {
-        None
+        PERMIT.replace(false).then_some(())
     }
 
-    fn unpark(&self, _t: &NoThread) {}
+    fn unpark(&self, _t: &NoThread) {
+        PERMIT.set(true);
+    }
 
     fn yield_now(&self) {}
 

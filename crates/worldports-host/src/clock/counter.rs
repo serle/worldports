@@ -50,8 +50,9 @@ pub(super) fn ticks() -> Ticks {
 #[inline(always)]
 pub(super) fn ticks_ordered() -> Ticks {
     let n: u64;
-    // SAFETY: `isb` orders the read after earlier instructions; the read touches no memory.
-    unsafe { core::arch::asm!("isb", "mrs {n}, cntvct_el0", n = out(reg) n, options(nomem, nostack, preserves_flags)) };
+    // SAFETY: `isb` orders the read after earlier instructions, and without `nomem` the compiler
+    // keeps memory operations on their side of it; the read touches no memory.
+    unsafe { core::arch::asm!("isb", "mrs {n}, cntvct_el0", n = out(reg) n, options(nostack, preserves_flags)) };
     Ticks::from_raw(n)
 }
 

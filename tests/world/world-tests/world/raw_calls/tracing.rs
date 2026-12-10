@@ -497,7 +497,7 @@ unsafe impl Kernel for Tracing {
         self.fault(RawCall::Pwrite)?;
         Linux.pwrite(fd, buf, at)
     }
-    fn preadv2(&self, fd: BorrowedFd<'_>, bufs: &mut [IoSliceMut<'_>], at: u64, flags: RwFlags) -> io::Result<usize> {
+    fn preadv2(&self, fd: BorrowedFd<'_>, bufs: &mut [IoSliceMut<'_>], at: Option<u64>, flags: RwFlags) -> io::Result<usize> {
         self.saw(RawCall::Preadv2);
         self.fault(RawCall::Preadv2)?;
         Linux.preadv2(fd, bufs, at, flags)

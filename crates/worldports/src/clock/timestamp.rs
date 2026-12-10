@@ -30,6 +30,10 @@ impl Timestamp {
     /// The clock's anchor: the instant its reading started from.
     pub const ZERO: Self = Self(0);
 
+    /// The latest instant: a deadline no wait reaches, for "wait until something happens" in a
+    /// world whose clock a test moves.
+    pub const MAX: Self = Self(u64::MAX);
+
     /// Returns the instant `nanos` nanoseconds after the clock's anchor: how a world that is not
     /// the real machine's states an instant of its own clock.
     #[must_use]

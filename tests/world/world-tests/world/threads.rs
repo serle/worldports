@@ -178,6 +178,11 @@ fn the_stand_ins_refuse_or_answer_empty() {
     assert!(w.loader().global_symbol(c"malloc").is_none());
     let m = w.threads().mutex(5912_u32);
     assert_eq!(w.threads().lock_by(&m, Timestamp::ZERO).map(|g| *g), Some(5912));
+    let t = w.threads();
+    assert!(t.park_by(Timestamp::MAX).is_none(), "no permit: nothing can wake the one thread");
+    t.unpark(&t.current());
+    assert!(t.park_by(Timestamp::MAX).is_some(), "its own unpark gave the permit");
+    assert!(t.park_by(Timestamp::MAX).is_none(), "the park took it");
 }
 
 /// Host's parts compose with the single-threaded stand-in: each is scheduled by `NoThreads`.

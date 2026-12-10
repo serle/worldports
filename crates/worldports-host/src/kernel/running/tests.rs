@@ -49,3 +49,28 @@ fn hosts_files_panic_on_an_old_kernel_in_a_debug_build() {
         "the kernel is `6.8.0-49-generic`, and worldports needs Linux 7.0 or later; call `Host::checked()` at startup to refuse it with a typed error"
     );
 }
+
+/// A kernel whose random generator is not yet seeded: `getrandom(GRND_NONBLOCK)` answers `EAGAIN`.
+#[derive(Clone, Copy, Default)]
+struct Unseeded;
+
+impl crate::SiteObserver for Unseeded {}
+
+// SAFETY: every method but `getrandom` is `Linux`'s default, the real call.
+unsafe impl crate::Kernel for Unseeded {
+    fn admits_real(&self, _: crate::RawCall) -> bool {
+        true
+    }
+    fn getrandom(&self, _buf: &mut [u8], _flags: worldports::GetrandomFlags) -> std::io::Result<usize> {
+        Err(std::io::Error::from_raw_os_error(libc::EAGAIN))
+    }
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "the check is skipped under Miri")]
+fn an_unseeded_generator_is_refused_at_startup_each_time_it_is_asked() {
+    for _ in 0..2 {
+        assert_eq!(Host::checked_with(Unseeded).map(drop), Err(crate::StartupError::RandomUnseeded));
+    }
+    assert!(Host::checked().is_ok(), "the machine's generator is seeded");
+}

@@ -37,6 +37,8 @@ pub(crate) struct Inner {
     pub(crate) done: AtomicU32,
     /// The thread's pidfd, or one of the slot's marks.
     pidfd: AtomicI32,
+    /// The thread's id, once it has started; 0 before.
+    tid: AtomicI32,
     /// The thread's name, if it has one.
     name: Option<Box<str>>,
 }
@@ -47,6 +49,7 @@ impl Inner {
             permit: AtomicU32::new(0),
             done: AtomicU32::new(0),
             pidfd: AtomicI32::new(PENDING),
+            tid: AtomicI32::new(0),
             name: name.map(Box::from),
         }
     }
@@ -139,7 +142,9 @@ where
 /// Opens the calling thread's own pidfd into its slot, or marks why there is none. A handle
 /// dropped first has left the slot `DETACHED`, and the thread closes the pidfd itself.
 fn store_pidfd<K: Kernel>(kernel: &K, inner: &Inner) {
-    let mark = match kernel.pidfd_open_thread(kernel.gettid()) {
+    let tid = kernel.gettid();
+    inner.tid.store(tid.as_raw(), Release);
+    let mark = match kernel.pidfd_open_thread(tid) {
         Ok(fd) => {
             let raw_fd = fd.into_raw_fd();
             if inner.pidfd.compare_exchange(PENDING, raw_fd, AcqRel, Acquire).is_ok() {
@@ -173,6 +178,11 @@ impl<R, K: Kernel> LibcJoinHandle<R, K> {
     /// The done word, to wait on.
     pub(crate) fn done_word(&self) -> &AtomicU32 {
         &self.thread.0.done
+    }
+
+    /// The thread's id; 0 before it has started.
+    pub(crate) fn tid(&self) -> i32 {
+        self.thread.0.tid.load(Acquire)
     }
 
     /// The thread's pidfd as it stands once the done word is set.

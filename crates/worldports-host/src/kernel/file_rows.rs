@@ -19,10 +19,11 @@ macro_rules! file_rows {
             admit!(self, Pwrite);
             raw_storage::pwrite(fd, buf, at)
         }
-        /// `preadv2(2)`: the bytes read. `RwFlags::NOWAIT` on uncached data answers `EAGAIN`.
+        /// `preadv2(2)` at `at`, or (`None`, offset -1) the file's position: the bytes read.
+        /// `RwFlags::NOWAIT` with nothing to read at once answers `EAGAIN`.
         #[inline]
         #[track_caller]
-        fn preadv2(&self, fd: BorrowedFd<'_>, bufs: &mut [IoSliceMut<'_>], at: u64, flags: RwFlags) -> io::Result<usize> {
+        fn preadv2(&self, fd: BorrowedFd<'_>, bufs: &mut [IoSliceMut<'_>], at: Option<u64>, flags: RwFlags) -> io::Result<usize> {
             admit!(self, Preadv2);
             raw_storage::preadv2(fd, bufs, at, flags.bits())
         }
