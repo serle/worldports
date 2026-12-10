@@ -20,9 +20,9 @@ use std::{
 };
 
 #[cfg(target_arch = "x86_64")]
-use super::CpuFeatures;
+use super::{Arch, CpuFeatures};
 use super::{
-    AsDescriptor, Descriptors, Env, Fd, ForkGuard, Fs, Leak, Library, LoadedObject, Loader, Mapping, NoThreads, Os, Pid, Scheduled, Shm, ShmRegion, Threads, UnixSocket, Worker, WorkerExit,
+    AsDescriptor, Descriptors, Env, Fd, ForkGuard, Fs, Leak, Library, LoadedObject, Loader, Mapping, NoThreads, Os, Pid, Reach, Scheduled, Shm, ShmRegion, Threads, UnixSocket, Worker, WorkerExit,
     loader::Issuer,
 };
 use super::{Pgid, Pthread, Tid, WaitEnd, Watched};
@@ -123,6 +123,11 @@ pub struct NoFs;
 impl Fs for NoFs {
     type File = Never;
     type Dir = Never;
+    #[expect(unsafe_code, reason = "the claim of \"simulated\" is a promise")]
+    fn reach(&self) -> Reach {
+        // SAFETY: `NoFs` refuses every call, so none reaches a device.
+        unsafe { Reach::simulated_by::<Self>() }
+    }
 }
 
 /// The environment of a world with none: no variables, no arguments, and `/` as the current
@@ -213,7 +218,7 @@ impl Os for NoOs {
 
     #[cfg(target_arch = "x86_64")]
     fn cpu_features(&self) -> CpuFeatures {
-        CpuFeatures::NONE
+        CpuFeatures::empty(Arch::X86_64)
     }
 
     fn futex_wait_by(&self, word: &AtomicU32, expected: u32, _deadline: Timestamp) -> Option<WaitEnd> {

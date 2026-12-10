@@ -25,7 +25,7 @@ use std::{
 };
 
 use worldports::{
-    DiscardAdvice, GetrandomFlags, HandBackError, IoasMapFlags, IommuOption, Leak, MapFlags, Mapping, MemfdFlags, MlockAllFlags, Os, PageSize, Point, ProcessAdvice, Prot, Random, Rlimit,
+    DiscardAdvice, GetrandomFlags, HandBackError, IoasMapFlags, IommuOption, Leak, MapFlags, Mapping, MemfdFlags, MlockAllFlags, Os, PageSize, Point, ProcessAdvice, Prot, Random, Reach, Rlimit,
     RlimitResource, Shm, ShmRegion, Site, Uname, WallClockId, WorkerError, WorkerMain, WorkerStart, World, os_calls,
 };
 use worldports_host::{Cache, Host, IntoOwnedFd, Kernel, Leaked, LibcOs, Linux, ManualClock, PosixShm, RawCall, SiteObserver, SystemClock, TypedCall, parts};
@@ -69,6 +69,7 @@ impl SiteObserver for Counting {
 }
 // SAFETY: every call is the real one (`Linux`'s); this kernel only counts, records or refuses.
 unsafe impl Kernel for Counting {
+    const REACH: Reach = Reach::REAL;
     fn admits_real(&self, _: RawCall) -> bool {
         true
     }
@@ -311,6 +312,7 @@ impl Faulty {
 impl SiteObserver for Faulty {}
 // SAFETY: every call is the real one (`Linux`'s); this kernel only counts, records or refuses.
 unsafe impl Kernel for Faulty {
+    const REACH: Reach = Reach::REAL;
     fn admits_real(&self, _: RawCall) -> bool {
         true
     }
@@ -414,6 +416,7 @@ struct Overcounting;
 impl SiteObserver for Overcounting {}
 // SAFETY: `getrandom`'s count is not trusted (the typed layer checks it); every other call is `Linux`'s.
 unsafe impl Kernel for Overcounting {
+    const REACH: Reach = Reach::REAL;
     fn admits_real(&self, _: RawCall) -> bool {
         true
     }
@@ -437,6 +440,7 @@ struct Release(&'static str);
 impl SiteObserver for Release {}
 // SAFETY: `uname` is not trusted by any unsafe code; every other call is `Linux`'s.
 unsafe impl Kernel for Release {
+    const REACH: Reach = Reach::REAL;
     fn admits_real(&self, _: RawCall) -> bool {
         true
     }
@@ -481,6 +485,7 @@ impl SiteObserver for SiteFault {
 }
 // SAFETY: every call is the real one (`Linux`'s); this kernel only counts, records or refuses.
 unsafe impl Kernel for SiteFault {
+    const REACH: Reach = Reach::REAL;
     fn admits_real(&self, _: RawCall) -> bool {
         true
     }
@@ -652,6 +657,7 @@ struct Recording {
 impl SiteObserver for Recording {}
 // SAFETY: every call is the real one (`Linux`'s); this kernel only counts, records or refuses.
 unsafe impl Kernel for Recording {
+    const REACH: Reach = Reach::REAL;
     fn admits_real(&self, _: RawCall) -> bool {
         true
     }

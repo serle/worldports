@@ -232,7 +232,7 @@ is the call's answer, and the call has no effect: a refused `munmap` gives the m
 ```rust
 use std::{io, sync::{Arc, atomic::{AtomicU32, Ordering}}};
 
-use worldports::{HandBackError, MapFlags, Prot, prelude::*};
+use worldports::{HandBackError, MapFlags, Prot, Reach, prelude::*};
 use worldports_host::{Host, Kernel, RawCall, SiteObserver, TypedCall};
 
 /// Refuses the second `os.munmap` with `ENOMEM`.
@@ -242,6 +242,7 @@ struct SecondUnmapFails(Arc<AtomicU32>);
 impl SiteObserver for SecondUnmapFails {}
 // SAFETY: every call is the real one; `enter` only refuses.
 unsafe impl Kernel for SecondUnmapFails {
+    const REACH: Reach = Reach::REAL;
     fn admits_real(&self, _: RawCall) -> bool {
         true // the real waits too
     }

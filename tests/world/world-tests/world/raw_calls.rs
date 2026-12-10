@@ -96,8 +96,9 @@ const FAILABLE: [RawCall; 79] = [
     RawCall::Fstatfs,
 ];
 
-/// The waits a kernel admits or refuses, and the thread start: no method of `Kernel` makes them.
-const WAITS: [RawCall; 4] = [RawCall::Ppoll, RawCall::FutexWait, RawCall::Spin, RawCall::Clone3];
+/// The waits a kernel admits or refuses, the thread start, and `StdFs`'s calls over `std::fs`: no
+/// method of `Kernel` makes them.
+const WAITS: [RawCall; 5] = [RawCall::Ppoll, RawCall::FutexWait, RawCall::Spin, RawCall::Clone3, RawCall::StdFile];
 
 /// The raw calls of a row that no test makes on this machine: a huge-page mapping's page size
 /// for `mmap_anon_at`, the huge-page memfd of `shm.create`, and the task look of a plain
@@ -208,7 +209,7 @@ fn the_table_covers_the_catalogue_and_names_kernel_methods() {
     .filter_map(|l| ["    unsafe fn ", "    fn ", "        unsafe fn ", "        fn "].iter().find_map(|p| l.strip_prefix(p)))
     .filter_map(|l| l.split('(').next())
     .collect();
-    let hooks = ["admits_real", "enter", "leave", "leak", "hand_over", "for_worker"];
+    let hooks = ["admits_real", "floor", "enter", "leave", "leak", "hand_over", "for_worker"];
     let calls: BTreeSet<&str> = methods.iter().copied().filter(|m| !hooks.contains(m)).collect();
     let named: BTreeSet<&str> = RawCall::ALL.iter().filter(|c| !WAITS.contains(c)).map(|c| c.name()).collect();
     assert_eq!(calls, named, "`RawCall` names every call method of `Kernel`");

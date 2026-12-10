@@ -11,7 +11,7 @@ use std::{
 };
 
 use outside::{MemDir, MemFile, MemFs, Token};
-use worldports::{AsDescriptor, Clock, Descriptors, DirEntry, Fs, Interest, Metadata, OpenOptions, Os, PollEntry, Readiness, Scheduled, Threads, World};
+use worldports::{AsDescriptor, Clock, Descriptors, DirEntry, Fs, Interest, Metadata, OpenOptions, Os, PollEntry, Reach, Readiness, Scheduled, Threads, World};
 use worldports_host::{Host, foreign_part, parts};
 
 /// The in-memory files of [`MemFs`], made fit to sit beside the host's `Os`: its own two
@@ -56,6 +56,11 @@ impl<T: Threads> Scheduled<T> for MixFs {}
 impl Fs for MixFs {
     type File = MixFile;
     type Dir = MixDir;
+
+    fn reach(&self) -> Reach {
+        // SAFETY: every call goes to the in-memory `MemFs`; none reaches a device.
+        unsafe { Reach::simulated_by::<Self>() }
+    }
 
     fn open(&self, path: impl AsRef<Path>, opts: &OpenOptions) -> io::Result<MixFile> {
         self.0.open(path, opts).map(MixFile)

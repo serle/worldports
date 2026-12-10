@@ -3,6 +3,7 @@
 use core::time::Duration;
 
 use super::{Kernel, RawCall, SiteObserver};
+use worldports::Reach;
 
 /// The running Linux kernel: each method of [`Kernel`] is the system call itself.
 ///
@@ -32,6 +33,7 @@ impl SiteObserver for Linux {}
 
 // SAFETY: every method is the system call it is named after.
 unsafe impl Kernel for Linux {
+    const REACH: Reach = Reach::REAL;
     #[inline(always)]
     fn admits_real(&self, _: RawCall) -> bool {
         true

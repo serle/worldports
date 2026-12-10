@@ -216,6 +216,8 @@ raw_call! {
     Spin = "spin",
     #[doc = "A thread's start: `threads.spawn`, whose thread std starts (`clone3` inside `std::thread`)."]
     Clone3 = "clone3",
+    #[doc = "A call of `StdFs` over `std::fs`: the whole-file and path calls, `open`, `sync_all` and `sync_data`."]
+    StdFile = "std_file",
 }
 
 impl fmt::Display for RawCall {

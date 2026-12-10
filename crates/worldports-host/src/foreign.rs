@@ -15,7 +15,7 @@
 ///
 /// ```
 /// # use std::{io, path::Path};
-/// # use worldports::{DirEntry, Fs, Leak, Metadata, OpenOptions};
+/// # use worldports::{DirEntry, Fs, Leak, Metadata, OpenOptions, Reach};
 /// use worldports::{AsDescriptor, Descriptors};
 /// use worldports_host::{foreign_part, parts};
 ///
@@ -41,6 +41,8 @@
 /// # impl Fs for NoFiles {
 /// #     type File = Never;
 /// #     type Dir = Never;
+/// #     // SAFETY: it finds no file, so no call reaches a device.
+/// #     fn reach(&self) -> Reach { unsafe { Reach::simulated_by::<Self>() } }
 /// #     fn read(&self, _: impl AsRef<Path>) -> io::Result<Vec<u8>> { Err(io::ErrorKind::NotFound.into()) }
 /// #     fn metadata(&self, _: impl AsRef<Path>) -> io::Result<Metadata> { Err(io::ErrorKind::NotFound.into()) }
 /// #     fn open(&self, _: impl AsRef<Path>, _: &OpenOptions) -> io::Result<Never> { Err(io::ErrorKind::NotFound.into()) }

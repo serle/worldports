@@ -23,8 +23,8 @@ use std::{
 
 use worldports::{
     CapSet, CloneVm, CpuSet, DrvInfo, EncryptionKey, EncryptionPolicy, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileTimes, GetrandomFlags, IoasMapFlags, IommuOption, IovaRanges,
-    KeyStatus, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, PageScan, PageScanReport, Pgid, Pid, Prot, Pthread, RenameFlags,
-    Rlimit, RlimitResource, RwFlags, SchedPolicy, Signal, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Tid, Uname, WallClockId, WallTime,
+    KeyStatus, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, PageScan, PageScanReport, Pgid, Pid, Prot, Pthread, Reach,
+    RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, Signal, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Tid, Uname, WallClockId, WallTime,
 };
 use worldports_host::{Fcntl, Kernel, Leaked, Linux, Prctl, RawCall, SiteObserver, TypedCall};
 
@@ -80,6 +80,7 @@ impl Tracing {
 impl SiteObserver for Tracing {}
 // SAFETY: every call is `Linux`'s, after it is filed, or refused with an `Err` instead of the call.
 unsafe impl Kernel for Tracing {
+    const REACH: Reach = Reach::REAL;
     fn admits_real(&self, _: RawCall) -> bool {
         true
     }

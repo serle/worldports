@@ -18,7 +18,7 @@ use super::LibcOs;
 use crate::{Kernel, linux::os as raw};
 use worldports::{AccessMode, Clock, ExitStatus, Pid, RwFlags, StatusFlag, StatusFlags, Timestamp};
 #[cfg(target_arch = "x86_64")]
-use worldports::{CpuFeature, CpuFeatures};
+use worldports::{Arch, CpuFeature, CpuFeatures};
 
 /// The status flags `fcntl(F_GETFL)` answered, as the contract's set.
 pub(super) fn status_flags(bits: i32) -> StatusFlags {
@@ -101,16 +101,19 @@ macro_rules! detected {
 #[cfg(target_arch = "x86_64")]
 pub(super) fn cpu_features() -> CpuFeatures {
     static FEATURES: OnceLock<CpuFeatures> = OnceLock::new();
-    *FEATURES.get_or_init(|| detection().into_iter().filter(|(_, on)| *on).map(|(f, _)| f).collect())
+    *FEATURES.get_or_init(|| {
+        let on: Vec<CpuFeature> = detection().into_iter().filter(|(_, on)| *on).map(|(f, _)| f).collect();
+        CpuFeatures::from_features(Arch::X86_64, &on).expect("invariant: the detection table holds x86-64 features only")
+    })
 }
 
 /// Each feature, and whether std's detection reports it.
 #[cfg(target_arch = "x86_64")]
 fn detection() -> [(CpuFeature, bool); 62] {
     detected! {
-        Aes = "aes", Pclmulqdq = "pclmulqdq", Rdrand = "rdrand", Rdseed = "rdseed", Tsc = "tsc", Mmx = "mmx", Sse = "sse",
-        Sse2 = "sse2", Sse3 = "sse3", Ssse3 = "ssse3", Sse4_1 = "sse4.1", Sse4_2 = "sse4.2", Sse4a = "sse4a", Sha = "sha",
-        Avx = "avx", Avx2 = "avx2", Sha512 = "sha512", Sm3 = "sm3", Sm4 = "sm4", Avx512f = "avx512f", Avx512cd = "avx512cd",
+        X86Aes = "aes", Pclmulqdq = "pclmulqdq", Rdrand = "rdrand", Rdseed = "rdseed", Tsc = "tsc", Mmx = "mmx", Sse = "sse",
+        Sse2 = "sse2", Sse3 = "sse3", Ssse3 = "ssse3", Sse41 = "sse4.1", Sse42 = "sse4.2", Sse4a = "sse4a", Sha = "sha",
+        Avx = "avx", Avx2 = "avx2", Sha512 = "sha512", Sm3 = "sm3", X86Sm4 = "sm4", Avx512f = "avx512f", Avx512cd = "avx512cd",
         Avx512er = "avx512er", Avx512pf = "avx512pf", Avx512bw = "avx512bw", Avx512dq = "avx512dq", Avx512vl = "avx512vl",
         Avx512ifma = "avx512ifma", Avx512vbmi = "avx512vbmi", Avx512vpopcntdq = "avx512vpopcntdq", Avx512vbmi2 = "avx512vbmi2",
         Gfni = "gfni", Vaes = "vaes", Vpclmulqdq = "vpclmulqdq", Avx512vnni = "avx512vnni", Avx512bitalg = "avx512bitalg",

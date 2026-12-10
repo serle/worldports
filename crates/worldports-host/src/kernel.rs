@@ -1,6 +1,7 @@
 //! `Kernel`: the system calls `Host`'s parts are built on, as a trait a test or a simulator can
 //! substitute; `Linux`, the running kernel; and the running kernel's version, read once.
 
+mod device;
 mod device_rows;
 mod file_rows;
 mod files;
@@ -28,10 +29,12 @@ use std::{
 
 use worldports::{
     CapSet, CloneVm, CpuSet, DrvInfo, EncryptionKey, EncryptionPolicy, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileTimes, GetrandomFlags, IoasMapFlags, IommuOption, IovaRanges,
-    KeyStatus, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, PageScan, PageScanReport, Pgid, Pid, Prot, Pthread, RenameFlags,
-    Rlimit, RlimitResource, RwFlags, SchedPolicy, Signal, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Tid, Uname, WallClockId, WallTime,
+    KernelVersion, KeyStatus, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, PageScan, PageScanReport, Pgid, Pid, Prot,
+    Pthread, Reach, RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, Signal, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Tid, Uname, WallClockId, WallTime,
 };
 
+pub use self::device::DeviceLinux;
+pub(crate) use self::device::has;
 use self::device_rows::device_rows;
 use self::file_rows::file_rows;
 pub use self::hooks::{Leaked, SiteObserver, TypedCall};
@@ -43,7 +46,7 @@ pub use self::raw_call::RawCall;
 pub use self::raw_calls::{RAW_CALLS, RawCalls};
 pub use self::running::StartupError;
 pub use self::running::running_kernel;
-pub(crate) use self::running::{backstop, checked_on, seeded_on};
+pub(crate) use self::running::{backstop, check_of, seeded_on};
 use crate::linux::{fs as raw_fs, os as raw, shm as raw_shm, storage as raw_storage};
 pub use crate::linux::{fs::OfdCommand, os::Fcntl, os::Prctl};
 
@@ -186,7 +189,7 @@ fn wraps(addr: NonNull<u8>, len: usize) -> io::Result<()> {
 ///     sync::{Arc, atomic::{AtomicU32, Ordering}},
 /// };
 ///
-/// use worldports::{MapFlags, Prot, prelude::*};
+/// use worldports::{MapFlags, Prot, Reach, prelude::*};
 /// use worldports_host::{Host, Kernel, RawCall, SiteObserver, SystemClock, TypedCall};
 ///
 /// /// Refuses the second `os.munmap` with `ENOMEM`.
@@ -196,6 +199,7 @@ fn wraps(addr: NonNull<u8>, len: usize) -> io::Result<()> {
 /// impl SiteObserver for SecondUnmapFails {}
 /// // SAFETY: every call is the real one; `enter` only refuses.
 /// unsafe impl Kernel for SecondUnmapFails {
+///     const REACH: Reach = Reach::REAL;
 ///     fn admits_real(&self, _: RawCall) -> bool {
 ///         true
 ///     }
@@ -221,6 +225,19 @@ pub unsafe trait Kernel: SiteObserver + Clone + Send + Sync + 'static {
     /// parts, asks before making it. Required: a kernel that does not decide does not compile.
     /// [`Linux`]: `true`; a wrapper delegates to the kernel it wraps.
     fn admits_real(&self, call: RawCall) -> bool;
+    /// Whether a call through this kernel reaches a real device's cache: [`Reach::REAL`], or the
+    /// kernel's own claim of "simulated", which promises that it also refuses
+    /// [`RawCall::StdFile`]. Required. [`Linux`]: real; a wrapper states its own claim, or
+    /// `REAL` over a real kernel.
+    const REACH: Reach;
+    /// Returns the oldest kernel this one runs on: [`KernelVersion::REQUIRED`] (7.0) unless a
+    /// device's kernel says otherwise ([`DeviceLinux`](crate::DeviceLinux)). A call that needs a
+    /// newer kernel compares against it, and answers `Unsupported` carrying
+    /// [`BelowFloor`](worldports::BelowFloor), or takes its stated fallback.
+    #[inline(always)]
+    fn floor(&self) -> KernelVersion {
+        KernelVersion::REQUIRED
+    }
     /// Called by a typed call before its first raw call. An `Err` is that call's answer, and the
     /// call has no effect. [`Linux`]: nothing.
     ///

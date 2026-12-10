@@ -365,7 +365,7 @@ impl worldports::ForkGuard for worldports::NoOs
 pub fn worldports::NoOs::assert(&self)
 pub fn worldports::NoOs::check(&self) -> core::result::Result<(), worldports::Forked>
 pub fn worldports::NoOs::is_forked(&self) -> bool
-pub trait worldports::prelude::Fs: core::clone::Clone + core::marker::Send + core::marker::Sync + core::marker::Sized + worldports::Descriptors
+pub trait worldports::prelude::Fs: core::clone::Clone + core::marker::Send + core::marker::Sync + core::marker::Sized + worldports::Descriptors + 'static
 pub type worldports::prelude::Fs::Dir: core::marker::Send + core::marker::Sync + worldports::Leak + worldports::AsDescriptor<Self>
 pub type worldports::prelude::Fs::File: core::marker::Send + core::marker::Sync + worldports::Leak + worldports::AsDescriptor<Self>
 pub fn worldports::prelude::Fs::create_dir_all(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
@@ -385,6 +385,7 @@ pub fn worldports::prelude::Fs::open(&self, impl core::convert::AsRef<std::path:
 pub fn worldports::prelude::Fs::open_at(&self, &Self::Dir, impl core::convert::AsRef<std::path::Path>, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
 pub fn worldports::prelude::Fs::open_by_handle_at(&self, &impl worldports::AsDescriptor<Self>, &worldports::FileHandle, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
 pub fn worldports::prelude::Fs::open_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self::Dir>
+pub fn worldports::prelude::Fs::reach(&self) -> worldports::Reach
 pub fn worldports::prelude::Fs::read(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<u8>>
 pub fn worldports::prelude::Fs::read_at(&self, &Self::File, &mut [u8], u64) -> core::io::error::Result<usize>
 pub fn worldports::prelude::Fs::read_at_with(&self, &Self::File, &mut [core::io::io_slice::IoSliceMut<'_>], u64, worldports::RwFlags) -> core::io::error::Result<core::option::Option<usize>>
@@ -433,6 +434,7 @@ pub fn worldports::NoFs::open(&self, impl core::convert::AsRef<std::path::Path>,
 pub fn worldports::NoFs::open_at(&self, &Self::Dir, impl core::convert::AsRef<std::path::Path>, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
 pub fn worldports::NoFs::open_by_handle_at(&self, &impl worldports::AsDescriptor<Self>, &worldports::FileHandle, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
 pub fn worldports::NoFs::open_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self::Dir>
+pub fn worldports::NoFs::reach(&self) -> worldports::Reach
 pub fn worldports::NoFs::read(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<u8>>
 pub fn worldports::NoFs::read_at(&self, &Self::File, &mut [u8], u64) -> core::io::error::Result<usize>
 pub fn worldports::NoFs::read_at_with(&self, &Self::File, &mut [core::io::io_slice::IoSliceMut<'_>], u64, worldports::RwFlags) -> core::io::error::Result<core::option::Option<usize>>
@@ -893,6 +895,20 @@ impl core::hash::Hash for worldports::Advice
 pub fn worldports::Advice::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::Advice
 impl core::marker::StructuralPartialEq for worldports::Advice
+#[non_exhaustive] pub enum worldports::Arch
+pub worldports::Arch::Aarch64
+pub worldports::Arch::X86_64
+impl core::clone::Clone for worldports::Arch
+pub fn worldports::Arch::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Arch
+impl core::cmp::PartialEq for worldports::Arch
+pub fn worldports::Arch::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::Arch
+pub fn worldports::Arch::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::Arch
+pub fn worldports::Arch::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::Arch
+impl core::marker::StructuralPartialEq for worldports::Arch
 #[non_exhaustive] pub enum worldports::CallError
 pub worldports::CallError::Reset
 pub worldports::CallError::Timeout
@@ -929,9 +945,21 @@ pub fn worldports::Cap::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::Cap
 impl core::marker::StructuralPartialEq for worldports::Cap
 #[non_exhaustive] pub enum worldports::CpuFeature
+pub worldports::CpuFeature::Aarch64Aes
+pub worldports::CpuFeature::Aarch64Sm4
 pub worldports::CpuFeature::Adx
-pub worldports::CpuFeature::Aes
+pub worldports::CpuFeature::AmxAvx512
+pub worldports::CpuFeature::AmxBf16
+pub worldports::CpuFeature::AmxComplex
+pub worldports::CpuFeature::AmxFp16
+pub worldports::CpuFeature::AmxFp8
+pub worldports::CpuFeature::AmxInt8
+pub worldports::CpuFeature::AmxMovrs
+pub worldports::CpuFeature::AmxTile
+pub worldports::CpuFeature::Apxf
 pub worldports::CpuFeature::Avx
+pub worldports::CpuFeature::Avx101
+pub worldports::CpuFeature::Avx102
 pub worldports::CpuFeature::Avx2
 pub worldports::CpuFeature::Avx512bf16
 pub worldports::CpuFeature::Avx512bitalg
@@ -954,47 +982,123 @@ pub worldports::CpuFeature::Avxneconvert
 pub worldports::CpuFeature::Avxvnni
 pub worldports::CpuFeature::Avxvnniint16
 pub worldports::CpuFeature::Avxvnniint8
+pub worldports::CpuFeature::Bf16
 pub worldports::CpuFeature::Bmi1
 pub worldports::CpuFeature::Bmi2
+pub worldports::CpuFeature::Bti
+pub worldports::CpuFeature::Clflushopt
 pub worldports::CpuFeature::Cmpxchg16b
+pub worldports::CpuFeature::Crc
+pub worldports::CpuFeature::Cssc
+pub worldports::CpuFeature::Dit
+pub worldports::CpuFeature::Dotprod
+pub worldports::CpuFeature::Dpb
+pub worldports::CpuFeature::Dpb2
+pub worldports::CpuFeature::Ecv
 pub worldports::CpuFeature::Ermsb
 pub worldports::CpuFeature::F16c
+pub worldports::CpuFeature::F32mm
+pub worldports::CpuFeature::F64mm
+pub worldports::CpuFeature::Faminmax
+pub worldports::CpuFeature::Fcma
+pub worldports::CpuFeature::Fhm
+pub worldports::CpuFeature::Flagm
+pub worldports::CpuFeature::Flagm2
 pub worldports::CpuFeature::Fma
+pub worldports::CpuFeature::Fp
+pub worldports::CpuFeature::Fp16
+pub worldports::CpuFeature::Fp8
+pub worldports::CpuFeature::Fp8dot2
+pub worldports::CpuFeature::Fp8dot4
+pub worldports::CpuFeature::Fp8fma
+pub worldports::CpuFeature::Fpmr
+pub worldports::CpuFeature::Frintts
 pub worldports::CpuFeature::Fxsr
 pub worldports::CpuFeature::Gfni
+pub worldports::CpuFeature::Hbc
+pub worldports::CpuFeature::I8mm
+pub worldports::CpuFeature::Jsconv
 pub worldports::CpuFeature::Kl
+pub worldports::CpuFeature::Lse
+pub worldports::CpuFeature::Lse128
+pub worldports::CpuFeature::Lse2
+pub worldports::CpuFeature::Lut
 pub worldports::CpuFeature::Lzcnt
 pub worldports::CpuFeature::Mmx
+pub worldports::CpuFeature::Mops
 pub worldports::CpuFeature::Movbe
+pub worldports::CpuFeature::Movrs
+pub worldports::CpuFeature::Mte
+pub worldports::CpuFeature::Neon
+pub worldports::CpuFeature::Paca
+pub worldports::CpuFeature::Pacg
+pub worldports::CpuFeature::PauthLr
 pub worldports::CpuFeature::Pclmulqdq
+pub worldports::CpuFeature::Pmull
 pub worldports::CpuFeature::Popcnt
+pub worldports::CpuFeature::Rand
+pub worldports::CpuFeature::Rcpc
+pub worldports::CpuFeature::Rcpc2
+pub worldports::CpuFeature::Rcpc3
+pub worldports::CpuFeature::Rdm
 pub worldports::CpuFeature::Rdrand
 pub worldports::CpuFeature::Rdseed
 pub worldports::CpuFeature::Rtm
+pub worldports::CpuFeature::Sb
 pub worldports::CpuFeature::Sha
+pub worldports::CpuFeature::Sha2
+pub worldports::CpuFeature::Sha3
 pub worldports::CpuFeature::Sha512
 pub worldports::CpuFeature::Sm3
-pub worldports::CpuFeature::Sm4
+pub worldports::CpuFeature::Sme
+pub worldports::CpuFeature::Sme2
+pub worldports::CpuFeature::Sme2p1
+pub worldports::CpuFeature::SmeB16b16
+pub worldports::CpuFeature::SmeF16f16
+pub worldports::CpuFeature::SmeF64f64
+pub worldports::CpuFeature::SmeF8f16
+pub worldports::CpuFeature::SmeF8f32
+pub worldports::CpuFeature::SmeFa64
+pub worldports::CpuFeature::SmeI16i64
+pub worldports::CpuFeature::SmeLutv2
+pub worldports::CpuFeature::Ssbs
 pub worldports::CpuFeature::Sse
 pub worldports::CpuFeature::Sse2
 pub worldports::CpuFeature::Sse3
-pub worldports::CpuFeature::Sse4_1
-pub worldports::CpuFeature::Sse4_2
+pub worldports::CpuFeature::Sse41
+pub worldports::CpuFeature::Sse42
 pub worldports::CpuFeature::Sse4a
 pub worldports::CpuFeature::Ssse3
+pub worldports::CpuFeature::SsveFp8dot2
+pub worldports::CpuFeature::SsveFp8dot4
+pub worldports::CpuFeature::SsveFp8fma
+pub worldports::CpuFeature::Sve
+pub worldports::CpuFeature::Sve2
+pub worldports::CpuFeature::Sve2Aes
+pub worldports::CpuFeature::Sve2Bitperm
+pub worldports::CpuFeature::Sve2Sha3
+pub worldports::CpuFeature::Sve2Sm4
+pub worldports::CpuFeature::Sve2p1
+pub worldports::CpuFeature::SveB16b16
 pub worldports::CpuFeature::Tbm
+pub worldports::CpuFeature::Tme
 pub worldports::CpuFeature::Tsc
 pub worldports::CpuFeature::Vaes
 pub worldports::CpuFeature::Vpclmulqdq
+pub worldports::CpuFeature::Wfxt
 pub worldports::CpuFeature::Widekl
+pub worldports::CpuFeature::X86Aes
+pub worldports::CpuFeature::X86Sm4
+pub worldports::CpuFeature::Xop
 pub worldports::CpuFeature::Xsave
 pub worldports::CpuFeature::Xsavec
 pub worldports::CpuFeature::Xsaveopt
 pub worldports::CpuFeature::Xsaves
 impl worldports::CpuFeature
 pub const worldports::CpuFeature::ALL: &[Self]
-pub const fn worldports::CpuFeature::cpuid_bit(self) -> (u32, u32, usize, u32)
+pub const fn worldports::CpuFeature::arch(self) -> worldports::Arch
 pub const fn worldports::CpuFeature::name(self) -> &'static str
+pub fn worldports::CpuFeature::parse(worldports::Arch, &str) -> core::result::Result<Self, worldports::UnknownFeature>
 impl core::clone::Clone for worldports::CpuFeature
 pub fn worldports::CpuFeature::clone(&self) -> Self
 impl core::cmp::Eq for worldports::CpuFeature
@@ -1010,13 +1114,8 @@ impl core::fmt::Display for worldports::CpuFeature
 pub fn worldports::CpuFeature::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::hash::Hash for worldports::CpuFeature
 pub fn worldports::CpuFeature::hash<__H: core::hash::Hasher>(&self, &mut __H)
-impl core::iter::traits::collect::FromIterator<worldports::CpuFeature> for worldports::CpuFeatures
-pub fn worldports::CpuFeatures::from_iter<I: core::iter::traits::collect::IntoIterator<Item = worldports::CpuFeature>>(I) -> Self
 impl core::marker::Copy for worldports::CpuFeature
 impl core::marker::StructuralPartialEq for worldports::CpuFeature
-impl core::str::traits::FromStr for worldports::CpuFeature
-pub type worldports::CpuFeature::Err = worldports::UnknownCpuFeature
-pub fn worldports::CpuFeature::from_str(&str) -> core::result::Result<Self, Self::Err>
 #[non_exhaustive] pub enum worldports::DiscardAdvice
 pub worldports::DiscardAdvice::DontNeed
 pub worldports::DiscardAdvice::DontNeedLocked
@@ -1114,6 +1213,25 @@ impl core::hash::Hash for worldports::IommuOption
 pub fn worldports::IommuOption::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::IommuOption
 impl core::marker::StructuralPartialEq for worldports::IommuOption
+#[non_exhaustive] pub enum worldports::KernelFeature
+pub worldports::KernelFeature::AtomicWrite
+pub worldports::KernelFeature::PidfdExitInfo
+pub worldports::KernelFeature::PidfsIdentity
+pub worldports::KernelFeature::ThreadPidfd
+pub worldports::KernelFeature::WriteZeroes
+impl worldports::KernelFeature
+pub const fn worldports::KernelFeature::since(self) -> worldports::KernelVersion
+impl core::clone::Clone for worldports::KernelFeature
+pub fn worldports::KernelFeature::clone(&self) -> Self
+impl core::cmp::Eq for worldports::KernelFeature
+impl core::cmp::PartialEq for worldports::KernelFeature
+pub fn worldports::KernelFeature::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::KernelFeature
+pub fn worldports::KernelFeature::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::KernelFeature
+pub fn worldports::KernelFeature::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::KernelFeature
+impl core::marker::StructuralPartialEq for worldports::KernelFeature
 #[non_exhaustive] pub enum worldports::KeyStatus
 pub worldports::KeyStatus::Absent
 pub worldports::KeyStatus::IncompletelyRemoved
@@ -1756,6 +1874,25 @@ impl<W: worldports::World<Threads = P>, P: worldports::Threads> worldports::At<'
 pub fn worldports::At<'_, W, threads::YieldNow>::yield_now(self)
 impl<W: worldports::World> worldports::At<'_, W, worldports::Point>
 pub fn worldports::At<'_, W, worldports::Point>::reach(self)
+pub struct worldports::BelowFloor
+pub worldports::BelowFloor::feature: worldports::KernelFeature
+pub worldports::BelowFloor::floor: worldports::KernelVersion
+impl worldports::BelowFloor
+pub fn worldports::BelowFloor::of(&core::io::error::Error) -> core::option::Option<&Self>
+impl core::clone::Clone for worldports::BelowFloor
+pub fn worldports::BelowFloor::clone(&self) -> Self
+impl core::cmp::Eq for worldports::BelowFloor
+impl core::cmp::PartialEq for worldports::BelowFloor
+pub fn worldports::BelowFloor::eq(&self, &Self) -> bool
+impl core::convert::From<worldports::BelowFloor> for core::io::error::Error
+pub fn core::io::error::Error::from(worldports::BelowFloor) -> Self
+impl core::error::Error for worldports::BelowFloor
+impl core::fmt::Debug for worldports::BelowFloor
+pub fn worldports::BelowFloor::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for worldports::BelowFloor
+pub fn worldports::BelowFloor::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports::BelowFloor
+impl core::marker::StructuralPartialEq for worldports::BelowFloor
 pub struct worldports::CapSet(_)
 impl worldports::CapSet
 pub const fn worldports::CapSet::bits(self) -> u64
@@ -1820,26 +1957,23 @@ impl core::marker::StructuralPartialEq for worldports::CloneVm
 impl core::ops::bit::BitOr for worldports::CloneVm
 pub type worldports::CloneVm::Output = worldports::CloneVm
 pub fn worldports::CloneVm::bitor(self, Self) -> Self
-pub struct worldports::CpuFeatures(_)
+pub struct worldports::CpuFeatures
 impl worldports::CpuFeatures
-pub const worldports::CpuFeatures::NONE: Self
-pub fn worldports::CpuFeatures::from_features(&[worldports::CpuFeature]) -> Self
-pub const fn worldports::CpuFeatures::has(self, worldports::CpuFeature) -> bool
-pub fn worldports::CpuFeatures::iter(self) -> impl core::iter::traits::iterator::Iterator<Item = worldports::CpuFeature>
-pub fn worldports::CpuFeatures::leaf(self, u32, u32) -> [u32; 4]
+pub const fn worldports::CpuFeatures::arch(&self) -> worldports::Arch
+pub const fn worldports::CpuFeatures::empty(worldports::Arch) -> Self
+pub fn worldports::CpuFeatures::from_features(worldports::Arch, &[worldports::CpuFeature]) -> core::result::Result<Self, worldports::ForeignFeature>
+pub const fn worldports::CpuFeatures::has(&self, worldports::CpuFeature) -> bool
+pub fn worldports::CpuFeatures::iter(&self) -> impl core::iter::traits::iterator::Iterator<Item = worldports::CpuFeature>
+pub fn worldports::CpuFeatures::leaf(&self, u32, u32) -> [u32; 4]
 impl core::clone::Clone for worldports::CpuFeatures
 pub fn worldports::CpuFeatures::clone(&self) -> Self
 impl core::cmp::Eq for worldports::CpuFeatures
 impl core::cmp::PartialEq for worldports::CpuFeatures
 pub fn worldports::CpuFeatures::eq(&self, &Self) -> bool
-impl core::default::Default for worldports::CpuFeatures
-pub fn worldports::CpuFeatures::default() -> Self
 impl core::fmt::Debug for worldports::CpuFeatures
 pub fn worldports::CpuFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::hash::Hash for worldports::CpuFeatures
 pub fn worldports::CpuFeatures::hash<__H: core::hash::Hasher>(&self, &mut __H)
-impl core::iter::traits::collect::FromIterator<worldports::CpuFeature> for worldports::CpuFeatures
-pub fn worldports::CpuFeatures::from_iter<I: core::iter::traits::collect::IntoIterator<Item = worldports::CpuFeature>>(I) -> Self
 impl core::marker::Copy for worldports::CpuFeatures
 impl core::marker::StructuralPartialEq for worldports::CpuFeatures
 pub struct worldports::CpuSet(_)
@@ -1861,6 +1995,22 @@ pub fn worldports::CpuSet::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fm
 impl core::hash::Hash for worldports::CpuSet
 pub fn worldports::CpuSet::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::StructuralPartialEq for worldports::CpuSet
+#[non_exhaustive] pub struct worldports::DeviceFloor
+pub worldports::DeviceFloor::name: &'static str
+pub worldports::DeviceFloor::version: worldports::KernelVersion
+impl worldports::DeviceFloor
+pub const worldports::DeviceFloor::BLUEFIELD: Self
+impl core::clone::Clone for worldports::DeviceFloor
+pub fn worldports::DeviceFloor::clone(&self) -> Self
+impl core::cmp::Eq for worldports::DeviceFloor
+impl core::cmp::PartialEq for worldports::DeviceFloor
+pub fn worldports::DeviceFloor::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::DeviceFloor
+pub fn worldports::DeviceFloor::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::DeviceFloor
+pub fn worldports::DeviceFloor::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::DeviceFloor
+impl core::marker::StructuralPartialEq for worldports::DeviceFloor
 #[non_exhaustive] pub struct worldports::DirEntry
 pub worldports::DirEntry::kind: worldports::FileKind
 pub worldports::DirEntry::name: std::ffi::os_str::OsString
@@ -2120,6 +2270,20 @@ impl core::marker::StructuralPartialEq for worldports::FlockOp
 impl core::ops::bit::BitOr for worldports::FlockOp
 pub type worldports::FlockOp::Output = worldports::FlockOp
 pub fn worldports::FlockOp::bitor(self, Self) -> Self
+pub struct worldports::ForeignFeature
+pub worldports::ForeignFeature::feature: worldports::CpuFeature
+pub worldports::ForeignFeature::machine: worldports::Arch
+impl core::clone::Clone for worldports::ForeignFeature
+pub fn worldports::ForeignFeature::clone(&self) -> Self
+impl core::cmp::Eq for worldports::ForeignFeature
+impl core::cmp::PartialEq for worldports::ForeignFeature
+pub fn worldports::ForeignFeature::eq(&self, &Self) -> bool
+impl core::error::Error for worldports::ForeignFeature
+impl core::fmt::Debug for worldports::ForeignFeature
+pub fn worldports::ForeignFeature::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for worldports::ForeignFeature
+pub fn worldports::ForeignFeature::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for worldports::ForeignFeature
 pub struct worldports::Forked
 impl core::clone::Clone for worldports::Forked
 pub fn worldports::Forked::clone(&self) -> Self
@@ -2281,6 +2445,7 @@ pub struct worldports::KernelVersion
 impl worldports::KernelVersion
 pub const worldports::KernelVersion::REQUIRED: Self
 pub fn worldports::KernelVersion::check_release(&str) -> core::result::Result<Self, worldports::KernelTooOld>
+pub fn worldports::KernelVersion::check_release_against(&str, Self) -> core::result::Result<Self, worldports::KernelTooOld>
 pub const fn worldports::KernelVersion::major(self) -> u32
 pub const fn worldports::KernelVersion::minor(self) -> u32
 pub const fn worldports::KernelVersion::new(u32, u32) -> Self
@@ -2697,6 +2862,7 @@ pub fn worldports::NoFs::open(&self, impl core::convert::AsRef<std::path::Path>,
 pub fn worldports::NoFs::open_at(&self, &Self::Dir, impl core::convert::AsRef<std::path::Path>, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
 pub fn worldports::NoFs::open_by_handle_at(&self, &impl worldports::AsDescriptor<Self>, &worldports::FileHandle, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
 pub fn worldports::NoFs::open_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self::Dir>
+pub fn worldports::NoFs::reach(&self) -> worldports::Reach
 pub fn worldports::NoFs::read(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<u8>>
 pub fn worldports::NoFs::read_at(&self, &Self::File, &mut [u8], u64) -> core::io::error::Result<usize>
 pub fn worldports::NoFs::read_at_with(&self, &Self::File, &mut [core::io::io_slice::IoSliceMut<'_>], u64, worldports::RwFlags) -> core::io::error::Result<core::option::Option<usize>>
@@ -3257,6 +3423,22 @@ pub fn worldports::RandomStream::from_seed([u8; 32]) -> Self
 pub fn worldports::RandomStream::next_u64(&mut self) -> u64
 impl core::fmt::Debug for worldports::RandomStream
 pub fn worldports::RandomStream::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct worldports::Reach
+impl worldports::Reach
+pub const worldports::Reach::REAL: Self
+pub fn worldports::Reach::is_simulated_by<P: ?core::marker::Sized + 'static>(self) -> bool
+pub unsafe const fn worldports::Reach::simulated_by<P: ?core::marker::Sized + 'static>() -> Self
+impl core::clone::Clone for worldports::Reach
+pub fn worldports::Reach::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Reach
+impl core::cmp::PartialEq for worldports::Reach
+pub fn worldports::Reach::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::Reach
+pub fn worldports::Reach::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::Reach
+pub fn worldports::Reach::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::Reach
+impl core::marker::StructuralPartialEq for worldports::Reach
 #[repr(transparent)] pub struct worldports::Readiness(_)
 impl worldports::Readiness
 pub const worldports::Readiness::ERROR: Self
@@ -3796,18 +3978,20 @@ pub fn worldports::Uname::eq(&self, &Self) -> bool
 impl core::fmt::Debug for worldports::Uname
 pub fn worldports::Uname::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for worldports::Uname
-pub struct worldports::UnknownCpuFeature(pub alloc::string::String)
-impl core::clone::Clone for worldports::UnknownCpuFeature
-pub fn worldports::UnknownCpuFeature::clone(&self) -> Self
-impl core::cmp::Eq for worldports::UnknownCpuFeature
-impl core::cmp::PartialEq for worldports::UnknownCpuFeature
-pub fn worldports::UnknownCpuFeature::eq(&self, &Self) -> bool
-impl core::error::Error for worldports::UnknownCpuFeature
-impl core::fmt::Debug for worldports::UnknownCpuFeature
-pub fn worldports::UnknownCpuFeature::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::fmt::Display for worldports::UnknownCpuFeature
-pub fn worldports::UnknownCpuFeature::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for worldports::UnknownCpuFeature
+pub struct worldports::UnknownFeature
+pub worldports::UnknownFeature::arch: worldports::Arch
+pub worldports::UnknownFeature::name: alloc::string::String
+impl core::clone::Clone for worldports::UnknownFeature
+pub fn worldports::UnknownFeature::clone(&self) -> Self
+impl core::cmp::Eq for worldports::UnknownFeature
+impl core::cmp::PartialEq for worldports::UnknownFeature
+pub fn worldports::UnknownFeature::eq(&self, &Self) -> bool
+impl core::error::Error for worldports::UnknownFeature
+impl core::fmt::Debug for worldports::UnknownFeature
+pub fn worldports::UnknownFeature::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for worldports::UnknownFeature
+pub fn worldports::UnknownFeature::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for worldports::UnknownFeature
 #[repr(transparent)] pub struct worldports::UnlinkFlags(_)
 impl worldports::UnlinkFlags
 pub const worldports::UnlinkFlags::REMOVE_DIR: Self
@@ -4259,7 +4443,7 @@ impl worldports::ForkGuard for worldports::NoOs
 pub fn worldports::NoOs::assert(&self)
 pub fn worldports::NoOs::check(&self) -> core::result::Result<(), worldports::Forked>
 pub fn worldports::NoOs::is_forked(&self) -> bool
-pub trait worldports::Fs: core::clone::Clone + core::marker::Send + core::marker::Sync + core::marker::Sized + worldports::Descriptors
+pub trait worldports::Fs: core::clone::Clone + core::marker::Send + core::marker::Sync + core::marker::Sized + worldports::Descriptors + 'static
 pub type worldports::Fs::Dir: core::marker::Send + core::marker::Sync + worldports::Leak + worldports::AsDescriptor<Self>
 pub type worldports::Fs::File: core::marker::Send + core::marker::Sync + worldports::Leak + worldports::AsDescriptor<Self>
 pub fn worldports::Fs::create_dir_all(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
@@ -4279,6 +4463,7 @@ pub fn worldports::Fs::open(&self, impl core::convert::AsRef<std::path::Path>, &
 pub fn worldports::Fs::open_at(&self, &Self::Dir, impl core::convert::AsRef<std::path::Path>, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
 pub fn worldports::Fs::open_by_handle_at(&self, &impl worldports::AsDescriptor<Self>, &worldports::FileHandle, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
 pub fn worldports::Fs::open_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self::Dir>
+pub fn worldports::Fs::reach(&self) -> worldports::Reach
 pub fn worldports::Fs::read(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<u8>>
 pub fn worldports::Fs::read_at(&self, &Self::File, &mut [u8], u64) -> core::io::error::Result<usize>
 pub fn worldports::Fs::read_at_with(&self, &Self::File, &mut [core::io::io_slice::IoSliceMut<'_>], u64, worldports::RwFlags) -> core::io::error::Result<core::option::Option<usize>>
@@ -4327,6 +4512,7 @@ pub fn worldports::NoFs::open(&self, impl core::convert::AsRef<std::path::Path>,
 pub fn worldports::NoFs::open_at(&self, &Self::Dir, impl core::convert::AsRef<std::path::Path>, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
 pub fn worldports::NoFs::open_by_handle_at(&self, &impl worldports::AsDescriptor<Self>, &worldports::FileHandle, &worldports::OpenOptions) -> core::io::error::Result<Self::File>
 pub fn worldports::NoFs::open_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self::Dir>
+pub fn worldports::NoFs::reach(&self) -> worldports::Reach
 pub fn worldports::NoFs::read(&self, impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<u8>>
 pub fn worldports::NoFs::read_at(&self, &Self::File, &mut [u8], u64) -> core::io::error::Result<usize>
 pub fn worldports::NoFs::read_at_with(&self, &Self::File, &mut [core::io::io_slice::IoSliceMut<'_>], u64, worldports::RwFlags) -> core::io::error::Result<core::option::Option<usize>>
@@ -4803,6 +4989,7 @@ pub fn worldports::World::shm(&self) -> &Self::Shm
 pub fn worldports::World::store<T: worldports::Table>(&self, T, &str) -> Self::Store
 pub fn worldports::World::threads(&self) -> &Self::Threads
 pub fn worldports::makedev(u32, u32) -> u64
+pub fn worldports::reaches_real_device<W: worldports::World>(&W) -> bool
 pub type worldports::AtomicBoolOf<W> = <<W as worldports::World>::Threads as worldports::Threads>::AtomicBool
 pub type worldports::AtomicOf<W, V> = <<W as worldports::World>::Threads as worldports::Threads>::Atomic
 pub type worldports::AtomicPtrOf<W, T> = <<W as worldports::World>::Threads as worldports::Threads>::AtomicPtr

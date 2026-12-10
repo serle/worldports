@@ -18,6 +18,7 @@ mod net;
 mod open_options;
 mod os;
 mod random;
+mod reach;
 mod shm;
 mod site;
 mod stand_in;
@@ -30,8 +31,7 @@ use core::any::Any;
 use std::{mem, net::SocketAddr, sync::OnceLock};
 
 pub(crate) use self::os::unsupported;
-#[cfg(target_arch = "x86_64")]
-pub use self::os::{CpuFeature, CpuFeatures, UnknownCpuFeature};
+pub use self::os::{Arch, CpuFeature, CpuFeatures, ForeignFeature, UnknownFeature};
 pub use self::{
     descriptor::{AsDescriptor, Descriptors},
     env::Env,
@@ -50,6 +50,7 @@ pub use self::{
         Unmapped, WaitEnd, Watched,
     },
     random::{NoRandom, Random, RandomStream},
+    reach::{Reach, reaches_real_device},
     shm::{PageSize, Shm, ShmRegion},
     site::{At, Call, Point, Site, Sites, env as env_calls, fs as fs_calls, loader as loader_calls, os as os_calls, random as random_calls, shm as shm_calls, threads as threads_calls},
     stand_in::{Never, NoEnv, NoFs, NoLoader, NoOs, NoShm},

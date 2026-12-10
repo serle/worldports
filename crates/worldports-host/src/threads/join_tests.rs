@@ -16,7 +16,7 @@ use std::{
     vec::Vec,
 };
 
-use worldports::{Clock, Forked, Leak, Threads, Tid, Timestamp};
+use worldports::{Clock, Forked, Leak, Reach, Threads, Tid, Timestamp};
 
 use super::{LibcJoinHandle, LibcThreads};
 use crate::{Kernel, Leaked, Linux, RawCall, SiteObserver, SystemClock};
@@ -129,6 +129,7 @@ impl SiteObserver for Seeing {}
 // SAFETY: every call but `pidfd_open_thread` is `Linux`'s; that one is the real call, or a refusal
 // that makes nothing.
 unsafe impl Kernel for Seeing {
+    const REACH: Reach = Reach::REAL;
     fn admits_real(&self, _: RawCall) -> bool {
         true
     }

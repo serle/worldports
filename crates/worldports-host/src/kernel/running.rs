@@ -23,16 +23,20 @@ pub fn running_kernel() -> Result<KernelVersion, KernelTooOld> {
     running_cached().clone()
 }
 
-/// Checks the kernel `kernel` answers for: over [`Linux`](super::Linux), the running kernel's
-/// cached check; over another, its `uname`, read each time.
+/// Checks the kernel `kernel` answers for against its floor: over [`Linux`](super::Linux), the
+/// running kernel's cached check; over another, its `uname`, read each time.
 #[track_caller]
-pub(crate) fn checked_on<K: Kernel>(kernel: &K) -> Result<KernelVersion, KernelTooOld> {
+pub(crate) fn check_of<K: Kernel>(kernel: &K) -> Result<KernelVersion, KernelTooOld> {
     if TypeId::of::<K>() == TypeId::of::<Linux>() {
         return running_kernel();
     }
+    #[cfg(test)]
+    if let Some(release) = tests::declared_release() {
+        return KernelVersion::check_release_against(release, kernel.floor());
+    }
     match kernel.uname() {
-        Ok(u) => KernelVersion::check_release(&u.release),
-        Err(e) => KernelVersion::check_release(&format!("(no release: uname(2) failed: {e})")),
+        Ok(u) => KernelVersion::check_release_against(&u.release, kernel.floor()),
+        Err(e) => KernelVersion::check_release_against(&format!("(no release: uname(2) failed: {e})"), kernel.floor()),
     }
 }
 

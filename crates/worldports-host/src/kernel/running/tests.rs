@@ -4,11 +4,11 @@
 use core::cell::Cell;
 #[cfg(debug_assertions)]
 use std::panic::{self, AssertUnwindSafe};
-use std::sync::LazyLock;
+use std::{io, sync::LazyLock};
 
-use worldports::{KernelTooOld, KernelVersion, World};
+use worldports::{DeviceFloor, GetrandomFlags, KernelTooOld, KernelVersion, Reach, World};
 
-use crate::{Host, parts, running_kernel};
+use crate::{Host, Kernel, RawCall, SiteObserver, StartupError, parts, running_kernel};
 
 thread_local! {
     /// The check a test declares for the calling thread, in place of the running kernel's.
@@ -54,15 +54,16 @@ fn hosts_files_panic_on_an_old_kernel_in_a_debug_build() {
 #[derive(Clone, Copy, Default)]
 struct Unseeded;
 
-impl crate::SiteObserver for Unseeded {}
+impl SiteObserver for Unseeded {}
 
 // SAFETY: every method but `getrandom` is `Linux`'s default, the real call.
-unsafe impl crate::Kernel for Unseeded {
-    fn admits_real(&self, _: crate::RawCall) -> bool {
+unsafe impl Kernel for Unseeded {
+    const REACH: Reach = Reach::REAL;
+    fn admits_real(&self, _: RawCall) -> bool {
         true
     }
-    fn getrandom(&self, _buf: &mut [u8], _flags: worldports::GetrandomFlags) -> std::io::Result<usize> {
-        Err(std::io::Error::from_raw_os_error(libc::EAGAIN))
+    fn getrandom(&self, _buf: &mut [u8], _flags: GetrandomFlags) -> io::Result<usize> {
+        Err(io::Error::from_raw_os_error(libc::EAGAIN))
     }
 }
 
@@ -70,7 +71,30 @@ unsafe impl crate::Kernel for Unseeded {
 #[cfg_attr(miri, ignore = "the check is skipped under Miri")]
 fn an_unseeded_generator_is_refused_at_startup_each_time_it_is_asked() {
     for _ in 0..2 {
-        assert_eq!(Host::checked_with(Unseeded).map(drop), Err(crate::StartupError::RandomUnseeded));
+        assert_eq!(Host::checked_with(Unseeded).map(drop), Err(StartupError::RandomUnseeded));
     }
     assert!(Host::checked().is_ok(), "the machine's generator is seeded");
+}
+
+thread_local! {
+    /// The release a test declares for the calling thread's kernels other than `Linux`.
+    static RELEASE: Cell<Option<&'static str>> = const { Cell::new(None) };
+}
+
+/// The release the calling thread's test declared for a kernel other than `Linux`.
+pub(super) fn declared_release() -> Option<&'static str> {
+    RELEASE.get()
+}
+
+#[test]
+fn a_device_floor_admits_its_own_kernel_and_refuses_an_older_one() {
+    RELEASE.set(Some("6.8.0-1012-bluefield"));
+    let w = Host::checked_on(DeviceFloor::BLUEFIELD).expect("on the floor");
+    assert_eq!(w.kernel().floor(), KernelVersion::new(6, 8));
+    assert_eq!(World::check_kernel(&w), Ok(()));
+    RELEASE.set(Some("6.7.12"));
+    let refused = Host::checked_on(DeviceFloor::BLUEFIELD).map(drop).unwrap_err();
+    assert_eq!((refused.found(), refused.required()), ("6.7.12", KernelVersion::new(6, 8)));
+    RELEASE.set(None);
+    assert_eq!(size_of_val(&w), 24, "the floor: its name and version");
 }

@@ -7,7 +7,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use worldports::{AsDescriptor, DirEntry, FileId, FileKind, Fs, Leak, Metadata, OpenOptions};
+use worldports::{AsDescriptor, DirEntry, FileId, FileKind, Fs, Leak, Metadata, OpenOptions, Reach};
 
 use crate::{Token, descriptor::Open};
 
@@ -139,6 +139,11 @@ const ANON_DEV: u64 = 0x414e_4f4e;
 impl Fs for MemFs {
     type File = MemFile;
     type Dir = MemDir;
+
+    fn reach(&self) -> Reach {
+        // SAFETY: every file lives in the bench's memory; no call reaches a device.
+        unsafe { Reach::simulated_by::<Self>() }
+    }
 
     fn read_at(&self, file: &MemFile, buf: &mut [u8], at: u64) -> io::Result<usize> {
         if !file.read {

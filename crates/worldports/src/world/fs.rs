@@ -12,7 +12,7 @@ use std::{
 };
 
 use super::{
-    AsDescriptor, Descriptors, EncryptionPolicy, FallocateFlags, FileFlags, FileHandle, FileReader, FileTimes, FileWriter, FlockOp, KeyStatus, Leak, OfdLock, OpenOptions, RenameFlags, RwFlags,
+    AsDescriptor, Descriptors, EncryptionPolicy, FallocateFlags, FileFlags, FileHandle, FileReader, FileTimes, FileWriter, FlockOp, KeyStatus, Leak, OfdLock, OpenOptions, Reach, RenameFlags, RwFlags,
     StatFlags, Statx, StatxMask, SyncRangeFlags, UnlinkFlags, XattrFlags, unsupported,
 };
 
@@ -122,7 +122,7 @@ pub struct StatFs {
 /// ```
 /// use std::{collections::HashMap, io, path::Path, sync::{Arc, Mutex}};
 ///
-/// use worldports::{Descriptors, Fs, Leak};
+/// use worldports::{Descriptors, Fs, Leak, Reach};
 ///
 /// /// An in-memory store of whole files; it opens none.
 /// #[derive(Clone, Default)]
@@ -134,6 +134,10 @@ pub struct StatFs {
 /// impl Fs for Files {
 ///     type File = Blob;
 ///     type Dir = NoDir;
+///     fn reach(&self) -> Reach {
+///         // SAFETY: every call is answered from the map; none reaches a device.
+///         unsafe { Reach::simulated_by::<Self>() }
+///     }
 ///     fn read(&self, path: impl AsRef<Path>) -> io::Result<Vec<u8>> {
 ///         let files = self.0.lock().map_err(|_| io::Error::other("poisoned"))?;
 ///         files.get(&*path.as_ref().to_string_lossy()).cloned().ok_or_else(|| io::ErrorKind::NotFound.into())
@@ -163,12 +167,16 @@ pub struct StatFs {
     message = "`{Self}` is not a files part: it does not implement `Fs`",
     label = "a files part names its `File` and `Dir`, and answers the calls its world reaches"
 )]
-pub trait Fs: Clone + Send + Sync + Sized + Descriptors {
+pub trait Fs: Clone + Send + Sync + Sized + Descriptors + 'static {
     /// An open file: a handle with no I/O of its own; [`Fs::reader`] and [`Fs::writer`] give it
     /// `std::io`.
     type File: Send + Sync + Leak + AsDescriptor<Self>;
     /// An open directory, the base of the `*at` calls.
     type Dir: Send + Sync + Leak + AsDescriptor<Self>;
+    /// Returns whether this world's storage reaches a real device ([`reaches_real_device`](crate::reaches_real_device)):
+    /// [`Reach::REAL`], or a claim of "simulated" made by this part's own type. Required: the
+    /// answer speaks for the world's whole storage path, a ring's `fsync` included.
+    fn reach(&self) -> Reach;
     /// Opens `path` as `opts` say, `custom_flags` included (`O_TMPFILE`, `O_NOFOLLOW`).
     ///
     /// # Errors

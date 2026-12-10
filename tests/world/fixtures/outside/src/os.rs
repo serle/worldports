@@ -15,7 +15,7 @@ use std::{
 };
 
 use worldports::{
-    CpuFeatures, Fd, ForkGuard, HandBackError, Leak, MapFlags, Mapping, MemfdFlags, Os, Pgid, Pid, Prot, Pthread, Tid, Timestamp, UnixSocket, Unmapped, WaitEnd, WallClockId, WallTime, Watched,
+    Arch, CpuFeatures, Fd, ForkGuard, HandBackError, Leak, MapFlags, Mapping, MemfdFlags, Os, Pgid, Pid, Prot, Pthread, Tid, Timestamp, UnixSocket, Unmapped, WaitEnd, WallClockId, WallTime, Watched,
     Worker, WorkerExit,
 };
 
@@ -184,7 +184,7 @@ impl Os for MemOs {
     }
 
     fn cpu_features(&self) -> CpuFeatures {
-        CpuFeatures::NONE
+        CpuFeatures::empty(Arch::X86_64)
     }
 
     fn pthread_self(&self) -> Pthread {

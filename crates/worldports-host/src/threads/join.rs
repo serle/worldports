@@ -17,8 +17,8 @@ use std::{
     thread,
 };
 
-use crate::{HostForkGuard, Kernel, Leaked, Linux, linux::os as raw};
-use worldports::{ForkGuard, Leak};
+use crate::{HostForkGuard, Kernel, Leaked, Linux, kernel, linux::os as raw};
+use worldports::{ForkGuard, KernelFeature, Leak};
 
 /// The pidfd slot before the thread has stored its pidfd.
 const PENDING: i32 = -1;
@@ -140,10 +140,15 @@ where
 }
 
 /// Opens the calling thread's own pidfd into its slot, or marks why there is none. A handle
-/// dropped first has left the slot `DETACHED`, and the thread closes the pidfd itself.
+/// dropped first has left the slot `DETACHED`, and the thread closes the pidfd itself. Below a
+/// floor without thread pidfds the slot is `FAILED`: the join takes its no-pidfd path.
 fn store_pidfd<K: Kernel>(kernel: &K, inner: &Inner) {
     let tid = kernel.gettid();
     inner.tid.store(tid.as_raw(), Release);
+    if kernel::has(kernel, KernelFeature::ThreadPidfd).is_err() {
+        let _ = inner.pidfd.compare_exchange(PENDING, FAILED, AcqRel, Acquire);
+        return;
+    }
     let mark = match kernel.pidfd_open_thread(tid) {
         Ok(fd) => {
             let raw_fd = fd.into_raw_fd();

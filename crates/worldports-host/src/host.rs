@@ -7,9 +7,9 @@ use core::{
 
 use std::net::SocketAddr;
 
-use worldports::{KernelTooOld, Port, Scheduled, Table, World};
+use worldports::{DeviceFloor, KernelTooOld, Port, Scheduled, Table, World};
 
-use crate::{DlLoader, Kernel, LibcOs, LibcRandom, LibcThreads, Linux, Live, PosixShm, ProcessClock, StartupError, StdEnv, StdFs, SystemClock, kernel};
+use crate::{DeviceLinux, DlLoader, Kernel, LibcOs, LibcRandom, LibcThreads, Linux, Live, PosixShm, ProcessClock, StartupError, StdEnv, StdFs, SystemClock, kernel};
 
 /// The production world: the real clock, files and environment. Zero-sized.
 ///
@@ -90,6 +90,31 @@ impl Host {
     }
 }
 
+impl Host<SystemClock, DeviceLinux> {
+    /// Returns the world on a device's own processor after checking, once, that the running
+    /// kernel is `floor` or later. Each call that needs a newer kernel than the floor answers
+    /// `Unsupported` carrying [`BelowFloor`](worldports::BelowFloor), or takes its stated fallback.
+    ///
+    /// ```no_run
+    /// use worldports::DeviceFloor;
+    /// use worldports_host::Host;
+    ///
+    /// let w = Host::checked_on(DeviceFloor::BLUEFIELD)?;
+    /// # let _ = w;
+    /// # Ok::<(), worldports::KernelTooOld>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`KernelTooOld`], naming the floor, when the running kernel is older or names no version.
+    #[track_caller]
+    pub fn checked_on(floor: DeviceFloor) -> Result<Self, KernelTooOld> {
+        let kernel = DeviceLinux::on(floor);
+        kernel::check_of(&kernel)?;
+        Ok(Self::over(kernel))
+    }
+}
+
 impl<K: Kernel> Host<SystemClock, K> {
     /// Returns the world over `kernel`: `Host`'s typed system calls and shared memory, each made
     /// through `kernel`, which is also told the program's labelled sites. It does not check the
@@ -111,7 +136,7 @@ impl<K: Kernel> Host<SystemClock, K> {
     /// As [`Host::checked`].
     #[track_caller]
     pub fn checked_with(kernel: K) -> Result<Self, StartupError> {
-        kernel::checked_on(&kernel)?;
+        kernel::check_of(&kernel)?;
         kernel::seeded_on(&kernel)?;
         Ok(Self::over(kernel))
     }
@@ -297,7 +322,7 @@ impl<C: ProcessClock + Scheduled<LibcThreads<C, K>>, K: Kernel> World for Host<C
     #[inline]
     #[track_caller]
     fn check_kernel(&self) -> Result<(), KernelTooOld> {
-        kernel::checked_on(self.os.kernel()).map(drop)
+        kernel::check_of(self.os.kernel()).map(drop)
     }
 }
 

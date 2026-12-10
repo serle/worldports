@@ -19,7 +19,7 @@ use std::{
     time::Duration,
 };
 
-use worldports::{EncryptionKey, EncryptionPolicy, FallocateFlags, FileFlags, FileTime, FileTimes, OpenOptions, RenameFlags, RwFlags, StatxMask, SyncRangeFlags, WallTime, prelude::*};
+use worldports::{EncryptionKey, EncryptionPolicy, FallocateFlags, FileFlags, FileTime, FileTimes, OpenOptions, Reach, RenameFlags, RwFlags, StatxMask, SyncRangeFlags, WallTime, prelude::*};
 use worldports_host::{Host, Kernel, Linux, RawCall, SiteObserver, SystemClock, TypedCall, parts};
 
 /// A directory on the build's own disk (the target directory's), removed when dropped: the
@@ -225,6 +225,7 @@ impl SiteObserver for Seeing {}
 
 // SAFETY: every method but `pwritev2` is `Linux`'s, which this kernel forwards after noting it.
 unsafe impl Kernel for Seeing {
+    const REACH: Reach = Reach::REAL;
     fn admits_real(&self, _: RawCall) -> bool {
         true
     }

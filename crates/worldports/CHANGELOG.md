@@ -67,9 +67,20 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   against `CLOCK_MONOTONIC_RAW`), and checks `PR_GET_TSC` on every `tick_rate` call.
 - `Os` calls: `fcntl_setfl` (one `StatusFlag`), `eventfd` (`EventfdFlags`), `eventfd_read`,
   `eventfd_write` and their `_by` forms, `getpgrp`, `getpgid`, `setpgid`, `process_exists`,
-  `prctl_set_pdeathsig`, `prctl_set_name`, `umask`, `page_size`, and on x86-64 `cpu_features`
-  (`CpuFeatures`, `CpuFeature`, `UnknownCpuFeature`), each with its marker; the `Kernel` rows
-  `eventfd2`, `read`, `write`, `openat`, `getpgid`, `getpgrp`, `setpgid` and `wait4`.
+  `prctl_set_pdeathsig`, `prctl_set_name`, `umask`, `page_size`, and on x86-64 `cpu_features`,
+  each with its marker; the `Kernel` rows `eventfd2`, `read`, `write`, `openat`, `getpgid`,
+  `getpgrp`, `setpgid` and `wait4`.
+- `CpuFeatures`, a set on one `Arch`, and `CpuFeature`, every x86-64 and AArch64 feature std's
+  detection names (149, one byte; `X86Aes`, `Aarch64Aes`, `X86Sm4` and `Aarch64Sm4` for the two
+  shared names); `CpuFeature::parse(Arch, &str)` with `UnknownFeature`;
+  `CpuFeatures::from_features(Arch, ..)` with `ForeignFeature`.
+- `Reach` and `reaches_real_device`: whether a world's storage reaches a real device, a claim of
+  "simulated" bound to its type. `Kernel::REACH` (required) and `Fs::reach` (required);
+  `RawCall::StdFile`, which `StdFs` asks before each call over `std::fs`.
+- The device floor: `DeviceFloor` (`BLUEFIELD`, Linux 6.8), `Kernel::floor`, `DeviceLinux`,
+  `Host::checked_on`, `KernelFeature`, and `BelowFloor`, the `Unsupported` payload of a call
+  above the floor, read back with `BelowFloor::of`; `KernelVersion::check_release_against`.
+- `Timestamp::MAX`.
 - `Env::args_os` (required) and `Env::current_dir` (`Unsupported` unless a part overrides it).
 - `HandBackError<T>`, with `into_value`, and the sealed `Discard`.
 - `RawCall`, one name per `Kernel` method and per wait, and `RefusedCall`.

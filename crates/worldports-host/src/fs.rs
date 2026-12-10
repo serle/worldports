@@ -15,17 +15,19 @@ use std::{
 };
 
 use crate::{
-    Kernel, Linux, TypedCall,
+    Kernel, Linux, RawCall, TypedCall,
+    kernel::{self, refused},
     linux::fs::{self as sys, OfdCommand},
 };
 use worldports::{
-    AsDescriptor, Call, DirEntry, EncryptionPolicy, FallocateFlags, FileFlags, FileHandle, FileKind, FileTimes, FlockOp, Fs, KeyStatus, Leak, Metadata, OfdLock, OpenOptions, RenameFlags, RwFlags,
-    StatFlags, StatFs, Statx, StatxMask, SyncRangeFlags, UnlinkFlags, XattrFlags, fs_calls,
+    AsDescriptor, Call, DirEntry, EncryptionPolicy, FallocateFlags, FileFlags, FileHandle, FileKind, FileTimes, FlockOp, Fs, KernelFeature, KeyStatus, Leak, Metadata, OfdLock, OpenOptions, Reach,
+    RenameFlags, RwFlags, StatFlags, StatFs, Statx, StatxMask, SyncRangeFlags, UnlinkFlags, XattrFlags, fs_calls,
 };
 
 /// [`Host`]'s files: `std::fs`, and the storage calls through a [`Kernel`].
 ///
-/// The whole-file and path calls are `std::fs`'s. The storage calls (positional I/O, `statx`,
+/// The whole-file and path calls are `std::fs`'s, each made only when the kernel admits
+/// [`RawCall::StdFile`]. The storage calls (positional I/O, `statx`,
 /// `fallocate`, `renameat2`, the `ioctl` reads, `futimens`, `sync_file_range`) go through its
 /// kernel, each between the kernel's `enter` and `leave`. Zero-sized over [`Linux`].
 ///
@@ -63,6 +65,12 @@ impl<K: Kernel> StdFs<K> {
         // SAFETY: `StdFs<K>` is `#[repr(transparent)]` over its one field, a `K`, so a valid,
         // aligned reference to a `K` is one to a `StdFs<K>`, for the same lifetime.
         unsafe { &*ptr::from_ref(kernel).cast::<Self>() }
+    }
+
+    /// Asks the kernel whether a call over `std::fs` may run: `Unsupported` when it may not.
+    #[inline(always)]
+    fn std_file(&self) -> io::Result<()> {
+        if self.kernel.admits_real(RawCall::StdFile) { Ok(()) } else { Err(refused(RawCall::StdFile)) }
     }
 
     /// Makes the typed call `C` around `body`, between the kernel's `enter` and `leave`.
@@ -127,7 +135,18 @@ impl<K: Kernel> Fs for StdFs<K> {
     type File = fs::File;
     type Dir = StdDir;
     #[inline]
+    fn reach(&self) -> Reach {
+        if K::REACH.is_simulated_by::<K>() {
+            // SAFETY: `K` claims its own calls reach no device, and so refuses `StdFile` in
+            // `admits_real`: every call of this part is then refused or goes through `K`.
+            unsafe { Reach::simulated_by::<Self>() }
+        } else {
+            Reach::REAL
+        }
+    }
+    #[inline]
     fn open(&self, path: impl AsRef<Path>, opts: &OpenOptions) -> io::Result<fs::File> {
+        self.std_file()?;
         fs::OpenOptions::from(opts).open(path)
     }
     #[inline]
@@ -155,7 +174,12 @@ impl<K: Kernel> Fs for StdFs<K> {
     #[track_caller]
     fn write_at_with(&self, file: &fs::File, bufs: &[IoSlice<'_>], at: u64, flags: RwFlags) -> io::Result<usize> {
         let n = bufs.len();
-        self.typed::<fs_calls::WriteAtWith, _>(&|f| write!(f, "{n} buffers at {at}, {flags:?}"), |k| k.pwritev2(file.as_fd(), bufs, at, flags))
+        self.typed::<fs_calls::WriteAtWith, _>(&|f| write!(f, "{n} buffers at {at}, {flags:?}"), |k| {
+            if flags.contains(RwFlags::ATOMIC) {
+                kernel::has(k, KernelFeature::AtomicWrite)?;
+            }
+            k.pwritev2(file.as_fd(), bufs, at, flags)
+        })
     }
     #[inline]
     #[track_caller]
@@ -197,46 +221,57 @@ impl<K: Kernel> Fs for StdFs<K> {
     }
     #[inline]
     fn read(&self, path: impl AsRef<Path>) -> io::Result<Vec<u8>> {
+        self.std_file()?;
         fs::read(path)
     }
     #[inline]
     fn read_to_string(&self, path: impl AsRef<Path>) -> io::Result<String> {
+        self.std_file()?;
         fs::read_to_string(path)
     }
     #[inline]
     fn write(&self, path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> io::Result<()> {
+        self.std_file()?;
         fs::write(path, bytes)
     }
     #[inline]
     fn read_dir(&self, path: impl AsRef<Path>) -> io::Result<Vec<DirEntry>> {
+        self.std_file()?;
         read_dir_of(path.as_ref())
     }
     #[inline]
     fn metadata(&self, path: impl AsRef<Path>) -> io::Result<Metadata> {
+        self.std_file()?;
         fs::metadata(path).map(|m| Metadata::from(&m))
     }
     #[inline]
     fn statfs(&self, path: impl AsRef<Path>) -> io::Result<StatFs> {
+        self.std_file()?;
         statfs_of(path.as_ref())
     }
     #[inline]
     fn sync_all(&self, file: &impl AsDescriptor<Self>) -> io::Result<()> {
+        self.std_file()?;
         sys::sync(file.as_descriptor().fd()?, false)
     }
     #[inline]
     fn sync_data(&self, file: &impl AsDescriptor<Self>) -> io::Result<()> {
+        self.std_file()?;
         sys::sync(file.as_descriptor().fd()?, true)
     }
     #[inline]
     fn create_dir_all(&self, path: impl AsRef<Path>) -> io::Result<()> {
+        self.std_file()?;
         fs::create_dir_all(path)
     }
     #[inline]
     fn remove_file(&self, path: impl AsRef<Path>) -> io::Result<()> {
+        self.std_file()?;
         fs::remove_file(path)
     }
     #[inline]
     fn rename(&self, from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
+        self.std_file()?;
         fs::rename(from, to)
     }
     #[inline]
@@ -245,46 +280,57 @@ impl<K: Kernel> Fs for StdFs<K> {
     }
     #[inline]
     fn read_link(&self, path: impl AsRef<Path>) -> io::Result<PathBuf> {
+        self.std_file()?;
         fs::read_link(path)
     }
     #[inline]
     fn symlink_metadata(&self, path: impl AsRef<Path>) -> io::Result<Metadata> {
+        self.std_file()?;
         fs::symlink_metadata(path).map(|m| Metadata::from(&m))
     }
     #[inline]
     fn hard_link(&self, from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
+        self.std_file()?;
         fs::hard_link(from, to)
     }
     #[inline]
     fn remove_dir(&self, path: impl AsRef<Path>) -> io::Result<()> {
+        self.std_file()?;
         fs::remove_dir(path)
     }
     #[inline]
     fn open_dir(&self, path: impl AsRef<Path>) -> io::Result<StdDir> {
+        self.std_file()?;
         sys::open_dir(path.as_ref()).map(StdDir)
     }
     #[inline]
     fn open_at(&self, dir: &StdDir, name: impl AsRef<Path>, opts: &OpenOptions) -> io::Result<fs::File> {
+        self.std_file()?;
         fs::OpenOptions::from(opts).open(at(dir, name.as_ref()))
     }
     #[inline]
     fn link_at(&self, from: &impl AsDescriptor<Self>, dir: &StdDir, name: impl AsRef<Path>) -> io::Result<()> {
+        self.std_file()?;
         sys::link_fd(from.as_descriptor().fd()?, dir.as_fd(), name.as_ref())
     }
     #[inline]
     fn unlink_at(&self, dir: &StdDir, name: impl AsRef<Path>, flags: UnlinkFlags) -> io::Result<()> {
+        self.std_file()?;
         sys::unlink_at(dir.as_fd(), name.as_ref(), flags.bits())
     }
     #[inline]
     fn stat_at(&self, dir: &StdDir, name: impl AsRef<Path>, flags: StatFlags) -> io::Result<Metadata> {
+        self.std_file()?;
         sys::stat_at(dir.as_fd(), name.as_ref(), flags.bits())
     }
     #[inline]
     fn fstat(&self, fd: &impl AsDescriptor<Self>) -> io::Result<Metadata> {
+        self.std_file()?;
         sys::fstat(fd.as_descriptor().fd()?)
     }
     #[inline]
     fn fstatfs(&self, fd: &impl AsDescriptor<Self>) -> io::Result<StatFs> {
+        self.std_file()?;
         sys::fstatfs(fd.as_descriptor().fd()?)
     }
     #[inline]
@@ -295,36 +341,48 @@ impl<K: Kernel> Fs for StdFs<K> {
     }
     #[inline]
     fn set_len(&self, fd: &impl AsDescriptor<Self>, len: u64) -> io::Result<()> {
+        self.std_file()?;
         sys::set_len(fd.as_descriptor().fd()?, len)
     }
     #[inline]
     #[track_caller]
     fn fallocate(&self, fd: &impl AsDescriptor<Self>, mode: FallocateFlags, at: u64, len: u64) -> io::Result<()> {
         let fd = fd.as_descriptor().fd()?;
-        self.typed::<fs_calls::Fallocate, _>(&|f| write!(f, "{len} bytes at {at}, {mode:?}"), |k| k.fallocate(fd, mode, at, len))
+        self.typed::<fs_calls::Fallocate, _>(&|f| write!(f, "{len} bytes at {at}, {mode:?}"), |k| {
+            if mode.contains(FallocateFlags::WRITE_ZEROES) {
+                kernel::has(k, KernelFeature::WriteZeroes)?;
+            }
+            k.fallocate(fd, mode, at, len)
+        })
     }
     #[inline]
     fn xattr_get(&self, fd: &impl AsDescriptor<Self>, name: &CStr, buf: &mut [u8]) -> io::Result<usize> {
+        self.std_file()?;
         sys::xattr_get(fd.as_descriptor().fd()?, name, buf)
     }
     #[inline]
     fn xattr_set(&self, fd: &impl AsDescriptor<Self>, name: &CStr, value: &[u8], flags: XattrFlags) -> io::Result<()> {
+        self.std_file()?;
         sys::xattr_set(fd.as_descriptor().fd()?, name, value, flags.bits())
     }
     #[inline]
     fn flock(&self, fd: &impl AsDescriptor<Self>, op: FlockOp) -> io::Result<()> {
+        self.std_file()?;
         sys::flock(fd.as_descriptor().fd()?, op.bits())
     }
     #[inline]
     fn ofd_lock(&self, fd: &impl AsDescriptor<Self>, lock: &OfdLock) -> io::Result<()> {
+        self.std_file()?;
         sys::ofd(fd.as_descriptor().fd()?, OfdCommand::Set, lock).map(drop)
     }
     #[inline]
     fn ofd_query(&self, fd: &impl AsDescriptor<Self>, lock: &OfdLock) -> io::Result<OfdLock> {
+        self.std_file()?;
         sys::ofd(fd.as_descriptor().fd()?, OfdCommand::Get, lock)
     }
     #[inline]
     fn open_by_handle_at(&self, mount: &impl AsDescriptor<Self>, handle: &FileHandle, opts: &OpenOptions) -> io::Result<fs::File> {
+        self.std_file()?;
         sys::open_by_handle_file(mount.as_descriptor().fd()?, handle, &fs::OpenOptions::from(opts))
     }
 }

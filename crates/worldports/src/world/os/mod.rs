@@ -34,7 +34,7 @@ use std::{io, path::Path, vec, vec::Vec};
 pub use self::advice::{Advice, DiscardAdvice, ProcessAdvice};
 pub use self::clone::CloneVm;
 #[cfg(target_arch = "x86_64")]
-pub use self::cpu::{CpuFeature, CpuFeatures, UnknownCpuFeature};
+pub use self::cpu::{Arch, CpuFeature, CpuFeatures, ForeignFeature, UnknownFeature};
 use self::descriptor_calls::descriptor_calls;
 pub use self::device::{IoasMapFlags, IommuOption, IovaRanges, PageCategories, PageRegion, PageScan, PageScanReport};
 use self::device_calls::device_calls;
