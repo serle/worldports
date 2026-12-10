@@ -8,7 +8,7 @@ use std::{
     path::Path,
 };
 
-use worldports::{FallocateFlags, FileHandle, FlockOp, Metadata, OfdLock, StatFlags, StatFs, Statx, StatxMask, UnlinkFlags, XattrFlags};
+use worldports::{FileHandle, FlockOp, Metadata, OfdLock, StatFlags, StatFs, UnlinkFlags, XattrFlags};
 
 use super::Linux;
 use crate::linux::fs::{self as raw_fs, OfdCommand};
@@ -27,30 +27,18 @@ impl Linux {
     pub fn statfs(self, path: &Path) -> io::Result<StatFs> {
         raw_fs::statfs_path(path)
     }
-    /// `statx(2)` of `fd` itself (`AT_EMPTY_PATH`).
+    /// `linkat(2)` naming the open file `from` as `name` under `dir`, by its descriptor
+    /// (`AT_EMPTY_PATH`, which needs no capability).
     #[inline]
     #[track_caller]
-    pub fn statx(self, fd: BorrowedFd<'_>, mask: StatxMask) -> io::Result<Statx> {
-        raw_fs::statx(fd, mask)
-    }
-    /// `linkat(2)` naming the open file `from` at `to` (through `/proc/self/fd`, with
-    /// `AT_SYMLINK_FOLLOW`: the unprivileged form).
-    #[inline]
-    #[track_caller]
-    pub fn linkat(self, from: BorrowedFd<'_>, to: &Path) -> io::Result<()> {
-        raw_fs::link_fd(from, to)
+    pub fn linkat(self, from: BorrowedFd<'_>, dir: BorrowedFd<'_>, name: &Path) -> io::Result<()> {
+        raw_fs::link_fd(from, dir, name)
     }
     /// `unlinkat(2)` of `name` under `dir`.
     #[inline]
     #[track_caller]
     pub fn unlinkat(self, dir: BorrowedFd<'_>, name: &Path, flags: UnlinkFlags) -> io::Result<()> {
         raw_fs::unlink_at(dir, name, flags.bits())
-    }
-    /// `fallocate(2)`.
-    #[inline]
-    #[track_caller]
-    pub fn fallocate(self, fd: BorrowedFd<'_>, mode: FallocateFlags, at: u64, len: u64) -> io::Result<()> {
-        raw_fs::fallocate(fd, mode.bits(), at, len)
     }
     /// `fgetxattr(2)`: the attribute's length.
     #[inline]

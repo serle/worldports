@@ -8,6 +8,7 @@ mod every_part;
 mod flags;
 mod fs;
 mod fs_descriptors;
+mod fs_storage;
 mod host;
 mod kernel;
 mod loader;

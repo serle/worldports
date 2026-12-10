@@ -315,7 +315,7 @@ macro_rules! scheduled_by_real_threads {
 scheduled_by_real_threads! {
     [] SystemClock,
     [] ManualClock,
-    [] StdFs,
+    [K: Kernel,] StdFs<K>,
     [] StdEnv,
     [] DlLoader,
     [C: Clock, K: Kernel,] LibcOs<C, K>,

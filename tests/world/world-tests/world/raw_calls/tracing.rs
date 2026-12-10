@@ -11,7 +11,7 @@ use core::{
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io,
+    io::{self, IoSlice, IoSliceMut},
     os::fd::{BorrowedFd, OwnedFd},
     panic,
     path::Path,
@@ -22,9 +22,9 @@ use std::{
 };
 
 use worldports::{
-    CapSet, CloneVm, CpuSet, DrvInfo, EventfdFlags, ExitStatus, GetrandomFlags, IoasMapFlags, IommuOption, IovaRanges, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata,
-    MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, PageScan, PageScanReport, Pgid, Pid, Prot, Pthread, Rlimit, RlimitResource, SchedPolicy, Signal, StatFs, ThreadMemPolicy, ThreadStack, Tid, Uname,
-    WallClockId, WallTime,
+    CapSet, CloneVm, CpuSet, DrvInfo, EncryptionKey, EncryptionPolicy, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileTimes, GetrandomFlags, IoasMapFlags, IommuOption, IovaRanges,
+    KeyStatus, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, PageScan, PageScanReport, Pgid, Pid, Prot, Pthread, RenameFlags,
+    Rlimit, RlimitResource, RwFlags, SchedPolicy, Signal, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Tid, Uname, WallClockId, WallTime,
 };
 use worldports_host::{Fcntl, Kernel, Leaked, Linux, Prctl, RawCall, SiteObserver, TypedCall};
 
@@ -486,5 +486,65 @@ unsafe impl Kernel for Tracing {
         self.saw(RawCall::Fstatfs);
         self.fault(RawCall::Fstatfs)?;
         Linux.fstatfs(fd)
+    }
+    fn pread(&self, fd: BorrowedFd<'_>, buf: &mut [u8], at: u64) -> io::Result<usize> {
+        self.saw(RawCall::Pread);
+        self.fault(RawCall::Pread)?;
+        Linux.pread(fd, buf, at)
+    }
+    fn pwrite(&self, fd: BorrowedFd<'_>, buf: &[u8], at: u64) -> io::Result<usize> {
+        self.saw(RawCall::Pwrite);
+        self.fault(RawCall::Pwrite)?;
+        Linux.pwrite(fd, buf, at)
+    }
+    fn preadv2(&self, fd: BorrowedFd<'_>, bufs: &mut [IoSliceMut<'_>], at: u64, flags: RwFlags) -> io::Result<usize> {
+        self.saw(RawCall::Preadv2);
+        self.fault(RawCall::Preadv2)?;
+        Linux.preadv2(fd, bufs, at, flags)
+    }
+    fn pwritev2(&self, fd: BorrowedFd<'_>, bufs: &[IoSlice<'_>], at: u64, flags: RwFlags) -> io::Result<usize> {
+        self.saw(RawCall::Pwritev2);
+        self.fault(RawCall::Pwritev2)?;
+        Linux.pwritev2(fd, bufs, at, flags)
+    }
+    fn statx(&self, fd: BorrowedFd<'_>, mask: StatxMask) -> io::Result<Statx> {
+        self.saw(RawCall::Statx);
+        self.fault(RawCall::Statx)?;
+        Linux.statx(fd, mask)
+    }
+    fn fallocate(&self, fd: BorrowedFd<'_>, mode: FallocateFlags, at: u64, len: u64) -> io::Result<()> {
+        self.saw(RawCall::Fallocate);
+        self.fault(RawCall::Fallocate)?;
+        Linux.fallocate(fd, mode, at, len)
+    }
+    fn renameat2(&self, from_dir: BorrowedFd<'_>, from: &Path, to_dir: BorrowedFd<'_>, to: &Path, flags: RenameFlags) -> io::Result<()> {
+        self.saw(RawCall::Renameat2);
+        self.fault(RawCall::Renameat2)?;
+        Linux.renameat2(from_dir, from, to_dir, to, flags)
+    }
+    fn ioctl_getflags(&self, fd: BorrowedFd<'_>) -> io::Result<FileFlags> {
+        self.saw(RawCall::IoctlGetflags);
+        self.fault(RawCall::IoctlGetflags)?;
+        Linux.ioctl_getflags(fd)
+    }
+    fn ioctl_get_encryption_policy(&self, fd: BorrowedFd<'_>) -> io::Result<Option<EncryptionPolicy>> {
+        self.saw(RawCall::IoctlGetEncryptionPolicy);
+        self.fault(RawCall::IoctlGetEncryptionPolicy)?;
+        Linux.ioctl_get_encryption_policy(fd)
+    }
+    fn ioctl_get_encryption_key_status(&self, fd: BorrowedFd<'_>, key: &EncryptionKey) -> io::Result<KeyStatus> {
+        self.saw(RawCall::IoctlGetEncryptionKeyStatus);
+        self.fault(RawCall::IoctlGetEncryptionKeyStatus)?;
+        Linux.ioctl_get_encryption_key_status(fd, key)
+    }
+    fn utimensat(&self, fd: BorrowedFd<'_>, times: FileTimes) -> io::Result<()> {
+        self.saw(RawCall::Utimensat);
+        self.fault(RawCall::Utimensat)?;
+        Linux.utimensat(fd, times)
+    }
+    fn sync_file_range(&self, fd: BorrowedFd<'_>, at: u64, len: u64, flags: SyncRangeFlags) -> io::Result<()> {
+        self.saw(RawCall::SyncFileRange);
+        self.fault(RawCall::SyncFileRange)?;
+        Linux.sync_file_range(fd, at, len, flags)
     }
 }

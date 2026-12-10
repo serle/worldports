@@ -1,7 +1,7 @@
-error[E0599]: no method named `flock` found for struct `At<'_, W, worldports::fs_calls::SyncAll>` in the current scope
+error[E0599]: no method named `flock` found for struct `worldports::At<'_, W, worldports::fs_calls::SyncAll>` in the current scope
  --> ui/sites_view_of_another_call.rs:8:31
   |
 8 |     let _ = w.at(sites::SAVE).flock(file, worldports::FlockOp::EXCLUSIVE);
-  |                               ^^^^^ method not found in `At<'_, W, worldports::fs_calls::SyncAll>`
+  |                               ^^^^^ method not found in `worldports::At<'_, W, worldports::fs_calls::SyncAll>`
   |
-  = note: the method was found for `At<'_, W, worldports::fs_calls::Flock>`
+  = note: the method was found for `worldports::At<'_, W, worldports::fs_calls::Flock>`

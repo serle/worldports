@@ -45,6 +45,12 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   it never blocks a thread. Every host part is scheduled by `LibcThreads<_, _>` and `NoThreads`.
 - `Host::checked` and `Host::checked_with` answer `StartupError` (`KernelTooOld`, or
   `RandomUnseeded` when `getrandom(GRND_NONBLOCK)` answers `EAGAIN`) in place of `KernelTooOld`.
+- `StdFs` is `StdFs<K: Kernel = Linux>` (the value `StdFs` is the one over `Linux`): its
+  storage calls go through `K`, each a typed call between `enter` and `leave`. `Fs::link_at` of
+  an unnamed file links it by its descriptor (`linkat` with `AT_EMPTY_PATH`), never through
+  `/proc`. `Linux`'s own `statx` and `fallocate` are now `Kernel` methods; `Linux::linkat` takes
+  the directory and the name.
+- `Statx` derives `Default`.
 - `Parts` gains the type parameter `Th: Threads` (default `LibcThreads<C>`) and the field
   `threads`, before `X`; its clock needs only `Clock`.
 
@@ -86,6 +92,21 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   `sched_yield`; the admission `RawCall::Clone3`; the `RAW_CALLS` rows `threads.join`,
   `threads.join_by`, `threads.spawn`, `threads.yield_now`, `LibcJoinHandle::drop` and the
   started thread's own.
+- The files part's storage calls: `Fs::read_at_with` and `write_at_with` (`RwFlags`: `DSYNC`,
+  `NOWAIT`, `ATOMIC`; a `NOWAIT` read of uncached data answers `Ok(None)`), `rename_at`
+  (`RenameFlags`: `NOREPLACE`, `EXCHANGE`), `file_flags` (`FileFlags`), `encryption_policy`
+  (`EncryptionPolicy`, `EncryptionKey`) and `encryption_key_status` (`KeyStatus`), `set_times`
+  (`FileTimes`, `FileTime`), `sync_file_range` (`SyncRangeFlags`), each with its call marker; the
+  `Kernel` rows `pread`, `pwrite`, `preadv2`, `pwritev2`, `statx`, `fallocate`, `renameat2`,
+  `ioctl_getflags`, `ioctl_get_encryption_policy`, `ioctl_get_encryption_key_status`, `utimensat`
+  and `sync_file_range`, and their `RAW_CALLS` rows.
+- `Statx`'s attributes, times and storage facts: `attributes` and `attributes_mask`
+  (`StatxAttributes`), `atime`, `mtime`, `ctime`, `btime` (`WallTime`; a time outside its range
+  leaves its mask bit clear), `dio_mem_align`, `dio_offset_align`, `dio_read_offset_align`,
+  `atomic_write_unit_min`, `atomic_write_unit_max`, `atomic_write_unit_max_opt` and
+  `atomic_write_segments_max`, with the mask bits `ATIME`, `MTIME`, `CTIME`, `BTIME`, `DIOALIGN`,
+  `WRITE_ATOMIC` and `DIO_READ_ALIGN`.
+- `FallocateFlags::{COLLAPSE_RANGE, INSERT_RANGE, UNSHARE_RANGE, WRITE_ZEROES}`.
 - The stand-ins: `NoFs`, `NoEnv`, `NoOs`, `NoShm`, `NoLoader`, `NoRandom` and `NoThreads`, each
   scheduled by every `Threads`, and `Never`, the resource none of them makes.
 - `StartupError`, and the startup check of a seeded random generator.

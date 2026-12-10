@@ -61,7 +61,7 @@ macro_rules! foreign_part {
                     $crate::HostDescriptor::FOREIGN
                 }
             }
-            impl $crate::__worldports::AsDescriptor<$crate::StdFs> for $resource {
+            impl<K: $crate::Kernel> $crate::__worldports::AsDescriptor<$crate::StdFs<K>> for $resource {
                 #[inline]
                 fn as_descriptor(&self) -> $crate::HostDescriptor<'_> {
                     $crate::HostDescriptor::FOREIGN

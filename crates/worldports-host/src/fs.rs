@@ -1,28 +1,89 @@
 //! `Host`'s files: `std::fs` and the kernel's `*at` and descriptor calls.
 
-use core::ffi::CStr;
+use core::{
+    ffi::CStr,
+    fmt::{self, Formatter},
+    ptr,
+};
 use std::{
     fs::{self, FileType},
-    io,
-    os::{
-        fd::{AsFd, BorrowedFd, OwnedFd},
-        unix::fs::FileExt,
-    },
+    io::{self, IoSlice, IoSliceMut},
+    os::fd::{AsFd, BorrowedFd, OwnedFd},
     path::{Path, PathBuf},
     string::String,
     vec::Vec,
 };
 
-use crate::linux::fs::{self as sys, OfdCommand};
-use worldports::{AsDescriptor, DirEntry, FallocateFlags, FileHandle, FileKind, FlockOp, Fs, Leak, Metadata, OfdLock, OpenOptions, StatFlags, StatFs, Statx, StatxMask, UnlinkFlags, XattrFlags};
+use crate::{
+    Kernel, Linux, TypedCall,
+    linux::fs::{self as sys, OfdCommand},
+};
+use worldports::{
+    AsDescriptor, Call, DirEntry, EncryptionPolicy, FallocateFlags, FileFlags, FileHandle, FileKind, FileTimes, FlockOp, Fs, KeyStatus, Leak, Metadata, OfdLock, OpenOptions, RenameFlags, RwFlags,
+    StatFlags, StatFs, Statx, StatxMask, SyncRangeFlags, UnlinkFlags, XattrFlags, fs_calls,
+};
 
-/// [`Host`]'s files: `std::fs` and the kernel's calls.
+/// [`Host`]'s files: `std::fs`, and the storage calls through a [`Kernel`].
+///
+/// The whole-file and path calls are `std::fs`'s. The storage calls (positional I/O, `statx`,
+/// `fallocate`, `renameat2`, the `ioctl` reads, `futimens`, `sync_file_range`) go through its
+/// kernel, each between the kernel's `enter` and `leave`. Zero-sized over [`Linux`].
 ///
 /// [`Host`]: struct@crate::Host
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct StdFs;
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(transparent)]
+pub struct StdFs<K: Kernel = Linux> {
+    kernel: K,
+}
 
-/// A directory [`StdFs`] opened.
+/// [`StdFs`](struct@StdFs) over [`Linux`], as a value: `fs: StdFs`.
+#[expect(non_upper_case_globals, reason = "the value reads as the type it is: `fs: StdFs`")]
+pub const StdFs: StdFs = StdFs { kernel: Linux };
+
+const _: () = assert!(size_of::<StdFs>() == 0, "`StdFs` is zero-sized over Linux");
+
+impl<K: Kernel> StdFs<K> {
+    /// Returns the files over `kernel`.
+    #[inline]
+    #[must_use]
+    pub const fn with_kernel(kernel: K) -> Self {
+        Self { kernel }
+    }
+
+    /// Returns the kernel this part calls.
+    #[inline]
+    #[must_use]
+    pub const fn kernel(&self) -> &K {
+        &self.kernel
+    }
+
+    /// Lends `kernel` as the files over it, for as long as the kernel lives.
+    #[inline]
+    pub(crate) const fn lend(kernel: &K) -> &Self {
+        // SAFETY: `StdFs<K>` is `#[repr(transparent)]` over its one field, a `K`, so a valid,
+        // aligned reference to a `K` is one to a `StdFs<K>`, for the same lifetime.
+        unsafe { &*ptr::from_ref(kernel).cast::<Self>() }
+    }
+
+    /// Makes the typed call `C` around `body`, between the kernel's `enter` and `leave`.
+    #[inline]
+    #[track_caller]
+    fn typed<C: Call, T>(&self, detail: &dyn Fn(&mut Formatter<'_>) -> fmt::Result, body: impl FnOnce(&K) -> io::Result<T>) -> io::Result<T> {
+        let info = TypedCall::new(C::ENTRY, detail);
+        self.kernel.enter(&info)?;
+        let answer = body(&self.kernel);
+        self.kernel.leave(&info, answer.as_ref().map(drop));
+        answer
+    }
+}
+
+impl<K: Kernel> fmt::Debug for StdFs<K> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str("StdFs")
+    }
+}
+
+/// A directory [`StdFs`](struct@StdFs) opened.
 #[derive(Debug)]
 pub struct StdDir(OwnedFd);
 impl Leak for StdDir {}
@@ -62,7 +123,7 @@ fn at(dir: &impl AsFd, name: &Path) -> PathBuf {
     sys::fd_path(dir.as_fd()).join(name)
 }
 
-impl Fs for StdFs {
+impl<K: Kernel> Fs for StdFs<K> {
     type File = fs::File;
     type Dir = StdDir;
     #[inline]
@@ -70,12 +131,69 @@ impl Fs for StdFs {
         fs::OpenOptions::from(opts).open(path)
     }
     #[inline]
+    #[track_caller]
     fn read_at(&self, file: &fs::File, buf: &mut [u8], at: u64) -> io::Result<usize> {
-        file.read_at(buf, at)
+        let len = buf.len();
+        self.typed::<fs_calls::ReadAt, _>(&|f| write!(f, "{len} bytes at {at}"), |k| k.pread(file.as_fd(), buf, at))
     }
     #[inline]
+    #[track_caller]
     fn write_at(&self, file: &fs::File, bytes: &[u8], at: u64) -> io::Result<usize> {
-        file.write_at(bytes, at)
+        let len = bytes.len();
+        self.typed::<fs_calls::WriteAt, _>(&|f| write!(f, "{len} bytes at {at}"), |k| k.pwrite(file.as_fd(), bytes, at))
+    }
+    #[inline]
+    #[track_caller]
+    fn read_at_with(&self, file: &fs::File, bufs: &mut [IoSliceMut<'_>], at: u64, flags: RwFlags) -> io::Result<Option<usize>> {
+        let n = bufs.len();
+        self.typed::<fs_calls::ReadAtWith, _>(&|f| write!(f, "{n} buffers at {at}, {flags:?}"), |k| match k.preadv2(file.as_fd(), bufs, at, flags) {
+            Err(e) if flags.contains(RwFlags::NOWAIT) && e.kind() == io::ErrorKind::WouldBlock => Ok(None),
+            answer => answer.map(Some),
+        })
+    }
+    #[inline]
+    #[track_caller]
+    fn write_at_with(&self, file: &fs::File, bufs: &[IoSlice<'_>], at: u64, flags: RwFlags) -> io::Result<usize> {
+        let n = bufs.len();
+        self.typed::<fs_calls::WriteAtWith, _>(&|f| write!(f, "{n} buffers at {at}, {flags:?}"), |k| k.pwritev2(file.as_fd(), bufs, at, flags))
+    }
+    #[inline]
+    #[track_caller]
+    fn rename_at(&self, from_dir: &StdDir, from: impl AsRef<Path>, to_dir: &StdDir, to: impl AsRef<Path>, flags: RenameFlags) -> io::Result<()> {
+        let (from, to) = (from.as_ref(), to.as_ref());
+        self.typed::<fs_calls::RenameAt, _>(&|f| write!(f, "{} to {}, {flags:?}", from.display(), to.display()), |k| {
+            k.renameat2(from_dir.as_fd(), from, to_dir.as_fd(), to, flags)
+        })
+    }
+    #[inline]
+    #[track_caller]
+    fn file_flags(&self, fd: &impl AsDescriptor<Self>) -> io::Result<FileFlags> {
+        let fd = fd.as_descriptor().fd()?;
+        self.typed::<fs_calls::FileFlags, _>(&|f| f.write_str("FS_IOC_GETFLAGS"), |k| k.ioctl_getflags(fd))
+    }
+    #[inline]
+    #[track_caller]
+    fn encryption_policy(&self, fd: &impl AsDescriptor<Self>) -> io::Result<Option<EncryptionPolicy>> {
+        let fd = fd.as_descriptor().fd()?;
+        self.typed::<fs_calls::EncryptionPolicy, _>(&|f| f.write_str("FS_IOC_GET_ENCRYPTION_POLICY_EX"), |k| k.ioctl_get_encryption_policy(fd))
+    }
+    #[inline]
+    #[track_caller]
+    fn encryption_key_status(&self, fd: &impl AsDescriptor<Self>, policy: &EncryptionPolicy) -> io::Result<KeyStatus> {
+        let fd = fd.as_descriptor().fd()?;
+        self.typed::<fs_calls::EncryptionKeyStatus, _>(&|f| f.write_str("FS_IOC_GET_ENCRYPTION_KEY_STATUS"), |k| k.ioctl_get_encryption_key_status(fd, &policy.key))
+    }
+    #[inline]
+    #[track_caller]
+    fn set_times(&self, fd: &impl AsDescriptor<Self>, times: FileTimes) -> io::Result<()> {
+        let fd = fd.as_descriptor().fd()?;
+        self.typed::<fs_calls::SetTimes, _>(&|f| write!(f, "{times:?}"), |k| k.utimensat(fd, times))
+    }
+    #[inline]
+    #[track_caller]
+    fn sync_file_range(&self, fd: &impl AsDescriptor<Self>, offset: u64, len: u64, flags: SyncRangeFlags) -> io::Result<()> {
+        let fd = fd.as_descriptor().fd()?;
+        self.typed::<fs_calls::SyncFileRange, _>(&|f| write!(f, "{len} bytes at {offset}, {flags:?}"), |k| k.sync_file_range(fd, offset, len, flags))
     }
     #[inline]
     fn read(&self, path: impl AsRef<Path>) -> io::Result<Vec<u8>> {
@@ -151,7 +269,7 @@ impl Fs for StdFs {
     }
     #[inline]
     fn link_at(&self, from: &impl AsDescriptor<Self>, dir: &StdDir, name: impl AsRef<Path>) -> io::Result<()> {
-        sys::link_fd(from.as_descriptor().fd()?, &at(dir, name.as_ref()))
+        sys::link_fd(from.as_descriptor().fd()?, dir.as_fd(), name.as_ref())
     }
     #[inline]
     fn unlink_at(&self, dir: &StdDir, name: impl AsRef<Path>, flags: UnlinkFlags) -> io::Result<()> {
@@ -170,16 +288,20 @@ impl Fs for StdFs {
         sys::fstatfs(fd.as_descriptor().fd()?)
     }
     #[inline]
+    #[track_caller]
     fn statx(&self, fd: &impl AsDescriptor<Self>, mask: StatxMask) -> io::Result<Statx> {
-        sys::statx(fd.as_descriptor().fd()?, mask)
+        let fd = fd.as_descriptor().fd()?;
+        self.typed::<fs_calls::Statx, _>(&|f| write!(f, "{mask:?}"), |k| k.statx(fd, mask))
     }
     #[inline]
     fn set_len(&self, fd: &impl AsDescriptor<Self>, len: u64) -> io::Result<()> {
         sys::set_len(fd.as_descriptor().fd()?, len)
     }
     #[inline]
+    #[track_caller]
     fn fallocate(&self, fd: &impl AsDescriptor<Self>, mode: FallocateFlags, at: u64, len: u64) -> io::Result<()> {
-        sys::fallocate(fd.as_descriptor().fd()?, mode.bits(), at, len)
+        let fd = fd.as_descriptor().fd()?;
+        self.typed::<fs_calls::Fallocate, _>(&|f| write!(f, "{len} bytes at {at}, {mode:?}"), |k| k.fallocate(fd, mode, at, len))
     }
     #[inline]
     fn xattr_get(&self, fd: &impl AsDescriptor<Self>, name: &CStr, buf: &mut [u8]) -> io::Result<usize> {

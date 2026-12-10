@@ -14,7 +14,19 @@ use crate::{
 };
 
 /// The call methods that answer an `io::Result`, which [`Tracing`] can refuse.
-const FAILABLE: [RawCall; 67] = [
+const FAILABLE: [RawCall; 79] = [
+    RawCall::Pread,
+    RawCall::Pwrite,
+    RawCall::Preadv2,
+    RawCall::Pwritev2,
+    RawCall::Statx,
+    RawCall::Fallocate,
+    RawCall::Renameat2,
+    RawCall::IoctlGetflags,
+    RawCall::IoctlGetEncryptionPolicy,
+    RawCall::IoctlGetEncryptionKeyStatus,
+    RawCall::Utimensat,
+    RawCall::SyncFileRange,
     RawCall::Mmap,
     RawCall::Munmap,
     RawCall::Mprotect,
@@ -188,6 +200,7 @@ fn the_table_covers_the_catalogue_and_names_kernel_methods() {
         include_str!("../../../../crates/worldports-host/src/kernel/memory_rows.rs"),
         include_str!("../../../../crates/worldports-host/src/kernel/process_rows.rs"),
         include_str!("../../../../crates/worldports-host/src/kernel/device_rows.rs"),
+        include_str!("../../../../crates/worldports-host/src/kernel/file_rows.rs"),
     ]
     .into_iter()
     .flat_map(str::lines)

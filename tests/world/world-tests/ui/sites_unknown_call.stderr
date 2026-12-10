@@ -1,4 +1,4 @@
-error: `fsync` is not a call of fs; its calls: open, read, read_to_string, write, read_dir, metadata, statfs, sync_all, sync_data, create_dir_all, remove_file, rename, read_link, symlink_metadata, hard_link, remove_dir, open_dir, open_at, link_at, unlink_at, stat_at, read_at, write_at, fstat, fstatfs, statx, set_len, fallocate, xattr_get, xattr_set, flock, ofd_lock, ofd_query, open_by_handle_at
+error: `fsync` is not a call of fs; its calls: open, read, read_to_string, write, read_dir, metadata, statfs, sync_all, sync_data, create_dir_all, remove_file, rename, read_link, symlink_metadata, hard_link, remove_dir, open_dir, open_at, link_at, unlink_at, stat_at, read_at, write_at, read_at_with, write_at_with, rename_at, file_flags, encryption_policy, encryption_key_status, set_times, sync_file_range, fstat, fstatfs, statx, set_len, fallocate, xattr_get, xattr_set, flock, ofd_lock, ofd_query, open_by_handle_at
  --> ui/sites_unknown_call.rs:2:21
   |
 2 |     quotes.save: fs.fsync,

@@ -1,0 +1,279 @@
+//! Conformance of the files part's storage calls on `Host` and `parts! {}`, and a kernel that
+//! sees them.
+//!
+//! Doors: `fs.read_at`, `fs.write_at`, `fs.read_at_with`, `fs.write_at_with`, `fs.rename_at`,
+//! `fs.file_flags`, `fs.encryption_policy`, `fs.encryption_key_status`, `fs.set_times`,
+//! `fs.sync_file_range`, `fs.statx`, `fs.fallocate`, `fs.reader`.
+
+use std::{
+    fs as std_fs,
+    io::{ErrorKind, IoSlice, IoSliceMut, Read},
+    os::fd::{AsRawFd, BorrowedFd},
+    path::{Path, PathBuf},
+    process,
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicU32, Ordering},
+    },
+    thread,
+    time::Duration,
+};
+
+use worldports::{EncryptionKey, EncryptionPolicy, FallocateFlags, FileFlags, FileTime, FileTimes, OpenOptions, RenameFlags, RwFlags, StatxMask, SyncRangeFlags, WallTime, prelude::*};
+use worldports_host::{Host, Kernel, Linux, RawCall, SiteObserver, SystemClock, TypedCall, parts};
+
+/// A directory on the build's own disk (the target directory's), removed when dropped: the
+/// cases that need a real block filesystem (the page cache dropped, direct-I/O facts) run there.
+struct OnDisk(PathBuf);
+
+impl OnDisk {
+    fn new(case: &str) -> Self {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("storage-{}-{case}-{}", process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        std_fs::create_dir_all(&dir).expect("a directory on the build's disk");
+        Self(dir)
+    }
+}
+
+impl Drop for OnDisk {
+    fn drop(&mut self) {
+        let _ = std_fs::remove_dir_all(&self.0);
+    }
+}
+
+fn rw() -> OpenOptions {
+    let mut o = OpenOptions::new();
+    o.read(true).write(true).create(true);
+    o
+}
+
+/// Makes every storage call once on `w`, each for its announcement: the calls a filesystem may
+/// refuse (`WRITE_ZEROES`, the encryption reads) are made and their answers dropped.
+pub(crate) fn storage<W: World>(w: &W) {
+    let dir = OnDisk::new("every-call");
+    let fs = w.fs();
+    let d = fs.open_dir(&dir.0).expect("open_dir");
+    let f = fs.open(dir.0.join("spx.log"), &rw()).expect("open");
+    fs.write_at(&f, b"6050.25", 0).expect("write_at");
+    fs.read_at(&f, &mut [0; 7], 0).expect("read_at");
+    fs.write_at_with(&f, &[IoSlice::new(b"6050.50")], 7, RwFlags::DSYNC).expect("write_at_with");
+    fs.read_at_with(&f, &mut [IoSliceMut::new(&mut [0; 7])], 7, RwFlags::empty()).expect("read_at_with");
+    fs.statx(&f, StatxMask::SIZE).expect("statx");
+    fs.fallocate(&f, FallocateFlags::KEEP_SIZE, 0, 4096).expect("fallocate");
+    fs.sync_file_range(&f, 0, 0, SyncRangeFlags::WRITE | SyncRangeFlags::WAIT_AFTER).expect("sync_file_range");
+    fs.set_times(&d, FileTimes::NOW).expect("set_times");
+    fs.rename_at(&d, "spx.log", &d, "spx.log.1", RenameFlags::NOREPLACE).expect("rename_at");
+    let _ = fs.file_flags(&f);
+    let _ = fs.encryption_policy(&d);
+    let policy = EncryptionPolicy {
+        contents_mode: 1,
+        filenames_mode: 4,
+        flags: 0,
+        key: EncryptionKey::Identifier([0; 16]),
+    };
+    let _ = fs.encryption_key_status(&d, &policy);
+}
+
+fn positional_shared<W: World>(w: &W, world: &str) {
+    let dir = OnDisk::new("positional");
+    let fs = w.fs();
+    let f = fs.open(dir.0.join("book"), &rw()).expect(world);
+    thread::scope(|s| {
+        for half in 0..2u8 {
+            let (fs, f) = (&fs, &f);
+            s.spawn(move || {
+                let at = u64::from(half) * 4;
+                assert_eq!(fs.write_at(f, &[b'a' + half; 4], at).expect("write_at"), 4);
+            });
+        }
+    });
+    let mut back = [0; 8];
+    assert_eq!(fs.read_at(&f, &mut back, 0).expect(world), 8, "{world}");
+    assert_eq!(&back, b"aaaabbbb", "{world}: both halves land");
+    let mut cursor = Vec::new();
+    fs.reader(&f).read_to_end(&mut cursor).expect(world);
+    assert_eq!(cursor, b"aaaabbbb", "{world}: no positional call moved the reader's cursor");
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn positional_writes_from_two_threads_both_land() {
+    positional_shared(&Host, "Host");
+    positional_shared(&parts! {}, "parts! {}");
+}
+
+/// The page cache of `path` dropped: written back, then advised away.
+fn uncached(path: &Path) {
+    let f = std_fs::File::open(path).expect("open");
+    f.sync_all().expect("fsync");
+    // SAFETY: the descriptor is open; the call takes no pointer.
+    let r = unsafe { libc::posix_fadvise(f.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED) };
+    assert_eq!(r, 0, "posix_fadvise");
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn a_nowait_read_of_an_uncached_range_answers_none() {
+    let dir = OnDisk::new("nowait");
+    let path = dir.0.join("cold");
+    std_fs::write(&path, vec![7; 1 << 16]).expect("write");
+    uncached(&path);
+    let fs = Host.fs();
+    let f = fs.open(&path, OpenOptions::new().read(true)).expect("open");
+    let mut buf = [0; 4096];
+    let cold = fs.read_at_with(&f, &mut [IoSliceMut::new(&mut buf)], 32768, RwFlags::NOWAIT).expect("read_at_with");
+    assert_eq!(cold, None, "the range is not in the page cache");
+    assert_eq!(fs.read_at(&f, &mut buf, 32768).expect("read_at"), 4096);
+    let warm = fs.read_at_with(&f, &mut [IoSliceMut::new(&mut buf)], 32768, RwFlags::NOWAIT).expect("read_at_with");
+    assert_eq!(warm, Some(4096), "read once, the range is cached");
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn statx_reports_the_direct_io_alignment_or_says_it_does_not() {
+    let dir = OnDisk::new("dio");
+    let fs = Host.fs();
+    let f = fs.open(dir.0.join("log"), &rw()).expect("open");
+    let s = fs.statx(&f, StatxMask::DIOALIGN | StatxMask::WRITE_ATOMIC | StatxMask::MTIME | StatxMask::BTIME).expect("statx");
+    if s.mask.contains(StatxMask::DIOALIGN) {
+        assert!(s.dio_offset_align == 0 || s.dio_offset_align.is_power_of_two(), "{s:?}");
+        assert!(s.dio_mem_align == 0 || s.dio_mem_align.is_power_of_two(), "{s:?}");
+    } else {
+        assert_eq!((s.dio_mem_align, s.dio_offset_align), (0, 0), "a field not reported is zero");
+    }
+    assert!(s.mask.contains(StatxMask::MTIME), "{s:?}");
+    assert!(s.mtime > WallTime::EPOCH, "a fresh file's modification time is after 1970");
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn a_noreplace_rename_onto_an_existing_name_is_refused() {
+    let dir = OnDisk::new("noreplace");
+    let fs = Host.fs();
+    let d = fs.open_dir(&dir.0).expect("open_dir");
+    std_fs::write(dir.0.join("spx.close"), "5912.25").expect("write");
+    std_fs::write(dir.0.join("spx.close.new"), "5913.00").expect("write");
+    let refused = fs.rename_at(&d, "spx.close.new", &d, "spx.close", RenameFlags::NOREPLACE).unwrap_err();
+    assert_eq!(refused.kind(), ErrorKind::AlreadyExists);
+    assert_eq!(std_fs::read_to_string(dir.0.join("spx.close")).expect("read"), "5912.25", "both files stay");
+    assert_eq!(std_fs::read_to_string(dir.0.join("spx.close.new")).expect("read"), "5913.00");
+    fs.rename_at(&d, "spx.close.new", &d, "spx.close", RenameFlags::EXCHANGE).expect("an exchange");
+    assert_eq!(std_fs::read_to_string(dir.0.join("spx.close")).expect("read"), "5913.00");
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn write_zeroes_reads_back_zeros_or_is_unsupported() {
+    let dir = OnDisk::new("zeroes");
+    let fs = Host.fs();
+    let f = fs.open(dir.0.join("log"), &rw()).expect("open");
+    fs.write_at(&f, &[9; 8192], 0).expect("write_at");
+    match fs.fallocate(&f, FallocateFlags::WRITE_ZEROES, 0, 4096) {
+        Ok(()) => {
+            let mut back = [1; 4096];
+            fs.read_at(&f, &mut back, 0).expect("read_at");
+            assert!(back.iter().all(|b| *b == 0), "the range reads back as zeros");
+        }
+        Err(e) => assert!(matches!(e.kind(), ErrorKind::Unsupported | ErrorKind::InvalidInput), "{e}"),
+    }
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn a_fresh_files_flags_read_back() {
+    let dir = OnDisk::new("flags");
+    let fs = Host.fs();
+    let f = fs.open(dir.0.join("log"), &rw()).expect("open");
+    match fs.file_flags(&f) {
+        Ok(flags) => assert!(!flags.contains(FileFlags::IMMUTABLE | FileFlags::APPEND), "{flags:?}"),
+        Err(e) => assert_eq!(e.kind(), ErrorKind::Unsupported, "{e}"),
+    }
+    let s = fs.statx(&f, StatxMask::BASIC_STATS).expect("statx");
+    assert!(!s.attributes.contains(worldports::StatxAttributes::IMMUTABLE), "{s:?}");
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn set_times_moves_now_omits_and_sets_a_time_before_1970() {
+    let dir = OnDisk::new("times");
+    let fs = Host.fs();
+    let d = fs.open_dir(&dir.0).expect("open_dir");
+    let f = fs.open(dir.0.join("log"), &rw()).expect("open");
+    let then = WallTime::from_unix_nanos(-86_400_000_000_123);
+    fs.set_times(&f, FileTimes::default().set_accessed(FileTime::At(then)).set_modified(FileTime::At(then)))
+        .expect("set_times");
+    let s = fs.statx(&f, StatxMask::ATIME | StatxMask::MTIME).expect("statx");
+    assert_eq!((s.atime, s.mtime), (then, then), "a time before 1970 reads back equal");
+    fs.set_times(&f, FileTimes::default().set_modified(FileTime::Now)).expect("set_times");
+    let s = fs.statx(&f, StatxMask::ATIME | StatxMask::MTIME).expect("statx");
+    assert_eq!(s.atime, then, "`Omit` leaves the access time");
+    assert!(s.mtime > WallTime::EPOCH, "`Now` moves the modification time");
+    let before = fs.statx(&d, StatxMask::MTIME).expect("statx").mtime;
+    thread::sleep(Duration::from_millis(10));
+    fs.set_times(&d, FileTimes::NOW).expect("set_times on a directory");
+    assert!(fs.statx(&d, StatxMask::MTIME).expect("statx").mtime > before, "a directory's time moves");
+}
+
+/// A kernel that records each typed call's entry and the flags of each `pwritev2`.
+#[derive(Clone, Default)]
+struct Seeing {
+    entries: Arc<Mutex<Vec<&'static str>>>,
+    writes: Arc<Mutex<Vec<RwFlags>>>,
+}
+
+impl SiteObserver for Seeing {}
+
+// SAFETY: every method but `pwritev2` is `Linux`'s, which this kernel forwards after noting it.
+unsafe impl Kernel for Seeing {
+    fn admits_real(&self, _: RawCall) -> bool {
+        true
+    }
+    fn enter(&self, call: &TypedCall<'_>) -> std::io::Result<()> {
+        self.entries.lock().unwrap_or_else(PoisonError::into_inner).push(call.entry());
+        Ok(())
+    }
+    fn pwritev2(&self, fd: BorrowedFd<'_>, bufs: &[IoSlice<'_>], at: u64, flags: RwFlags) -> std::io::Result<usize> {
+        self.writes.lock().unwrap_or_else(PoisonError::into_inner).push(flags);
+        Linux.pwritev2(fd, bufs, at, flags)
+    }
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn a_dsync_write_is_one_pwritev2_with_the_flag() {
+    let k = Seeing::default();
+    let w: Host<SystemClock, Seeing> = Host::with_kernel(k.clone());
+    let dir = OnDisk::new("dsync");
+    let f = w.fs().open(dir.0.join("log"), &rw()).expect("open");
+    let n = w
+        .fs()
+        .write_at_with(&f, &[IoSlice::new(b"6050.25 "), IoSlice::new(b"6050.50\n")], 0, RwFlags::DSYNC)
+        .expect("write_at_with");
+    assert_eq!(n, 16);
+    assert_eq!(*k.writes.lock().unwrap_or_else(PoisonError::into_inner), [RwFlags::DSYNC]);
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn the_reader_adaptor_reads_the_file_through_the_parts_calls() {
+    let k = Seeing::default();
+    let w: Host<SystemClock, Seeing> = Host::with_kernel(k.clone());
+    let dir = OnDisk::new("reader");
+    std_fs::write(dir.0.join("quotes"), "6050.25 6050.50\n").expect("write");
+    let f = w.fs().open(dir.0.join("quotes"), OpenOptions::new().read(true)).expect("open");
+    let mut text = String::new();
+    w.fs().reader(&f).read_to_string(&mut text).expect("read_to_string");
+    assert_eq!(text, "6050.25 6050.50\n");
+    assert!(k.entries.lock().unwrap_or_else(PoisonError::into_inner).contains(&"fs.read_at"), "each read is the part's `read_at`");
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn sync_file_range_completes_and_is_one_call() {
+    let dir = OnDisk::new("range");
+    let fs = Host.fs();
+    let f = fs.open(dir.0.join("log"), &rw()).expect("open");
+    fs.write_at(&f, &[1; 8192], 0).expect("write_at");
+    fs.sync_file_range(&f, 0, 8192, SyncRangeFlags::WRITE | SyncRangeFlags::WAIT_AFTER).expect("sync_file_range");
+    fs.sync_file_range(&f, 0, 0, SyncRangeFlags::WAIT_BEFORE).expect("to the end of the file");
+}

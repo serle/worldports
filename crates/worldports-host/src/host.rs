@@ -199,7 +199,7 @@ pub(crate) fn without_paths(name: &str) -> String {
 
 impl<C: ProcessClock + Scheduled<LibcThreads<C, K>>, K: Kernel> World for Host<C, K> {
     type Clock = C;
-    type Fs = StdFs;
+    type Fs = StdFs<K>;
     type Env = StdEnv;
     type Os = LibcOs<C, K>;
     type Shm = PosixShm<K>;
@@ -216,9 +216,9 @@ impl<C: ProcessClock + Scheduled<LibcThreads<C, K>>, K: Kernel> World for Host<C
 
     #[inline]
     #[track_caller]
-    fn fs(&self) -> &StdFs {
+    fn fs(&self) -> &StdFs<K> {
         kernel::backstop();
-        &StdFs
+        StdFs::lend(self.os.kernel())
     }
 
     #[inline]

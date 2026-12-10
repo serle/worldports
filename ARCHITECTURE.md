@@ -36,7 +36,7 @@ dev-dependency or by a lane.
 |---|---|
 | `host`, `parts`, `cache`, `foreign` | `Host`; `Parts` and `parts!`; `Cache`, a composed world's cached values; `foreign_part!` |
 | `clock` | `ProcessClock`, `SystemClock` (step-free, from the process's anchor), `ManualClock`, `TokioClock`; `counter`, the cycle counter's reads and its rate, discovered once per process outside any `Kernel` |
-| `fs`, `env`, `os`, `shm`, `loader`, `random`, `net` | `StdFs`, `StdEnv`, `LibcOs` (each typed call between its kernel's `enter` and `leave`), `PosixShm`, `DlLoader`, `LibcRandom`, `Live` |
+| `fs`, `env`, `os`, `shm`, `loader`, `random`, `net` | `StdFs` (its storage calls through its `Kernel`), `StdEnv`, `LibcOs` (each typed call between its kernel's `enter` and `leave`), `PosixShm`, `DlLoader`, `LibcRandom`, `Live` |
 | `threads` | `LibcThreads` (a cast of `LibcOs`), `LibcJoinHandle` and `LibcThread`; `word`, the mutex, condition variable and barrier algorithms written once over a futex, which the loom models (`--cfg worldports_loom`) run over an emulated one; `lock`, `LibcMutex`, `LibcCondvar`, `LibcBarrier`; the `Scheduled` impls of every host part |
 | `descriptor` | `HostDescriptor` and its `AsDescriptor` impls for every host resource and std descriptor type |
 | `fork`, `worker` | `HostForkGuard` over childsafe; `HostWorker` and `enable_workers!` over forkserver |
@@ -69,12 +69,16 @@ dev-dependency or by a lane.
 - forktools never depends on worldports, and the contract names no childsafe or forkserver type.
 - A `Timestamp` and a `WallTime` never convert into each other: no wait takes a `WallTime`, and
   `Timestamp` has no calendar form.
-- `Host`, `LibcOs`, `PosixShm`, `LibcRandom` and `LibcThreads` over `Linux` are zero-sized (`const` assertions beside each
+- `Host`, `StdFs`, `LibcOs`, `PosixShm`, `LibcRandom` and `LibcThreads` over `Linux` are zero-sized (`const` assertions beside each
   type); a `Parts` world holds only its parts and its `Cache`.
 - `LibcOs` and `PosixShm` reach the kernel only through their `Kernel`, except the waits (each
   asks `Kernel::admits_real` first), `futex_wake`, the facts read once (`page_size`,
   `cpu_features`), the fork guard and the workers, and `fcntl_getfd_number`/`kcmp_file_number`
   (on `Linux` only).
+- `StdFs` reaches its `Kernel` for the storage calls (positional I/O, `statx`, `fallocate`,
+  `renameat2`, the `ioctl` reads, `futimens`, `sync_file_range`); its whole-file and path calls
+  are `std::fs`'s, and its descriptor calls (`fsync`, locks, extended attributes, handles) the
+  raw calls directly.
 - Every part of a world is `Scheduled` by its `Threads`, a bound on each of `World`'s associated
   types; every host part is scheduled by `LibcThreads<_, _>` and `NoThreads`, and by no other.
 - `LibcThreads`' lock and atomic types do not depend on its clock or kernel: `MutexOf<Host, T>`

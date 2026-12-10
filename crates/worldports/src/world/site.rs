@@ -19,7 +19,7 @@ use core::{
 };
 use std::{
     ffi::{CString, OsString},
-    io,
+    io::{self, IoSlice, IoSliceMut},
     path::{Path, PathBuf},
     ptr::NonNull,
     string::String,
@@ -30,10 +30,11 @@ use std::{
 #[cfg(target_arch = "x86_64")]
 use super::CpuFeatures;
 use super::{
-    Advice, AsDescriptor, CapSet, CloneVm, CpuSet, DirEntry, DiscardAdvice, DrvInfo, Env, EventfdFlags, ExitStatus, FallocateFlags, FileHandle, FlockOp, Fs, HandBackError, IoasMapFlags, IommuOption,
-    IovaRanges, Library, LoadFailure, LoadFlags, LoadedObject, Loader, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, OfdLock,
-    OpenOptions, Os, PageScan, PageScanReport, PageSize, Pgid, Pid, PollEntry, ProcessAdvice, Prot, Pthread, Random, RandomStream, Rlimit, RlimitResource, SchedPolicy, Seals, Shm, Signal, StatFlags,
-    StatFs, StatusFlag, StatusFlags, Statx, StatxMask, ThreadMemPolicy, ThreadStack, Threads, Tid, Uname, UnlinkFlags, Unmapped, WaitEnd, Watched, World, XattrFlags,
+    Advice, AsDescriptor, CapSet, CloneVm, CpuSet, DirEntry, DiscardAdvice, DrvInfo, EncryptionPolicy, Env, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileHandle, FileTimes, FlockOp, Fs,
+    HandBackError, IoasMapFlags, IommuOption, IovaRanges, KeyStatus, Library, LoadFailure, LoadFlags, LoadedObject, Loader, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata,
+    MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, OfdLock, OpenOptions, Os, PageScan, PageScanReport, PageSize, Pgid, Pid, PollEntry, ProcessAdvice, Prot, Pthread, Random, RandomStream,
+    RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, Seals, Shm, Signal, StatFlags, StatFs, StatusFlag, StatusFlags, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Threads,
+    Tid, Uname, UnlinkFlags, Unmapped, WaitEnd, Watched, World, XattrFlags,
 };
 use crate::{Timestamp, WallClockId, WallTime};
 
@@ -261,6 +262,14 @@ calls! { Fs = Fs.fs, fs:
     StatAt = "fs.stat_at" => fn stat_at(dir: &P::Dir, name: impl AsRef<Path>, flags: StatFlags) -> io::Result<Metadata>;
     ReadAt = "fs.read_at" => fn read_at(file: &P::File, buf: &mut [u8], at: u64) -> io::Result<usize>;
     WriteAt = "fs.write_at" => fn write_at(file: &P::File, buf: &[u8], at: u64) -> io::Result<usize>;
+    ReadAtWith = "fs.read_at_with" => fn read_at_with(file: &P::File, bufs: &mut [IoSliceMut<'_>], at: u64, flags: RwFlags) -> io::Result<Option<usize>>;
+    WriteAtWith = "fs.write_at_with" => fn write_at_with(file: &P::File, bufs: &[IoSlice<'_>], at: u64, flags: RwFlags) -> io::Result<usize>;
+    RenameAt = "fs.rename_at" => fn rename_at(from_dir: &P::Dir, from: impl AsRef<Path>, to_dir: &P::Dir, to: impl AsRef<Path>, flags: RenameFlags) -> io::Result<()>;
+    FileFlags = "fs.file_flags" => fn file_flags(fd: &impl AsDescriptor<P>) -> io::Result<FileFlags>;
+    EncryptionPolicy = "fs.encryption_policy" => fn encryption_policy(fd: &impl AsDescriptor<P>) -> io::Result<Option<EncryptionPolicy>>;
+    EncryptionKeyStatus = "fs.encryption_key_status" => fn encryption_key_status(fd: &impl AsDescriptor<P>, policy: &EncryptionPolicy) -> io::Result<KeyStatus>;
+    SetTimes = "fs.set_times" => fn set_times(fd: &impl AsDescriptor<P>, times: FileTimes) -> io::Result<()>;
+    SyncFileRange = "fs.sync_file_range" => fn sync_file_range(fd: &impl AsDescriptor<P>, offset: u64, len: u64, flags: SyncRangeFlags) -> io::Result<()>;
     Fstat = "fs.fstat" => fn fstat(fd: &impl AsDescriptor<P>) -> io::Result<Metadata>;
     Fstatfs = "fs.fstatfs" => fn fstatfs(fd: &impl AsDescriptor<P>) -> io::Result<StatFs>;
     Statx = "fs.statx" => fn statx(fd: &impl AsDescriptor<P>, mask: StatxMask) -> io::Result<Statx>;

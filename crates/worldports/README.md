@@ -228,7 +228,7 @@ and only the program's `main` (through the default) names the real one.
 | Part | Trait | What it covers |
 |---|---|---|
 | `clock()` | `Clock` | the time, sleeps and deadlines, and the cycle counter |
-| `fs()` | `Fs` | whole files, file handles, directory descriptors, durability, locks, extended attributes |
+| `fs()` | `Fs` | whole files, file handles, positional and per-call-flagged I/O, directory descriptors, durability and writeback, renames without overwrite, file times, attributes and flags, encryption facts, locks, extended attributes |
 | `env()` | `Env` | environment variables, read only |
 | `os()` | `Os` | mappings and huge pages, memory policy, memfds and seals, descriptors, processes, limits, scheduling, futex waits and polls, Unix sockets, devices, fork detection and worker processes |
 | `shm()` | `Shm` | named shared-memory regions |

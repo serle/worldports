@@ -2,6 +2,7 @@
 //! substitute; `Linux`, the running kernel; and the running kernel's version, read once.
 
 mod device_rows;
+mod file_rows;
 mod files;
 mod hooks;
 mod linux;
@@ -19,19 +20,20 @@ use core::{
     ptr::NonNull,
 };
 use std::{
-    io,
+    io::{self, IoSlice, IoSliceMut},
     os::fd::{BorrowedFd, OwnedFd},
     path::Path,
     vec::Vec,
 };
 
 use worldports::{
-    CapSet, CloneVm, CpuSet, DrvInfo, EventfdFlags, ExitStatus, GetrandomFlags, IoasMapFlags, IommuOption, IovaRanges, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata,
-    MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, PageScan, PageScanReport, Pgid, Pid, Prot, Pthread, Rlimit, RlimitResource, SchedPolicy, Signal, StatFs, ThreadMemPolicy, ThreadStack, Tid, Uname,
-    WallClockId, WallTime,
+    CapSet, CloneVm, CpuSet, DrvInfo, EncryptionKey, EncryptionPolicy, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileTimes, GetrandomFlags, IoasMapFlags, IommuOption, IovaRanges,
+    KeyStatus, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, PageScan, PageScanReport, Pgid, Pid, Prot, Pthread, RenameFlags,
+    Rlimit, RlimitResource, RwFlags, SchedPolicy, Signal, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Tid, Uname, WallClockId, WallTime,
 };
 
 use self::device_rows::device_rows;
+use self::file_rows::file_rows;
 pub use self::hooks::{Leaked, SiteObserver, TypedCall};
 pub use self::linux::Linux;
 pub(crate) use self::linux::timespec;
@@ -42,7 +44,7 @@ pub use self::raw_calls::{RAW_CALLS, RawCalls};
 pub use self::running::StartupError;
 pub use self::running::running_kernel;
 pub(crate) use self::running::{backstop, checked_on, seeded_on};
-use crate::linux::{fs as raw_fs, os as raw, shm as raw_shm};
+use crate::linux::{fs as raw_fs, os as raw, shm as raw_shm, storage as raw_storage};
 pub use crate::linux::{fs::OfdCommand, os::Fcntl, os::Prctl};
 
 /// The error a refused real call answers: `Unsupported`, naming the call.
@@ -269,4 +271,5 @@ pub unsafe trait Kernel: SiteObserver + Clone + Send + Sync + 'static {
     memory_rows!();
     process_rows!();
     device_rows!();
+    file_rows!();
 }

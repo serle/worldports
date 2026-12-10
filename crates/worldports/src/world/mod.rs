@@ -15,11 +15,13 @@ mod fs_io;
 mod hand_back;
 mod loader;
 mod net;
+mod open_options;
 mod os;
 mod random;
 mod shm;
 mod site;
 mod stand_in;
+mod storage;
 mod tables;
 mod threads;
 mod worker;
@@ -35,11 +37,12 @@ pub use self::{
     env::Env,
     flags::{FallocateFlags, FileHandle, FlockOp, LoadFlags, LockKind, OfdLock, StatFlags, Statx, StatxMask, UnlinkFlags, XattrFlags, makedev},
     fork::{ChildSafe, ForkGuard, Forked},
-    fs::{DirEntry, FileId, FileKind, Fs, Metadata, OpenOptions, StatFs},
+    fs::{DirEntry, FileId, FileKind, Fs, Metadata, StatFs},
     fs_io::{FileReader, FileWriter},
     hand_back::{Discard, HandBackError},
     loader::{Issuer, Library, LoadFailure, LoadedObject, Loader},
     net::{CallError, Endpoint, LiveEndpoint, LiveStore, Port, Store, StoreError, Table},
+    open_options::OpenOptions,
     os::{
         AccessMode, Advice, Cap, CapSet, CloneVm, CpuSet, DiscardAdvice, DrvInfo, EventfdFlags, ExitStatus, Fd, FdsTruncated, GetrandomFlags, Interest, IoasMapFlags, IommuOption, IovaRanges,
         MapFlags, Mapping, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Os, PageCategories, PageRegion, PageScan, PageScanReport, Pgid, Pid,
@@ -50,6 +53,7 @@ pub use self::{
     shm::{PageSize, Shm, ShmRegion},
     site::{At, Call, Point, Site, Sites, env as env_calls, fs as fs_calls, loader as loader_calls, os as os_calls, random as random_calls, shm as shm_calls, threads as threads_calls},
     stand_in::{Never, NoEnv, NoFs, NoLoader, NoOs, NoShm},
+    storage::{EncryptionKey, EncryptionPolicy, FileFlags, FileTime, FileTimes, KeyStatus, RenameFlags, RwFlags, StatxAttributes, SyncRangeFlags},
     threads::{AtomicFlag, AtomicPointer, AtomicWord, NoBarrier, NoCondvar, NoJoinHandle, NoMutex, NoThread, NoThreads, Scheduled, Threads, Word},
     worker::{Worker, WorkerError, WorkerExit, WorkerMain, WorkerStart},
 };

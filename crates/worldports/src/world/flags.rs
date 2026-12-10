@@ -4,7 +4,8 @@
 
 use std::vec::Vec;
 
-use super::FileId;
+use super::{FileId, StatxAttributes};
+use crate::WallTime;
 
 /// Writes a flag set: the newtype, its constants, `empty`, `bits`, `from_bits_retain`,
 /// `from_bits_truncate`, `union`, `contains`, `intersects`, `is_empty` and `|`.
@@ -115,8 +116,22 @@ flag_set! {
         SIZE = 0x200;
         /// The blocks held.
         BLOCKS = 0x400;
+        /// The access time.
+        ATIME = 0x20;
+        /// The modification time.
+        MTIME = 0x40;
+        /// The status change time.
+        CTIME = 0x80;
         /// Every field of `stat`.
         BASIC_STATS = 0x7ff;
+        /// The creation time.
+        BTIME = 0x800;
+        /// The direct-I/O alignments, `dio_mem_align` and `dio_offset_align` (`STATX_DIOALIGN`).
+        DIOALIGN = 0x2000;
+        /// The untorn-write limits, `atomic_write_*` (`STATX_WRITE_ATOMIC`).
+        WRITE_ATOMIC = 0x1_0000;
+        /// The direct-I/O read alignment, `dio_read_offset_align` (`STATX_DIO_READ_ALIGN`).
+        DIO_READ_ALIGN = 0x2_0000;
         /// The mount's reusable id (`STATX_MNT_ID`).
         MNT_ID = 0x1000;
         /// The mount's unique id, never reused within a boot (`STATX_MNT_ID_UNIQUE`).
@@ -132,8 +147,17 @@ flag_set! {
         KEEP_SIZE = 1;
         /// Frees the range (`FALLOC_FL_PUNCH_HOLE`, with `KEEP_SIZE`).
         PUNCH_HOLE = 2;
-        /// Zero the range (`FALLOC_FL_ZERO_RANGE`).
+        /// Removes the range, moving the rest of the file down (`FALLOC_FL_COLLAPSE_RANGE`).
+        COLLAPSE_RANGE = 0x8;
+        /// Zeroes the range (`FALLOC_FL_ZERO_RANGE`).
         ZERO_RANGE = 0x10;
+        /// Inserts a hole at the range, moving the rest of the file up (`FALLOC_FL_INSERT_RANGE`).
+        INSERT_RANGE = 0x20;
+        /// Unshares the range's shared extents (`FALLOC_FL_UNSHARE_RANGE`).
+        UNSHARE_RANGE = 0x40;
+        /// Writes zeros to the device across the range, so a later write to it needs no
+        /// metadata change and its sync no journal commit (`FALLOC_FL_WRITE_ZEROES`).
+        WRITE_ZEROES = 0x80;
     }
 }
 
@@ -199,7 +223,10 @@ impl Default for LoadFlags {
 }
 
 /// The fields `Fs::statx` answers (`struct statx`), as far as a world's calls need them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+///
+/// A plain record: a world builds one as `Statx { size, mask: StatxMask::SIZE, ..Statx::default() }`.
+/// A field the answer does not hold (its bit clear in `mask`) is zero.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Statx {
     /// The fields the answer holds.
     pub mask: StatxMask,
@@ -219,6 +246,35 @@ pub struct Statx {
     pub dev: (u32, u32),
     /// The mount id asked for: the reusable one (`MNT_ID`) or the unique one (`MNT_ID_UNIQUE`).
     pub mnt_id: u64,
+    /// The attributes set on the file.
+    pub attributes: StatxAttributes,
+    /// The attributes the filesystem reports at all: an attribute clear here is "not
+    /// reported", not "not set".
+    pub attributes_mask: StatxAttributes,
+    /// The last access. A time outside [`WallTime`]'s range leaves `ATIME` clear in `mask`.
+    pub atime: WallTime,
+    /// The last modification.
+    pub mtime: WallTime,
+    /// The last status change.
+    pub ctime: WallTime,
+    /// The creation.
+    pub btime: WallTime,
+    /// The alignment, in bytes, a direct-I/O buffer's address needs; 0 when direct I/O is not
+    /// supported on the file.
+    pub dio_mem_align: u32,
+    /// The alignment, in bytes, of a direct-I/O offset and length.
+    pub dio_offset_align: u32,
+    /// The alignment of a direct-I/O read's offset and length, where it differs from
+    /// `dio_offset_align`.
+    pub dio_read_offset_align: u32,
+    /// The smallest untorn write, in bytes.
+    pub atomic_write_unit_min: u32,
+    /// The largest untorn write, in bytes.
+    pub atomic_write_unit_max: u32,
+    /// The largest untorn write the filesystem makes without a slower path, in bytes.
+    pub atomic_write_unit_max_opt: u32,
+    /// The most buffers one untorn write may take.
+    pub atomic_write_segments_max: u32,
 }
 
 impl Statx {

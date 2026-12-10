@@ -18,7 +18,7 @@ use std::{
     vec::Vec,
 };
 
-use worldports::{FileHandle, FileId, FileKind, LockKind, Metadata, OfdLock, StatFs, Statx, StatxMask};
+use worldports::{FileHandle, FileId, FileKind, LockKind, Metadata, OfdLock, StatFs, Statx, StatxAttributes, StatxMask, WallTime};
 
 /// `path` as a C string.
 pub(crate) fn c_path(path: &Path) -> io::Result<CString> {
@@ -67,10 +67,10 @@ pub(crate) fn openat(dir: Option<BorrowedFd<'_>>, path: &Path, flags: c_int, mod
 
 /// `linkat(AT_FDCWD, "/proc/self/fd/<from>", AT_FDCWD, to, AT_SYMLINK_FOLLOW)`: name the open
 /// file `from` (an `O_TMPFILE` file) at `to`, the unprivileged form.
-pub(crate) fn link_fd(from: BorrowedFd<'_>, to: &Path) -> io::Result<()> {
-    let (a, b) = (c_path(&fd_path(from))?, c_path(to)?);
-    // SAFETY: both paths are NUL-terminated; the call reads them only.
-    check(unsafe { libc::linkat(libc::AT_FDCWD, a.as_ptr(), libc::AT_FDCWD, b.as_ptr(), libc::AT_SYMLINK_FOLLOW) }).map(drop)
+pub(crate) fn link_fd(from: BorrowedFd<'_>, dir: BorrowedFd<'_>, name: &Path) -> io::Result<()> {
+    let c = c_path(name)?;
+    // SAFETY: both descriptors are open; the empty path and `c` are NUL-terminated and only read.
+    check(unsafe { libc::linkat(from.as_raw_fd(), c"".as_ptr(), dir.as_raw_fd(), c.as_ptr(), libc::AT_EMPTY_PATH) }).map(drop)
 }
 
 /// `unlinkat(dir, name, flags)`.
@@ -126,8 +126,22 @@ pub(crate) fn statx(fd: BorrowedFd<'_>, mask: StatxMask) -> io::Result<Statx> {
     check(unsafe { libc::statx(fd.as_raw_fd(), c"".as_ptr(), libc::AT_EMPTY_PATH, mask.bits(), s.as_mut_ptr()) })?;
     // SAFETY: the call returned 0, so it filled `s`.
     let s = unsafe { s.assume_init() };
+    let mut mask = StatxMask::from_bits_retain(s.stx_mask);
+    let mut time = |t: libc::statx_timestamp, bit: StatxMask| {
+        let at = t.tv_sec.checked_mul(1_000_000_000).and_then(|n| n.checked_add(i64::from(t.tv_nsec)));
+        if at.is_none() {
+            mask = StatxMask::from_bits_retain(mask.bits() & !bit.bits());
+        }
+        at.map_or(WallTime::EPOCH, WallTime::from_unix_nanos)
+    };
+    let (atime, mtime, ctime, btime) = (
+        time(s.stx_atime, StatxMask::ATIME),
+        time(s.stx_mtime, StatxMask::MTIME),
+        time(s.stx_ctime, StatxMask::CTIME),
+        time(s.stx_btime, StatxMask::BTIME),
+    );
     Ok(Statx {
-        mask: StatxMask::from_bits_retain(s.stx_mask),
+        mask,
         mode: s.stx_mode,
         nlink: s.stx_nlink,
         ino: s.stx_ino,
@@ -136,6 +150,19 @@ pub(crate) fn statx(fd: BorrowedFd<'_>, mask: StatxMask) -> io::Result<Statx> {
         blksize: s.stx_blksize,
         dev: (s.stx_dev_major, s.stx_dev_minor),
         mnt_id: s.stx_mnt_id,
+        attributes: StatxAttributes::from_bits_retain(s.stx_attributes),
+        attributes_mask: StatxAttributes::from_bits_retain(s.stx_attributes_mask),
+        atime,
+        mtime,
+        ctime,
+        btime,
+        dio_mem_align: s.stx_dio_mem_align,
+        dio_offset_align: s.stx_dio_offset_align,
+        dio_read_offset_align: s.stx_dio_read_offset_align,
+        atomic_write_unit_min: s.stx_atomic_write_unit_min,
+        atomic_write_unit_max: s.stx_atomic_write_unit_max,
+        atomic_write_unit_max_opt: s.stx_atomic_write_unit_max_opt,
+        atomic_write_segments_max: s.stx_atomic_write_segments_max,
     })
 }
 

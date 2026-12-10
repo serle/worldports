@@ -35,6 +35,8 @@ impl RawCalls {
 /// Every typed call of `Host`'s parts that reaches its [`Kernel`](crate::Kernel), and every
 /// release, with the methods each may call, on any path (an error path's `close` included).
 ///
+/// The files part's storage calls reach it; its whole-file and path calls are `std::fs`'s.
+///
 /// A simulator that models a typed call must override every method of its row, or that method
 /// reaches the real kernel, unless its [`admits_real`](crate::Kernel::admits_real) refuses it:
 /// `RAW_CALLS` lets its tests check it overrides each. A release has no `enter`: a resource's drop
@@ -54,6 +56,18 @@ impl RawCalls {
 /// assert!(RawCalls::of::<Poll>().is_none()); // a wait: not a kernel call
 /// ```
 pub const RAW_CALLS: &[RawCalls] = &[
+    RawCalls::new("fs.encryption_key_status", &[RawCall::IoctlGetEncryptionKeyStatus]),
+    RawCalls::new("fs.encryption_policy", &[RawCall::IoctlGetEncryptionPolicy]),
+    RawCalls::new("fs.fallocate", &[RawCall::Fallocate]),
+    RawCalls::new("fs.file_flags", &[RawCall::IoctlGetflags]),
+    RawCalls::new("fs.read_at", &[RawCall::Pread]),
+    RawCalls::new("fs.read_at_with", &[RawCall::Preadv2]),
+    RawCalls::new("fs.rename_at", &[RawCall::Renameat2]),
+    RawCalls::new("fs.set_times", &[RawCall::Utimensat]),
+    RawCalls::new("fs.statx", &[RawCall::Statx]),
+    RawCalls::new("fs.sync_file_range", &[RawCall::SyncFileRange]),
+    RawCalls::new("fs.write_at", &[RawCall::Pwrite]),
+    RawCalls::new("fs.write_at_with", &[RawCall::Pwritev2]),
     RawCalls::new("os.add_seals", &[RawCall::Fcntl]),
     RawCalls::new("os.capget", &[RawCall::Capget]),
     RawCalls::new("os.clock_gettime", &[RawCall::ClockGettime]),

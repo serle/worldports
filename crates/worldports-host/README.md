@@ -154,7 +154,7 @@ naming the skipped check.
 | Key | Value | When left out |
 |---|---|---|
 | `clock` | a `Clock` | `SystemClock`, the real clock |
-| `fs` | an `Fs` | `StdFs`: `std::fs` and the file system calls |
+| `fs` | an `Fs` | `StdFs`: `std::fs`, and the storage calls through the kernel |
 | `env` | an `Env` | `StdEnv`: `std::env` |
 | `os` | an `Os` | `LibcOs`: the system calls |
 | `shm` | a `Shm` | `PosixShm`: `shm_open` and memfds |

@@ -110,6 +110,6 @@ macro_rules! host_descriptors {
     (@kernel [$($g:tt)*] $part:ty;) => {};
 }
 
-host_descriptors!([] crate::StdFs);
+host_descriptors!([K: Kernel] crate::StdFs<K>);
 host_descriptors!([C: Clock, K: Kernel] crate::LibcOs<C, K>);
 host_descriptors!([K: Kernel] crate::PosixShm<K>);

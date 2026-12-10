@@ -225,7 +225,7 @@ where
 /// | Key | Value | When left out |
 /// |---|---|---|
 /// | `clock` | a [`Clock`] | [`SystemClock`] |
-/// | `fs` | an [`Fs`] | [`StdFs`] |
+/// | `fs` | an [`Fs`] | [`StdFs`](struct@StdFs) |
 /// | `env` | an [`Env`] | [`StdEnv`] |
 /// | `os` | an [`Os`] | [`LibcOs`] reading the world's clock |
 /// | `shm` | a [`Shm`] | [`PosixShm`](struct@PosixShm) |

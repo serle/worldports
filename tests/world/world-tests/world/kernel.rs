@@ -30,7 +30,7 @@ use worldports::{
 };
 use worldports_host::{Cache, Host, IntoOwnedFd, Kernel, Leaked, LibcOs, Linux, ManualClock, PosixShm, RawCall, SiteObserver, SystemClock, TypedCall, parts};
 
-use crate::{every_part, os_ipc, os_memory, os_process, random, threads};
+use crate::{every_part, fs_storage, os_ipc, os_memory, os_process, random, threads};
 
 const PAGE: usize = 4096;
 
@@ -122,11 +122,28 @@ pub(crate) fn catalogue() -> Vec<&'static str> {
     source
         .split('"')
         .filter(|s| {
-            (s.starts_with("os.") || s.starts_with("shm.") || s.starts_with("random.") || s.starts_with("threads."))
+            (s.starts_with("os.") || s.starts_with("shm.") || s.starts_with("random.") || s.starts_with("threads.") || FS_KERNEL_CALLS.contains(s))
                 && s[s.find('.').unwrap_or(0) + 1..].bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
         })
         .collect()
 }
+
+/// The files part's calls that reach its kernel: its storage calls. Its whole-file and path calls
+/// are `std::fs`'s, outside any kernel.
+const FS_KERNEL_CALLS: [&str; 12] = [
+    "fs.read_at",
+    "fs.write_at",
+    "fs.read_at_with",
+    "fs.write_at_with",
+    "fs.rename_at",
+    "fs.file_flags",
+    "fs.encryption_policy",
+    "fs.encryption_key_status",
+    "fs.set_times",
+    "fs.sync_file_range",
+    "fs.statx",
+    "fs.fallocate",
+];
 
 /// The calls that do not reach a [`Kernel`] method of their own: the draws derived from
 /// `random.fill`, the threads' locks, park and barrier, the waits and spins (each asks `Kernel::admits_real` first), the machine's
@@ -251,6 +268,7 @@ pub(crate) fn every_call<K: Kernel>(w: &Host<SystemClock, K>) {
     os_process::facts(w);
     random::fills(w);
     threads::spawns(w);
+    fs_storage::storage(w);
     every_part::every_part(w);
     static RUN: AtomicU32 = AtomicU32::new(0);
     let run = RUN.fetch_add(1, Ordering::Relaxed);
