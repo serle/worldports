@@ -13,6 +13,7 @@ mod net_rows;
 mod process_rows;
 mod raw_call;
 mod raw_calls;
+mod ring_rows;
 mod running;
 mod signal_rows;
 mod spawn_rows;
@@ -54,13 +55,21 @@ use self::net_rows::net_rows;
 use self::process_rows::process_rows;
 pub use self::raw_call::RawCall;
 pub use self::raw_calls::{RAW_CALLS, RawCalls};
+use self::ring_rows::ring_rows;
 pub use self::running::StartupError;
 pub use self::running::running_kernel;
 pub(crate) use self::running::{backstop, check_of, seeded_on};
 use self::signal_rows::signal_rows;
 use self::spawn_rows::spawn_rows;
 use crate::SpawnPlan;
-use crate::linux::{fs as raw_fs, net as raw_net, net::NameLookup, os as raw, os::EpollCtl, shm as raw_shm, signal as raw_signal, spawn as raw_spawn, storage as raw_storage};
+use crate::linux::{
+    fs as raw_fs, net as raw_net,
+    net::NameLookup,
+    os as raw,
+    os::EpollCtl,
+    os::{RingMemory, RingParams, RingRegister},
+    shm as raw_shm, signal as raw_signal, spawn as raw_spawn, storage as raw_storage,
+};
 pub use crate::linux::{fs::OfdCommand, os::Fcntl, os::Prctl};
 
 /// The error a refused real call answers: `Unsupported`, naming the call.
@@ -173,7 +182,7 @@ fn wraps(addr: NonNull<u8>, len: usize) -> io::Result<()> {
 ///   `Err`, as Linux's do over several mappings or a hole; the typed parts rely on no answer of
 ///   theirs, so a fault model may apply part of one and then fail it.
 /// - **Own descriptors:** every `OwnedFd` answered, by every row that answers one (`eventfd2`,
-///   `epoll_create1`, `openat`, `memfd_create`, `memfd_secret`, `dup`, `dup_cloexec`,
+///   `epoll_create1`, `io_uring_setup`, `openat`, `memfd_create`, `memfd_secret`, `dup`, `dup_cloexec`,
 ///   `pidfd_open`, `pidfd_spawn`, `pipe2`, `socket`, `socketpair`, `accept4`, `recv_fds`,
 ///   `shm_open`, `phc_open`, among them), is a descriptor nothing else owns, and `close` closes
 ///   only the descriptor it is given.
@@ -186,6 +195,21 @@ fn wraps(addr: NonNull<u8>, len: usize) -> io::Result<()> {
 ///   glibc's own status says it has ended, whatever `getaddrinfo_a` or `gai_suspend` answered.
 /// - **A clock:** `phc_open` answering `Ok` names a PTP hardware clock, whose `PTP_SYS_OFFSET`
 ///   requests write only the structure they are given.
+/// - **Ring geometry:** `io_uring_setup` answering `Ok` made a ring whose queues hold the entries
+///   `params` answers, laid out at the offsets it answers inside the regions `mmap` maps of the
+///   descriptor at `IORING_OFF_SQ_RING` and `IORING_OFF_SQES`, and the kernel reads and writes
+///   those regions only as `io_uring` does: entries it reads up to the tail the ring published,
+///   completions it writes past the head the ring released.
+/// - **Ring memory:** `io_uring_register_memory` answering `Ok` hands the kernel the range it
+///   names, which it then writes or reads only for an operation the ring submitted that names
+///   it (a registered buffer's index, a receive pool's group), and `io_uring_register` giving a
+///   buffer ring up answering `Ok` means the kernel reads it no more. A range is not written
+///   once no operation naming it is in flight.
+/// - **Ring completions:** every completion the kernel posts carries the `user_data` of an
+///   operation the ring submitted and that has not finally completed (a multishot completes
+///   finally once, without `IORING_CQE_F_MORE`), and a completion carrying
+///   `IORING_CQE_F_BUFFER` names a buffer of the receive pool its operation picked from. The
+///   ring trusts both: it hands a slot back to the program when its operation completes.
 /// - **As Linux:** `clone_vm` and `waitpid_wall` behave as Linux's, and `exit` does not return.
 /// - **Actions:** `sigaction` installs only the action it is given, and answers the action that
 ///   was installed. `Signals` installs its own handler through it, and a subscription relies on
@@ -318,4 +342,5 @@ pub unsafe trait Kernel: SiteObserver + Clone + Send + Sync + 'static {
     file_rows!();
     spawn_rows!();
     signal_rows!();
+    ring_rows!();
 }

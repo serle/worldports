@@ -205,6 +205,26 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   `poller_delete`, `poller_wait` (a look) and `poller_wait_by`, with `Token` (the caller's number)
   and `Event` (a token and its `Readiness`). A poller is itself a descriptor, so a poller can be
   added to another; in a forked child each call on it answers `Forked`.
+- The completion driver's books on `Os`: `Os::Ring`, `ring_setup` (from a `RingConfig`, which
+  reads from YAML), `ring_register` and `ring_unregister` of a fixed file, `ring_recv_group` and
+  `ring_new_recv_group`, `ring_take_slot`, `ring_fill`, `ring_fill_at`, `ring_set_len`,
+  `ring_slot_bytes_mut`, `ring_give_back` and `ring_stats` (`RingStats`). A slot and a fixed
+  file are claims (`Slot`, `FixedFile`) holding no pointer: each names its ring, its index and a
+  generation, so a claim of another ring, or one given back, is refused with `InvalidInput` and
+  handed back (`HandBackError`); a claim dropped instead of given back is counted
+  (`RingIdentity::lost_slots`), and panics in a debug build. `RingIdentity` mints and reads them
+  for a part's own ring. `Statx::rdev`, a device file's numbers. The aliases `RingOf` and
+  `PollerOf`.
+- `LibcRing` over `io_uring`: one mapping of both queues, the slots mapped and registered as
+  fixed buffers, each receive pool a provided-buffer ring, and a sparse fixed-file table with the
+  kernel's accept range beside the ring's. An unregister empties the entry at once when no
+  operation names it, else marks it closing and cancels what names it, emptying it at the last
+  one's end. The drop cancels what is in flight and waits within `drop_within`, then unmaps;
+  past the bound it keeps the ring and reports `Leaked::Ring`. In a forked child each call
+  answers `Forked` and the drop does nothing. The `Kernel` rows `io_uring_setup`,
+  `io_uring_register` (`RingRegister`) and the `unsafe` `io_uring_register_memory`
+  (`RingMemory`), with `RingParams`, `SqRingOffsets` and `CqRingOffsets`; the enters use
+  `io_uring_enter` outside the trait, each asking `admits_real(RawCall::IoUringEnter)` first.
 - `LibraryFd`, a library's descriptor borrowed (`unsafe fn borrow_raw`): a descriptor of every
   part and a socket of every network. `AsSocket<P>` and `AsPidfd<P>`, the kinds a call takes.
 - `LibcNet` (zero-sized over `Linux` and `SystemClock`, lent from `Host`'s system calls) and its

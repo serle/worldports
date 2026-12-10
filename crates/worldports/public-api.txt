@@ -669,6 +669,7 @@ pub type worldports::prelude::Os::ForkGuard: worldports::ForkGuard
 pub type worldports::prelude::Os::Mapping: worldports::Mapping
 pub type worldports::prelude::Os::Pidfd: worldports::AsDescriptor<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
 pub type worldports::prelude::Os::Poller: worldports::AsDescriptor<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::prelude::Os::Ring: worldports::AsDescriptor<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
 pub fn worldports::prelude::Os::add_seals(&self, &impl worldports::AsDescriptor<Self>, worldports::Seals) -> core::io::error::Result<()>
 pub fn worldports::prelude::Os::capget(&self) -> core::io::error::Result<worldports::CapSet>
 pub fn worldports::prelude::Os::clock_gettime(&self, worldports::WallClockId) -> worldports::WallTime
@@ -754,6 +755,18 @@ pub fn worldports::prelude::Os::process_madvise(&self, &impl worldports::AsDescr
 pub unsafe fn worldports::prelude::Os::process_madvise_discard(&self, &impl worldports::AsDescriptor<Self>, &[(usize, usize)], worldports::DiscardAdvice) -> core::io::error::Result<usize>
 pub fn worldports::prelude::Os::pthread_getattr_np(&self) -> core::io::error::Result<worldports::ThreadStack>
 pub fn worldports::prelude::Os::pthread_self(&self) -> worldports::Pthread
+pub fn worldports::prelude::Os::ring_fill(&self, &mut Self::Ring, &mut worldports::Slot, &[u8]) -> core::io::error::Result<usize>
+pub fn worldports::prelude::Os::ring_fill_at(&self, &mut Self::Ring, &mut worldports::Slot, usize, &[u8]) -> core::io::error::Result<usize>
+pub fn worldports::prelude::Os::ring_give_back(&self, &mut Self::Ring, worldports::Slot) -> core::result::Result<(), worldports::HandBackError<worldports::Slot>>
+pub fn worldports::prelude::Os::ring_new_recv_group(&self, &mut Self::Ring, u32) -> core::io::error::Result<worldports::Group>
+pub fn worldports::prelude::Os::ring_recv_group(&self, &Self::Ring) -> core::io::error::Result<worldports::Group>
+pub fn worldports::prelude::Os::ring_register(&self, &mut Self::Ring, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::FixedFile>
+pub fn worldports::prelude::Os::ring_set_len(&self, &mut Self::Ring, &mut worldports::Slot, usize) -> core::io::error::Result<()>
+pub fn worldports::prelude::Os::ring_setup(&self, worldports::RingConfig) -> core::io::error::Result<Self::Ring>
+pub fn worldports::prelude::Os::ring_slot_bytes_mut<'r>(&self, &'r mut Self::Ring, &worldports::Slot) -> core::io::error::Result<&'r mut [u8]>
+pub fn worldports::prelude::Os::ring_stats(&self, &Self::Ring) -> core::io::error::Result<worldports::RingStats>
+pub fn worldports::prelude::Os::ring_take_slot(&self, &mut Self::Ring) -> core::io::error::Result<core::option::Option<worldports::Slot>>
+pub fn worldports::prelude::Os::ring_unregister(&self, &mut Self::Ring, worldports::FixedFile) -> core::result::Result<(), worldports::HandBackError<worldports::FixedFile>>
 pub fn worldports::prelude::Os::sched_getaffinity(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::CpuSet>
 pub fn worldports::prelude::Os::sched_getcpu(&self) -> core::io::error::Result<u32>
 pub fn worldports::prelude::Os::sched_getscheduler(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::SchedPolicy>
@@ -776,6 +789,7 @@ pub type worldports::NoOs::ForkGuard = worldports::NoOs
 pub type worldports::NoOs::Mapping = worldports::Never
 pub type worldports::NoOs::Pidfd = worldports::Never
 pub type worldports::NoOs::Poller = worldports::Never
+pub type worldports::NoOs::Ring = worldports::Never
 pub fn worldports::NoOs::add_seals(&self, &impl worldports::AsDescriptor<Self>, worldports::Seals) -> core::io::error::Result<()>
 pub fn worldports::NoOs::capget(&self) -> core::io::error::Result<worldports::CapSet>
 pub fn worldports::NoOs::clock_gettime(&self, worldports::WallClockId) -> worldports::WallTime
@@ -861,6 +875,18 @@ pub fn worldports::NoOs::process_madvise(&self, &impl worldports::AsDescriptor<S
 pub unsafe fn worldports::NoOs::process_madvise_discard(&self, &impl worldports::AsDescriptor<Self>, &[(usize, usize)], worldports::DiscardAdvice) -> core::io::error::Result<usize>
 pub fn worldports::NoOs::pthread_getattr_np(&self) -> core::io::error::Result<worldports::ThreadStack>
 pub fn worldports::NoOs::pthread_self(&self) -> worldports::Pthread
+pub fn worldports::NoOs::ring_fill(&self, &mut Self::Ring, &mut worldports::Slot, &[u8]) -> core::io::error::Result<usize>
+pub fn worldports::NoOs::ring_fill_at(&self, &mut Self::Ring, &mut worldports::Slot, usize, &[u8]) -> core::io::error::Result<usize>
+pub fn worldports::NoOs::ring_give_back(&self, &mut Self::Ring, worldports::Slot) -> core::result::Result<(), worldports::HandBackError<worldports::Slot>>
+pub fn worldports::NoOs::ring_new_recv_group(&self, &mut Self::Ring, u32) -> core::io::error::Result<worldports::Group>
+pub fn worldports::NoOs::ring_recv_group(&self, &Self::Ring) -> core::io::error::Result<worldports::Group>
+pub fn worldports::NoOs::ring_register(&self, &mut Self::Ring, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::FixedFile>
+pub fn worldports::NoOs::ring_set_len(&self, &mut Self::Ring, &mut worldports::Slot, usize) -> core::io::error::Result<()>
+pub fn worldports::NoOs::ring_setup(&self, worldports::RingConfig) -> core::io::error::Result<Self::Ring>
+pub fn worldports::NoOs::ring_slot_bytes_mut<'r>(&self, &'r mut Self::Ring, &worldports::Slot) -> core::io::error::Result<&'r mut [u8]>
+pub fn worldports::NoOs::ring_stats(&self, &Self::Ring) -> core::io::error::Result<worldports::RingStats>
+pub fn worldports::NoOs::ring_take_slot(&self, &mut Self::Ring) -> core::io::error::Result<core::option::Option<worldports::Slot>>
+pub fn worldports::NoOs::ring_unregister(&self, &mut Self::Ring, worldports::FixedFile) -> core::result::Result<(), worldports::HandBackError<worldports::FixedFile>>
 pub fn worldports::NoOs::sched_getaffinity(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::CpuSet>
 pub fn worldports::NoOs::sched_getcpu(&self) -> core::io::error::Result<u32>
 pub fn worldports::NoOs::sched_getscheduler(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::SchedPolicy>
@@ -2389,6 +2415,30 @@ impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::
 pub fn worldports::At<'_, W, os::PthreadGetattrNp>::pthread_getattr_np(self) -> core::io::error::Result<worldports::ThreadStack>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::PthreadSelf>
 pub fn worldports::At<'_, W, os::PthreadSelf>::pthread_self(self) -> worldports::Pthread
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::RingFill>
+pub fn worldports::At<'_, W, os::RingFill>::ring_fill(self, &mut <P as worldports::Os>::Ring, &mut worldports::Slot, &[u8]) -> core::io::error::Result<usize>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::RingFillAt>
+pub fn worldports::At<'_, W, os::RingFillAt>::ring_fill_at(self, &mut <P as worldports::Os>::Ring, &mut worldports::Slot, usize, &[u8]) -> core::io::error::Result<usize>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::RingGiveBack>
+pub fn worldports::At<'_, W, os::RingGiveBack>::ring_give_back(self, &mut <P as worldports::Os>::Ring, worldports::Slot) -> core::result::Result<(), worldports::HandBackError<worldports::Slot>>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::RingNewRecvGroup>
+pub fn worldports::At<'_, W, os::RingNewRecvGroup>::ring_new_recv_group(self, &mut <P as worldports::Os>::Ring, u32) -> core::io::error::Result<worldports::Group>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::RingRecvGroup>
+pub fn worldports::At<'_, W, os::RingRecvGroup>::ring_recv_group(self, &<P as worldports::Os>::Ring) -> core::io::error::Result<worldports::Group>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::RingRegister>
+pub fn worldports::At<'_, W, os::RingRegister>::ring_register(self, &mut <P as worldports::Os>::Ring, &impl worldports::AsDescriptor<P> + ?core::marker::Sized) -> core::io::error::Result<worldports::FixedFile>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::RingSetLen>
+pub fn worldports::At<'_, W, os::RingSetLen>::ring_set_len(self, &mut <P as worldports::Os>::Ring, &mut worldports::Slot, usize) -> core::io::error::Result<()>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::RingSetup>
+pub fn worldports::At<'_, W, os::RingSetup>::ring_setup(self, worldports::RingConfig) -> core::io::error::Result<<P as worldports::Os>::Ring>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::RingSlotBytesMut>
+pub fn worldports::At<'_, W, os::RingSlotBytesMut>::ring_slot_bytes_mut<'r>(self, &'r mut <P as worldports::Os>::Ring, &worldports::Slot) -> core::io::error::Result<&'r mut [u8]>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::RingStats>
+pub fn worldports::At<'_, W, os::RingStats>::ring_stats(self, &<P as worldports::Os>::Ring) -> core::io::error::Result<worldports::RingStats>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::RingTakeSlot>
+pub fn worldports::At<'_, W, os::RingTakeSlot>::ring_take_slot(self, &mut <P as worldports::Os>::Ring) -> core::io::error::Result<core::option::Option<worldports::Slot>>
+impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::RingUnregister>
+pub fn worldports::At<'_, W, os::RingUnregister>::ring_unregister(self, &mut <P as worldports::Os>::Ring, worldports::FixedFile) -> core::result::Result<(), worldports::HandBackError<worldports::FixedFile>>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::SchedGetaffinity>
 pub fn worldports::At<'_, W, os::SchedGetaffinity>::sched_getaffinity(self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::CpuSet>
 impl<W: worldports::World<Os = P>, P: worldports::Os> worldports::At<'_, W, os::SchedGetcpu>
@@ -3081,6 +3131,12 @@ pub fn worldports::FileWriter<'_, F>::seek(&mut self, core::io::seek::SeekFrom) 
 impl<F: worldports::Fs> core::io::write::Write for worldports::FileWriter<'_, F>
 pub fn worldports::FileWriter<'_, F>::flush(&mut self) -> core::io::error::Result<()>
 pub fn worldports::FileWriter<'_, F>::write(&mut self, &[u8]) -> core::io::error::Result<usize>
+pub struct worldports::FixedFile
+impl core::fmt::Debug for worldports::FixedFile
+pub fn worldports::FixedFile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::drop::Drop for worldports::FixedFile
+pub fn worldports::FixedFile::drop(&mut self)
+impl worldports::Discard for worldports::FixedFile
 #[repr(transparent)] pub struct worldports::FlockOp(_)
 impl worldports::FlockOp
 pub const worldports::FlockOp::EXCLUSIVE: Self
@@ -3166,6 +3222,18 @@ impl core::marker::StructuralPartialEq for worldports::GetrandomFlags
 impl core::ops::bit::BitOr for worldports::GetrandomFlags
 pub type worldports::GetrandomFlags::Output = worldports::GetrandomFlags
 pub fn worldports::GetrandomFlags::bitor(self, Self) -> Self
+pub struct worldports::Group
+impl core::clone::Clone for worldports::Group
+pub fn worldports::Group::clone(&self) -> Self
+impl core::cmp::Eq for worldports::Group
+impl core::cmp::PartialEq for worldports::Group
+pub fn worldports::Group::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::Group
+pub fn worldports::Group::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::Group
+pub fn worldports::Group::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::Group
+impl core::marker::StructuralPartialEq for worldports::Group
 pub struct worldports::HandBackError<T>
 pub worldports::HandBackError::error: core::io::error::Error
 pub worldports::HandBackError::value: T
@@ -3996,6 +4064,7 @@ pub type worldports::NoOs::ForkGuard = worldports::NoOs
 pub type worldports::NoOs::Mapping = worldports::Never
 pub type worldports::NoOs::Pidfd = worldports::Never
 pub type worldports::NoOs::Poller = worldports::Never
+pub type worldports::NoOs::Ring = worldports::Never
 pub fn worldports::NoOs::add_seals(&self, &impl worldports::AsDescriptor<Self>, worldports::Seals) -> core::io::error::Result<()>
 pub fn worldports::NoOs::capget(&self) -> core::io::error::Result<worldports::CapSet>
 pub fn worldports::NoOs::clock_gettime(&self, worldports::WallClockId) -> worldports::WallTime
@@ -4081,6 +4150,18 @@ pub fn worldports::NoOs::process_madvise(&self, &impl worldports::AsDescriptor<S
 pub unsafe fn worldports::NoOs::process_madvise_discard(&self, &impl worldports::AsDescriptor<Self>, &[(usize, usize)], worldports::DiscardAdvice) -> core::io::error::Result<usize>
 pub fn worldports::NoOs::pthread_getattr_np(&self) -> core::io::error::Result<worldports::ThreadStack>
 pub fn worldports::NoOs::pthread_self(&self) -> worldports::Pthread
+pub fn worldports::NoOs::ring_fill(&self, &mut Self::Ring, &mut worldports::Slot, &[u8]) -> core::io::error::Result<usize>
+pub fn worldports::NoOs::ring_fill_at(&self, &mut Self::Ring, &mut worldports::Slot, usize, &[u8]) -> core::io::error::Result<usize>
+pub fn worldports::NoOs::ring_give_back(&self, &mut Self::Ring, worldports::Slot) -> core::result::Result<(), worldports::HandBackError<worldports::Slot>>
+pub fn worldports::NoOs::ring_new_recv_group(&self, &mut Self::Ring, u32) -> core::io::error::Result<worldports::Group>
+pub fn worldports::NoOs::ring_recv_group(&self, &Self::Ring) -> core::io::error::Result<worldports::Group>
+pub fn worldports::NoOs::ring_register(&self, &mut Self::Ring, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::FixedFile>
+pub fn worldports::NoOs::ring_set_len(&self, &mut Self::Ring, &mut worldports::Slot, usize) -> core::io::error::Result<()>
+pub fn worldports::NoOs::ring_setup(&self, worldports::RingConfig) -> core::io::error::Result<Self::Ring>
+pub fn worldports::NoOs::ring_slot_bytes_mut<'r>(&self, &'r mut Self::Ring, &worldports::Slot) -> core::io::error::Result<&'r mut [u8]>
+pub fn worldports::NoOs::ring_stats(&self, &Self::Ring) -> core::io::error::Result<worldports::RingStats>
+pub fn worldports::NoOs::ring_take_slot(&self, &mut Self::Ring) -> core::io::error::Result<core::option::Option<worldports::Slot>>
+pub fn worldports::NoOs::ring_unregister(&self, &mut Self::Ring, worldports::FixedFile) -> core::result::Result<(), worldports::HandBackError<worldports::FixedFile>>
 pub fn worldports::NoOs::sched_getaffinity(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::CpuSet>
 pub fn worldports::NoOs::sched_getcpu(&self) -> core::io::error::Result<u32>
 pub fn worldports::NoOs::sched_getscheduler(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::SchedPolicy>
@@ -4722,6 +4803,63 @@ impl core::marker::StructuralPartialEq for worldports::RenameFlags
 impl core::ops::bit::BitOr for worldports::RenameFlags
 pub type worldports::RenameFlags::Output = worldports::RenameFlags
 pub fn worldports::RenameFlags::bitor(self, Self) -> Self
+pub struct worldports::RingConfig
+pub worldports::RingConfig::big_entries: bool
+pub worldports::RingConfig::drop_within: core::time::Duration
+pub worldports::RingConfig::entries: u32
+pub worldports::RingConfig::files: u32
+pub worldports::RingConfig::recv_slots: u32
+pub worldports::RingConfig::send_slots: u32
+pub worldports::RingConfig::slot_len: u32
+impl worldports::RingConfig
+pub const worldports::RingConfig::DROP_WITHIN: core::time::Duration
+impl core::clone::Clone for worldports::RingConfig
+pub fn worldports::RingConfig::clone(&self) -> Self
+impl core::cmp::Eq for worldports::RingConfig
+impl core::cmp::PartialEq for worldports::RingConfig
+pub fn worldports::RingConfig::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::RingConfig
+pub fn worldports::RingConfig::default() -> Self
+impl core::fmt::Debug for worldports::RingConfig
+pub fn worldports::RingConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for worldports::RingConfig
+impl<'de> serde_core::de::Deserialize<'de> for worldports::RingConfig where worldports::RingConfig: core::default::Default
+pub fn worldports::RingConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub struct worldports::RingIdentity
+impl worldports::RingIdentity
+pub const fn worldports::RingIdentity::fixed_file(&self, u32, u32, core::option::Option<u64>) -> worldports::FixedFile
+pub const fn worldports::RingIdentity::group(&self, u16) -> worldports::Group
+pub fn worldports::RingIdentity::lost_fixed_files() -> u64
+pub fn worldports::RingIdentity::lost_slots() -> u64
+pub fn worldports::RingIdentity::new() -> Self
+pub fn worldports::RingIdentity::read_fixed_file(&self, &worldports::FixedFile) -> core::io::error::Result<(u32, u32, core::option::Option<u64>)>
+pub fn worldports::RingIdentity::read_group(&self, worldports::Group) -> core::io::error::Result<u16>
+pub fn worldports::RingIdentity::read_slot(&self, &worldports::Slot) -> core::io::error::Result<(u32, u32)>
+pub fn worldports::RingIdentity::retire_fixed_file(&self, worldports::FixedFile) -> (u32, u32, core::option::Option<u64>)
+pub fn worldports::RingIdentity::retire_slot(&self, worldports::Slot) -> (u32, u32)
+pub const fn worldports::RingIdentity::slot(&self, u32, u32) -> worldports::Slot
+impl core::default::Default for worldports::RingIdentity
+pub fn worldports::RingIdentity::default() -> Self
+impl core::fmt::Debug for worldports::RingIdentity
+pub fn worldports::RingIdentity::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct worldports::RingStats
+pub worldports::RingStats::closing: u32
+pub worldports::RingStats::in_flight: u32
+pub worldports::RingStats::lent: u32
+pub worldports::RingStats::lost_fixed_files: u64
+pub worldports::RingStats::lost_slots: u64
+pub worldports::RingStats::stuck_entries: u32
+impl core::clone::Clone for worldports::RingStats
+pub fn worldports::RingStats::clone(&self) -> Self
+impl core::cmp::Eq for worldports::RingStats
+impl core::cmp::PartialEq for worldports::RingStats
+pub fn worldports::RingStats::eq(&self, &Self) -> bool
+impl core::default::Default for worldports::RingStats
+pub fn worldports::RingStats::default() -> Self
+impl core::fmt::Debug for worldports::RingStats
+pub fn worldports::RingStats::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports::RingStats
+impl core::marker::StructuralPartialEq for worldports::RingStats
 pub struct worldports::Rlimit
 pub worldports::Rlimit::hard: core::option::Option<u64>
 pub worldports::Rlimit::soft: core::option::Option<u64>
@@ -4964,6 +5102,12 @@ pub fn worldports::Sites::clone(&self) -> Self
 impl core::fmt::Debug for worldports::Sites
 pub fn worldports::Sites::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for worldports::Sites
+pub struct worldports::Slot
+impl core::fmt::Debug for worldports::Slot
+pub fn worldports::Slot::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::drop::Drop for worldports::Slot
+pub fn worldports::Slot::drop(&mut self)
+impl worldports::Discard for worldports::Slot
 pub struct worldports::SockInfo
 pub worldports::SockInfo::incoming_cpu: core::option::Option<u32>
 pub worldports::SockInfo::napi_id: core::option::Option<u32>
@@ -5093,6 +5237,7 @@ pub worldports::Statx::mnt_id: u64
 pub worldports::Statx::mode: u16
 pub worldports::Statx::mtime: worldports::WallTime
 pub worldports::Statx::nlink: u32
+pub worldports::Statx::rdev: (u32, u32)
 pub worldports::Statx::size: u64
 impl worldports::Statx
 pub fn worldports::Statx::id(&self) -> worldports::FileId
@@ -5957,6 +6102,8 @@ impl worldports::Descriptors for worldports::NoSignals
 pub type worldports::NoSignals::Descriptor<'a> = ()
 pub fn worldports::NoSignals::library_descriptor(&worldports::LibraryFd<'_>)
 pub trait worldports::Discard: worldports::world::hand_back::sealed::Sealed
+impl worldports::Discard for worldports::FixedFile
+impl worldports::Discard for worldports::Slot
 pub trait worldports::Endpoint<P: worldports::Port>: core::marker::Send + core::marker::Sync
 pub fn worldports::Endpoint::call(&self, <P as worldports::Port>::Req) -> impl core::future::future::Future<Output = core::result::Result<<P as worldports::Port>::Resp, worldports::CallError>> + core::marker::Send
 pub trait worldports::Env: core::clone::Clone + core::marker::Send + core::marker::Sync
@@ -6302,6 +6449,7 @@ pub type worldports::Os::ForkGuard: worldports::ForkGuard
 pub type worldports::Os::Mapping: worldports::Mapping
 pub type worldports::Os::Pidfd: worldports::AsDescriptor<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
 pub type worldports::Os::Poller: worldports::AsDescriptor<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
+pub type worldports::Os::Ring: worldports::AsDescriptor<Self> + worldports::Leak + core::marker::Send + core::marker::Sync + 'static
 pub fn worldports::Os::add_seals(&self, &impl worldports::AsDescriptor<Self>, worldports::Seals) -> core::io::error::Result<()>
 pub fn worldports::Os::capget(&self) -> core::io::error::Result<worldports::CapSet>
 pub fn worldports::Os::clock_gettime(&self, worldports::WallClockId) -> worldports::WallTime
@@ -6387,6 +6535,18 @@ pub fn worldports::Os::process_madvise(&self, &impl worldports::AsDescriptor<Sel
 pub unsafe fn worldports::Os::process_madvise_discard(&self, &impl worldports::AsDescriptor<Self>, &[(usize, usize)], worldports::DiscardAdvice) -> core::io::error::Result<usize>
 pub fn worldports::Os::pthread_getattr_np(&self) -> core::io::error::Result<worldports::ThreadStack>
 pub fn worldports::Os::pthread_self(&self) -> worldports::Pthread
+pub fn worldports::Os::ring_fill(&self, &mut Self::Ring, &mut worldports::Slot, &[u8]) -> core::io::error::Result<usize>
+pub fn worldports::Os::ring_fill_at(&self, &mut Self::Ring, &mut worldports::Slot, usize, &[u8]) -> core::io::error::Result<usize>
+pub fn worldports::Os::ring_give_back(&self, &mut Self::Ring, worldports::Slot) -> core::result::Result<(), worldports::HandBackError<worldports::Slot>>
+pub fn worldports::Os::ring_new_recv_group(&self, &mut Self::Ring, u32) -> core::io::error::Result<worldports::Group>
+pub fn worldports::Os::ring_recv_group(&self, &Self::Ring) -> core::io::error::Result<worldports::Group>
+pub fn worldports::Os::ring_register(&self, &mut Self::Ring, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::FixedFile>
+pub fn worldports::Os::ring_set_len(&self, &mut Self::Ring, &mut worldports::Slot, usize) -> core::io::error::Result<()>
+pub fn worldports::Os::ring_setup(&self, worldports::RingConfig) -> core::io::error::Result<Self::Ring>
+pub fn worldports::Os::ring_slot_bytes_mut<'r>(&self, &'r mut Self::Ring, &worldports::Slot) -> core::io::error::Result<&'r mut [u8]>
+pub fn worldports::Os::ring_stats(&self, &Self::Ring) -> core::io::error::Result<worldports::RingStats>
+pub fn worldports::Os::ring_take_slot(&self, &mut Self::Ring) -> core::io::error::Result<core::option::Option<worldports::Slot>>
+pub fn worldports::Os::ring_unregister(&self, &mut Self::Ring, worldports::FixedFile) -> core::result::Result<(), worldports::HandBackError<worldports::FixedFile>>
 pub fn worldports::Os::sched_getaffinity(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::CpuSet>
 pub fn worldports::Os::sched_getcpu(&self) -> core::io::error::Result<u32>
 pub fn worldports::Os::sched_getscheduler(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::SchedPolicy>
@@ -6409,6 +6569,7 @@ pub type worldports::NoOs::ForkGuard = worldports::NoOs
 pub type worldports::NoOs::Mapping = worldports::Never
 pub type worldports::NoOs::Pidfd = worldports::Never
 pub type worldports::NoOs::Poller = worldports::Never
+pub type worldports::NoOs::Ring = worldports::Never
 pub fn worldports::NoOs::add_seals(&self, &impl worldports::AsDescriptor<Self>, worldports::Seals) -> core::io::error::Result<()>
 pub fn worldports::NoOs::capget(&self) -> core::io::error::Result<worldports::CapSet>
 pub fn worldports::NoOs::clock_gettime(&self, worldports::WallClockId) -> worldports::WallTime
@@ -6494,6 +6655,18 @@ pub fn worldports::NoOs::process_madvise(&self, &impl worldports::AsDescriptor<S
 pub unsafe fn worldports::NoOs::process_madvise_discard(&self, &impl worldports::AsDescriptor<Self>, &[(usize, usize)], worldports::DiscardAdvice) -> core::io::error::Result<usize>
 pub fn worldports::NoOs::pthread_getattr_np(&self) -> core::io::error::Result<worldports::ThreadStack>
 pub fn worldports::NoOs::pthread_self(&self) -> worldports::Pthread
+pub fn worldports::NoOs::ring_fill(&self, &mut Self::Ring, &mut worldports::Slot, &[u8]) -> core::io::error::Result<usize>
+pub fn worldports::NoOs::ring_fill_at(&self, &mut Self::Ring, &mut worldports::Slot, usize, &[u8]) -> core::io::error::Result<usize>
+pub fn worldports::NoOs::ring_give_back(&self, &mut Self::Ring, worldports::Slot) -> core::result::Result<(), worldports::HandBackError<worldports::Slot>>
+pub fn worldports::NoOs::ring_new_recv_group(&self, &mut Self::Ring, u32) -> core::io::error::Result<worldports::Group>
+pub fn worldports::NoOs::ring_recv_group(&self, &Self::Ring) -> core::io::error::Result<worldports::Group>
+pub fn worldports::NoOs::ring_register(&self, &mut Self::Ring, &impl worldports::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::FixedFile>
+pub fn worldports::NoOs::ring_set_len(&self, &mut Self::Ring, &mut worldports::Slot, usize) -> core::io::error::Result<()>
+pub fn worldports::NoOs::ring_setup(&self, worldports::RingConfig) -> core::io::error::Result<Self::Ring>
+pub fn worldports::NoOs::ring_slot_bytes_mut<'r>(&self, &'r mut Self::Ring, &worldports::Slot) -> core::io::error::Result<&'r mut [u8]>
+pub fn worldports::NoOs::ring_stats(&self, &Self::Ring) -> core::io::error::Result<worldports::RingStats>
+pub fn worldports::NoOs::ring_take_slot(&self, &mut Self::Ring) -> core::io::error::Result<core::option::Option<worldports::Slot>>
+pub fn worldports::NoOs::ring_unregister(&self, &mut Self::Ring, worldports::FixedFile) -> core::result::Result<(), worldports::HandBackError<worldports::FixedFile>>
 pub fn worldports::NoOs::sched_getaffinity(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::CpuSet>
 pub fn worldports::NoOs::sched_getcpu(&self) -> core::io::error::Result<u32>
 pub fn worldports::NoOs::sched_getscheduler(&self, core::option::Option<worldports::Pid>) -> core::io::error::Result<worldports::SchedPolicy>
@@ -6760,9 +6933,11 @@ pub type worldports::MutexOf<W, T> = <<W as worldports::World>::Threads as world
 pub type worldports::PidfdOf<W> = <<W as worldports::World>::Os as worldports::Os>::Pidfd
 pub type worldports::PipeReaderOf<W> = <<W as worldports::World>::Processes as worldports::Processes>::PipeReader
 pub type worldports::PipeWriterOf<W> = <<W as worldports::World>::Processes as worldports::Processes>::PipeWriter
+pub type worldports::PollerOf<W> = <<W as worldports::World>::Os as worldports::Os>::Poller
 pub type worldports::ReceivedFdOf<W> = <<W as worldports::World>::Net as worldports::Net>::ReceivedFd
 pub type worldports::ReceivedSocketOf<W> = <<W as worldports::World>::Net as worldports::Net>::ReceivedSocket
 pub type worldports::RegionOf<W> = <<W as worldports::World>::Shm as worldports::Shm>::Region
+pub type worldports::RingOf<W> = <<W as worldports::World>::Os as worldports::Os>::Ring
 pub type worldports::SubscriptionOf<W> = <<W as worldports::World>::Signals as worldports::Signals>::Subscription
 pub type worldports::TcpListenerOf<W> = <<W as worldports::World>::Net as worldports::Net>::TcpListener
 pub type worldports::TcpOf<W> = <<W as worldports::World>::Net as worldports::Net>::TcpStream

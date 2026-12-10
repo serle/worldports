@@ -17,6 +17,7 @@ mod memory_calls;
 mod poll;
 mod process_calls;
 mod resource;
+mod ring_calls;
 mod signal;
 mod status;
 mod types;
@@ -43,6 +44,7 @@ use self::memory_calls::memory_calls;
 pub use self::poll::{Event, Interest, PollEntry, Readiness, Token, WaitEnd};
 use self::process_calls::process_calls;
 pub use self::resource::{Fd, FdsTruncated, Mapping};
+use self::ring_calls::ring_calls;
 pub use self::signal::{Signal, UnknownSignal};
 pub use self::status::{AccessMode, EventfdFlags, StatusFlag, StatusFlags};
 pub use self::types::{
@@ -50,11 +52,12 @@ pub use self::types::{
     SchedPolicy, Seals, ThreadMemPolicy, ThreadStack, Uname, Unmapped, Watched,
 };
 use self::wait_calls::wait_calls;
-use super::{AsDescriptor, Descriptors, ForkGuard, HandBackError, Leak};
+use super::{AsDescriptor, Descriptors, FixedFile, ForkGuard, Group, HandBackError, Leak, RingConfig, RingStats, Slot};
 use crate::{Timestamp, WallClockId, WallTime};
 
 /// Kernel objects other than file contents: mappings, memory policy, descriptors, processes'
-/// identities, limits, scheduling, waits, Unix-domain sockets and devices.
+/// identities, limits, scheduling, waits, the two drivers (a poller and a completion ring) and
+/// devices.
 ///
 /// Each method is named by its man page or its request (`dup_cloexec` is `F_DUPFD_CLOEXEC`), never
 /// by why a library makes the call.
@@ -86,6 +89,10 @@ pub trait Os: Send + Sync + Sized + Clone + Descriptors {
     /// A poller, from [`Os::poller_create`]: a descriptor whose interest list says which
     /// descriptors to report, each by the caller's [`Token`].
     type Poller: AsDescriptor<Self> + Leak + Send + Sync + 'static;
+    /// A completion ring, from [`Os::ring_setup`]: inert, every call on it a method of `Os` taking
+    /// it. It owns its slots' memory and its fixed-file table, and its drop waits for the
+    /// kernel to finish with every slot before it unmaps them.
+    type Ring: AsDescriptor<Self> + Leak + Send + Sync + 'static;
     /// What a long-lived object keeps to know it is in a forked child: [`Os::fork_guard`].
     type ForkGuard: ForkGuard;
 
@@ -94,6 +101,7 @@ pub trait Os: Send + Sync + Sized + Clone + Descriptors {
     process_calls!();
     wait_calls!();
     device_calls!();
+    ring_calls!();
 
     // ------------------------------------------------------------------ fork detection
 

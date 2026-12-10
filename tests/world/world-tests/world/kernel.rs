@@ -31,7 +31,7 @@ use worldports::{
 };
 use worldports_host::{Cache, Host, IntoOwnedFd, Kernel, Leaked, LibcOs, LibcProcesses, Linux, ManualClock, PosixShm, RawCall, SiteObserver, SystemClock, TypedCall, parts};
 
-use crate::{every_part, fs_storage, net, net_facts, os_memory, os_poller, os_process, processes, random, raw_calls::catalogue, signals, threads};
+use crate::{every_part, fs_storage, net, net_facts, os_memory, os_poller, os_process, os_ring, processes, random, raw_calls::catalogue, signals, threads};
 
 const PAGE: usize = 4096;
 
@@ -258,6 +258,7 @@ pub(crate) fn every_call<K: Kernel + Default>(w: &Host<SystemClock, K>) {
     net::sockets(w, &dir);
     net_facts::facts(w);
     os_poller::poller(w);
+    os_ring::ring(w);
     fs::remove_dir_all(&dir).expect("clean up");
     the_rest(w);
 }

@@ -294,6 +294,14 @@ raw_call! {
     EpollCreate1 = "epoll_create1",
     #[doc = "`Kernel::epoll_ctl`."]
     EpollCtl = "epoll_ctl",
+    #[doc = "`Kernel::io_uring_setup`."]
+    IoUringSetup = "io_uring_setup",
+    #[doc = "`Kernel::io_uring_register`."]
+    IoUringRegister = "io_uring_register",
+    #[doc = "`Kernel::io_uring_register_memory`."]
+    IoUringRegisterMemory = "io_uring_register_memory",
+    #[doc = "`io_uring_enter(2)`: `os.ring_submit` and `os.ring_unregister` (no wait), `os.ring_enter_by`, and a ring's drain at its drop."]
+    IoUringEnter = "io_uring_enter",
     #[doc = "`epoll_pwait2(2)`: `os.poller_wait` (a zero timeout) and `os.poller_wait_by`."]
     EpollWait = "epoll_wait",
     #[doc = "`ppoll(2)`: `os.poll`, `os.poll_by`, `net.poll`, `net.poll_by`, the waits of `eventfd_read_by`, `eventfd_write_by`, `waitpid_wall_by`, the processes' `_by` calls and `signals.recv_by`, and a child's drop."]

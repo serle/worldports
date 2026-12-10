@@ -46,9 +46,14 @@ impl<T> HandBackError<T> {
     }
 }
 
-mod sealed {
-    /// Keeps [`super::Discard`] to the values this crate names.
-    pub trait Sealed {}
+pub(crate) mod sealed {
+    /// Keeps [`super::Discard`] to the values this crate names, and gives each up.
+    pub trait Sealed {
+        /// Gives the value up: a claim is counted as lost, and in a debug build the caller's
+        /// line is named.
+        #[track_caller]
+        fn give_up(self);
+    }
 }
 
 /// A value a program may give up when its call is refused: a claim, or a value carrying one.
@@ -65,7 +70,7 @@ impl<T: Discard> HandBackError<T> {
     #[track_caller]
     #[must_use]
     pub fn into_error(self) -> io::Error {
-        drop(self.value);
+        sealed::Sealed::give_up(self.value);
         self.error
     }
 }

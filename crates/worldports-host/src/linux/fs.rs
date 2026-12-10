@@ -149,6 +149,7 @@ pub(crate) fn statx(fd: BorrowedFd<'_>, mask: StatxMask) -> io::Result<Statx> {
         blocks: s.stx_blocks,
         blksize: s.stx_blksize,
         dev: (s.stx_dev_major, s.stx_dev_minor),
+        rdev: (s.stx_rdev_major, s.stx_rdev_minor),
         mnt_id: s.stx_mnt_id,
         attributes: StatxAttributes::from_bits_retain(s.stx_attributes),
         attributes_mask: StatxAttributes::from_bits_retain(s.stx_attributes_mask),

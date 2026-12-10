@@ -37,13 +37,13 @@ pub use fs::{StdDir, StdFs};
 pub use host::Host;
 pub use kernel::{DeviceLinux, Fcntl, Kernel, Leaked, Linux, OfdCommand, Prctl, RAW_CALLS, RawCall, RawCalls, RefusedCall, SiteObserver, StartupError, TypedCall, running_kernel};
 pub use linux::net::NameLookup;
-pub use linux::os::EpollCtl;
+pub use linux::os::{CqRingOffsets, EpollCtl, RingMemory, RingParams, RingRegister, SqRingOffsets};
 pub use live::Live;
 pub use loader::DlLoader;
 pub use net::{
     LibcNet, LibcPhc, LibcReceivedFd, LibcReceivedSocket, LibcTcpListener, LibcTcpStream, LibcUdpSocket, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcUnixStream, LibcUnixStreamListener,
 };
-pub use os::{IntoOwnedFd, IntoOwnedFdError, LibcFd, LibcMapping, LibcOs, LibcPidfd, LibcPoller};
+pub use os::{IntoOwnedFd, IntoOwnedFdError, LibcFd, LibcMapping, LibcOs, LibcPidfd, LibcPoller, LibcRing};
 pub use parts::Parts;
 pub use processes::{LibcChild, LibcPipeReader, LibcPipeWriter, LibcProcesses, SpawnPlan};
 pub use random::LibcRandom;

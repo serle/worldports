@@ -86,6 +86,15 @@ pub enum Leaked<'a> {
         /// Its slot's eventfd, which the table never closes.
         eventfd: BorrowedFd<'a>,
     },
+    /// A completion ring (`LibcRing`): kept by `leak`, or by a drop whose wait for the kernel
+    /// passed its bound. Its descriptor stays open, its mappings mapped, its registrations in
+    /// the kernel's tables.
+    Ring {
+        /// The ring's descriptor.
+        fd: BorrowedFd<'a>,
+        /// The operations still in flight.
+        in_flight: u32,
+    },
     /// A thread whose handle (`LibcJoinHandle`) was kept: the thread runs on, detached.
     Thread {
         /// The thread's name.

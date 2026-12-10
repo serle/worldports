@@ -44,6 +44,9 @@ pub worldports_host::Leaked::Region
 pub worldports_host::Leaked::Region::addr: core::ptr::non_null::NonNull<u8>
 pub worldports_host::Leaked::Region::fd: std::os::fd::owned::BorrowedFd<'a>
 pub worldports_host::Leaked::Region::len: usize
+pub worldports_host::Leaked::Ring
+pub worldports_host::Leaked::Ring::fd: std::os::fd::owned::BorrowedFd<'a>
+pub worldports_host::Leaked::Ring::in_flight: u32
 pub worldports_host::Leaked::Socket(std::os::fd::owned::BorrowedFd<'a>)
 pub worldports_host::Leaked::Subscription
 pub worldports_host::Leaked::Subscription::eventfd: std::os::fd::owned::BorrowedFd<'a>
@@ -131,6 +134,10 @@ pub worldports_host::RawCall::Getsockopt
 pub worldports_host::RawCall::Gettid
 pub worldports_host::RawCall::Getuid
 pub worldports_host::RawCall::IfNametoindex
+pub worldports_host::RawCall::IoUringEnter
+pub worldports_host::RawCall::IoUringRegister
+pub worldports_host::RawCall::IoUringRegisterMemory
+pub worldports_host::RawCall::IoUringSetup
 pub worldports_host::RawCall::IoctlGetEncryptionKeyStatus
 pub worldports_host::RawCall::IoctlGetEncryptionPolicy
 pub worldports_host::RawCall::IoctlGetflags
@@ -242,6 +249,39 @@ impl core::hash::Hash for worldports_host::RawCall
 pub fn worldports_host::RawCall::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports_host::RawCall
 impl core::marker::StructuralPartialEq for worldports_host::RawCall
+#[non_exhaustive] pub enum worldports_host::RingMemory
+pub worldports_host::RingMemory::BufferRing
+pub worldports_host::RingMemory::BufferRing::addr: core::ptr::non_null::NonNull<u8>
+pub worldports_host::RingMemory::BufferRing::entries: u32
+pub worldports_host::RingMemory::BufferRing::group: u16
+pub worldports_host::RingMemory::Buffers
+pub worldports_host::RingMemory::Buffers::addr: core::ptr::non_null::NonNull<u8>
+pub worldports_host::RingMemory::Buffers::at: u32
+pub worldports_host::RingMemory::Buffers::count: u32
+pub worldports_host::RingMemory::Buffers::len: u32
+impl core::clone::Clone for worldports_host::RingMemory
+pub fn worldports_host::RingMemory::clone(&self) -> Self
+impl core::fmt::Debug for worldports_host::RingMemory
+pub fn worldports_host::RingMemory::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports_host::RingMemory
+#[non_exhaustive] pub enum worldports_host::RingRegister<'a>
+pub worldports_host::RingRegister::File
+pub worldports_host::RingRegister::File::at: u32
+pub worldports_host::RingRegister::File::fd: core::option::Option<std::os::fd::owned::BorrowedFd<'a>>
+pub worldports_host::RingRegister::FileAllocRange
+pub worldports_host::RingRegister::FileAllocRange::at: u32
+pub worldports_host::RingRegister::FileAllocRange::count: u32
+pub worldports_host::RingRegister::SparseBuffers
+pub worldports_host::RingRegister::SparseBuffers::count: u32
+pub worldports_host::RingRegister::SparseFiles
+pub worldports_host::RingRegister::SparseFiles::count: u32
+pub worldports_host::RingRegister::UnregisterBufferRing
+pub worldports_host::RingRegister::UnregisterBufferRing::group: u16
+impl<'a> core::clone::Clone for worldports_host::RingRegister<'a>
+pub fn worldports_host::RingRegister<'a>::clone(&self) -> Self
+impl<'a> core::fmt::Debug for worldports_host::RingRegister<'a>
+pub fn worldports_host::RingRegister<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for worldports_host::RingRegister<'a>
 #[non_exhaustive] pub enum worldports_host::StartupError
 pub worldports_host::StartupError::KernelTooOld(worldports::kernel::KernelTooOld)
 pub worldports_host::StartupError::RandomUnseeded
@@ -276,6 +316,27 @@ pub fn worldports_host::Cache::fmt(&self, &mut core::fmt::Formatter<'_>) -> core
 impl core::hash::Hash for worldports_host::Cache
 pub fn worldports_host::Cache::hash<H: core::hash::Hasher>(&self, &mut H)
 impl core::marker::Copy for worldports_host::Cache
+#[repr(C)] pub struct worldports_host::CqRingOffsets
+pub worldports_host::CqRingOffsets::cqes: u32
+pub worldports_host::CqRingOffsets::flags: u32
+pub worldports_host::CqRingOffsets::head: u32
+pub worldports_host::CqRingOffsets::overflow: u32
+pub worldports_host::CqRingOffsets::resv1: u32
+pub worldports_host::CqRingOffsets::ring_entries: u32
+pub worldports_host::CqRingOffsets::ring_mask: u32
+pub worldports_host::CqRingOffsets::tail: u32
+pub worldports_host::CqRingOffsets::user_addr: u64
+impl core::clone::Clone for worldports_host::CqRingOffsets
+pub fn worldports_host::CqRingOffsets::clone(&self) -> Self
+impl core::cmp::Eq for worldports_host::CqRingOffsets
+impl core::cmp::PartialEq for worldports_host::CqRingOffsets
+pub fn worldports_host::CqRingOffsets::eq(&self, &Self) -> bool
+impl core::default::Default for worldports_host::CqRingOffsets
+pub fn worldports_host::CqRingOffsets::default() -> Self
+impl core::fmt::Debug for worldports_host::CqRingOffsets
+pub fn worldports_host::CqRingOffsets::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports_host::CqRingOffsets
+impl core::marker::StructuralPartialEq for worldports_host::CqRingOffsets
 pub struct worldports_host::DeviceLinux
 impl worldports_host::DeviceLinux
 pub const fn worldports_host::DeviceLinux::on(worldports::kernel::DeviceFloor) -> Self
@@ -341,6 +402,9 @@ pub fn worldports_host::DeviceLinux::gettid(&self) -> worldports::world::os::ids
 pub fn worldports_host::DeviceLinux::getuid(&self) -> u32
 pub fn worldports_host::DeviceLinux::hand_over(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::if_nametoindex(&self, &str) -> core::io::error::Result<u32>
+pub fn worldports_host::DeviceLinux::io_uring_register(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::RingRegister<'_>) -> core::io::error::Result<u32>
+pub unsafe fn worldports_host::DeviceLinux::io_uring_register_memory(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::RingMemory) -> core::io::error::Result<u32>
+pub fn worldports_host::DeviceLinux::io_uring_setup(&self, u32, &mut worldports_host::RingParams) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::DeviceLinux::ioctl_get_encryption_key_status(&self, std::os::fd::owned::BorrowedFd<'_>, &worldports::world::storage::EncryptionKey) -> core::io::error::Result<worldports::world::storage::KeyStatus>
 pub fn worldports_host::DeviceLinux::ioctl_get_encryption_policy(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<core::option::Option<worldports::world::storage::EncryptionPolicy>>
 pub fn worldports_host::DeviceLinux::ioctl_getflags(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::storage::FileFlags>
@@ -797,6 +861,8 @@ impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host
 pub fn worldports_host::LibcReceivedFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcReceivedSocket<R>
 pub fn worldports_host::LibcReceivedSocket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcRing<R>
+pub fn worldports_host::LibcRing<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcSubscription<R>
 pub fn worldports_host::LibcSubscription<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcTcpListener<R>
@@ -865,6 +931,7 @@ pub type worldports_host::LibcOs<C, K>::ForkGuard = worldports_host::HostForkGua
 pub type worldports_host::LibcOs<C, K>::Mapping = worldports_host::LibcMapping<K>
 pub type worldports_host::LibcOs<C, K>::Pidfd = worldports_host::LibcPidfd<K>
 pub type worldports_host::LibcOs<C, K>::Poller = worldports_host::LibcPoller<K>
+pub type worldports_host::LibcOs<C, K>::Ring = worldports_host::LibcRing<K>
 pub fn worldports_host::LibcOs<C, K>::add_seals(&self, &impl worldports::world::descriptor::AsDescriptor<Self>, worldports::world::os::types::Seals) -> core::io::error::Result<()>
 pub fn worldports_host::LibcOs<C, K>::capget(&self) -> core::io::error::Result<worldports::world::os::types::CapSet>
 pub fn worldports_host::LibcOs<C, K>::clock_gettime(&self, worldports::clock::wall::WallClockId) -> worldports::clock::wall::WallTime
@@ -950,6 +1017,18 @@ pub fn worldports_host::LibcOs<C, K>::process_madvise(&self, &impl worldports::w
 pub unsafe fn worldports_host::LibcOs<C, K>::process_madvise_discard(&self, &impl worldports::world::descriptor::AsDescriptor<Self>, &[(usize, usize)], worldports::world::os::advice::DiscardAdvice) -> core::io::error::Result<usize>
 pub fn worldports_host::LibcOs<C, K>::pthread_getattr_np(&self) -> core::io::error::Result<worldports::world::os::types::ThreadStack>
 pub fn worldports_host::LibcOs<C, K>::pthread_self(&self) -> worldports::world::os::types::Pthread
+pub fn worldports_host::LibcOs<C, K>::ring_fill(&self, &mut worldports_host::LibcRing<K>, &mut worldports::world::ring::claims::Slot, &[u8]) -> core::io::error::Result<usize>
+pub fn worldports_host::LibcOs<C, K>::ring_fill_at(&self, &mut worldports_host::LibcRing<K>, &mut worldports::world::ring::claims::Slot, usize, &[u8]) -> core::io::error::Result<usize>
+pub fn worldports_host::LibcOs<C, K>::ring_give_back(&self, &mut worldports_host::LibcRing<K>, worldports::world::ring::claims::Slot) -> core::result::Result<(), worldports::world::hand_back::HandBackError<worldports::world::ring::claims::Slot>>
+pub fn worldports_host::LibcOs<C, K>::ring_new_recv_group(&self, &mut worldports_host::LibcRing<K>, u32) -> core::io::error::Result<worldports::world::ring::claims::Group>
+pub fn worldports_host::LibcOs<C, K>::ring_recv_group(&self, &worldports_host::LibcRing<K>) -> core::io::error::Result<worldports::world::ring::claims::Group>
+pub fn worldports_host::LibcOs<C, K>::ring_register(&self, &mut worldports_host::LibcRing<K>, &impl worldports::world::descriptor::AsDescriptor<Self> + ?core::marker::Sized) -> core::io::error::Result<worldports::world::ring::claims::FixedFile>
+pub fn worldports_host::LibcOs<C, K>::ring_set_len(&self, &mut worldports_host::LibcRing<K>, &mut worldports::world::ring::claims::Slot, usize) -> core::io::error::Result<()>
+pub fn worldports_host::LibcOs<C, K>::ring_setup(&self, worldports::world::ring::config::RingConfig) -> core::io::error::Result<worldports_host::LibcRing<K>>
+pub fn worldports_host::LibcOs<C, K>::ring_slot_bytes_mut<'r>(&self, &'r mut worldports_host::LibcRing<K>, &worldports::world::ring::claims::Slot) -> core::io::error::Result<&'r mut [u8]>
+pub fn worldports_host::LibcOs<C, K>::ring_stats(&self, &worldports_host::LibcRing<K>) -> core::io::error::Result<worldports::world::ring::config::RingStats>
+pub fn worldports_host::LibcOs<C, K>::ring_take_slot(&self, &mut worldports_host::LibcRing<K>) -> core::io::error::Result<core::option::Option<worldports::world::ring::claims::Slot>>
+pub fn worldports_host::LibcOs<C, K>::ring_unregister(&self, &mut worldports_host::LibcRing<K>, worldports::world::ring::claims::FixedFile) -> core::result::Result<(), worldports::world::hand_back::HandBackError<worldports::world::ring::claims::FixedFile>>
 pub fn worldports_host::LibcOs<C, K>::sched_getaffinity(&self, core::option::Option<worldports::world::os::ids::Pid>) -> core::io::error::Result<worldports::world::os::types::CpuSet>
 pub fn worldports_host::LibcOs<C, K>::sched_getcpu(&self) -> core::io::error::Result<u32>
 pub fn worldports_host::LibcOs<C, K>::sched_getscheduler(&self, core::option::Option<worldports::world::os::ids::Pid>) -> core::io::error::Result<worldports::world::os::types::SchedPolicy>
@@ -985,6 +1064,8 @@ impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host
 pub fn worldports_host::LibcReceivedFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcReceivedSocket<R>
 pub fn worldports_host::LibcReceivedSocket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcRing<R>
+pub fn worldports_host::LibcRing<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcSubscription<R>
 pub fn worldports_host::LibcSubscription<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcTcpListener<R>
@@ -1208,6 +1289,8 @@ impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host
 pub fn worldports_host::LibcReceivedFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcReceivedSocket<R>
 pub fn worldports_host::LibcReceivedSocket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcRing<R>
+pub fn worldports_host::LibcRing<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcSubscription<R>
 pub fn worldports_host::LibcSubscription<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcTcpListener<R>
@@ -1299,6 +1382,35 @@ impl<R: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<wor
 pub fn worldports_host::LibcReceivedSocket<R>::as_descriptor(&self)
 impl<R: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports::world::stand_in::NoNet> for worldports_host::LibcReceivedSocket<R>
 pub fn worldports_host::LibcReceivedSocket<R>::as_descriptor(&self)
+pub struct worldports_host::LibcRing<K: worldports_host::Kernel>
+impl<K: worldports_host::Kernel> core::fmt::Debug for worldports_host::LibcRing<K>
+pub fn worldports_host::LibcRing<K>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<K: worldports_host::Kernel> core::marker::Send for worldports_host::LibcRing<K>
+impl<K: worldports_host::Kernel> core::marker::Sync for worldports_host::LibcRing<K>
+impl<K: worldports_host::Kernel> core::ops::drop::Drop for worldports_host::LibcRing<K>
+pub fn worldports_host::LibcRing<K>::drop(&mut self)
+impl<K: worldports_host::Kernel> std::os::fd::owned::AsFd for worldports_host::LibcRing<K>
+pub fn worldports_host::LibcRing<K>::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>
+impl<K: worldports_host::Kernel> worldports::world::Leak for worldports_host::LibcRing<K>
+pub fn worldports_host::LibcRing<K>::leak(self)
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcRing<R>
+pub fn worldports_host::LibcRing<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcRing<R>
+pub fn worldports_host::LibcRing<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcRing<R>
+pub fn worldports_host::LibcRing<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcRing<R>
+pub fn worldports_host::LibcRing<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
+impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::PosixShm<K>> for worldports_host::LibcRing<R>
+pub fn worldports_host::LibcRing<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
+impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::StdFs<K>> for worldports_host::LibcRing<R>
+pub fn worldports_host::LibcRing<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
+impl<R: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports::world::processes::none::NoProcesses> for worldports_host::LibcRing<R>
+pub fn worldports_host::LibcRing<R>::as_descriptor(&self)
+impl<R: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports::world::signals::none::NoSignals> for worldports_host::LibcRing<R>
+pub fn worldports_host::LibcRing<R>::as_descriptor(&self)
+impl<R: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports::world::stand_in::NoNet> for worldports_host::LibcRing<R>
+pub fn worldports_host::LibcRing<R>::as_descriptor(&self)
 #[repr(transparent)] pub struct worldports_host::LibcSignals<C: worldports::clock::Clock, K: worldports_host::Kernel>
 impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports_host::LibcSignals<C, K>
 pub const fn worldports_host::LibcSignals<C, K>::kernel(&self) -> &K
@@ -1374,6 +1486,8 @@ impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host
 pub fn worldports_host::LibcReceivedFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcReceivedSocket<R>
 pub fn worldports_host::LibcReceivedSocket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcRing<R>
+pub fn worldports_host::LibcRing<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcSubscription<R>
 pub fn worldports_host::LibcSubscription<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcTcpListener<R>
@@ -1739,6 +1853,9 @@ pub fn worldports_host::Linux::gettid(&self) -> worldports::world::os::ids::Tid
 pub fn worldports_host::Linux::getuid(&self) -> u32
 pub fn worldports_host::Linux::hand_over(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::if_nametoindex(&self, &str) -> core::io::error::Result<u32>
+pub fn worldports_host::Linux::io_uring_register(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::RingRegister<'_>) -> core::io::error::Result<u32>
+pub unsafe fn worldports_host::Linux::io_uring_register_memory(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::RingMemory) -> core::io::error::Result<u32>
+pub fn worldports_host::Linux::io_uring_setup(&self, u32, &mut worldports_host::RingParams) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::ioctl_get_encryption_key_status(&self, std::os::fd::owned::BorrowedFd<'_>, &worldports::world::storage::EncryptionKey) -> core::io::error::Result<worldports::world::storage::KeyStatus>
 pub fn worldports_host::Linux::ioctl_get_encryption_policy(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<core::option::Option<worldports::world::storage::EncryptionPolicy>>
 pub fn worldports_host::Linux::ioctl_getflags(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::storage::FileFlags>
@@ -2025,6 +2142,8 @@ impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::
 pub fn worldports_host::LibcReceivedFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::PosixShm<K>> for worldports_host::LibcReceivedSocket<R>
 pub fn worldports_host::LibcReceivedSocket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
+impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::PosixShm<K>> for worldports_host::LibcRing<R>
+pub fn worldports_host::LibcRing<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::PosixShm<K>> for worldports_host::LibcSubscription<R>
 pub fn worldports_host::LibcSubscription<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::PosixShm<K>> for worldports_host::LibcTcpListener<R>
@@ -2064,6 +2183,28 @@ impl core::fmt::Debug for worldports_host::RefusedCall
 pub fn worldports_host::RefusedCall::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for worldports_host::RefusedCall
 pub fn worldports_host::RefusedCall::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[repr(C)] pub struct worldports_host::RingParams
+pub worldports_host::RingParams::cq_entries: u32
+pub worldports_host::RingParams::cq_off: worldports_host::CqRingOffsets
+pub worldports_host::RingParams::features: u32
+pub worldports_host::RingParams::flags: u32
+pub worldports_host::RingParams::resv: [u32; 3]
+pub worldports_host::RingParams::sq_entries: u32
+pub worldports_host::RingParams::sq_off: worldports_host::SqRingOffsets
+pub worldports_host::RingParams::sq_thread_cpu: u32
+pub worldports_host::RingParams::sq_thread_idle: u32
+pub worldports_host::RingParams::wq_fd: u32
+impl core::clone::Clone for worldports_host::RingParams
+pub fn worldports_host::RingParams::clone(&self) -> Self
+impl core::cmp::Eq for worldports_host::RingParams
+impl core::cmp::PartialEq for worldports_host::RingParams
+pub fn worldports_host::RingParams::eq(&self, &Self) -> bool
+impl core::default::Default for worldports_host::RingParams
+pub fn worldports_host::RingParams::default() -> Self
+impl core::fmt::Debug for worldports_host::RingParams
+pub fn worldports_host::RingParams::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports_host::RingParams
+impl core::marker::StructuralPartialEq for worldports_host::RingParams
 pub struct worldports_host::SpawnPlan<'a>
 pub worldports_host::SpawnPlan::command: &'a worldports::world::processes::command::Command
 pub worldports_host::SpawnPlan::env: alloc::collections::btree::map::BTreeMap<std::ffi::os_str::OsString, std::ffi::os_str::OsString>
@@ -2071,6 +2212,27 @@ pub worldports_host::SpawnPlan::fds: &'a [(std::os::fd::owned::BorrowedFd<'a>, u
 pub worldports_host::SpawnPlan::path: std::path::PathBuf
 impl<'a> core::fmt::Debug for worldports_host::SpawnPlan<'a>
 pub fn worldports_host::SpawnPlan<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[repr(C)] pub struct worldports_host::SqRingOffsets
+pub worldports_host::SqRingOffsets::array: u32
+pub worldports_host::SqRingOffsets::dropped: u32
+pub worldports_host::SqRingOffsets::flags: u32
+pub worldports_host::SqRingOffsets::head: u32
+pub worldports_host::SqRingOffsets::resv1: u32
+pub worldports_host::SqRingOffsets::ring_entries: u32
+pub worldports_host::SqRingOffsets::ring_mask: u32
+pub worldports_host::SqRingOffsets::tail: u32
+pub worldports_host::SqRingOffsets::user_addr: u64
+impl core::clone::Clone for worldports_host::SqRingOffsets
+pub fn worldports_host::SqRingOffsets::clone(&self) -> Self
+impl core::cmp::Eq for worldports_host::SqRingOffsets
+impl core::cmp::PartialEq for worldports_host::SqRingOffsets
+pub fn worldports_host::SqRingOffsets::eq(&self, &Self) -> bool
+impl core::default::Default for worldports_host::SqRingOffsets
+pub fn worldports_host::SqRingOffsets::default() -> Self
+impl core::fmt::Debug for worldports_host::SqRingOffsets
+pub fn worldports_host::SqRingOffsets::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for worldports_host::SqRingOffsets
+impl core::marker::StructuralPartialEq for worldports_host::SqRingOffsets
 pub struct worldports_host::StdDir(_)
 impl core::fmt::Debug for worldports_host::StdDir
 pub fn worldports_host::StdDir::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -2229,6 +2391,8 @@ impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::
 pub fn worldports_host::LibcReceivedFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::StdFs<K>> for worldports_host::LibcReceivedSocket<R>
 pub fn worldports_host::LibcReceivedSocket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
+impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::StdFs<K>> for worldports_host::LibcRing<R>
+pub fn worldports_host::LibcRing<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::StdFs<K>> for worldports_host::LibcSubscription<R>
 pub fn worldports_host::LibcSubscription<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::StdFs<K>> for worldports_host::LibcTcpListener<R>
@@ -2370,6 +2534,9 @@ pub fn worldports_host::Kernel::gettid(&self) -> worldports::world::os::ids::Tid
 pub fn worldports_host::Kernel::getuid(&self) -> u32
 pub fn worldports_host::Kernel::hand_over(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::if_nametoindex(&self, &str) -> core::io::error::Result<u32>
+pub fn worldports_host::Kernel::io_uring_register(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::RingRegister<'_>) -> core::io::error::Result<u32>
+pub unsafe fn worldports_host::Kernel::io_uring_register_memory(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::RingMemory) -> core::io::error::Result<u32>
+pub fn worldports_host::Kernel::io_uring_setup(&self, u32, &mut worldports_host::RingParams) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Kernel::ioctl_get_encryption_key_status(&self, std::os::fd::owned::BorrowedFd<'_>, &worldports::world::storage::EncryptionKey) -> core::io::error::Result<worldports::world::storage::KeyStatus>
 pub fn worldports_host::Kernel::ioctl_get_encryption_policy(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<core::option::Option<worldports::world::storage::EncryptionPolicy>>
 pub fn worldports_host::Kernel::ioctl_getflags(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::storage::FileFlags>
@@ -2511,6 +2678,9 @@ pub fn worldports_host::DeviceLinux::gettid(&self) -> worldports::world::os::ids
 pub fn worldports_host::DeviceLinux::getuid(&self) -> u32
 pub fn worldports_host::DeviceLinux::hand_over(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::if_nametoindex(&self, &str) -> core::io::error::Result<u32>
+pub fn worldports_host::DeviceLinux::io_uring_register(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::RingRegister<'_>) -> core::io::error::Result<u32>
+pub unsafe fn worldports_host::DeviceLinux::io_uring_register_memory(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::RingMemory) -> core::io::error::Result<u32>
+pub fn worldports_host::DeviceLinux::io_uring_setup(&self, u32, &mut worldports_host::RingParams) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::DeviceLinux::ioctl_get_encryption_key_status(&self, std::os::fd::owned::BorrowedFd<'_>, &worldports::world::storage::EncryptionKey) -> core::io::error::Result<worldports::world::storage::KeyStatus>
 pub fn worldports_host::DeviceLinux::ioctl_get_encryption_policy(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<core::option::Option<worldports::world::storage::EncryptionPolicy>>
 pub fn worldports_host::DeviceLinux::ioctl_getflags(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::storage::FileFlags>
@@ -2652,6 +2822,9 @@ pub fn worldports_host::Linux::gettid(&self) -> worldports::world::os::ids::Tid
 pub fn worldports_host::Linux::getuid(&self) -> u32
 pub fn worldports_host::Linux::hand_over(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::if_nametoindex(&self, &str) -> core::io::error::Result<u32>
+pub fn worldports_host::Linux::io_uring_register(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::RingRegister<'_>) -> core::io::error::Result<u32>
+pub unsafe fn worldports_host::Linux::io_uring_register_memory(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::RingMemory) -> core::io::error::Result<u32>
+pub fn worldports_host::Linux::io_uring_setup(&self, u32, &mut worldports_host::RingParams) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
 pub fn worldports_host::Linux::ioctl_get_encryption_key_status(&self, std::os::fd::owned::BorrowedFd<'_>, &worldports::world::storage::EncryptionKey) -> core::io::error::Result<worldports::world::storage::KeyStatus>
 pub fn worldports_host::Linux::ioctl_get_encryption_policy(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<core::option::Option<worldports::world::storage::EncryptionPolicy>>
 pub fn worldports_host::Linux::ioctl_getflags(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::storage::FileFlags>

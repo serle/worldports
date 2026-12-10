@@ -244,6 +244,8 @@ pub struct Statx {
     pub blksize: u32,
     /// The device's major and minor numbers.
     pub dev: (u32, u32),
+    /// For a device file, the major and minor numbers of the device it is (`st_rdev`).
+    pub rdev: (u32, u32),
     /// The mount id asked for: the reusable one (`MNT_ID`) or the unique one (`MNT_ID_UNIQUE`).
     pub mnt_id: u64,
     /// The attributes set on the file.

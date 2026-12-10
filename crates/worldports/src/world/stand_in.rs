@@ -214,6 +214,7 @@ impl Os for NoOs {
     type Fd = Never;
     type Pidfd = Never;
     type Poller = Never;
+    type Ring = Never;
     type ForkGuard = Self;
 
     fn clock_gettime(&self, _clock: WallClockId) -> WallTime {

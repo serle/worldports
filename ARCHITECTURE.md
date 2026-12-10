@@ -38,6 +38,7 @@ dev-dependency or by a lane.
 | `clock` | `ProcessClock`, `SystemClock` (step-free, from the process's anchor), `ManualClock`, `TokioClock`; `counter`, the cycle counter's reads and its rate, discovered once per process outside any `Kernel` |
 | `fs`, `env`, `os`, `shm`, `loader`, `random`, `net` | `StdFs` (its storage calls through its `Kernel`), `StdEnv`, `LibcOs` (each typed call between its kernel's `enter` and `leave`), `PosixShm`, `DlLoader`, `LibcRandom`, `Live` |
 | `threads` | `LibcThreads` (a cast of `LibcOs`), `LibcJoinHandle` and `LibcThread`; `word`, the mutex, condition variable and barrier algorithms written once over a futex, which the loom models (`--cfg worldports_loom`) run over an emulated one; `lock`, `LibcMutex`, `LibcCondvar`, `LibcBarrier`; the `Scheduled` impls of every host part |
+| `os::ring` | `LibcRing` over `io_uring`; `ledger`, the books of its slots, fixed-file entries and operations, with no `unsafe`; `queue`, the program's end of each ring the kernel shares, written over words; `layout`, the checks of the shape asked and the layout the kernel answered; `reap`, the completions and the drop's drain. The loom models run the queues and the books against a modelled kernel |
 | `descriptor` | `HostDescriptor` and its `AsDescriptor` impls for every host resource and std descriptor type |
 | `fork` | `HostForkGuard` over childsafe |
 | `signals` | `LibcSignals` (a cast of `LibcOs`), `LibcSubscription`; `table`, the slot table's algorithm written once over words, which the loom models run over emulated ones; `handler`, the process's 64 slots, their guard on a wipe-on-fork page, and the handler, which makes only atomic operations and one `write(2)` per slot |
@@ -50,6 +51,8 @@ dev-dependency or by a lane.
 
 ## Invariants
 
+- A ring's slots stay mapped while any operation that may write them is in flight: its drop
+  unmaps only once its books say nothing is, and otherwise keeps the ring (`Leaked::Ring`).
 - The contract never names an implementation: no item, doc or doc link in `crates/worldports`
   names worldports-host or a type of it (the `boundary` lane).
 - The contract's normal dependencies are thiserror and, optionally, serde, worldports-macros
@@ -73,8 +76,8 @@ dev-dependency or by a lane.
   `Timestamp` has no calendar form.
 - `Host`, `StdFs`, `LibcOs`, `LibcNet`, `LibcProcesses`, `LibcSignals`, `PosixShm`, `LibcRandom` and `LibcThreads` over `Linux` are zero-sized (`const` assertions beside each
   type); a `Parts` world holds only its parts and its `Cache`.
-- `LibcOs` and `PosixShm` reach the kernel only through their `Kernel`, except the waits (each
-  asks `Kernel::admits_real` first), `futex_wake`, the facts read once (`page_size`,
+- `LibcOs` and `PosixShm` reach the kernel only through their `Kernel`, except the waits and a
+  ring's enters (each asks `Kernel::admits_real` first), `futex_wake`, the facts read once (`page_size`,
   `cpu_features`), the fork guard and the workers, and `fcntl_getfd_number`/`kcmp_file_number`
   (on `Linux` only). `LibcProcesses` reaches it for every call but its waits (each asks
   `admits_real` first), its search of `PATH` (`std::fs`, admitted as `StdFile`) and the fork

@@ -8,6 +8,8 @@ mod worker;
 use core::fmt;
 use std::io;
 
+#[cfg(feature = "serde")]
+pub(crate) use self::command::text::duration as duration_text;
 pub use self::command::{ChildFd, Command, CommandEnv, ProcessGroup, Stdio};
 pub use self::none::NoProcesses;
 pub use self::worker::{WorkerError, WorkerMain, WorkerRequest, WorkerStart};

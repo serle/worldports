@@ -187,7 +187,7 @@ impl<P: Processes> fmt::Debug for ChildFd<'_, P> {
 /// The YAML forms: text for the operating system's strings, a signal's name, and a duration
 /// with its unit.
 #[cfg(feature = "serde")]
-mod text {
+pub(crate) mod text {
     use core::time::Duration;
     use std::{collections::BTreeMap, ffi::OsString, string::String, vec::Vec};
 
@@ -220,7 +220,7 @@ mod text {
         super::Command::DROP_WITHIN
     }
 
-    pub(super) fn duration<'de, D: Deserializer<'de>>(d: D) -> Result<Duration, D::Error> {
+    pub(crate) fn duration<'de, D: Deserializer<'de>>(d: D) -> Result<Duration, D::Error> {
         let text = String::deserialize(d)?;
         parse_duration(&text).ok_or_else(|| D::Error::custom(format_args!("`{text}` is not a duration: a whole number and a unit, ns, us, ms, s, m or h")))
     }

@@ -11,7 +11,7 @@ use self::tracing::{RELEASE, Stopped, Tracing};
 use crate::{alone, kernel::every_call, net::not_a_kernel_call};
 
 /// The call methods that answer an `io::Result`, which [`Tracing`] can refuse.
-const FAILABLE: [RawCall; 121] = [
+const FAILABLE: [RawCall; 124] = [
     RawCall::Sigaction,
     RawCall::Sigaltstack,
     RawCall::PthreadSigmask,
@@ -124,6 +124,9 @@ const FAILABLE: [RawCall; 121] = [
     RawCall::PhcOffset,
     RawCall::EpollCreate1,
     RawCall::EpollCtl,
+    RawCall::IoUringSetup,
+    RawCall::IoUringRegister,
+    RawCall::IoUringRegisterMemory,
     RawCall::Getsockname,
     RawCall::Getpeername,
     RawCall::Shutdown,
@@ -137,7 +140,15 @@ const FAILABLE: [RawCall; 121] = [
 
 /// The waits a kernel admits or refuses, the thread start, and `StdFs`'s calls over `std::fs`: no
 /// method of `Kernel` makes them.
-const WAITS: [RawCall; 6] = [RawCall::Ppoll, RawCall::EpollWait, RawCall::FutexWait, RawCall::Spin, RawCall::Clone3, RawCall::StdFile];
+const WAITS: [RawCall; 7] = [
+    RawCall::Ppoll,
+    RawCall::EpollWait,
+    RawCall::IoUringEnter,
+    RawCall::FutexWait,
+    RawCall::Spin,
+    RawCall::Clone3,
+    RawCall::StdFile,
+];
 
 /// The raw calls of a row that no test makes on this machine: a huge-page mapping's page size
 /// for `mmap_anon_at`, the huge-page memfd of `shm.create`, the task look of a plain
@@ -276,6 +287,7 @@ fn the_table_covers_the_catalogue_and_names_kernel_methods() {
         include_str!("../../../../crates/worldports-host/src/kernel/file_rows.rs"),
         include_str!("../../../../crates/worldports-host/src/kernel/spawn_rows.rs"),
         include_str!("../../../../crates/worldports-host/src/kernel/signal_rows.rs"),
+        include_str!("../../../../crates/worldports-host/src/kernel/ring_rows.rs"),
     ]
     .into_iter()
     .flat_map(str::lines)

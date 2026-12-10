@@ -21,12 +21,15 @@ mod clone;
 mod epoll;
 mod ioctl;
 mod process;
+mod uring;
 
 pub(crate) use self::clone::{clone_vm, wait4};
 pub use self::epoll::EpollCtl;
 pub(crate) use self::epoll::{epoll_create1, epoll_ctl, epoll_pwait2};
 pub(crate) use self::ioctl::{dfl_port_dma_map, dfl_port_dma_unmap, iommufd_iova_ranges, iommufd_map, iommufd_option, iommufd_unmap, pagemap_scan};
 pub(crate) use self::process::{eventfd_count, eventfd2, getpgid, getpgrp, read, setpgid, write};
+pub use self::uring::{CqRingOffsets, RingMemory, RingParams, RingRegister, SqRingOffsets};
+pub(crate) use self::uring::{io_uring_enter, io_uring_register, io_uring_register_memory, io_uring_setup};
 use worldports::{CapSet, CpuSet, MemPolicy, MemPolicyFlags, NodeMask, Pthread, Rlimit, RlimitResource, SchedPolicy, Seals, Signal, ThreadMemPolicy, ThreadStack, Uname, WallClockId, WallTime};
 
 /// A `-1` as the thread's `errno`.
@@ -34,7 +37,7 @@ pub(crate) fn check(r: c_int) -> io::Result<c_int> {
     if r < 0 { Err(io::Error::last_os_error()) } else { Ok(r) }
 }
 /// A `syscall`'s `-1` as the thread's `errno`.
-fn check_long(r: c_long) -> io::Result<c_long> {
+pub(crate) fn check_long(r: c_long) -> io::Result<c_long> {
     if r < 0 { Err(io::Error::last_os_error()) } else { Ok(r) }
 }
 /// Returns the descriptor a call just returned, owned; its `-1` as the thread's `errno`.
@@ -52,7 +55,7 @@ pub(crate) unsafe fn owned(fd: c_int) -> io::Result<OwnedFd> {
 /// # Safety
 ///
 /// As [`owned`]: `fd` is `-1` or a new descriptor nobody else owns.
-unsafe fn owned_long(fd: c_long) -> io::Result<OwnedFd> {
+pub(crate) unsafe fn owned_long(fd: c_long) -> io::Result<OwnedFd> {
     let fd = c_int::try_from(check_long(fd)?).map_err(|_| io::Error::from_raw_os_error(libc::EBADF))?;
     // SAFETY: the caller's contract, passed on.
     unsafe { owned(fd) }

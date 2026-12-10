@@ -21,6 +21,7 @@ mod os;
 mod processes;
 mod random;
 mod reach;
+mod ring;
 mod shm;
 mod signals;
 mod site;
@@ -58,6 +59,7 @@ pub use self::{
     processes::{ChildFd, ChildPipes, Command, CommandEnv, NoProcesses, ProcessGroup, Processes, Stdio, WorkerError, WorkerMain, WorkerRequest, WorkerStart},
     random::{NoRandom, Random, RandomStream},
     reach::{Reach, reaches_real_device},
+    ring::{FixedFile, Group, RingConfig, RingIdentity, RingStats, Slot},
     shm::{PageSize, Shm, ShmRegion},
     signals::{AltStack, Disposition, MaskHow, NoSignals, SigAction, SigActionFlags, SigHandler, SignalSet, Signals},
     site::{
@@ -98,6 +100,10 @@ pub type MappingOf<W> = <<W as World>::Os as Os>::Mapping;
 pub type FdOf<W> = <<W as World>::Os as Os>::Fd;
 /// A world's shared-memory region type.
 pub type RegionOf<W> = <<W as World>::Shm as Shm>::Region;
+/// A world's poller, from `Os::poller_create`.
+pub type PollerOf<W> = <<W as World>::Os as Os>::Poller;
+/// A world's completion ring, from `Os::ring_setup`.
+pub type RingOf<W> = <<W as World>::Os as Os>::Ring;
 /// A world's process descriptor (a pidfd), from `Os::pidfd_open`.
 pub type PidfdOf<W> = <<W as World>::Os as Os>::Pidfd;
 /// A world's TCP connection.

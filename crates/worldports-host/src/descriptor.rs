@@ -85,7 +85,7 @@ macro_rules! host_descriptors {
         host_descriptors!(@each [$($g)*] $part; File, OwnedFd, BorrowedFd<'_>, UnixStream, UnixListener, UnixDatagram, TcpStream, TcpListener, UdpSocket, PipeReader, PipeWriter,
             crate::StdDir);
         host_descriptors!(@kernel [$($g)*] $part; LibcFd, PosixRegion, LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener,
-            LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcChild, LibcPipeReader, LibcPipeWriter, LibcPidfd);
+            LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcRing, LibcChild, LibcPipeReader, LibcPipeWriter, LibcPidfd);
         // A subscription names its eventfd only in the process that claimed it.
         impl<R: Kernel, $($g)*> AsDescriptor<$part> for crate::LibcSubscription<R> {
             #[inline]
@@ -163,6 +163,6 @@ impl AsDescriptor<NoSignals> for crate::StdDir {
     fn as_descriptor(&self) {}
 }
 
-stand_in_descriptors!(NoNet; [LibcFd, PosixRegion, LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcChild, LibcPipeReader, LibcPipeWriter, LibcPidfd, LibcSubscription]);
-stand_in_descriptors!(NoProcesses; [LibcFd, PosixRegion, LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcChild, LibcPipeReader, LibcPipeWriter, LibcPidfd, LibcSubscription]);
-stand_in_descriptors!(NoSignals; [LibcFd, PosixRegion, LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcChild, LibcPipeReader, LibcPipeWriter, LibcPidfd, LibcSubscription]);
+stand_in_descriptors!(NoNet; [LibcFd, PosixRegion, LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcRing, LibcChild, LibcPipeReader, LibcPipeWriter, LibcPidfd, LibcSubscription]);
+stand_in_descriptors!(NoProcesses; [LibcFd, PosixRegion, LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcRing, LibcChild, LibcPipeReader, LibcPipeWriter, LibcPidfd, LibcSubscription]);
+stand_in_descriptors!(NoSignals; [LibcFd, PosixRegion, LibcTcpStream, LibcTcpListener, LibcUdpSocket, LibcUnixStream, LibcUnixStreamListener, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcRing, LibcChild, LibcPipeReader, LibcPipeWriter, LibcPidfd, LibcSubscription]);

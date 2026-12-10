@@ -30,7 +30,7 @@ use worldports::{
     SchedPolicy, SendMsg, Shutdown, SigAction, Signal, SignalSet, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Tid, TxStamp, Uname,
     WallClockId, WallTime,
 };
-use worldports_host::{EpollCtl, Fcntl, Kernel, Leaked, Linux, NameLookup, Prctl, RawCall, SiteObserver, SpawnPlan, TypedCall};
+use worldports_host::{EpollCtl, Fcntl, Kernel, Leaked, Linux, NameLookup, Prctl, RawCall, RingMemory, RingParams, RingRegister, SiteObserver, SpawnPlan, TypedCall};
 
 thread_local! {
     /// The typed calls under way on this thread, innermost last.
@@ -560,6 +560,19 @@ unsafe impl Kernel for Tracing {
     fn epoll_ctl(&self, epfd: BorrowedFd<'_>, op: EpollCtl, fd: BorrowedFd<'_>, events: u32, data: u64) -> io::Result<()> {
         self.call(RawCall::EpollCtl)?;
         Linux.epoll_ctl(epfd, op, fd, events, data)
+    }
+    fn io_uring_setup(&self, entries: u32, params: &mut RingParams) -> io::Result<OwnedFd> {
+        self.call(RawCall::IoUringSetup)?;
+        Linux.io_uring_setup(entries, params)
+    }
+    fn io_uring_register(&self, ring: BorrowedFd<'_>, op: RingRegister<'_>) -> io::Result<u32> {
+        self.call(RawCall::IoUringRegister)?;
+        Linux.io_uring_register(ring, op)
+    }
+    unsafe fn io_uring_register_memory(&self, ring: BorrowedFd<'_>, op: RingMemory) -> io::Result<u32> {
+        self.call(RawCall::IoUringRegisterMemory)?;
+        // SAFETY: the caller's contract, passed on to `Linux`.
+        unsafe { Linux.io_uring_register_memory(ring, op) }
     }
     fn getsockname(&self, fd: BorrowedFd<'_>) -> io::Result<NetAddr> {
         self.call(RawCall::Getsockname)?;

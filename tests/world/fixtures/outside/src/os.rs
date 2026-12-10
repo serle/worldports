@@ -15,7 +15,7 @@ use std::{
 };
 
 use worldports::{
-    Arch, CpuFeatures, Fd, ForkGuard, HandBackError, Leak, MapFlags, Mapping, MemfdFlags, Os, Pgid, Pid, Prot, Pthread, Tid, Timestamp, Unmapped, WaitEnd, WallClockId, WallTime, Watched,
+    Arch, CpuFeatures, Fd, ForkGuard, HandBackError, Leak, MapFlags, Mapping, MemfdFlags, Never, Os, Pgid, Pid, Prot, Pthread, Tid, Timestamp, Unmapped, WaitEnd, WallClockId, WallTime, Watched,
 };
 
 use crate::{Token, descriptor::Open};
@@ -93,6 +93,7 @@ impl Os for MemOs {
     type Fd = MemFd;
     type Pidfd = MemFd;
     type Poller = MemFd;
+    type Ring = Never;
     type ForkGuard = NeverForked;
 
     fn mmap_anon(&self, len: usize, _prot: Prot, _flags: MapFlags) -> io::Result<HeapMapping> {

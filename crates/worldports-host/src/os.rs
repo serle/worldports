@@ -8,6 +8,7 @@ mod owned;
 mod poller;
 mod process;
 mod resource;
+mod ring;
 mod waits;
 
 use core::{
@@ -34,13 +35,15 @@ use self::waits::wait_impl;
 use crate::{EpollCtl, Fcntl, HostForkGuard, Kernel, Linux, Prctl, SystemClock, TypedCall, linux::os as raw};
 use worldports::CpuFeatures;
 use worldports::{
-    Advice, AsDescriptor, Call, CapSet, Clock, CloneVm, CpuSet, DiscardAdvice, Event, EventfdFlags, ExitStatus, HandBackError, Interest, IoasMapFlags, IommuOption, IovaRanges, MapFlags, Mapping,
-    MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Os, PageScan, PageScanReport, Pgid, Pid, PollEntry, ProcessAdvice, Prot, Pthread, Rlimit,
-    RlimitResource, SchedPolicy, Seals, Signal, StatusFlag, StatusFlags, ThreadMemPolicy, ThreadStack, Tid, Timestamp, Token, Uname, Unmapped, WaitEnd, WallClockId, WallTime, Watched, os_calls,
+    Advice, AsDescriptor, Call, CapSet, Clock, CloneVm, CpuSet, DiscardAdvice, Event, EventfdFlags, ExitStatus, FixedFile, Group, HandBackError, Interest, IoasMapFlags, IommuOption, IovaRanges,
+    MapFlags, Mapping, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Os, PageScan, PageScanReport, Pgid, Pid, PollEntry, ProcessAdvice, Prot,
+    Pthread, RingConfig, RingStats, Rlimit, RlimitResource, SchedPolicy, Seals, Signal, Slot, StatusFlag, StatusFlags, ThreadMemPolicy, ThreadStack, Tid, Timestamp, Token, Uname, Unmapped, WaitEnd,
+    WallClockId, WallTime, Watched, os_calls,
 };
 
 pub use self::owned::{IntoOwnedFd, IntoOwnedFdError};
 pub use self::poller::LibcPoller;
+pub use self::ring::LibcRing;
 
 /// [`Host`](struct@crate::Host)'s system calls: each typed call over kernel `K` ([`Linux`] by
 /// default), with the world's clock, on which a wait's deadline is read.
@@ -147,6 +150,7 @@ impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
     type Fd = LibcFd<K>;
     type Pidfd = LibcPidfd<K>;
     type Poller = LibcPoller<K>;
+    type Ring = LibcRing<K>;
     type ForkGuard = HostForkGuard;
 
     /// Returns a guard dated to this process: [`HostForkGuard::new`], which panics on the first
@@ -186,6 +190,65 @@ impl<C: Clock, K: Kernel> Os for LibcOs<C, K> {
             ("{p:?} {}", fd.as_descriptor()),
             self.poller_changed(p, EpollCtl::Delete, fd, Interest::empty(), Token(0))
         )
+    }
+
+    #[track_caller]
+    fn ring_setup(&self, cfg: RingConfig) -> io::Result<LibcRing<K>> {
+        typed!(self, RingSetup, ("{cfg:?}"), self.ring_made(&cfg))
+    }
+    #[track_caller]
+    fn ring_register(&self, ring: &mut LibcRing<K>, fd: &(impl AsDescriptor<Self> + ?Sized)) -> io::Result<FixedFile> {
+        typed!(self, RingRegister, ("{}", fd.as_descriptor()), self.ring_registered(ring, fd))
+    }
+    #[track_caller]
+    fn ring_unregister(&self, ring: &mut LibcRing<K>, file: FixedFile) -> Result<(), HandBackError<FixedFile>> {
+        let named = ring.identity.read_fixed_file(&file).ok();
+        typed!(@given self, RingUnregister, file, ("{named:?}"), self.ring_unregistered(ring, file))
+    }
+    #[inline]
+    #[track_caller]
+    fn ring_recv_group(&self, ring: &LibcRing<K>) -> io::Result<Group> {
+        typed!(self, RingRecvGroup, ("{ring:?}"), Self::ring_group(ring))
+    }
+    #[track_caller]
+    fn ring_new_recv_group(&self, ring: &mut LibcRing<K>, slots: u32) -> io::Result<Group> {
+        typed!(self, RingNewRecvGroup, ("{slots} slots"), self.ring_grouped(ring, slots))
+    }
+    #[inline]
+    #[track_caller]
+    fn ring_take_slot(&self, ring: &mut LibcRing<K>) -> io::Result<Option<Slot>> {
+        typed!(self, RingTakeSlot, (""), Self::ring_lent(ring))
+    }
+    #[inline]
+    #[track_caller]
+    fn ring_fill(&self, ring: &mut LibcRing<K>, slot: &mut Slot, bytes: &[u8]) -> io::Result<usize> {
+        typed!(self, RingFill, ("{slot:?} {} bytes", bytes.len()), Self::ring_filled(ring, slot, 0, bytes, false))
+    }
+    #[inline]
+    #[track_caller]
+    fn ring_fill_at(&self, ring: &mut LibcRing<K>, slot: &mut Slot, at: usize, bytes: &[u8]) -> io::Result<usize> {
+        typed!(self, RingFillAt, ("{slot:?} {at} {} bytes", bytes.len()), Self::ring_filled(ring, slot, at, bytes, true))
+    }
+    #[inline]
+    #[track_caller]
+    fn ring_set_len(&self, ring: &mut LibcRing<K>, slot: &mut Slot, len: usize) -> io::Result<()> {
+        typed!(self, RingSetLen, ("{slot:?} {len}"), Self::ring_len_set(ring, slot, len))
+    }
+    #[inline]
+    #[track_caller]
+    fn ring_slot_bytes_mut<'r>(&self, ring: &'r mut LibcRing<K>, slot: &Slot) -> io::Result<&'r mut [u8]> {
+        typed!(self, RingSlotBytesMut, ("{slot:?}"), Self::ring_bytes(ring, slot))
+    }
+    #[inline]
+    #[track_caller]
+    fn ring_give_back(&self, ring: &mut LibcRing<K>, slot: Slot) -> Result<(), HandBackError<Slot>> {
+        let named = ring.identity.read_slot(&slot).ok();
+        typed!(@given self, RingGiveBack, slot, ("{named:?}"), Self::ring_given_back(ring, slot))
+    }
+    #[inline]
+    #[track_caller]
+    fn ring_stats(&self, ring: &LibcRing<K>) -> io::Result<RingStats> {
+        typed!(self, RingStats, (""), Self::ring_counted(ring))
     }
 
     wait_impl!();

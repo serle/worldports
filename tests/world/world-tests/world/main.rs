@@ -22,6 +22,7 @@ mod net_rewrap;
 mod os_memory;
 mod os_poller;
 mod os_process;
+mod os_ring;
 mod other_parts;
 mod parts;
 mod processes;

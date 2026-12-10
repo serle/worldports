@@ -29,11 +29,11 @@ use std::{
 
 use super::CpuFeatures;
 use super::{
-    Advice, AsDescriptor, CapSet, CloneVm, CpuSet, DirEntry, DiscardAdvice, EncryptionPolicy, Env, Event, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileHandle, FileTimes, FlockOp, Fs,
-    HandBackError, Interest, IoasMapFlags, IommuOption, IovaRanges, KeyStatus, Library, LoadFailure, LoadFlags, LoadedObject, Loader, MapFlags, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags,
-    Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, OfdLock, OpenOptions, Os, PageScan, PageScanReport, PageSize, Pgid, Pid, PollEntry, ProcessAdvice, Prot, Pthread, Random, RandomStream,
-    RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, Seals, Shm, Signal, StatFlags, StatFs, StatusFlag, StatusFlags, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Threads,
-    Tid, Token, Uname, UnlinkFlags, Unmapped, WaitEnd, Watched, World, XattrFlags,
+    Advice, AsDescriptor, CapSet, CloneVm, CpuSet, DirEntry, DiscardAdvice, EncryptionPolicy, Env, Event, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileHandle, FileTimes, FixedFile,
+    FlockOp, Fs, Group, HandBackError, Interest, IoasMapFlags, IommuOption, IovaRanges, KeyStatus, Library, LoadFailure, LoadFlags, LoadedObject, Loader, MapFlags, MbindFlags, MemPolicy,
+    MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, OfdLock, OpenOptions, Os, PageScan, PageScanReport, PageSize, Pgid, Pid, PollEntry, ProcessAdvice, Prot,
+    Pthread, Random, RandomStream, RenameFlags, RingConfig, RingStats, Rlimit, RlimitResource, RwFlags, SchedPolicy, Seals, Shm, Signal, Slot, StatFlags, StatFs, StatusFlag, StatusFlags, Statx,
+    StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Threads, Tid, Token, Uname, UnlinkFlags, Unmapped, WaitEnd, Watched, World, XattrFlags,
 };
 use crate::{Timestamp, WallClockId, WallTime};
 
@@ -411,6 +411,18 @@ calls! { Os = Os.os, os:
     PollerDelete = "os.poller_delete" => fn poller_delete(p: &P::Poller, fd: &(impl AsDescriptor<P> + ?Sized)) -> io::Result<()>;
     PollerWait = "os.poller_wait" => fn poller_wait['e](p: &P::Poller, events: &'e mut [Event]) -> io::Result<Option<&'e [Event]>>;
     PollerWaitBy = "os.poller_wait_by" => fn poller_wait_by['e](p: &P::Poller, events: &'e mut [Event], deadline: Timestamp) -> io::Result<Option<&'e [Event]>>;
+    RingSetup = "os.ring_setup" => fn ring_setup(cfg: RingConfig) -> io::Result<P::Ring>;
+    RingRegister = "os.ring_register" => fn ring_register(ring: &mut P::Ring, fd: &(impl AsDescriptor<P> + ?Sized)) -> io::Result<FixedFile>;
+    RingUnregister = "os.ring_unregister" => fn ring_unregister(ring: &mut P::Ring, file: FixedFile) -> Result<(), HandBackError<FixedFile>>;
+    RingRecvGroup = "os.ring_recv_group" => fn ring_recv_group(ring: &P::Ring) -> io::Result<Group>;
+    RingNewRecvGroup = "os.ring_new_recv_group" => fn ring_new_recv_group(ring: &mut P::Ring, slots: u32) -> io::Result<Group>;
+    RingTakeSlot = "os.ring_take_slot" => fn ring_take_slot(ring: &mut P::Ring) -> io::Result<Option<Slot>>;
+    RingFill = "os.ring_fill" => fn ring_fill(ring: &mut P::Ring, slot: &mut Slot, bytes: &[u8]) -> io::Result<usize>;
+    RingFillAt = "os.ring_fill_at" => fn ring_fill_at(ring: &mut P::Ring, slot: &mut Slot, at: usize, bytes: &[u8]) -> io::Result<usize>;
+    RingSetLen = "os.ring_set_len" => fn ring_set_len(ring: &mut P::Ring, slot: &mut Slot, len: usize) -> io::Result<()>;
+    RingSlotBytesMut = "os.ring_slot_bytes_mut" => fn ring_slot_bytes_mut['r](ring: &'r mut P::Ring, slot: &Slot) -> io::Result<&'r mut [u8]>;
+    RingGiveBack = "os.ring_give_back" => fn ring_give_back(ring: &mut P::Ring, slot: Slot) -> Result<(), HandBackError<Slot>>;
+    RingStats = "os.ring_stats" => fn ring_stats(ring: &P::Ring) -> io::Result<RingStats>;
     ; unsafe:
     ProcessMadviseDiscard = "os.process_madvise_discard" => fn process_madvise_discard(pidfd: &impl AsDescriptor<P>, ranges: &[(usize, usize)], advice: DiscardAdvice) -> io::Result<usize>;
     CloneVm = "os.clone_vm" => fn clone_vm(body: extern "C" fn(*mut c_void) -> c_int, arg: *mut c_void, stack: &P::Mapping, flags: CloneVm) -> io::Result<Pid>;
