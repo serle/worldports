@@ -79,6 +79,12 @@ impl<P: Descriptors + ?Sized, R: AsDescriptor<P> + ?Sized> AsDescriptor<P> for &
 /// `accept` never takes it: the accepts take the part's own listeners, which the world keeps
 /// non-blocking.
 ///
+/// In a simulated world, a library the world serves from fakes hands out descriptors too, and the
+/// caller borrows them with the same promise. So each is a real open descriptor of the process (a
+/// kernel eventfd or socket the world made, which the world's parts know by its number), and each
+/// part's [`Descriptors::library_descriptor`] maps the number back to the world's own descriptor.
+/// A number the world never made is refused, never guessed at.
+///
 /// ```compile_fail,E0308
 /// use worldports::{LibraryFd, World};
 ///

@@ -183,6 +183,16 @@ not one: passing it is a compile error. A library's listening socket is therefor
 on through the world, and `accept4(2)`, which has no per-call no-wait flag, never meets a blocking
 description it did not make.
 
+**In a simulated world, a library's descriptor is still a real one.** A test world may serve a
+vendor library from fakes (chapter [15](15-simulation.md)), and the fake hands its caller numbers
+to borrow as `LibraryFd`, with the same `unsafe` promise. So each number must be a real open
+descriptor of the process: a kernel eventfd or socket the world made, which its parts know by its
+number. Each part's
+[`Descriptors::library_descriptor`](https://docs.rs/worldports/0.3.0/worldports/trait.Descriptors.html#tymethod.library_descriptor)
+maps the number back to the world's own descriptor, and a number the world never made is refused,
+never guessed at. A number the fake invented would break the caller's promise, whatever the
+world's parts did with it.
+
 ### 3d. A vendor library's blocking call
 
 Some entries block inside the library with no timeout of their own. worldports' rule is that such

@@ -90,7 +90,9 @@ one conformance suite, and the release ships a clippy list that keeps code insid
   (`dcb_get`: PFC, ETS, app priorities), and a NIC's PHC, read only (`phc_open`, `phc_gettime`,
   `phc_offset`).
 - `LibraryFd`: a vendor library's own descriptor, borrowed so every part can name it and the
-  poller, `poll` and the ring can wait on it. `AsSocket` and `AsPidfd`.
+  poller, `poll` and the ring can wait on it. In a simulated world, a library the world fakes
+  hands out real open descriptors of the process too, which each part's `library_descriptor`
+  maps back to the world's own. `AsSocket` and `AsPidfd`.
 - The provided `_by` forms (built from the plain call and `poll_by`) look once more when their
   wait reaches the deadline, as `Host`'s own do: what arrived as the wait ended is answered, not
   `Ok(None)`. That look is the plain call, or for `tcp_connect_by`, which has none, a zero-wait
