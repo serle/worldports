@@ -37,6 +37,7 @@ mod raw_calls;
 mod reach;
 mod signals;
 mod simulator;
+mod simulator_cases;
 mod sites;
 mod threads;
 mod wall_time;

@@ -9,24 +9,23 @@ use core::{
     time::Duration,
 };
 use std::{
+    borrow::ToOwned,
     boxed::Box,
     format,
-    io::{self, Write as _},
     panic::{AssertUnwindSafe, catch_unwind, panic_any},
-    process,
     string::String,
     sync::{
-        Arc, Condvar, Mutex, PoisonError,
+        Arc,
         atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::SeqCst},
     },
-    thread,
     vec::Vec,
 };
 
 use super::{
-    Breach, Forker, RunEnd, Simulator,
+    Breach, Forker, Program, RunEnd, Simulator,
     case::{AT_ONCE, Case, SOON, WAIT},
     child::in_child,
+    sim::{SIM_SEEDS, SimCase},
     threads::ON_EXIT,
 };
 use crate::{Clock, JoinHandleOf, MutexOf, Threads, Timestamp, World, WorldCell, shares_process_values};
@@ -393,83 +392,48 @@ pub fn threads_cached_stored_key<W: World, V: World>(w: &W, other: &V) -> Result
     }
 }
 
-/// The seeds [`threads_sim_cached_wait`] runs.
-const SIM_SEEDS: u64 = 8;
+/// The output [`threads_sim_cached_wait`]'s program answers once its checks pass.
+const CACHED_WAIT_RAN: &str = "cached_wait ran";
 
 /// Checks, through a simulator, that a `cached_by` waits through the world while another thread
 /// runs `init`.
 ///
 /// The `init` makes world calls. Two threads asking for one cell both get the value, and while
 /// `init` has not ended, a second asker answers `None` at its deadline. Each seed in `0..8` must
-/// end its run `Finished`. A run that has not returned [`Simulator::report_within`] plus 5 s
-/// after it began aborts the process with a report on standard error: a hung run cannot be
-/// stopped from outside, and a suite that hangs reports nothing.
+/// end its run `Finished` with the program's output. A run that has not returned
+/// [`Simulator::report_within`] plus 5 s after it began aborts the process with a report on
+/// standard error: a hung run cannot be stopped from outside, and a suite that hangs reports
+/// nothing.
 ///
 /// # Errors
 ///
 /// The first rule broken, as a [`Breach`]; a run that did not finish is a breach of
-/// `Simulator::run`, and a [`Simulator::simulated_time_within`] no longer than the case's waits a
-/// breach of that bound.
+/// `Simulator::run`, naming its end (a `Failed` end carries the program's breach), and a
+/// [`Simulator::simulated_time_within`] no longer than the case's waits a breach of that bound.
 pub fn threads_sim_cached_wait<S: Simulator>(sim: &S) -> Result<(), Breach> {
     const NAME: &str = "threads_sim_cached_wait";
+    let case = SimCase::new(NAME, sim);
     let longest = WAIT + SOON + SOON;
     let bound = sim.simulated_time_within();
     if bound <= longest {
-        return Err(Breach::Answer {
-            case: NAME,
-            call: "Simulator::simulated_time_within",
-            what: format!("answered {bound:?}: a wait of the case's, up to {longest:?}, would count as never ending"),
-        });
+        return Err(case.breach(
+            "Simulator::simulated_time_within",
+            format!("answered {bound:?}: a wait of the case's, up to {longest:?}, would count as never ending"),
+        ));
     }
     for seed in 0..SIM_SEEDS {
-        let answer: Arc<Mutex<Option<Result<(), Breach>>>> = Arc::new(Mutex::new(None));
-        let given = Arc::clone(&answer);
-        let end = within(sim.report_within() + REPORT_MARGIN, format!("{NAME}: seed {seed}"), || {
-            sim.run(seed, move |w| {
-                let checked = cached_wait(&w);
-                *given.lock().unwrap_or_else(PoisonError::into_inner) = Some(checked);
-            })
-        });
-        let run = |what: String| Breach::Answer {
-            case: NAME,
-            call: "Simulator::run",
-            what: format!("seed {seed} {what}"),
-        };
-        if end != RunEnd::Finished {
-            return Err(run(format!("ended {end:?}, not Finished")));
+        match case.run(seed, Program::new(cached_wait_program), "")? {
+            RunEnd::Finished { output, .. } if output == CACHED_WAIT_RAN => {}
+            other => return Err(case.wrong_end(seed, "", &other, &format!("Finished with output {CACHED_WAIT_RAN:?}"))),
         }
-        answer
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take()
-            .unwrap_or_else(|| Err(run("finished without running the program".into())))?;
     }
     Ok(())
 }
 
-/// How long past a simulator's stated [`Simulator::report_within`] a run may go before a case
-/// calls it hung.
-const REPORT_MARGIN: Duration = Duration::from_secs(5);
-
-/// Runs `run` and answers what it returns, aborting the process with a report naming `what` if
-/// it has not returned `bound` after it began.
-fn within<T>(bound: Duration, what: String, run: impl FnOnce() -> T) -> T {
-    let ended = Arc::new((Mutex::new(false), Condvar::new()));
-    let watch = Arc::clone(&ended);
-    thread::spawn(move || {
-        let (flag, changed) = &*watch;
-        let held = flag.lock().unwrap_or_else(PoisonError::into_inner);
-        let (_held, waited) = changed.wait_timeout_while(held, bound, |done| !*done).unwrap_or_else(PoisonError::into_inner);
-        if waited.timed_out() {
-            let _ = writeln!(io::stderr(), "{what}: `Simulator::run` has not returned {bound:?} after it began, past the simulator's own bound");
-            process::abort();
-        }
-    });
-    let answer = run();
-    let (flag, changed) = &*ended;
-    *flag.lock().unwrap_or_else(PoisonError::into_inner) = true;
-    changed.notify_all();
-    answer
+/// [`threads_sim_cached_wait`]'s program: [`cached_wait`] in the run's world.
+fn cached_wait_program<W: World>(w: W, _input: &str) -> Result<String, Breach> {
+    cached_wait(&w)?;
+    Ok(CACHED_WAIT_RAN.to_owned())
 }
 
 /// [`threads_sim_cached_wait`]'s program, in the run's world.

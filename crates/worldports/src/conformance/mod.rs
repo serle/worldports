@@ -26,8 +26,10 @@
 //! }
 //! ```
 //!
-//! The simulator-only cases ([`threads_sim_cached_wait`]) run through a [`Simulator`]: a run
-//! under a seed, its replay, and how it ended ([`RunEnd`]).
+//! The simulator-only cases ([`threads_sim_cached_wait`], [`threads_sim_deadlock`],
+//! [`sim_replay`], [`sim_bounded_report`], [`sim_trap_answers`], [`sim_trap`],
+//! [`sim_inputs_replay`] and [`sim_trap_fault`]) run through a [`Simulator`]: a [`Program`] run
+//! under a seed with an input, its replay, and how it ended ([`RunEnd`]).
 //!
 //! Two checks keep their own errors: [`loader_coherence`] for a `Loader`, and
 //! [`fds_truncation`] for a `Net`'s cut `recv_fds`.
@@ -48,6 +50,8 @@ mod random;
 mod ring;
 mod seam;
 mod signals;
+mod sim;
+mod sim_trap;
 mod threads;
 
 pub use self::{
@@ -67,10 +71,12 @@ pub use self::{
     processes::{child_after_fork, child_status, command_path, missing_program, pipe_broken, pipe_round_trip, process_group, processes_nothing_yet_is_none, readable_on_exit, wait_deadline},
     random::random_fills,
     ring::{push_hands_back, ring_cancel, ring_enter_deadline, ring_foreign_claim, ring_forked, ring_index_reuse, ring_no_buffers, ring_registered_descriptor},
-    seam::{ParseScheduleError, RunEnd, Schedule, Simulator, StoppedThread},
+    seam::{ParseScheduleError, Program, RunEnd, Schedule, Simulator, StoppedThread, panic_text},
     signals::{
         every_subscription, no_cross_delivery, recv_nothing_yet, refused_signals, signal_child, signals_coalesce, signals_poller_first, subscribe_and_raise, subscribe_race, subscription_after_fork,
     },
+    sim::{sim_bounded_report, sim_replay, threads_sim_deadlock},
+    sim_trap::{sim_inputs_replay, sim_trap, sim_trap_answers, sim_trap_fault},
     threads::{
         threads_atomic_counts, threads_barrier, threads_barrier_width, threads_condvar, threads_condvar_retake_deadline, threads_fork_guarded, threads_join_deadline, threads_join_panic,
         threads_join_tls_destructor, threads_lock_deadline, threads_park_deadline, threads_spawn_join, threads_spawn_long_name, threads_unpark_before_park,

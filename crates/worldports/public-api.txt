@@ -53,7 +53,19 @@ pub fn worldports::conformance::CutIncoherence::fmt(&self, &mut core::fmt::Forma
 impl core::fmt::Display for worldports::conformance::CutIncoherence
 pub fn worldports::conformance::CutIncoherence::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub enum worldports::conformance::RunEnd
+pub worldports::conformance::RunEnd::Crashed
+pub worldports::conformance::RunEnd::Crashed::schedule: worldports::conformance::Schedule
+pub worldports::conformance::RunEnd::Crashed::seed: u64
+pub worldports::conformance::RunEnd::Crashed::signal: worldports::Signal
+pub worldports::conformance::RunEnd::Crashed::threads: alloc::vec::Vec<worldports::conformance::StoppedThread>
+pub worldports::conformance::RunEnd::Failed
+pub worldports::conformance::RunEnd::Failed::message: alloc::string::String
+pub worldports::conformance::RunEnd::Failed::schedule: worldports::conformance::Schedule
+pub worldports::conformance::RunEnd::Failed::seed: u64
 pub worldports::conformance::RunEnd::Finished
+pub worldports::conformance::RunEnd::Finished::output: alloc::string::String
+pub worldports::conformance::RunEnd::Finished::schedule: worldports::conformance::Schedule
+pub worldports::conformance::RunEnd::Finished::seed: u64
 pub worldports::conformance::RunEnd::Panicked
 pub worldports::conformance::RunEnd::Panicked::payload: alloc::string::String
 pub worldports::conformance::RunEnd::Panicked::schedule: worldports::conformance::Schedule
@@ -63,6 +75,9 @@ pub worldports::conformance::RunEnd::Stopped::schedule: worldports::conformance:
 pub worldports::conformance::RunEnd::Stopped::seed: u64
 pub worldports::conformance::RunEnd::Stopped::threads: alloc::vec::Vec<worldports::conformance::StoppedThread>
 pub worldports::conformance::RunEnd::Stopped::unreplayable: bool
+impl worldports::conformance::RunEnd
+pub const fn worldports::conformance::RunEnd::schedule(&self) -> &worldports::conformance::Schedule
+pub const fn worldports::conformance::RunEnd::seed(&self) -> u64
 impl core::clone::Clone for worldports::conformance::RunEnd
 pub fn worldports::conformance::RunEnd::clone(&self) -> Self
 impl core::cmp::Eq for worldports::conformance::RunEnd
@@ -110,6 +125,16 @@ pub fn worldports::conformance::ParseScheduleError::fmt(&self, &mut core::fmt::F
 impl core::fmt::Display for worldports::conformance::ParseScheduleError
 pub fn worldports::conformance::ParseScheduleError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for worldports::conformance::ParseScheduleError
+pub struct worldports::conformance::Program<W>
+impl<W> worldports::conformance::Program<W>
+pub const fn worldports::conformance::Program<W>::as_fn(self) -> fn(W, &str) -> core::result::Result<alloc::string::String, worldports::conformance::Breach>
+pub fn worldports::conformance::Program<W>::call(self, W, &str) -> core::result::Result<alloc::string::String, worldports::conformance::Breach>
+pub const fn worldports::conformance::Program<W>::new(fn(W, &str) -> core::result::Result<alloc::string::String, worldports::conformance::Breach>) -> Self
+impl<W> core::clone::Clone for worldports::conformance::Program<W>
+pub fn worldports::conformance::Program<W>::clone(&self) -> Self
+impl<W> core::fmt::Debug for worldports::conformance::Program<W>
+pub fn worldports::conformance::Program<W>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<W> core::marker::Copy for worldports::conformance::Program<W>
 pub struct worldports::conformance::Schedule(_)
 impl worldports::conformance::Schedule
 pub fn worldports::conformance::Schedule::as_bytes(&self) -> &[u8]
@@ -127,9 +152,11 @@ impl core::marker::StructuralPartialEq for worldports::conformance::Schedule
 impl core::str::traits::FromStr for worldports::conformance::Schedule
 pub type worldports::conformance::Schedule::Err = worldports::conformance::ParseScheduleError
 pub fn worldports::conformance::Schedule::from_str(&str) -> core::result::Result<Self, Self::Err>
-pub struct worldports::conformance::StoppedThread
-pub worldports::conformance::StoppedThread::call: &'static str
+#[non_exhaustive] pub struct worldports::conformance::StoppedThread
+pub worldports::conformance::StoppedThread::call: alloc::string::String
 pub worldports::conformance::StoppedThread::name: alloc::string::String
+impl worldports::conformance::StoppedThread
+pub fn worldports::conformance::StoppedThread::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
 impl core::clone::Clone for worldports::conformance::StoppedThread
 pub fn worldports::conformance::StoppedThread::clone(&self) -> Self
 impl core::cmp::Eq for worldports::conformance::StoppedThread
@@ -142,9 +169,10 @@ pub trait worldports::conformance::Forker
 pub fn worldports::conformance::Forker::run_in_child(&self, &mut dyn core::ops::function::FnMut() -> core::result::Result<(), worldports::conformance::Breach>) -> worldports::conformance::ChildEnd
 pub trait worldports::conformance::Simulator
 pub type worldports::conformance::Simulator::World: worldports::World
-pub fn worldports::conformance::Simulator::replay(&self, &worldports::conformance::Schedule, impl core::ops::function::FnOnce(Self::World) + core::marker::Send + 'static) -> worldports::conformance::RunEnd
+pub fn worldports::conformance::Simulator::longest_input(&self) -> usize
+pub fn worldports::conformance::Simulator::replay(&self, &worldports::conformance::Schedule, worldports::conformance::Program<Self::World>, &str) -> worldports::conformance::RunEnd
 pub fn worldports::conformance::Simulator::report_within(&self) -> core::time::Duration
-pub fn worldports::conformance::Simulator::run(&self, u64, impl core::ops::function::FnOnce(Self::World) + core::marker::Send + 'static) -> worldports::conformance::RunEnd
+pub fn worldports::conformance::Simulator::run(&self, u64, worldports::conformance::Program<Self::World>, &str) -> worldports::conformance::RunEnd
 pub fn worldports::conformance::Simulator::simulated_time_within(&self) -> core::time::Duration
 pub fn worldports::conformance::accept_shape<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::child_after_fork<W: worldports::World>(&W, &impl worldports::conformance::Forker) -> core::result::Result<(), worldports::conformance::Breach>
@@ -172,6 +200,7 @@ pub fn worldports::conformance::os_deadline_is_none<W: worldports::World>(&W) ->
 pub fn worldports::conformance::os_nothing_yet_is_none<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::os_page_size<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::os_umask<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::panic_text(&(dyn core::any::Any + core::marker::Send)) -> alloc::string::String
 pub fn worldports::conformance::pipe_broken<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::pipe_round_trip<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::poll_shape<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
@@ -198,6 +227,12 @@ pub fn worldports::conformance::setfl_nonblock<W: worldports::World>(&W) -> core
 pub fn worldports::conformance::signal_child<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::signals_coalesce<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::signals_poller_first<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::sim_bounded_report<S: worldports::conformance::Simulator>(&S) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::sim_inputs_replay<S: worldports::conformance::Simulator>(&S) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::sim_replay<S: worldports::conformance::Simulator>(&S) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::sim_trap<S: worldports::conformance::Simulator>(&S) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::sim_trap_answers<S: worldports::conformance::Simulator>(&S) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::sim_trap_fault<S: worldports::conformance::Simulator>(&S) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::sleep_by_deadline<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::spin_deadline<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::subscribe_and_raise<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
@@ -223,6 +258,7 @@ pub fn worldports::conformance::threads_join_tls_destructor<W: worldports::World
 pub fn worldports::conformance::threads_lock_deadline<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::threads_park_deadline<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::threads_sim_cached_wait<S: worldports::conformance::Simulator>(&S) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_sim_deadlock<S: worldports::conformance::Simulator>(&S) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::threads_spawn_join<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::threads_spawn_long_name<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::threads_unpark_before_park<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>

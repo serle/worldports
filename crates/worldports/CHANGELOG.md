@@ -129,8 +129,18 @@ one conformance suite, and the release ships a clippy list that keeps code insid
 
 - The conformance suite (`worldports::conformance`, with `std`): one function per rule for
   every part, written against the contract alone, answering the first rule broken as a
-  `Breach`. `Host` and `parts! {}` pass every case. `conformance::Simulator`, `Schedule` and
-  `RunEnd` are the seam for a simulator's own cases, replayable from a printed schedule.
+  `Breach`. `Host` and `parts! {}` pass every case.
+- The simulator seam: a `Simulator` runs a `Program` (a capture-free
+  `fn(W, &str) -> Result<String, Breach>`, so a simulator can name it in a re-exec'd run process)
+  under a seed with a text input of up to `longest_input()` (at least 64 KiB), and replays it
+  from a printed `Schedule`. Every `RunEnd` (`Finished` with the program's output, `Failed`,
+  `Panicked`, `Stopped`, `Crashed` by a signal) carries its seed and schedule (`seed()`,
+  `schedule()`); a `StoppedThread` names a thread and its call (`part.call`, `trap.<name>` or
+  `outside`), in start order with `main` first; `panic_text` renders a panic's payload alike in
+  every simulator; and a `Schedule`'s `Debug` is its length and an FNV-1a digest. Eight
+  simulator-only cases ship: `threads_sim_cached_wait`, `threads_sim_deadlock`, `sim_replay`,
+  `sim_bounded_report`, `sim_trap_answers`, `sim_trap`, `sim_inputs_replay` and
+  `sim_trap_fault`.
 - Stand-ins for a part a world does not have: `NoFs`, `NoEnv`, `NoOs`, `NoNet`, `NoShm`,
   `NoLoader`, `NoRandom`, `NoThreads`, `NoProcesses`, `NoSignals`, and the resource `Never`.
 - `world-lint.toml`, shipped in the `worldports` package: clippy's `disallowed-methods`,
