@@ -19,14 +19,14 @@ that matter most when things go wrong (an `fsync` that fails, a peer that resets
 lands mid-save, a device that is missing) cannot be reached from a unit test at all. So the code
 that handles failure is the code least tested.
 
-The machine worldports is built for makes this harder. It is not just any Linux box: it is a
-**heterogeneous-compute host** with a mix of attached hardware: GPUs, RDMA NICs, DPUs, FPGAs and
-NVMe drives. Code on such a host maps and pins memory, reads interface and device facts, drives
-`io_uring` and NVMe passthrough, waits on vendor libraries' descriptors, and may run on a DPU's
-own Arm cores. Each of those is a door to the outside, and each needs a seam a test can hold. That
-is why worldports has so much surface: every door the program uses goes through the world, so a
-test, or a deterministic simulator, can stand in for all of them at once, fault any single call,
-and replay a failing run exactly.
+worldports makes this easier, on exactly the machine where it is hardest. That machine is not just
+any Linux box: it is a **heterogeneous-compute host** with a mix of attached hardware: GPUs, RDMA
+NICs, DPUs, FPGAs and NVMe drives. Code on such a host maps and pins memory, reads interface and
+device facts, drives `io_uring` and NVMe passthrough, waits on vendor libraries' descriptors, and
+may run on a DPU's own Arm cores. Each of those is a door to the outside, and each needs a seam a
+test can hold. That is why worldports has so much surface: every door the program uses goes through
+the world, so a test, or a deterministic simulator, can stand in for all of them at once, fault any
+single call, and replay a failing run exactly.
 
 ## The world, in one picture
 
