@@ -94,6 +94,12 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
 
 ### Added
 
+- `world-lint.toml`, shipped in the contract's package: clippy's `disallowed-methods`,
+  `disallowed-types` and `disallowed-macros` for every call that goes around a world, generated
+  from `RAW_CALLS` and the table of ambient inputs, each denial's reason naming its replacement.
+  A crate whose code must stay inside the world merges its keys into its `clippy.toml`.
+- `Mapping`'s documentation says how to use a mapping of a device's registers: volatile
+  register-width accesses only, and no `zero`, `madvise` or `mlock`.
 - The scheduler hook: `Scheduler` (`point`, `block`, `wake_all`), installed per thread with
   `set_scheduler` (answering the hook it replaces) and read with `scheduler()`. A simulated
   `Threads` installs it on every thread it runs. `Cells` makes a scheduling point when it claims a

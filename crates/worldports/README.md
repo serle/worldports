@@ -446,6 +446,22 @@ worldports gives a program one value for every door, so every library it calls c
 and its parts are zero-sized, every part method is `#[inline]`, and monomorphisation turns
 `w.fs().read(p)` on `Host` into `std::fs::read(p)`.
 
+### Keeping code inside the world
+
+A call that goes around `w` (`Instant::now()`, `std::fs::read`, `libc::getpid`) still works, but no
+test controls it. The package ships `world-lint.toml`: clippy's `disallowed-methods`,
+`disallowed-types` and `disallowed-macros` lists for every such call, generated from the table of
+raw calls worldports makes, each with the door that replaces it as its reason. Merge its keys into
+the `clippy.toml` of a crate whose code must stay inside the world:
+
+```text
+warning: use of a disallowed method `std::thread::sleep`
+  = note: a sleep: `clock.sleep_by(deadline)`
+```
+
+A path for a crate the program does not use (`rand`, `tokio`) is marked `allow-invalid`, so the
+list needs no editing.
+
 ## Part 2: implementing a world
 
 `World` and every part trait are open: any crate may implement them. A test double replaces one

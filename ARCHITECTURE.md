@@ -14,7 +14,7 @@ contract's proc macro, and the test-only packages that check them.
 | `tests/world/fixtures/nostd` | fixture | `Clock` and `Timestamp` build in a `#![no_std]` crate |
 | `tests/world/fixtures/onedep` | fixture | the README's program, with one line for each crate and one labelled call; the release scan's subject, with a feature per plant |
 | `tests/world/fixtures/outside` | fixture | a whole world, every part, built from the contract alone, its completion ring simulated in memory |
-| `xtask` | bin | the lanes |
+| `xtask` | bin | the lanes, and the world-lint list's generator (it reads `RAW_CALLS` from worldports-host) |
 
 Every package under `tests/` is `publish = false`, version `0.0.0`, and is reached only as a
 dev-dependency or by a lane.
@@ -83,6 +83,12 @@ dev-dependency or by a lane.
 - worldports-host depends on the contract; the contract never depends on it, even as a
   dev-dependency (its README is doc-tested in world-tests).
 - forktools never depends on worldports, and the contract names no childsafe or forkserver type.
+- `crates/worldports/world-lint.toml` is generated, never edited: `RAW_CALLS` and the generator's
+  table of ambient inputs make it, every denial names its door, and every path it names that this
+  machine can resolve (std's, the `libc` crate's, worldports-host's) resolves (`lint-list --check`).
+- The `names` lane scans what a push publishes: the shipped files, the history of `main` and of
+  the branch `HEAD` is on, those branches' names, and every tag's name and message; a branch kept
+  local is not scanned.
 - A `Timestamp` and a `WallTime` never convert into each other: no wait takes a `WallTime`, and
   `Timestamp` has no calendar form.
 - `Host`, `StdFs`, `LibcOs`, `LibcNet`, `LibcProcesses`, `LibcSignals`, `PosixShm`, `LibcRandom` and `LibcThreads` over `Linux` are zero-sized (`const` assertions beside each

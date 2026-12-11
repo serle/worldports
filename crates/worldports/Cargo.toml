@@ -9,7 +9,7 @@ repository.workspace = true
 readme = "README.md"
 keywords = ["testing", "simulation", "dst", "syscall", "deterministic"]
 categories = ["development-tools::testing", "os::linux-apis"]
-include = ["src/**", "README.md", "CHANGELOG.md", "LICENSE-MIT", "LICENSE-APACHE"]
+include = ["src/**", "README.md", "CHANGELOG.md", "LICENSE-MIT", "LICENSE-APACHE", "world-lint.toml"]
 
 [package.metadata.worldports]
 role = "surface"

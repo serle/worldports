@@ -10,7 +10,9 @@ use std::{
 
 use thiserror::Error;
 
+mod names;
 mod release_scan;
+mod world_lint;
 
 /// The files `cargo package` ships for the crate, in the order it lists them.
 const SHIPPED: &[&str] = &[
@@ -22,6 +24,7 @@ const SHIPPED: &[&str] = &[
     "LICENSE-APACHE",
     "LICENSE-MIT",
     "README.md",
+    "world-lint.toml",
 ];
 
 /// The shipping crates, each with its own package list, public-API snapshot and docs.
@@ -55,19 +58,8 @@ const HOST_NAMES: &[&str] = &[
     "libc::",
 ];
 
-/// The one local path the history may hold: forktools' repository, which the workspace pinned by
-/// revision before forktools was published. Built from pieces, as the lane's own word for the
-/// home directory is, so this file never spells it.
-fn pinned_source() -> String {
-    format!("file:///{}/serle/projects/rust/forktools", "home")
-}
-
 /// The longest a source file may be.
 const MAX_LINES: usize = 750;
-
-/// The environment variable holding the comma-separated words no shipped file or commit may
-/// contain. The list lives outside the repository, because the list itself would name them.
-const NAMES_VAR: &str = "WORLDPORTS_PRIVATE_NAMES";
 
 /// Why a lane failed.
 #[derive(Debug, Error)]
@@ -104,7 +96,8 @@ fn main() -> ExitCode {
         "miri" => miri(),
         "docsrs" => docsrs(),
         "public-api" => public_api(bless),
-        "names" => names(),
+        "names" => names::names(),
+        "lint-list" => world_lint::lint_list(args.iter().any(|a| a == "--check")),
         "release-scan" => release_scan::release_scan(),
         _ => help(),
     };
@@ -119,7 +112,8 @@ fn main() -> ExitCode {
 
 fn help() -> Lane {
     let text = "cargo xtask <lane>\n\
-        \n  ci          fmt, clippy, boundary, onedep, test, doc, features, nostd (bare metal), deny, lines, package, release-scan\
+        \n  ci          fmt, clippy, boundary, lint-list --check, onedep, test, doc, features, nostd (bare metal), deny, lines, package, release-scan\
+        \n  lint-list   writes the world-lint list (crates/worldports/world-lint.toml) from RAW_CALLS and its table; --check refuses a stale one and resolves every path\
         \n  boundary    the contract's dependencies, and no name of its implementation in its sources\
         \n  onedep      the README's program alone, on the crates' default features, and its tests with `site_tables`\
         \n  release-scan  onedep's release binary holds no site table and no fork handlers, and each plant is caught\
@@ -128,7 +122,7 @@ fn help() -> Lane {
         \n  miri        the crates' unit tests under Miri (nightly)\
         \n  docsrs      the docs as docs.rs builds them (nightly)\
         \n  public-api  diffs each crate's public items against its public-api.txt (nightly); --bless rewrites them\
-        \n  names       no private name, personal address or local path in shipped files or history ($WORLDPORTS_PRIVATE_NAMES)\n";
+        \n  names       no private name, personal address or local path in shipped files, history, or published branch and tag names and tag messages ($WORLDPORTS_PRIVATE_NAMES)\n";
     io::stdout().write_all(text.as_bytes())?;
     Ok(())
 }
@@ -137,6 +131,7 @@ fn ci() -> Lane {
     cargo(&["fmt", "--all", "--check"])?;
     cargo(&["clippy", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"])?;
     boundary()?;
+    world_lint::lint_list(true)?;
     onedep()?;
     test()?;
     doc()?;
@@ -338,41 +333,6 @@ fn lines() -> Lane {
     }
 }
 
-fn names() -> Lane {
-    let words = env::var(NAMES_VAR).map_err(|_| Failure::Step(format!("set {NAMES_VAR} to the comma-separated words to refuse")))?;
-    let mut words: Vec<String> = words.split(',').map(|w| w.trim().to_lowercase()).filter(|w| !w.is_empty()).collect();
-    words.push(format!("/{}/", "home"));
-    let files = git(&["ls-files"])?;
-    let mut hits = Vec::new();
-    for file in files.lines() {
-        let text = fs::read_to_string(root()?.join(file)).unwrap_or_default().to_lowercase();
-        hits.extend(words.iter().filter(|w| mentions(&text, w)).map(|w| format!("{file}: {w}")));
-    }
-    // The history that can be published: `main` and the branch being pushed. A local branch
-    // that is never pushed is not scanned.
-    let history = git(&["log", "main", "HEAD", "-p", "--format=%H %an <%ae> | %cn <%ce>%n%B"])?
-        .replace(&pinned_source(), "")
-        .to_lowercase();
-    hits.extend(words.iter().filter(|w| mentions(&history, w)).map(|w| format!("history: {w}")));
-    for who in git(&["log", "main", "HEAD", "--format=%ae%n%ce"])?.lines() {
-        if !who.ends_with("@users.noreply.github.com") {
-            hits.push(format!("history: commit address {who}"));
-        }
-    }
-    hits.dedup();
-    if hits.is_empty() { Ok(()) } else { Err(Failure::Step(format!("refused words found: {hits:?}"))) }
-}
-
-/// Whether `text` names `word` with no letter either side: `acme-rs` and `acme_core` name `acme`,
-/// `acmes` does not.
-fn mentions(text: &str, word: &str) -> bool {
-    text.match_indices(word).any(|(at, _)| {
-        let before = text[..at].chars().next_back();
-        let after = text[at + word.len()..].chars().next();
-        !before.is_some_and(char::is_alphabetic) && !after.is_some_and(char::is_alphabetic)
-    })
-}
-
 fn walk(dir: &Path, visit: &mut impl FnMut(&Path) -> io::Result<()>) -> io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let path = entry?.path();
@@ -391,7 +351,12 @@ fn root() -> io::Result<PathBuf> {
 }
 
 fn git(args: &[&str]) -> Result<String, Failure> {
-    let out = Command::new("git").args(args).current_dir(root()?).output()?;
+    git_in(&root()?, args)
+}
+
+/// Runs git in `dir` and returns what it printed.
+fn git_in(dir: &Path, args: &[&str]) -> Result<String, Failure> {
+    let out = Command::new("git").args(args).current_dir(dir).output()?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {

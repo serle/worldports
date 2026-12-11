@@ -22,6 +22,18 @@ use crate::world::Leak;
 /// `process_madvise_discard`), so **a Rust reference into a mapping must not live across an `Os`
 /// call on that range**: only raw pointers may be held across one. A caller's `unsafe` code that
 /// makes a reference from `as_ptr` (`slice::from_raw_parts`) ends it before such a call.
+///
+/// # A device page
+///
+/// A mapping of a device's registers (an `mmap_file` of a PCI BAR's `resource` file, a UIO or
+/// VFIO region) is not memory: a register may clear on read, toggle on write, or act on each
+/// write of one value, so every access must reach it, once, as written. On such a mapping:
+/// - access it only by volatile reads and writes (`ptr::read_volatile`, `ptr::write_volatile`) of
+///   the register's own width, one aligned 32- or 64-bit access per call, never torn into narrower
+///   ones and never merged with a neighbour's;
+/// - never [`zero`](Mapping::zero) it, never `madvise` or `mlock` its range, and never copy it as
+///   bytes: the kernel refuses the advice and the lock on such a mapping, and a bulk store or copy
+///   reaches each register in an order and width the device does not define.
 pub trait Mapping: fmt::Debug + Send + Sync + Leak {
     /// Returns a raw pointer to the run's first byte (see [Access](Mapping#access) for what may be
     /// made from it).
