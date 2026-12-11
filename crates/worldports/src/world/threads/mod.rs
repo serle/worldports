@@ -23,7 +23,7 @@ use crate::Timestamp;
 /// The program's threads: starting and joining them, parking, the atomics, and a mutex,
 /// condition variable and barrier whose every wait has a deadline.
 ///
-/// Every operation is a call on the part (rule S1): a handle, a mutex, a condvar and a barrier
+/// Every operation is a call on the part: a handle, a mutex, a condvar and a barrier
 /// carry no methods. The waits follow the waiting rule: a plain verb (`join`, `lock`) never
 /// waits, a `_by` form waits until a [`Timestamp`] on the world's clock, and reaching it is
 /// `None`, never an error. `park_by`, `condvar_wait_by` and `barrier_wait_by` are only waits.
