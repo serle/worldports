@@ -137,13 +137,16 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         let want = wait_for.min(ring.cq_entries());
         let mut submitted = 0_u32;
         loop {
+            // Read before the look, so `None` means a look made once the deadline had passed
+            // found too few completions.
+            let passed = self.passed(deadline);
             let (posted, mine) = ring.ready_for_program();
             let pending = ring.sq_pending();
             let ready = mine >= want;
             if pending == 0 && ready {
                 return Ok(Some(submitted));
             }
-            if pending == 0 && self.passed(deadline) {
+            if pending == 0 && passed {
                 return Ok(None);
             }
             // The kernel counts every posted completion: wait for as many more as the program

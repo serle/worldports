@@ -73,9 +73,10 @@ The `_by` forms are built from the plain call and `poll_by` in the trait itself,
 answers the plain calls gets them; `Host` uses them as they are. Every look is the plain call, so
 no pass can block. When `poll_by` reaches the deadline with nothing ready, they take one last
 look, the plain call, so a datagram that arrived as the wait timed out is answered rather than
-left behind; `Host`'s waits on its own descriptors do the same (chapter [02](02-waiting.md),
-section 3b). The deadline is a `Timestamp` on the world's clock, so in a simulated world a test can move time past
-it without waiting.
+left behind. `tcp_connect_by` has no plain call, and its last look is a zero-wait `poll` for
+writable. `Host`'s waits on its own descriptors do the same (chapter [02](02-waiting.md),
+section 3b). The deadline is a `Timestamp` on the world's clock, so in a simulated world a test
+can move time past it without waiting.
 
 ### 2c. What travels beside a datagram
 

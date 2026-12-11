@@ -111,8 +111,10 @@ time runs out.
 ```
 
 Every `_by` form takes the last look: `Host`'s waits on its own descriptors, and the `_by` forms
-of `Net` that the contract provides for every network part. Two features of the loop carry the
-lessons of section 1.
+of `Net` that the contract provides for every network part. A call that is only a wait looks at
+what it waits for: `tcp_connect_by` makes a zero-wait `poll` for writable, and `Host`'s
+`resolve_by` reads the lookup's status (it answers `Ok(None)` at once for a deadline already
+passed when it is called). Two features of the loop carry the lessons of section 1.
 
 - **The look is the plain call**, so the loop inherits clause 1: if the plain call can never
   block, no pass of the loop can hang. The hang of section 1 was a look that could.
@@ -170,9 +172,11 @@ follow the same shape:
   section 3c makes true on real descriptors. The `_by` forms of `Net` that the contract provides,
   which `Host`'s `Net` uses as they are, do the same: when `poll_by` reaches the deadline with
   nothing ready, they make one last plain call and answer what it finds (chapter [05](05-net.md)
-  draws that loop). *What goes wrong without it:* a datagram that lands in the instant between
-  the wait's timeout and its return is left in the socket, and the caller is told "nothing yet"
-  about a message that had arrived before its deadline.
+  draws that loop). `tcp_connect_by` has no plain call, so its last look is a zero-wait `poll`
+  for writable: a handshake that completed as the wait ended answers the stream. *What goes
+  wrong without it:* a datagram that lands in the instant between the wait's timeout and its
+  return is left in the socket, and the caller is told "nothing yet" about a message that had
+  arrived before its deadline.
 
 ### 3c. Why per-call flags, and not the descriptor's flag
 

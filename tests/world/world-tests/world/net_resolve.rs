@@ -1,6 +1,7 @@
 //! Name lookups at their deadline and under kernels that answer late or falsely: a lookup still
-//! running at its deadline answers `Ok(None)`, one done before the wait answers its result, and
-//! no answer of the resolver rows frees a lookup glibc still holds.
+//! running at its deadline answers `Ok(None)`, one done before the wait or as it reaches the
+//! deadline answers its result, and no answer of the resolver rows frees a lookup glibc still
+//! holds.
 
 use std::{
     io,
@@ -48,6 +49,33 @@ unsafe impl Kernel for LateSuspend {
     fn gai_suspend(&self, lookup: &NameLookup, timeout: Duration) -> io::Result<()> {
         thread::sleep(Duration::from_millis(50));
         Linux.gai_suspend(lookup, timeout)
+    }
+}
+
+/// A kernel whose lookup starts in the wait and ends as the wait reaches its deadline:
+/// `getaddrinfo_a` answers `Ok` without starting it, and `gai_suspend` starts it, waits for it
+/// to end, then sleeps past the time it was given.
+#[derive(Clone, Copy, Debug, Default)]
+struct EndsAtTheDeadline;
+
+impl SiteObserver for EndsAtTheDeadline {}
+
+// SAFETY: every call but `getaddrinfo_a` is the real one; that one makes no call, and no answer
+// of it is trusted. `gai_suspend` starts the lookup with the real `getaddrinfo_a`, once, since
+// the caller's wait ends past its deadline.
+unsafe impl Kernel for EndsAtTheDeadline {
+    const REACH: Reach = Reach::REAL;
+    fn admits_real(&self, _: RawCall) -> bool {
+        true
+    }
+    fn getaddrinfo_a(&self, _: &NameLookup) -> io::Result<()> {
+        Ok(())
+    }
+    fn gai_suspend(&self, lookup: &NameLookup, timeout: Duration) -> io::Result<()> {
+        Linux.getaddrinfo_a(lookup)?;
+        Linux.gai_suspend(lookup, Duration::from_secs(5))?;
+        thread::sleep(timeout + Duration::from_millis(20));
+        Ok(())
     }
 }
 
@@ -138,6 +166,17 @@ fn a_lookup_running_at_its_deadline_answers_none() {
 fn a_lookup_done_before_the_wait_answers_its_result() {
     let w = Host::with_kernel(LateSuspend);
     let answer = w.net().resolve_by("127.0.0.1", 5912, SystemClock.now() + Duration::from_secs(5)).map_err(|e| e.to_string());
+    let port: SocketAddr = "127.0.0.1:5912".parse().expect("an address");
+    assert_eq!(answer, Ok(Some(vec![port])));
+}
+
+/// A lookup that ends as the wait reaches its deadline answers its result: the wait is followed
+/// by one last look at the lookup's status.
+#[test]
+#[cfg_attr(miri, ignore = "the system resolver")]
+fn a_lookup_that_ends_at_the_deadline_answers_its_result() {
+    let w = Host::with_kernel(EndsAtTheDeadline);
+    let answer = w.net().resolve_by("127.0.0.1", 5912, SystemClock.now() + Duration::from_millis(50)).map_err(|e| e.to_string());
     let port: SocketAddr = "127.0.0.1:5912".parse().expect("an address");
     assert_eq!(answer, Ok(Some(vec![port])));
 }

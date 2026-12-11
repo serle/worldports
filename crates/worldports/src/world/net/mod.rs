@@ -28,8 +28,9 @@ use crate::Timestamp;
 ///
 /// Every call has a default answering `ErrorKind::Unsupported`, so a test double implements only
 /// the calls its test reaches; the `_by` forms are provided, built from the plain call and
-/// [`Net::poll_by`], with one last plain call once the deadline is reached. A socket call takes any socket of the part (`&impl AsSocket<Self>`): a
-/// file or a pipe is refused by the compiler.
+/// [`Net::poll_by`], with one last look once the deadline is reached: the plain call, or for
+/// [`Net::tcp_connect_by`], which has none, a [`Net::poll`]. A socket call takes any socket of the
+/// part (`&impl AsSocket<Self>`): a file or a pipe is refused by the compiler.
 ///
 /// ```compile_fail
 /// use std::io;
@@ -434,14 +435,15 @@ pub trait Net: Descriptors + Clone + Send + Sync + Sized + 'static {
 
     /// Connects to `addr`: the stream once connected, the failure as `Err`, and `Ok(None)` at the
     /// deadline, the half-made socket closed. Built from [`Net::tcp_connect_start`],
-    /// [`Net::poll_by`] and [`Net::take_error`].
+    /// [`Net::poll_by`], [`Net::poll`] and [`Net::take_error`]: a wait that reaches the deadline
+    /// is followed by one last `poll`, so a handshake that ended as the wait did is answered.
     ///
     /// # Errors
     /// `ConnectionRefused`, `TimedOut` for an unanswered handshake, and the errors of the calls it
     /// is built from.
     fn tcp_connect_by(&self, addr: SocketAddr, opts: &[SockOpt], deadline: Timestamp) -> io::Result<Option<Self::TcpStream>> {
         let stream = self.tcp_connect_start(addr, opts)?;
-        if self.poll_by(&stream, Interest::WRITABLE, deadline)?.is_none() {
+        if self.poll_by(&stream, Interest::WRITABLE, deadline)?.is_none() && self.poll(&stream, Interest::WRITABLE)?.is_none() {
             return Ok(None);
         }
         match self.take_error(&stream)? {

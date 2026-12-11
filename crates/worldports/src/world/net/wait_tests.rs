@@ -1,15 +1,15 @@
 //! The provided `_by` forms end at their deadline on a socket that stays ready while its look
 //! finds nothing: they read the deadline themselves, never trusting `poll_by` alone. A wait that
-//! reaches the deadline is followed by one last look.
+//! reaches the deadline is followed by one last look, a `poll` for `tcp_connect_by`.
 
 use core::{
     sync::atomic::{AtomicU64, Ordering},
     time::Duration,
 };
-use std::{io, sync::Arc};
+use std::{io, net::SocketAddr, sync::Arc};
 
-use super::{Interest, Net, Readiness};
-use crate::{AsDescriptor, AsSocket, Descriptors, LibraryFd, Never, Timestamp};
+use super::{Interest, Net, Readiness, SockOpt};
+use crate::{AsDescriptor, AsSocket, Descriptors, Leak, LibraryFd, Never, Timestamp};
 
 /// A network whose every socket is always readable and never has a message, and whose clock
 /// moves 1 ms each time it is read.
@@ -116,4 +116,71 @@ fn a_wait_that_reaches_its_deadline_looks_once_more() {
     let deadline = Timestamp::ZERO + Duration::from_millis(10);
     assert_eq!(net.recv_by(&Sock, &mut [0; 8], deadline).expect("no error"), Some(4));
     assert_eq!(net.looks.load(Ordering::Relaxed), 2, "a look before the wait, and one at its deadline");
+}
+
+/// A network whose handshake completes as the wait for it reaches its deadline: `poll_by` finds
+/// the socket not yet writable, every later `poll` finds it writable.
+#[derive(Clone, Debug, Default)]
+struct ConnectsAtTheDeadline {
+    polls: Arc<AtomicU64>,
+}
+
+/// The one connection of [`ConnectsAtTheDeadline`].
+struct Conn;
+
+impl Leak for Conn {}
+
+impl Descriptors for ConnectsAtTheDeadline {
+    type Descriptor<'a> = ();
+    fn library_descriptor(_: &LibraryFd<'_>) {}
+}
+
+impl AsDescriptor<ConnectsAtTheDeadline> for Conn {
+    fn as_descriptor(&self) {}
+}
+
+impl AsSocket<ConnectsAtTheDeadline> for Conn {}
+
+impl Net for ConnectsAtTheDeadline {
+    type TcpStream = Conn;
+    type TcpListener = Never;
+    type UdpSocket = Never;
+    type UnixStream = Never;
+    type UnixStreamListener = Never;
+    type UnixSeqpacket = Never;
+    type UnixSeqpacketListener = Never;
+    type ReceivedFd = Never;
+    type ReceivedSocket = Never;
+    type Phc = Never;
+
+    fn now(&self) -> Timestamp {
+        Timestamp::ZERO
+    }
+
+    fn tcp_connect_start(&self, _: SocketAddr, _: &[SockOpt]) -> io::Result<Conn> {
+        Ok(Conn)
+    }
+
+    fn take_error(&self, _: &(impl AsSocket<Self> + ?Sized)) -> io::Result<Option<io::Error>> {
+        Ok(None)
+    }
+
+    fn poll(&self, _: &(impl AsSocket<Self> + ?Sized), interest: Interest) -> io::Result<Option<Readiness>> {
+        self.polls.fetch_add(1, Ordering::Relaxed);
+        Ok(Some(Readiness::from_bits_truncate(interest.bits())))
+    }
+
+    fn poll_by(&self, _: &(impl AsSocket<Self> + ?Sized), _: Interest, _: Timestamp) -> io::Result<Option<Readiness>> {
+        Ok(None)
+    }
+}
+
+#[test]
+fn a_connect_whose_wait_reaches_its_deadline_looks_once_more() {
+    let net = ConnectsAtTheDeadline::default();
+    let deadline = Timestamp::ZERO + Duration::from_millis(10);
+    let addr = SocketAddr::from(([127, 0, 0, 1], 5912));
+    let stream = net.tcp_connect_by(addr, &[], deadline).expect("no error");
+    assert!(stream.is_some(), "the handshake that completed at the deadline is answered");
+    assert_eq!(net.polls.load(Ordering::Relaxed), 1, "one zero-wait look at the deadline");
 }

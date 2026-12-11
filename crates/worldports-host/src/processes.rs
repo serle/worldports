@@ -141,6 +141,7 @@ impl<C: Clock, K: Kernel, E: Env + 'static> LibcProcesses<C, K, E> {
     pub const fn env(&self) -> &E {
         &self.env
     }
+
     /// Returns the kernel this part calls.
     #[inline]
     #[must_use]
@@ -212,13 +213,19 @@ impl<C: Clock, K: Kernel, E: Env + 'static> LibcProcesses<C, K, E> {
         // never seen to pass while a worker's server does not reap it.
         let (span, started) = (self.os.left(deadline), Instant::now());
         loop {
+            // Read before the look, so `None` means a look made once the deadline had passed
+            // found the child still running.
+            let passed = last || self.os.passed(deadline);
             match reap::claim(&child.state, &child.status) {
                 Claim::Reaped(s) => return Ok(Some(s)),
                 Claim::Busy => {
-                    self.os.admit_wait(RawCall::FutexWait)?;
-                    if !reap::sleep_while_reaping(&Until { os: &self.os, deadline }, &child.state) {
+                    if passed {
                         return Ok(None);
                     }
+                    self.os.admit_wait(RawCall::FutexWait)?;
+                    // A sleep that reaches the deadline is followed by one more claim: the other
+                    // waiter's reap may have ended as the sleep did.
+                    last = !reap::sleep_while_reaping(&Until { os: &self.os, deadline }, &child.state);
                     continue;
                 }
                 Claim::Won => {
@@ -229,7 +236,7 @@ impl<C: Clock, K: Kernel, E: Env + 'static> LibcProcesses<C, K, E> {
                     }
                 }
             }
-            if last || self.os.passed(deadline) {
+            if passed {
                 return Ok(None);
             }
             if ended {

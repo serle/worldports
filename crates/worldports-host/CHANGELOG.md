@@ -86,7 +86,8 @@ one conformance suite, and the release ships a clippy list that keeps code insid
   poller, `poll` and the ring can wait on it. `AsSocket` and `AsPidfd`.
 - The provided `_by` forms (built from the plain call and `poll_by`) look once more when their
   wait reaches the deadline, as `Host`'s own do: what arrived as the wait ended is answered, not
-  `Ok(None)`.
+  `Ok(None)`. That look is the plain call, or for `tcp_connect_by`, which has none, a zero-wait
+  `poll` for writable, so a handshake that completed as the wait ended answers the stream.
 
 ### Threads (new)
 
@@ -173,6 +174,11 @@ one conformance suite, and the release ships a clippy list that keeps code insid
 - `LibcProcesses<C, K, E: Env = StdEnv>` starts a child's variables from its environment `E`, and
   `parts!` hands it a clone of the world's `env`, so a world whose environment is replaced spawns
   children that see the replaced variables, not the process's (`with_env`, `env`).
+- `Host`'s own `_by` forms read the deadline before each look, so `Ok(None)` always means a look
+  made once the deadline had passed found nothing. A wait that reaches the deadline is followed
+  by that look in `resolve_by` (the lookup's status; a deadline already passed when it is called
+  still answers `Ok(None)` at once), `wait_by` (also when another waiter was reaping the child),
+  the Unix `connect_by` forms and `ring_enter_by`.
 - A `LibcMapping` whose drop cannot unmap it (a run `mseal` sealed answers `EPERM`) tells its
   kernel, as the other drops that cannot release their resource do: `Leaked::Unmappable`
   carries the run and the `munmap`'s error.

@@ -506,13 +506,15 @@ impl<C: Clock, K: Kernel> LibcNet<C, K> {
     }
 
     /// Repeats a Unix connect that found the listener's backlog full, pausing between tries,
-    /// until it connects or `deadline`.
+    /// until it connects or `deadline`: `None` only when a try made once `deadline` had passed
+    /// found the backlog still full.
     fn retried<T>(&self, deadline: Timestamp, mut connect: impl FnMut() -> io::Result<Option<T>>) -> io::Result<Option<T>> {
         loop {
+            let passed = self.os.passed(deadline);
             if let Some(s) = connect()? {
                 return Ok(Some(s));
             }
-            if self.os.passed(deadline) {
+            if passed {
                 return Ok(None);
             }
             self.os.pause(deadline, BACKLOG_RETRY)?;
