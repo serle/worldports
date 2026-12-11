@@ -172,7 +172,7 @@ fn aarch64() -> Lane {
 
 /// Builds and tests the `onedep` fixture on its own. In a workspace build the features of every
 /// member are unified, and other members switch features on; alone, the fixture sees only the
-/// crates' default features, as a user's `worldports = "0.2"` does.
+/// crates' default features, as a user's `worldports = "0.3"` does.
 fn onedep() -> Lane {
     cargo(&["check", "--package", "onedep"])?;
     cargo(&["test", "--package", "onedep"])?;

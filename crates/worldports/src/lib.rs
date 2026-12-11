@@ -2,8 +2,9 @@
 //! so the same program runs on the real system in production and on any substitute in a test.
 //!
 //! A program stores a `W: World` at its root and calls its parts instead of `std` and the system
-//! calls: [`World::clock`], [`World::fs`], [`World::env`], [`World::os`], [`World::shm`] and
-//! [`World::loader`]. This crate holds the traits and the values they pass, and no
+//! calls: [`World::clock`], [`World::os`], [`World::fs`], [`World::net`], [`World::threads`],
+//! [`World::random`], [`World::processes`], [`World::signals`], [`World::env`], [`World::shm`]
+//! and [`World::loader`]. This crate holds the traits and the values they pass, and no
 //! implementation: a production world, a test double and a deterministic simulator are each
 //! another crate's `World`.
 //!

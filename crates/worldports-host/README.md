@@ -1,12 +1,13 @@
 # worldports-host
 
 The reference implementation of the [worldports](https://docs.rs/worldports) contract: `Host`, the
-production world, whose parts are the real clock, files, environment, system calls, shared memory
-and dynamic loader of a Linux 7.0+ machine, and the helpers a test uses to replace one of them.
+production world, whose parts are the real clock, system calls, files, network, threads,
+randomness, child processes, signals, environment, shared memory and dynamic loader of a Linux
+7.0+ machine, and the helpers a test uses to replace one of them.
 
 > **Status: experimental.** worldports is under active development, and its API changes often.
 > Expect breaking changes in any 0.x release until 1.0. If you depend on it now, pin an exact
-> version (`worldports-host = "=0.2.0"`).
+> version (`worldports-host = "=0.3.0"`).
 
 **One implementation, which a simulator replaces.** A program is written against the contract,
 `W: World`, and names this crate once: as the default of its root type, which production uses.
@@ -17,6 +18,27 @@ answers every call from a model, is another `World`, and the program runs on it 
 system call itself, `#[inline]`: on `Host`, `w.fs().read(p)` is `std::fs::read(p)`, and
 `w.os().mlock(&map, r)` is one `mlock(2)`. The calls that differ are listed in
 [How `Host` differs from `std`](#how-host-differs-from-std).
+
+`Host` is built for a heterogeneous-compute machine: beside the files and sockets, its parts read
+interface and device facts (RDMA, ethtool, DCB, a NIC's PHC), drive an `io_uring` ring with NVMe
+passthrough, read the CPU's features on x86-64 and AArch64, and wait on a vendor library's own
+descriptors (`LibraryFd`). On a device's own processor, `Host::checked_on` runs it at the device's
+kernel floor.
+
+```text
+   your program (W: World)
+            |
+   +--------v---------+    parts! { clock: .., fs: .. }: Host with the parts
+   |  Host            |    a test names replaced; the rest stay Host's
+   |  SystemClock     |
+   |  LibcOs + Ring   |    a simulated world: another crate's World,
+   |  StdFs  LibcNet  |    the program unchanged
+   |  LibcThreads ... |
+   +--------+---------+
+            | Kernel: one method per system call, the seam a test faults
+            v
+      Linux 7.0+ and its devices
+```
 
 ## The shortest complete program
 
@@ -440,11 +462,38 @@ Most of `Host`'s calls are the `std` call or the system call itself. These diffe
 - **In debug builds,** the first `fs()`, `os()`, `net()`, `processes()`, `signals()`, `shm()` or `loader()` checks the kernel once (one
   `uname`, cached) and panics on a kernel older than Linux 7.0. Release builds make no check.
 
+## Guarantees
+
+- **No plain call waits.** Every call on a descriptor passes the kernel a per-call no-wait flag
+  (`MSG_DONTWAIT`, `RWF_NOWAIT`) or runs on a descriptor the world keeps non-blocking, so a
+  blocking socket a library handed over never stalls the caller. Each `_by` form waits until its
+  deadline on the world's clock, and answers `None` there.
+- **Fork-safe handles.** `LibcPoller`, `LibcRing`, `LibcSubscription`, `LibcChild` and
+  `LibcJoinHandle` answer `Forked` in a forked child, and their drop there leaves the parent's
+  resource alone.
+- **Conformance.** `Host` and `parts! {}` pass every case of `worldports::conformance`.
+
 ## Platform
 
 Linux 7.0 or later, on `x86_64` or `aarch64`; any other target is a compile error. Every mainline
-kernel feature up to 7.0 is assumed, and checked once at startup by `Host::checked`. The minimum
-supported Rust version is 1.100.
+kernel feature up to 7.0 is assumed, and checked once at startup by `Host::checked`. On a
+device's own processor, whose vendor kernel is older (a BlueField DPU's Arm cores, Linux 6.8),
+`Host::checked_on(DeviceFloor::BLUEFIELD)` checks that floor instead, and each call that needs a
+newer kernel answers `Unsupported` carrying `BelowFloor`, or takes its stated fallback. The
+minimum supported Rust version is 1.100.
+
+## Roadmap
+
+Async support is coming. 0.3 is the sans-IO, caller-driven base (plain calls that never block,
+`_by` deadlines, the epoll poller and the `io_uring` ring); an async face over the same worlds
+comes in a later release.
+
+## Links
+
+[API documentation](https://docs.rs/worldports-host) ·
+[worldports](https://docs.rs/worldports), the contract ·
+[ARCHITECTURE.md](https://github.com/serle/worldports/blob/main/ARCHITECTURE.md) ·
+[CHANGELOG.md](https://github.com/serle/worldports/blob/main/CHANGELOG.md)
 
 ## License
 

@@ -7,6 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
+documentation = "https://docs.rs/worldports-macros"
 keywords = ["testing", "simulation", "dst", "syscall", "macros"]
 categories = ["development-tools::testing", "development-tools::procedural-macro-helpers"]
 include = ["src/**", "README.md", "CHANGELOG.md", "LICENSE-MIT", "LICENSE-APACHE"]

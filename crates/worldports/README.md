@@ -1,14 +1,14 @@
 # worldports
 
 The `World` contract: one trait that carries every door from a program to the outside world (its
-clock, files, environment, system calls, shared memory and dynamic loader), so the same program
-runs on the real system in production and on any substitute in a test. For
-[Linux 7.0 or later](#platform), on `x86_64` and `aarch64`; `Clock` and `Timestamp` alone build on
-any target, without `std`.
+clock, system calls, files, network, threads, randomness, child processes, signals, environment,
+shared memory and dynamic loader), so the same program runs on the real system in production and
+on any substitute in a test. For [Linux 7.0 or later](#platform), on `x86_64` and `aarch64`;
+`Clock` and `Timestamp` alone build on any target, without `std`.
 
 > **Status: experimental.** worldports is under active development, and its API changes often.
 > Expect breaking changes in any 0.x release until 1.0. If you depend on it now, pin an exact
-> version (`worldports = "=0.2.0"`).
+> version (`worldports = "=0.3.0"`).
 
 A program that reads the time, files or environment, or maps memory, directly cannot be tested at
 its edges: a test cannot stop the clock, fail one `fsync` or hand it a machine with two NUMA
@@ -17,8 +17,9 @@ root and calls `w.clock()`, `w.fs()`, `w.os()` instead of `std::time`, `std::fs`
 
 > **What worldports is, and is not.**
 >
-> worldports **is** the contract: the `World` trait, its parts' traits (`Clock`, `Fs`, `Env`,
-> `Os`, `Shm`, `Loader`), and the value types they pass. It makes no system call, links no libc,
+> worldports **is** the contract: the `World` trait, its parts' traits (`Clock`, `Os`, `Fs`,
+> `Net`, `Threads`, `Random`, `Processes`, `Signals`, `Env`, `Shm`, `Loader`), and the value
+> types they pass. It makes no system call, links no libc,
 > and holds no implementation.
 >
 > worldports **is not** the real world. That is
@@ -95,8 +96,30 @@ Code that is tested today only by hand, on the one machine with the hardware, ca
 every commit. worldports supplies the seam; the simulator that uses it is a separate piece of
 software.
 
-The doors are the clock, files, environment, system calls, shared memory, the dynamic loader,
-and the program's own network services and data stores.
+### Built for heterogeneous hosts
+
+The host worldports targets is a heterogeneous-compute machine with a mix of attached hardware:
+GPUs, RDMA NICs, DPUs, FPGAs and NVMe drives. That is why the surface is wide. Beside the clock,
+files and sockets, the world carries the doors such code uses: interface and device facts (RDMA,
+ethtool, DCB, a NIC's PHC), an `io_uring` ring with NVMe passthrough, `CpuFeature` sets for x86-64
+and AArch64, `LibraryFd` for a vendor library's own descriptor, and the device floor
+(`DeviceFloor::BLUEFIELD`) for code on a DPU's Arm cores. A device layer with discovery,
+lifecycles and typed handles for GPUs, NICs, DPUs and FPGAs builds on worldports and is coming
+separately.
+
+```text
+          your program, generic over  W: World
+                          |
+  +-----------------------v--------------------------+
+  | World: Clock  Os (+ Ring)  Fs  Net  Threads      |
+  |        Random  Processes  Signals                |
+  |        Env  Shm  Loader  Endpoint  Store         |
+  +------^-------------------^-------------------^---+
+         |                   |                   |
+   Host (real Linux,    parts! { .. }       a simulated
+   over a Kernel)       Host, some parts    world
+                        replaced
+```
 
 ## Part 1: using a world
 
@@ -110,8 +133,8 @@ It takes two dependencies: the contract, and the implementation production runs 
 
 ```toml
 [dependencies]
-worldports = "0.2"
-worldports-host = "0.2"
+worldports = "0.3"
+worldports-host = "0.3"
 ```
 
 ```rust,test_harness
@@ -213,8 +236,10 @@ Production writes `QuoteReader::new()` and never names a world: `QuoteReader` me
 - **`worldports::prelude`** brings the parts' traits into scope (`World`, `Clock`, `Fs`, `Env`,
   `Os`, …), so their methods can be called. It holds traits only.
 - **`World`** is the trait of a world. Its **parts** are the drawers it hands out, one per kind of
-  door, each with its own trait: `clock()` (`Clock`), `fs()` (`Fs`), `env()` (`Env`), `os()`
-  (`Os`), `shm()` (`Shm`) and `loader()` (`Loader`).
+  door, each with its own trait: `clock()` (`Clock`), `os()` (`Os`), `fs()` (`Fs`), `net()`
+  (`Net`), `threads()` (`Threads`), `random()` (`Random`), `processes()` (`Processes`),
+  `signals()` (`Signals`), `env()` (`Env`), `shm()` (`Shm`) and `loader()` (`Loader`); the table
+  below lists them.
 - **`Host`** (from worldports-host) is the production world: zero-sized, its parts thin calls over
   `std` and the system calls.
 - **`parts!`** and **`ManualClock`** (also worldports-host) compose a world from the parts a test
@@ -261,8 +286,8 @@ assert_eq!(book(&worldports_host::Host)?, 4096);
 ```
 
 Each type a part returns has an alias by world, so a struct names what it holds without spelling
-out the part: `FileOf<W>`, `DirOf<W>`, `FdOf<W>`, `MappingOf<W>`, `RegionOf<W>`, `TcpOf<W>`, `WorkerOf<W>`,
-`ForkGuardOf<W>`.
+out the part: `FileOf<W>`, `DirOf<W>`, `FdOf<W>`, `MappingOf<W>`, `RegionOf<W>`, `PollerOf<W>`,
+`RingOf<W>`, `TcpOf<W>`, `ChildOf<W>`, `MutexOf<W, T>`, `ForkGuardOf<W>` and the rest.
 
 ### Detecting a fork
 
@@ -474,7 +499,7 @@ part; a deterministic simulator implements the whole world and answers every cal
   simulated `Threads`, nor a simulated part beside real threads. A part that never blocks is
   scheduled by every `Threads`: `impl<T: Threads> Scheduled<T> for MapEnv {}`.
 - **A stand-in** for each part a world does not have: `NoFs`, `NoEnv`, `NoOs`, `NoNet`, `NoShm`,
-  `NoLoader`, `NoRandom` and `NoThreads`, each refusing every call that can fail with
+  `NoLoader`, `NoRandom`, `NoThreads`, `NoProcesses` and `NoSignals`, each refusing every call that can fail with
   `Unsupported` and answering empty where a call cannot fail; their resources are `Never`.
 - **Every call that can fail has a default** that answers `ErrorKind::Unsupported`, so a double
   implements only the calls its tests reach. The calls that cannot fail are required: process
@@ -555,13 +580,30 @@ library.
 with a default where it can fail, so most additions need nothing from an implementor; the
 CHANGELOG names every one that does.
 
+## Guarantees
+
+- **Plain calls never block.** A call that could wait answers at once, `Ok(None)` for "nothing
+  yet"; its `_by(deadline)` form waits until a `Timestamp` on the world's clock, and a deadline
+  reached is `None`, never an error.
+- **Handles are fork-safe.** A poller, a ring, a signal subscription, a child and a thread handle
+  answer `Forked` in a forked child, and their drop there leaves the parent's resource alone.
+- **The conformance suite.** `conformance` (with `std`) holds one function per rule for every
+  part, written against the contract alone, so any world checks itself against the cases the
+  reference implementation passes; `conformance::Simulator` is the seam for a simulator's own
+  cases.
+- **The world-lint list,** `world-lint.toml`, above.
+
 ## Platform
 
 - With the default `std` feature: Linux 7.0 or later, on `x86_64` or `aarch64`; any other target is
   a compile error. Every mainline kernel feature up to 7.0 is assumed; the production world checks
   the running kernel once at startup.
+- The device floor: code on a device's own processor, whose vendor kernel is older (a BlueField
+  DPU's Arm cores, Linux 6.8: `DeviceFloor::BLUEFIELD`), declares that floor; each call that needs
+  a newer kernel answers `Unsupported` carrying `BelowFloor`, or takes its stated fallback.
 - Without `std` (`default-features = false`): `Clock` and `Timestamp` only, on any target.
-- The `serde` feature reads a `Timestamp` from RFC 3339 text.
+- The `serde` feature reads a `WallTime` from RFC 3339 text, and a `Command` and a `RingConfig`
+  from their YAML forms.
 - The `macros` feature (default) brings `sites!`, through the companion crate
   `worldports-macros`; `site_tables` (off) links every `sites!` table for a simulator.
 - The minimum supported Rust version is 1.100.
@@ -574,6 +616,19 @@ its parts. Both limits may be relaxed once the design settles: older Linux kerne
 operating systems such as macOS and Windows, where the parts that have a natural equivalent (the
 clock, files and environment) map directly. Requests for other platforms or older kernels will
 not be taken up before 1.0.
+
+## Roadmap
+
+Async support is coming. 0.3 is the sans-IO, caller-driven base: plain calls that never block,
+`_by` forms with deadlines, the epoll poller and the `io_uring` ring. An async face over the same
+worlds comes in a later release.
+
+## Links
+
+[API documentation](https://docs.rs/worldports) ·
+[worldports-host](https://docs.rs/worldports-host), the reference implementation ·
+[ARCHITECTURE.md](https://github.com/serle/worldports/blob/main/ARCHITECTURE.md) ·
+[CHANGELOG.md](https://github.com/serle/worldports/blob/main/CHANGELOG.md)
 
 ## License
 

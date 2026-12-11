@@ -12,7 +12,7 @@ it in; do not depend on it directly.
 
 ```toml
 [dependencies]
-worldports = "0.2"
+worldports = "0.3"
 ```
 
 ```rust,ignore
@@ -24,6 +24,11 @@ worldports::sites! {
 
 `worldports::sites!` documents the table: its rows, the module it writes, and every error it
 reports. The crate depends on `syn`, `quote` and `proc-macro2` only.
+
+## Links
+
+[worldports](https://docs.rs/worldports) ·
+[CHANGELOG.md](https://github.com/serle/worldports/blob/main/CHANGELOG.md)
 
 ## License
 

@@ -1,12 +1,13 @@
 [package]
 name = "worldports"
-description = "The World contract: traits for a program's clock, files, environment, system calls, shared memory and loader on Linux 7.0+, which tests and deterministic simulators implement (experimental)"
+description = "The World contract: traits for every door a Linux 7.0+ program uses (clock, system calls, io_uring, files, network, threads, processes, signals, device facts), which tests and deterministic simulators implement (experimental)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
+documentation = "https://docs.rs/worldports"
 keywords = ["testing", "simulation", "dst", "syscall", "deterministic"]
 categories = ["development-tools::testing", "os::linux-apis"]
 include = ["src/**", "README.md", "CHANGELOG.md", "LICENSE-MIT", "LICENSE-APACHE", "world-lint.toml"]
@@ -28,8 +29,8 @@ macros = ["std", "dep:worldports-macros"]
 ## Links every `sites!` table into the binary, where `Sites::linked()` reads them. A simulator
 ## turns it on in its own dependency on worldports; a release build of a program never should.
 site_tables = ["std", "dep:linkme"]
-## `Deserialize` for `Timestamp` and `WallTime` from RFC 3339 text, and for `Command` from its
-## YAML form.
+## `Deserialize` for `WallTime` from RFC 3339 text, and for `Command` and `RingConfig` from their
+## YAML forms.
 serde = ["std", "dep:serde", "serde/derive", "serde/std"]
 
 [dependencies]

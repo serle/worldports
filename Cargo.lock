@@ -597,7 +597,7 @@ dependencies = [
 
 [[package]]
 name = "worldports"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "linkme",
  "loom",
@@ -608,7 +608,7 @@ dependencies = [
 
 [[package]]
 name = "worldports-host"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "childsafe",
  "forkserver",
@@ -621,7 +621,7 @@ dependencies = [
 
 [[package]]
 name = "worldports-macros"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proc-macro2",
  "quote",

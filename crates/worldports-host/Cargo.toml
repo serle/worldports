@@ -7,6 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
+documentation = "https://docs.rs/worldports-host"
 keywords = ["testing", "simulation", "dst", "syscall", "linux"]
 categories = ["development-tools::testing", "os::linux-apis"]
 include = ["src/**", "README.md", "CHANGELOG.md", "LICENSE-MIT", "LICENSE-APACHE"]

@@ -10,7 +10,7 @@ contract's proc macro, and the test-only packages that check them.
 | `crates/worldports` | surface | the contract: `World`, its parts' traits, their value types, `Timestamp`, the kernel floor's values |
 | `crates/worldports-host` | surface | the reference implementation: `Host`, `Parts`, `parts!`, the clocks, the parts over `std` and the system calls, child processes and workers, and the fork guard |
 | `crates/worldports-macros` | macros | the proc macro behind `worldports::sites!`, reached only through it |
-| `tests/world/world-tests` | tests | the one test binary of the tier, `world`, the contract README's doc tests, and the `SimThreads` stand-in its compile-fail cases import |
+| `tests/world/world-tests` | tests | the one test binary of the tier, `world`, the doc tests of the contract's README and the repository's, and the `SimThreads` stand-in its compile-fail cases import |
 | `tests/world/fixtures/nostd` | fixture | `Clock` and `Timestamp` build in a `#![no_std]` crate |
 | `tests/world/fixtures/onedep` | fixture | the README's program, with one line for each crate and one labelled call; the release scan's subject, with a feature per plant |
 | `tests/world/fixtures/outside` | fixture | a whole world, every part, built from the contract alone, its completion ring simulated in memory |

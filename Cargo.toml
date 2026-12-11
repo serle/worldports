@@ -3,16 +3,16 @@ resolver = "3"
 members = ["crates/*", "tests/*/*-tests", "tests/*/fixtures/*", "xtask"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/serle/worldports"
 
 [workspace.dependencies]
-worldports = { path = "crates/worldports", version = "0.2.0", default-features = false }
+worldports = { path = "crates/worldports", version = "0.3.0", default-features = false }
 # The macros' expansions name the contract's hidden items, so the two are released together.
-worldports-macros = { path = "crates/worldports-macros", version = "=0.2.0" }
+worldports-macros = { path = "crates/worldports-macros", version = "=0.3.0" }
 linkme = "0.3.38"
 childsafe = "0.1.0"
 forkserver = "0.1.0"

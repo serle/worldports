@@ -1,11 +1,17 @@
-//! The world tier's test package; its one test binary is `world`. The contract's README is
-//! doc-tested here, where the implementation its examples run on is a dependency: the contract
-//! itself depends on none. It also holds the stand-ins the compile-fail cases import.
+//! The world tier's test package; its one test binary is `world`. The contract's README and the
+//! repository's are doc-tested here, where the implementation their examples run on is a
+//! dependency: the contract itself depends on none. It also holds the stand-ins the compile-fail
+//! cases import.
 
 /// The contract's README, whose examples run on `worldports_host::Host`.
 #[cfg(doctest)]
 #[doc = include_str!("../../../crates/worldports/README.md")]
 pub struct ContractReadme;
+
+/// The repository's README, whose example runs on `worldports_host::Host` and under `parts!`.
+#[cfg(doctest)]
+#[doc = include_str!("../../../README.md")]
+pub struct RepositoryReadme;
 
 use std::{io, num::NonZeroUsize, thread};
 
