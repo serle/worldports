@@ -383,9 +383,9 @@ Most of `Host`'s calls are the `std` call or the system call itself. These diffe
   wait starts one thread for the whole process, `worldports-timer` (shown as `worldports-time` by
   `ps` and `top`, which cut thread names at 15 bytes), and every sleep is woken from it, so it works
   on any executor.
-  - The thread does not survive `fork`: in a child process, a `sleep_by_async` that has to wait never
-    ends, and one that registers while a parent thread held the timers' lock at the fork waits
-    forever.
+  - The thread does not survive `fork`: in a child process, a `sleep_by_async` that has to wait
+    never ends, and one that registers while a parent thread held the timers' lock at the fork
+    waits forever.
   - It is not tokio's timer, so tokio's paused time neither moves it nor waits for it; use
     `TokioClock` for that.
 - **Deadlines of the system calls** (`futex_wait_by`, `poll_by`, a worker's `wait`) are read on the
@@ -413,7 +413,8 @@ Most of `Host`'s calls are the `std` call or the system call itself. These diffe
   library's, borrowed as a `LibraryFd`) answers at once, and every send passes `MSG_NOSIGNAL`: a
   closed peer is `BrokenPipe`, never a `SIGPIPE`. A Unix connect to a full backlog answers
   `Ok(None)`, and its `_by` form tries again each millisecond until the deadline; a TCP connect
-  by a deadline waits for the socket to be writable, then reads `SO_ERROR`.
+  by a deadline waits for the socket to be writable, looks once more at the deadline, then reads
+  `SO_ERROR`.
 - **`send_batch` and `recv_batch`** carry at most 32 messages a call, on the stack; the count
   they answer says how many went.
 - **`resolve_by`** is glibc's `getaddrinfo_a` with no notification, waited for with
@@ -462,9 +463,10 @@ Most of `Host`'s calls are the `std` call or the system call itself. These diffe
   one constructor in `.init_array`: it maps the cells' fork-generation page and registers their
   `pthread_atfork` child handler, so a forked child keeps the forking thread's cells its own. So
   a release binary that uses `Host`'s files and system calls has that one entry beyond what `std`
-  adds. The fork guard detects a fork through a page of its own, without handlers. `enable_workers!` adds the fork server's constructor, which registers
-  childsafe's handlers before `main`; without it they are registered at the first use of a
-  `ChildSafe` lock or of the fork generation.
+  adds. The fork guard detects a fork through a page of its own, without handlers.
+  `enable_workers!` adds the fork server's constructor, which registers childsafe's handlers
+  before `main`; without it they are registered at the first use of a `ChildSafe` lock or of the
+  fork generation.
 - **In debug builds,** every accessor but `clock()` and `env()` (`fs()`, `os()`, `net()`,
   `processes()`, `signals()`, `shm()`, `random()`, `threads()`, `loader()`) checks the kernel
   (one `uname` at the first, cached) and panics on a kernel older than Linux 7.0. Release

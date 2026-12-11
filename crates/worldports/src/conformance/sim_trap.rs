@@ -45,7 +45,8 @@ impl Drop for PanicsOnDrop {
 
 /// [`sim_trap_answers`]'s program. Input `"assert"`: a failing `assert_eq!`. `"worker"`: a world
 /// thread panics, and the program answers its join's panic text. `"backtrace"`: it captures and
-/// formats a `Backtrace`. `"abort"`: a panic whose unwind drops a value that panics again.
+/// formats a `Backtrace`. `"abort"`: a panic whose unwind drops a value that panics again, which
+/// aborts the process the program runs in.
 fn answers<W: World>(w: W, input: &str) -> Result<String, Breach> {
     let (case, t) = (Case::new(ANSWERS, w.clock()), w.threads());
     match input {
@@ -78,6 +79,9 @@ fn answers<W: World>(w: W, input: &str) -> Result<String, Breach> {
 /// panics must end `Finished`, the panic being that thread's `join` answer; a program that
 /// captures and formats a `Backtrace` must end `Finished`; and a double panic, which aborts, must
 /// end `Panicked` with the first panic's payload.
+///
+/// The double panic assumes each run has a process of its own: under a simulator that runs the
+/// program in the caller's process, such as an in-process one, it ends the caller's process.
 ///
 /// # Errors
 ///
@@ -282,6 +286,9 @@ fn crash<W: World>(w: W, input: &str) -> Result<String, Breach> {
 /// For each seed in `0..8`, a world thread named `faulting` loads from address 0, once as it is
 /// and once with every signal blocked first: each run must end `Crashed` by `SIGSEGV`, carrying
 /// the seed, naming `faulting`, with a schedule whose printed form reads back equal.
+///
+/// The case assumes each run has a process of its own: under a simulator that runs the program
+/// in the caller's process, such as an in-process one, the fault ends the caller's process.
 ///
 /// # Errors
 ///

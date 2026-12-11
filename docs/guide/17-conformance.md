@@ -212,8 +212,9 @@ and every end carries the run's seed and its
 `Finished` with the program's output; `Failed` with its breach, printed; `Panicked` with the
 payload of a panic that escaped the program; `Stopped` with each thread's call, for a run that
 could not progress, made a call the simulator traps, or (in a replay) departed from its schedule;
-or `Crashed` with the signal that killed it, a `SIGKILL` from outside the run included. A schedule prints as hex and reads back from it, so a report carries everything needed to
-replay a failure.
+or `Crashed` with the signal that killed it, a `SIGKILL` from outside the run included. A
+schedule prints as hex and reads back from it, so a report carries everything needed to replay a
+failure.
 
 0.3 ships eight simulator-only cases (the last row of the table in section 3c; chapter
 [15](15-simulation.md), section 3f, says what each checks). Between them they reach every
