@@ -60,8 +60,8 @@ struct EndsAtTheDeadline;
 
 impl SiteObserver for EndsAtTheDeadline {}
 
-// SAFETY: every call but `getaddrinfo_a` is the real one; that one makes no call, and no answer
-// of it is trusted. `gai_suspend` starts the lookup with the real `getaddrinfo_a`, once, since
+// SAFETY: every call but `getaddrinfo_a` and `gai_suspend` is the real one; `getaddrinfo_a` makes
+// no call, and no answer of it is trusted. `gai_suspend` starts the lookup with the real `getaddrinfo_a`, once, since
 // the caller's wait ends past its deadline.
 unsafe impl Kernel for EndsAtTheDeadline {
     const REACH: Reach = Reach::REAL;

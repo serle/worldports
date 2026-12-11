@@ -181,11 +181,11 @@ one conformance suite, and the release ships a clippy list that keeps code insid
 - `LibcProcesses<C, K, E: Env = StdEnv>` starts a child's variables from its environment `E`, and
   `parts!` hands it a clone of the world's `env`, so a world whose environment is replaced spawns
   children that see the replaced variables, not the process's (`with_env`, `env`).
-- `Host`'s own `_by` forms read the deadline before each look, so `Ok(None)` always means a look
-  made once the deadline had passed found nothing. A wait that reaches the deadline is followed
-  by that look in `resolve_by` (the lookup's status; a deadline already passed when it is called
-  still answers `Ok(None)` at once), `wait_by` (also when another waiter was reaping the child),
-  the Unix `connect_by` forms and `ring_enter_by`.
+- `wait_by` (also when another waiter was reaping the child), the Unix `connect_by` forms and
+  `ring_enter_by` read the deadline before each look, so their `Ok(None)` means a look made once
+  the deadline had passed found nothing. `resolve_by` looks at the lookup's status once more when
+  its wait reaches the deadline; a deadline already passed when it is called still answers
+  `Ok(None)` at once.
 - A `LibcMapping` whose drop cannot unmap it (a run `mseal` sealed answers `EPERM`) tells its
   kernel, as the other drops that cannot release their resource do: `Leaked::Unmappable`
   carries the run and the `munmap`'s error.

@@ -43,15 +43,21 @@ impl Child {
         Emulated { deadline: None }.wake(&self.ended, u32::MAX);
     }
 
-    /// `Processes::wait_by` over the word: `None` when `f`'s deadline passes first.
+    /// `Processes::wait_by` over the word, as `waited` runs it: the deadline is read before each
+    /// claim, and a sleep or a wait that reaches it is followed by one more claim. `None` only
+    /// when a claim made once `f`'s deadline had passed found the child not reaped.
     fn wait_by(&self, f: &Emulated<'_>) -> Option<ExitStatus> {
+        let mut last = false;
         loop {
+            let passed = last || f.passed();
             match reap::claim(&self.state, &self.status) {
                 Claim::Reaped(s) => return Some(s),
                 Claim::Busy => {
-                    if !reap::sleep_while_reaping(f, &self.state) {
+                    if passed {
                         return None;
                     }
+                    last = !reap::sleep_while_reaping(f, &self.state);
+                    continue;
                 }
                 Claim::Won => {
                     let found = self.ask();
@@ -59,12 +65,13 @@ impl Child {
                     if found.is_some() {
                         return found;
                     }
-                    // The wait for the pidfd to turn readable.
-                    if !f.wait(&self.ended, 0) {
-                        return None;
-                    }
                 }
             }
+            if passed {
+                return None;
+            }
+            // The wait for the pidfd to turn readable.
+            last = !f.wait(&self.ended, 0);
         }
     }
 }
@@ -89,14 +96,21 @@ fn reap_word_reaps_once_and_strands_no_waiter() {
             }));
         }
         let s = Arc::clone(&state);
-        let fires = thread::spawn(move || fire(&s.1, &[&s.0.state, &s.0.ended]));
+        let fires = thread::spawn(move || {
+            let reaped_first = s.0.state.load(Ordering::SeqCst) == reap::REAPED;
+            fire(&s.1, &[&s.0.state, &s.0.ended]);
+            reaped_first
+        });
         state.0.exit();
-        fires.join().expect("no model thread panics");
+        let reaped_first = fires.join().expect("no model thread panics");
         for w in waiters {
             let (has_deadline, answer) = w.join().expect("no model thread panics");
             match answer {
                 Some(s) => assert_eq!(s, ExitStatus::Exited(7)),
-                None => assert!(has_deadline, "only a waiter with a deadline gives up"),
+                None => {
+                    assert!(has_deadline, "only a waiter with a deadline gives up");
+                    assert!(!reaped_first, "a child reaped before the deadline is never answered `None`");
+                }
             }
         }
         assert_eq!(state.0.reaped.load(Ordering::SeqCst), 1, "the child was reaped");
