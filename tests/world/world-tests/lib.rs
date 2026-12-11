@@ -13,6 +13,86 @@ pub struct ContractReadme;
 #[doc = include_str!("../../../README.md")]
 pub struct RepositoryReadme;
 
+/// The guide's chapter `00-overview.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/00-overview.md")]
+pub struct GuideOverview;
+
+/// The guide's chapter `01-worlds.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/01-worlds.md")]
+pub struct GuideWorlds;
+
+/// The guide's chapter `02-waiting.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/02-waiting.md")]
+pub struct GuideWaiting;
+
+/// The guide's chapter `03-time.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/03-time.md")]
+pub struct GuideTime;
+
+/// The guide's chapter `04-threads.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/04-threads.md")]
+pub struct GuideThreads;
+
+/// The guide's chapter `05-simulation.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/05-simulation.md")]
+pub struct GuideSimulation;
+
+/// The guide's chapter `06-cells.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/06-cells.md")]
+pub struct GuideCells;
+
+/// The guide's chapter `07-files.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/07-files.md")]
+pub struct GuideFiles;
+
+/// The guide's chapter `08-net.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/08-net.md")]
+pub struct GuideNet;
+
+/// The guide's chapter `09-ring.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/09-ring.md")]
+pub struct GuideRing;
+
+/// The guide's chapter `10-processes-signals.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/10-processes-signals.md")]
+pub struct GuideProcessesSignals;
+
+/// The guide's chapter `11-fork.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/11-fork.md")]
+pub struct GuideFork;
+
+/// The guide's chapter `12-heterogeneous.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/12-heterogeneous.md")]
+pub struct GuideHeterogeneous;
+
+/// The guide's chapter `13-staying-in-the-world.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/13-staying-in-the-world.md")]
+pub struct GuideStayingInTheWorld;
+
+/// The guide's chapter `14-conformance.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/14-conformance.md")]
+pub struct GuideConformance;
+
+/// The guide's chapter `15-codebase.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/15-codebase.md")]
+pub struct GuideCodebase;
+
 use std::{io, num::NonZeroUsize, thread};
 
 use worldports::{NoOs, NoThreads, Scheduled, Threads, Timestamp, Word};

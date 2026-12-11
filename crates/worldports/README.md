@@ -10,6 +10,9 @@ on any substitute in a test. For [Linux 7.0 or later](#platform), on `x86_64` an
 > Expect breaking changes in any 0.x release until 1.0. If you depend on it now, pin an exact
 > version (`worldports = "=0.3.0"`).
 
+New to worldports? [The guide](https://github.com/serle/worldports/blob/main/docs/guide/README.md) teaches the world area by area, from the problem each part
+solves to a short, compiled example of it.
+
 A program that reads the time, files or environment, or maps memory, directly cannot be tested at
 its edges: a test cannot stop the clock, fail one `fsync` or hand it a machine with two NUMA
 nodes. worldports puts every such door behind one value. The program stores a `W: World` at its
@@ -627,7 +630,7 @@ worlds comes in a later release.
 
 [API documentation](https://docs.rs/worldports) ·
 [worldports-host](https://docs.rs/worldports-host), the reference implementation ·
-[ARCHITECTURE.md](https://github.com/serle/worldports/blob/main/ARCHITECTURE.md) ·
+[the guide](https://github.com/serle/worldports/blob/main/docs/guide/README.md) ·
 [CHANGELOG.md](https://github.com/serle/worldports/blob/main/CHANGELOG.md)
 
 ## License

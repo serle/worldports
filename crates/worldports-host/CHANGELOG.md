@@ -146,6 +146,13 @@ one conformance suite, and the release ships a clippy list that keeps code insid
 
 - The call markers of every new part, so `sites!` can label any call of the world.
 
+### Documentation
+
+- A teaching guide, `docs/guide/`, one chapter per area of the world: the problem each part
+  solves, the idea with diagrams, how worldports does it, compiled examples, and the guarantees
+  and limits. Its examples run as doctests. Its last chapter, the codemap and its invariants,
+  replaces `ARCHITECTURE.md`, which is removed.
+
 ### Breaking changes from 0.2
 
 - **The parts split.** Calls moved off `Os` to their own parts: the Unix sockets

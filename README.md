@@ -8,6 +8,9 @@ and the program does not change.
 > **Status: experimental.** worldports is under active development, and its API changes often.
 > Expect breaking changes in any 0.x release until 1.0.
 
+New to worldports? [The guide](https://github.com/serle/worldports/blob/main/docs/guide/README.md) teaches the world area by area, from the problem each part
+solves to a short, compiled example of it.
+
 ## Why
 
 Code that touches the operating system is hard to test deterministically. Time moves on its own,
@@ -206,8 +209,9 @@ typed device access.
 
 - API documentation: [worldports](https://docs.rs/worldports) and
   [worldports-host](https://docs.rs/worldports-host) on docs.rs
-- The codemap and its invariants:
-  [ARCHITECTURE.md](https://github.com/serle/worldports/blob/main/ARCHITECTURE.md)
+- The guide, one chapter per area of the world: [docs/guide](https://github.com/serle/worldports/blob/main/docs/guide/README.md); the
+  codemap and its invariants are its last chapter,
+  [How the code is laid out](https://github.com/serle/worldports/blob/main/docs/guide/15-codebase.md)
 - What changed: [CHANGELOG.md](https://github.com/serle/worldports/blob/main/CHANGELOG.md)
 - Contributing: run `cargo xtask ci` before a change; `cargo xtask` lists the lanes.
 

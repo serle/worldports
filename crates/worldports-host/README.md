@@ -502,7 +502,7 @@ comes in a later release.
 
 [API documentation](https://docs.rs/worldports-host) ·
 [worldports](https://docs.rs/worldports), the contract ·
-[ARCHITECTURE.md](https://github.com/serle/worldports/blob/main/ARCHITECTURE.md) ·
+[the guide](https://github.com/serle/worldports/blob/main/docs/guide/README.md) ·
 [CHANGELOG.md](https://github.com/serle/worldports/blob/main/CHANGELOG.md)
 
 ## License
