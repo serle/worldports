@@ -132,6 +132,7 @@ mod hooked {
         },
         thread,
         time::Instant,
+        vec::Vec,
     };
 
     use worldports::{Clock, Scheduler, set_scheduler};
@@ -220,6 +221,55 @@ mod hooked {
         assert_eq!(HOOK.wakes.load(SeqCst), 2);
         clock.advance(Duration::from_secs(1));
         assert_eq!(HOOK.wakes.load(SeqCst), 2, "a hook whose sleeper has left is no longer kept");
+    }
+
+    /// Wakes counted per zero-sized scheduler type, and how many of its threads are blocked.
+    static WAKES: [AtomicUsize; 2] = [AtomicUsize::new(0), AtomicUsize::new(0)];
+    static BLOCKED: AtomicUsize = AtomicUsize::new(0);
+
+    /// A zero-sized scheduler, one type per `N`: two of them may share an address.
+    struct Empty<const N: usize>;
+
+    impl<const N: usize> Scheduler for Empty<N> {
+        fn point(&self) {}
+        fn block(&self, ready: &dyn Fn() -> bool) {
+            BLOCKED.fetch_add(1, SeqCst);
+            let give_up = Instant::now() + Duration::from_secs(10);
+            while !ready() {
+                assert!(Instant::now() < give_up, "blocked in the scheduler, never released");
+                thread::yield_now();
+            }
+        }
+        fn wake_all(&self) {
+            WAKES[N].fetch_add(1, SeqCst);
+        }
+    }
+
+    #[test]
+    fn two_zero_sized_schedulers_at_one_address_are_each_woken() {
+        let (a, b): (&'static dyn Scheduler, &'static dyn Scheduler) = (&Empty::<0>, &Empty::<1>);
+        let clock = ManualClock::at("2026-12-09T14:30:00Z");
+        let deadline = clock.now() + Duration::from_secs(1);
+        let sleepers: Vec<_> = [a, b]
+            .into_iter()
+            .map(|hook| {
+                let sleeper = clock.clone();
+                thread::spawn(move || {
+                    let _ = set_scheduler(Some(hook));
+                    sleeper.sleep_by(deadline);
+                })
+            })
+            .collect();
+        let give_up = Instant::now() + Duration::from_secs(10);
+        while BLOCKED.load(SeqCst) < 2 {
+            assert!(Instant::now() < give_up, "the sleeps never blocked in their schedulers");
+            thread::yield_now();
+        }
+        clock.advance(Duration::from_secs(1));
+        for s in sleepers {
+            s.join().expect("a sleeper does not panic");
+        }
+        assert_eq!([WAKES[0].load(SeqCst), WAKES[1].load(SeqCst)], [1, 1], "each kept scheduler is woken, whatever its address");
     }
 
     #[test]

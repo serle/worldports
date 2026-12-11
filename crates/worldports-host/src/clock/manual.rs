@@ -169,6 +169,10 @@ impl ManualClock {
 
 /// A scheduler kept by the clock while one of its threads waits in it: given back on drop, an
 /// unwind out of the scheduler's `block` included.
+///
+/// A kept scheduler is known by its whole pointer, address and type, so two zero-sized
+/// schedulers of different types that share an address stay two. One scheduler seen through two
+/// copies of its type's table stays two entries too, which costs it one extra `wake_all`.
 struct KeptHook<'a> {
     clock: &'a ManualClock,
     hook: &'static dyn Scheduler,
@@ -177,7 +181,7 @@ struct KeptHook<'a> {
 impl<'a> KeptHook<'a> {
     fn new(clock: &'a ManualClock, hook: &'static dyn Scheduler) -> Self {
         let mut state = clock.lock();
-        match state.hooks.iter_mut().find(|(s, _)| ptr::addr_eq(*s, hook)) {
+        match state.hooks.iter_mut().find(|(s, _)| ptr::eq(*s, hook)) {
             Some((_, waiting)) => *waiting += 1,
             None => state.hooks.push((hook, 1)),
         }
@@ -188,7 +192,7 @@ impl<'a> KeptHook<'a> {
 impl Drop for KeptHook<'_> {
     fn drop(&mut self) {
         let mut state = self.clock.lock();
-        if let Some(at) = state.hooks.iter().position(|(s, _)| ptr::addr_eq(*s, self.hook)) {
+        if let Some(at) = state.hooks.iter().position(|(s, _)| ptr::eq(*s, self.hook)) {
             state.hooks[at].1 -= 1;
             if state.hooks[at].1 == 0 {
                 state.hooks.swap_remove(at);

@@ -1,6 +1,10 @@
 //! The `release-scan` lane: what a `Host` program's release binary carries that it did not ask for.
 
-use std::{collections::HashMap, fs, process::Command};
+use std::{
+    collections::{BTreeSet, HashMap},
+    fs,
+    process::Command,
+};
 
 use crate::{Failure, Lane, root};
 
@@ -20,8 +24,8 @@ struct Findings {
     fork_code: Vec<String>,
     /// A constructor (an `.init_array` entry) from the fork crates.
     constructor: Vec<String>,
-    /// A registration of fork handlers (`pthread_atfork`).
-    atfork: Vec<String>,
+    /// How many functions register fork handlers (`pthread_atfork`).
+    atfork: usize,
     /// Whether the cells' constructor is in `.init_array`.
     cells_constructor: bool,
 }
@@ -29,15 +33,15 @@ struct Findings {
 impl Findings {
     /// Whether the build carries nothing but the cells' constructor and its fork handler.
     fn is_clean(&self) -> bool {
-        self.site_table.is_empty() && self.fork_code.is_empty() && self.constructor.is_empty() && self.cells_constructor && !self.atfork.is_empty()
+        self.site_table.is_empty() && self.fork_code.is_empty() && self.constructor.is_empty() && self.cells_constructor && self.atfork == 1
     }
 }
 
 /// Builds the fixture with no feature and with each plant, and holds each build to what it must
-/// (or must not) carry: the cells' constructor and the fork handler it registers in every build;
-/// a site table only with `site_tables`; fork-detection code only with a fork guard, which still
-/// brings no constructor of its own; the fork crates' constructor only with workers. Each check
-/// is proved by the plant that must fail it.
+/// (or must not) carry: the cells' constructor and the one fork handler it registers in every
+/// build; a site table only with `site_tables`; fork-detection code only with a fork guard, which
+/// still brings no constructor and no fork handler of its own; the fork crates' constructor and a
+/// second fork handler only with workers. Each check is proved by the plant that must fail it.
 pub(crate) fn release_scan() -> Lane {
     let clean = scan(&build(None)?)?;
     if !clean.is_clean() {
@@ -50,8 +54,10 @@ pub(crate) fn release_scan() -> Lane {
     let guard = scan(&build(Some("fork_guard"))?)?;
     expect("fork_guard", "the guard's code", !guard.fork_code.is_empty(), &guard)?;
     expect("fork_guard", "no constructor of the fork crates", guard.constructor.is_empty(), &guard)?;
+    expect("fork_guard", "no fork handler but the cells'", guard.atfork == 1, &guard)?;
     let workers = scan(&build(Some("workers"))?)?;
-    expect("workers", "the constructor", !workers.constructor.is_empty(), &workers)
+    expect("workers", "the constructor", !workers.constructor.is_empty(), &workers)?;
+    expect("workers", "a fork handler beside the cells'", workers.atfork > 1, &workers)
 }
 
 /// Fails the lane unless the build with plant `feature` showed `what`.
@@ -117,13 +123,47 @@ fn scan(binary: &str) -> Result<Findings, Failure> {
         .filter(|name| name.contains("childsafe") || name.contains("forkserver"))
         .map(|name| format!("constructor {name}"))
         .collect();
-    let imports = tool("nm", &["-D", "--undefined-only", binary])?;
-    found.atfork = imports
-        .lines()
-        .filter(|l| l.contains("pthread_atfork") || l.contains("__register_atfork"))
-        .map(|l| format!("import {}", l.trim()))
-        .collect();
+    found.atfork = atfork_calls(binary, &symbols)?;
     Ok(found)
+}
+
+/// Returns how many functions of the binary reach `pthread_atfork`: by a direct call or jump,
+/// or by an instruction that reads its slot of the global offset table (a call through it, or a
+/// load into a register called later). glibc links `pthread_atfork` into the binary itself
+/// (`libc_nonshared.a`), so every registration goes through the one function, and the import
+/// alone cannot count them.
+fn atfork_calls(binary: &str, symbols: &str) -> Result<usize, Failure> {
+    let targets: Vec<u64> = symbols
+        .lines()
+        .filter_map(|l| match l.split_whitespace().collect::<Vec<_>>()[..] {
+            [address, _, "pthread_atfork" | "__pthread_atfork"] => hex(address),
+            _ => None,
+        })
+        .collect();
+    let slots: Vec<u64> = tool("readelf", &["-W", "-r", binary])?
+        .lines()
+        .filter_map(|l| {
+            let words: Vec<&str> = l.split_whitespace().collect();
+            let relative_to_it = words.get(2).is_some_and(|t| t.ends_with("_RELATIVE")) && words.last().and_then(|a| hex(a)).is_some_and(|a| targets.contains(&a));
+            (relative_to_it || l.contains("pthread_atfork")).then(|| words.first().and_then(|o| hex(o))).flatten()
+        })
+        .collect();
+    let code = tool("objdump", &["-d", "--no-show-raw-insn", binary])?;
+    let mut function = "";
+    let mut reaching = BTreeSet::new();
+    for line in code.lines() {
+        if let Some(name) = line.strip_suffix(">:").and_then(|l| l.split_once(" <")).map(|(_, n)| n) {
+            function = name;
+            continue;
+        }
+        let mut words = line.split_whitespace().skip(1);
+        let direct = matches!(words.next(), Some("call" | "jmp")) && words.next().and_then(hex).is_some_and(|a| targets.contains(&a));
+        let through_slot = line.split_once('#').and_then(|(_, c)| c.split_whitespace().next()).and_then(hex).is_some_and(|a| slots.contains(&a));
+        if (direct || through_slot) && !function.ends_with("pthread_atfork") {
+            reaching.insert(function);
+        }
+    }
+    Ok(reaching.len())
 }
 
 /// Returns the name of each function in the binary's `.init_array`, the constructors the loader

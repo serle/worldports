@@ -29,11 +29,12 @@ use crate::world::Leak;
 /// VFIO region) is not memory: a register may clear on read, toggle on write, or act on each
 /// write of one value, so every access must reach it, once, as written. On such a mapping:
 /// - access it only by volatile reads and writes (`ptr::read_volatile`, `ptr::write_volatile`) of
-///   the register's own width, one aligned 32- or 64-bit access per call, never torn into narrower
-///   ones and never merged with a neighbour's;
+///   the register's own width, one aligned access per call, never torn into narrower ones and
+///   never merged with a neighbour's;
 /// - never [`zero`](Mapping::zero) it, never `madvise` or `mlock` its range, and never copy it as
-///   bytes: the kernel refuses the advice and the lock on such a mapping, and a bulk store or copy
-///   reaches each register in an order and width the device does not define.
+///   bytes: the kernel refuses most advice on such a mapping and a lock of it has no effect (no
+///   error, nothing locked), and a bulk store or copy reaches each register in an order and width
+///   the device does not define.
 pub trait Mapping: fmt::Debug + Send + Sync + Leak {
     /// Returns a raw pointer to the run's first byte (see [Access](Mapping#access) for what may be
     /// made from it).

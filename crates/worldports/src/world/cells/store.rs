@@ -3,7 +3,7 @@
 
 use core::{
     any::{self, TypeId},
-    ptr,
+    array, ptr,
     sync::atomic::{
         AtomicPtr,
         Ordering::{Acquire, Relaxed, Release},
@@ -11,10 +11,20 @@ use core::{
 };
 use std::boxed::Box;
 
+#[cfg(all(test, worldports_loom))]
+use loom::{cell::UnsafeCell as LoomCell, sync::atomic::AtomicPtr as LoomPtr};
+
 use super::slot::Slot;
 
 /// How many bucket lists a world's store has.
 const BUCKETS: usize = 256;
+
+/// A bucket's head or an entry's next pointer: loom's atomic under the loom models, which check
+/// the orderings that publish an entry and the buckets.
+#[cfg(not(all(test, worldports_loom)))]
+type Link<T> = AtomicPtr<T>;
+#[cfg(all(test, worldports_loom))]
+type Link<T> = LoomPtr<T>;
 
 /// Every store made, newest first: a store is never freed, and this list keeps it, its buckets
 /// and every value in it reachable, so a leak checker (Miri, the leak sanitizer) reports none of them.
@@ -23,30 +33,68 @@ static STORES: AtomicPtr<Store> = AtomicPtr::new(ptr::null_mut());
 /// A world's slots.
 #[derive(Debug)]
 pub(crate) struct Store {
-    buckets: AtomicPtr<Buckets>,
+    buckets: Link<Buckets>,
     /// The store made before this one, on [`STORES`].
     older: AtomicPtr<Store>,
 }
 
-/// The heads of the bucket lists, each a list of [`Entry`]s, newest first.
-struct Buckets([AtomicPtr<Entry>; BUCKETS]);
+/// The heads of the bucket lists, each a list of [`Entry`]s, newest first: written before the
+/// buckets are published.
+struct Buckets(Published<[Link<Entry>; BUCKETS]>);
 
 /// One cell's slot in one world.
 struct Entry {
+    /// Which cell, and its type: written before the entry is published.
+    id: Published<Id>,
+    slot: Slot,
+    next: Link<Entry>,
+}
+
+/// The cell an entry is for.
+struct Id {
     /// The cell's address.
     key: usize,
     /// The type of the cell's value, which every look checks.
     value_type: TypeId,
     value_name: &'static str,
-    slot: Slot,
-    next: AtomicPtr<Entry>,
+}
+
+/// A value written once, before the struct holding it is published, and only read after: plain
+/// memory, and under the loom models a cell whose reads loom checks are ordered after the write.
+#[cfg(not(all(test, worldports_loom)))]
+struct Published<T>(T);
+
+#[cfg(not(all(test, worldports_loom)))]
+impl<T> Published<T> {
+    const fn new(v: T) -> Self {
+        Self(v)
+    }
+    const fn get(&self) -> &T {
+        &self.0
+    }
+}
+
+#[cfg(all(test, worldports_loom))]
+struct Published<T>(LoomCell<T>);
+
+#[cfg(all(test, worldports_loom))]
+impl<T> Published<T> {
+    fn new(v: T) -> Self {
+        Self(LoomCell::new(v))
+    }
+    #[expect(unsafe_code, reason = "a read of a value never written after its publication")]
+    fn get(&self) -> &T {
+        // SAFETY: the value is written only by `new`, so a shared reference to it never aliases
+        // a write.
+        self.0.with(|p| unsafe { &*p })
+    }
 }
 
 impl Store {
     /// Returns a store with no buckets yet.
-    pub(crate) const fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
-            buckets: AtomicPtr::new(ptr::null_mut()),
+            buckets: Link::new(ptr::null_mut()),
             older: AtomicPtr::new(ptr::null_mut()),
         }
     }
@@ -73,7 +121,7 @@ impl Store {
     /// When the slot at `key` was made for another type: a cell's address names one type.
     #[expect(unsafe_code, reason = "a walk of a bucket list, and the entry this call makes for it")]
     pub(crate) fn slot<T: 'static>(&'static self, key: usize) -> &'static Slot {
-        let head = &self.buckets().0[bucket(key)];
+        let head = &self.buckets().0.get()[bucket(key)];
         let mut first = head.load(Acquire);
         let mut made: *mut Entry = ptr::null_mut();
         loop {
@@ -84,21 +132,24 @@ impl Store {
                     // thread's entry for the same key: never published, so no other thread has it.
                     drop(unsafe { Box::from_raw(made) });
                 }
+                let id = found.id.get();
                 assert!(
-                    found.value_type == TypeId::of::<T>(),
+                    id.value_type == TypeId::of::<T>(),
                     "a cell's slot holds `{}`, and was asked for `{}`",
-                    found.value_name,
+                    id.value_name,
                     any::type_name::<T>()
                 );
                 return &found.slot;
             }
             if made.is_null() {
                 made = Box::into_raw(Box::new(Entry {
-                    key,
-                    value_type: TypeId::of::<T>(),
-                    value_name: any::type_name::<T>(),
+                    id: Published::new(Id {
+                        key,
+                        value_type: TypeId::of::<T>(),
+                        value_name: any::type_name::<T>(),
+                    }),
                     slot: Slot::new(),
-                    next: AtomicPtr::new(ptr::null_mut()),
+                    next: Link::new(ptr::null_mut()),
                 }));
             }
             // SAFETY: `made` is this call's own box, not yet published.
@@ -121,7 +172,7 @@ impl Store {
             // exchange below, which this `Acquire` load pairs with; it is never freed.
             return unsafe { &*now };
         }
-        let made = Box::into_raw(Box::new(Buckets([const { AtomicPtr::new(ptr::null_mut()) }; BUCKETS])));
+        let made = Box::into_raw(Box::new(Buckets(Published::new(array::from_fn(|_| Link::new(ptr::null_mut()))))));
         match self.buckets.compare_exchange(ptr::null_mut(), made, Release, Acquire) {
             // SAFETY: `made` is the box just leaked, now published and never freed.
             Ok(_) => unsafe { &*made },
@@ -149,7 +200,7 @@ unsafe fn find(first: *mut Entry, key: usize) -> Option<&'static Entry> {
         // by a `Release` exchange on the head that the `Acquire` load pairs with (its `next` was
         // written before that exchange); entries are never freed.
         let entry: &'static Entry = unsafe { &*at };
-        if entry.key == key {
+        if entry.id.get().key == key {
             return Some(entry);
         }
         at = entry.next.load(Relaxed);

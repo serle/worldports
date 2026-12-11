@@ -48,10 +48,17 @@ pub struct HostDescriptor<'a> {
 /// input's `read`), so `fcntl_setfl` refuses to make it blocking.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StaysNonblocking {
-    /// Its calls never wait whatever its flags say, or the world did not make it.
+    /// Unmarked: its calls never wait whatever its flags say, or the world did not make it, or
+    /// this handle names it without the world's mark. `fcntl_setfl` asks the kernel what the
+    /// description is before making it blocking.
     No,
-    /// It stays non-blocking.
+    /// It stays non-blocking, and is no eventfd: a listener, a reopened standard input.
     Yes,
+    /// An eventfd the world made: it stays non-blocking.
+    Eventfd,
+    /// A signal subscription's eventfd: read with a per-call no-wait flag and written only by the
+    /// world's own signal handler, so the program may make it blocking through this handle.
+    Free,
 }
 
 impl<'a> HostDescriptor<'a> {

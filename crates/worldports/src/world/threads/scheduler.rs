@@ -43,6 +43,11 @@ use std::thread_local;
 /// ```
 pub trait Scheduler: Send + Sync + 'static {
     /// Marks a scheduling point: the scheduler may run another thread before it returns.
+    ///
+    /// It may unwind, as a simulator does to end a stopped run, and so may
+    /// [`block`](Self::block). The cells stay sound when it does: each of their points is made
+    /// where no claim is half-taken, so an unwind leaves no mark and no claim behind, and a
+    /// cell's guard makes no point while its thread is already panicking.
     fn point(&self);
 
     /// Blocks this thread in the scheduler until `ready()` holds, running other threads

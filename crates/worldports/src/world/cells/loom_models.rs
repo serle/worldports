@@ -1,7 +1,8 @@
 //! loom models of the cell steps, the `cached_cell` and `fork_in_init` properties under the C++
 //! memory model: one value, `init` once per generation, an install that always answers, `None`
 //! only while another thread runs `init` or at a deadline, a waiter that takes over from a
-//! panicking `init`, and the fork handler's re-mark. Run with
+//! panicking `init`, and the fork handler's re-mark; and the store's inserts into one bucket, whose
+//! entries and buckets are published by their exchanges. Run with
 //! `RUSTFLAGS="--cfg worldports_loom" cargo test -p worldports --lib --release loom_models`.
 
 #![expect(unsafe_code, reason = "the models read the values their inits published, through raw pointers")]
@@ -25,7 +26,10 @@ use loom::{
     thread,
 };
 
-use super::slot::{self, Atoms, Claims, DONE, EMPTY, Generation, Waiter, running};
+use super::{
+    slot::{self, Atoms, Claims, DONE, EMPTY, Generation, Waiter, running},
+    store::Store,
+};
 
 /// One cell's slot over loom's atomics, with the futex's queue beside it.
 #[derive(Default)]
@@ -335,7 +339,7 @@ fn a_fork_inside_init_keeps_the_claim_its_own() {
             "u32",
             || {
                 s.generation.0.store(2, Relaxed);
-                slot::remark(&claims, 1, 2);
+                slot::remark(&claims, 2);
                 let looked = thread::spawn(move || look(&child, &Futex::Never, 2)).join().expect("no model thread panics");
                 assert_eq!(looked, None, "the child's thread sees the forking thread's claim");
                 make(1)
@@ -381,7 +385,7 @@ fn a_remark_skips_a_done_word() {
                 // SAFETY: the box from `make` is this thread's own, never published.
                 let _ = unsafe { slot::install(&s.slot, &Futex::Never, make(5), discard) };
                 s.generation.0.store(2, Relaxed);
-                slot::remark(&claims, 1, 2);
+                slot::remark(&claims, 2);
                 assert_eq!(s.slot.state.load(SeqCst), DONE);
                 make(1)
             },
@@ -393,5 +397,40 @@ fn a_remark_skips_a_done_word() {
         claims.each(|slot| all.push(ptr::from_ref(slot)));
         assert!(all.is_empty(), "the list is empty once `init` ends");
         assert_ne!(s.slot.state.load(SeqCst), EMPTY);
+    });
+}
+
+/// Two cells' addresses that fall in one bucket of a store.
+const ONE_BUCKET: [usize; 2] = [0x8, 0x800];
+
+/// Returns the address of the slot a fresh store's `key` holds.
+fn slot_at(store: &'static Store, key: usize) -> usize {
+    ptr::from_ref(store.slot::<u32>(key)).addr()
+}
+
+/// Two threads add different cells to one bucket of a store that has no buckets yet: neither
+/// insert is lost, the two slots differ, and each is found again.
+#[test]
+fn inserts_into_one_bucket_keep_every_cell() {
+    loom::model(|| {
+        let store: &'static Store = Box::leak(Box::new(Store::new()));
+        let t = thread::spawn(move || slot_at(store, ONE_BUCKET[1]));
+        let mine = slot_at(store, ONE_BUCKET[0]);
+        let theirs = t.join().expect("no model thread panics");
+        assert_ne!(mine, theirs, "two cells, two slots");
+        assert_eq!((slot_at(store, ONE_BUCKET[0]), slot_at(store, ONE_BUCKET[1])), (mine, theirs), "no insert lost");
+    });
+}
+
+/// Two threads add the same cell: both answer one slot, and the loser's entry is freed unseen.
+#[test]
+fn racing_inserts_of_one_cell_answer_one_slot() {
+    loom::model(|| {
+        let store: &'static Store = Box::leak(Box::new(Store::new()));
+        let t = thread::spawn(move || slot_at(store, ONE_BUCKET[0]));
+        let mine = slot_at(store, ONE_BUCKET[0]);
+        let theirs = t.join().expect("no model thread panics");
+        assert_eq!(mine, theirs, "one cell, one slot");
+        assert_eq!(slot_at(store, ONE_BUCKET[0]), mine);
     });
 }

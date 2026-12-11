@@ -110,15 +110,15 @@ const fn types(paths: &'static [&'static str], reason: &'static str) -> Row {
 /// here takes this reason over the one `RAW_CALLS` would give it.
 const TABLE: &[Row] = &[
     methods(
-        &["std::time::SystemTime::now", "libc::gettimeofday", "libc::time"],
+        &["std::time::SystemTime::now", "std::time::SystemTime::elapsed", "libc::gettimeofday", "libc::time"],
         "the calendar: `os.clock_gettime(WallClockId::Realtime)`",
     ),
     methods(
-        &["std::time::Instant::now", "libc::clock_gettime"],
+        &["std::time::Instant::now", "std::time::Instant::elapsed", "libc::clock_gettime"],
         "deadlines and durations: `clock.now()`; the calendar: `os.clock_gettime(WallClockId::Realtime)`",
     ),
     methods(
-        &["core::arch::x86_64::_rdtsc", "core::arch::x86_64::__rdtscp", "core::arch::x86_64::_mm_lfence"],
+        &["core::arch::x86_64::_rdtsc", "core::arch::x86_64::__rdtscp"],
         "the cycle counter: `clock.ticks()`, `clock.ticks_ordered()` with `clock.tick_rate()`; a count used as entropy: `random.next_u64()` or a `random.stream`",
     ),
     methods(
@@ -135,16 +135,33 @@ const TABLE: &[Row] = &[
         "the threads part's `Mutex`, `Condvar` and `Barrier` (`MutexOf<W, T>`; an `RwLock` is a `Mutex`); a static that cannot be a value keeps its std type under `#[expect(clippy::disallowed_types, reason = \"outside the world: ..\")]`",
     ),
     types(
-        &["std::sync::atomic::Atomic"],
+        &[
+            "std::sync::atomic::Atomic",
+            "std::sync::atomic::AtomicBool",
+            "std::sync::atomic::AtomicI8",
+            "std::sync::atomic::AtomicI16",
+            "std::sync::atomic::AtomicI32",
+            "std::sync::atomic::AtomicI64",
+            "std::sync::atomic::AtomicIsize",
+            "std::sync::atomic::AtomicU8",
+            "std::sync::atomic::AtomicU16",
+            "std::sync::atomic::AtomicU32",
+            "std::sync::atomic::AtomicU64",
+            "std::sync::atomic::AtomicUsize",
+            "std::sync::atomic::AtomicPtr",
+        ],
         "the world's atomics: `AtomicOf<W, V>`, `AtomicBoolOf<W>`, `AtomicPtrOf<W, T>`; a static that cannot be a value keeps its `core` type under `#[expect(clippy::disallowed_types, reason = \"outside the world: ..\")]`",
     ),
-    methods(&["std::sync::Once::call_once"], "a value kept once per world: a `WorldCell` read with `w.cached` or `w.cached_by`"),
     types(
         &["std::sync::mpsc::Sender", "std::sync::mpsc::SyncSender", "std::sync::mpsc::Receiver"],
         "a queue of the program's own under the threads part's `Mutex` and `Condvar`, or a socket pair through `net`",
     ),
     methods(
-        &["std::sync::OnceLock::get_or_init", "std::sync::LazyLock::new"],
+        &["std::sync::mpsc::channel", "std::sync::mpsc::sync_channel"],
+        "a queue of the program's own under the threads part's `Mutex` and `Condvar`, or a socket pair through `net`",
+    ),
+    methods(
+        &["std::sync::OnceLock::get_or_init", "std::sync::LazyLock::new", "std::sync::Once::call_once"],
         "an initialiser that makes a world call: a `WorldCell` read with `w.cached(&CELL, init)` or `w.cached_by(&CELL, deadline, init)`; one that makes none keeps its std type under `#[expect(clippy::disallowed_methods, reason = \"no world call: ..\")]`",
     ),
     methods(
@@ -152,26 +169,25 @@ const TABLE: &[Row] = &[
         "a sleep: `clock.sleep_by(deadline)`",
     ),
     methods(&["core::hint::spin_loop", "std::thread::yield_now"], "`threads.spin_hint()`, `threads.yield_now()`"),
-    methods(
-        &[
-            "std::collections::HashMap::new",
-            "std::collections::HashMap::with_capacity",
-            "std::collections::HashSet::new",
-            "std::collections::HashSet::with_capacity",
-        ],
-        "a map whose `RandomState` reads the kernel's entropy: a map seeded from `random.stream`, or an ordered map",
+    types(
+        &["std::collections::HashMap", "std::collections::HashSet", "std::hash::RandomState"],
+        "a map whose default `RandomState` reads the kernel's entropy (`new`, `default`, `from`, `collect`): an ordered map (`BTreeMap`, `BTreeSet`); one with a `BuildHasher` of the program's own, seeded from `random.next_u64()`, keeps its std type under `#[expect(clippy::disallowed_types, reason = \"seeded from the world: ..\")]`",
     ),
     methods(&["std::env::args", "std::env::args_os"], "`env.args_os()`"),
     methods(&["std::io::stdin"], "`processes.stdin()`"),
     methods(&["std::env::current_dir"], "`env.current_dir()`"),
-    methods(&["libc::umask"], "`os.umask()` to read it; `fs.set_permissions` for a file's mode"),
+    methods(
+        &["libc::umask"],
+        "`os.umask()` to read it; it has no setter in a world: a file's mode is given where it is made (`OpenOptions::mode`)",
+    ),
     methods(&["std::process::id", "libc::getpid"], "`os.getpid()`"),
     methods(&["libc::sched_getcpu"], "`os.sched_getcpu()`"),
     methods(&["num_cpus::get", "std::thread::available_parallelism"], "`os.sched_getaffinity()`"),
     methods(
-        &["core::arch::x86_64::__cpuid", "core::arch::x86_64::__cpuid_count", "libc::getauxval", "libc::sysconf"],
+        &["core::arch::x86_64::__cpuid", "core::arch::x86_64::__cpuid_count", "libc::getauxval"],
         "`os.cpu_features()`, `os.page_size()`; `AT_RANDOM` has no replacement",
     ),
+    methods(&["libc::sysconf"], "`os.page_size()`, `os.sched_getaffinity()` for the CPUs; another limit: `os.getrlimit`"),
     Row {
         kind: Kind::Macro,
         paths: &["std::is_x86_feature_detected", "std::arch::is_aarch64_feature_detected"],
@@ -185,11 +201,13 @@ const TABLE: &[Row] = &[
         &["jiff::tz::TimeZone::system", "jiff::Zoned::now", "libc::localtime_r"],
         "a zone loaded by name: the name from `env.var(\"TZ\")` or `fs.read_link(\"/etc/localtime\")`, the file through `fs`",
     ),
+    methods(&["std::env::var", "std::env::var_os", "std::env::vars", "std::env::vars_os"], "`env.var`, `env.var_os`, `env.vars`"),
     methods(
-        &["std::env::var", "std::env::var_os", "std::env::vars", "std::env::vars_os", "std::env::set_var", "std::env::remove_var"],
-        "`env.var`, `env.var_os`, `env.vars`",
+        &["std::env::set_var", "std::env::remove_var"],
+        "none: the environment is read-only in a world; pass the value down, or set it for a child in `processes.spawn`'s `Command`",
     ),
-    methods(&["std::env::temp_dir", "std::env::home_dir"], "`env.var(\"TMPDIR\")`, `env.var(\"HOME\")`"),
+    methods(&["std::env::temp_dir"], "`env.temp_dir()`"),
+    methods(&["std::env::home_dir"], "`env.var(\"HOME\")`"),
     methods(&["std::env::current_exe"], "`fs.read_link(\"/proc/self/exe\")`"),
     methods(
         &[
@@ -455,9 +473,40 @@ pub(crate) fn lint_list(check: bool) -> Lane {
     resolve(&root, &text)
 }
 
+/// The probe's denied inputs, one statement a line: clippy must flag each line, so a row that
+/// denies nothing (an alias the path does not reach) fails the check. One of each kind of entry,
+/// and each alias or method the table names beside its type.
+const PROBE_LINES: &[&str] = &[
+    "std::thread::sleep(std::time::Duration::ZERO);",
+    "let started = std::time::Instant::now();",
+    "let _ = started.elapsed();",
+    "let _ = std::time::UNIX_EPOCH.elapsed();",
+    "let _ = std::sync::atomic::AtomicU32::new(0);",
+    "let _ = core::sync::atomic::AtomicU64::new(0);",
+    "let _ = std::sync::atomic::AtomicBool::new(false);",
+    "let _ = std::sync::atomic::AtomicPtr::<u8>::new(std::ptr::null_mut());",
+    "let _ = std::sync::Mutex::new(0_u8);",
+    "let _: std::collections::HashMap<u8, u8> = std::collections::HashMap::default();",
+    "let _ = std::collections::HashMap::from([(1_u8, 2_u8)]);",
+    "let _: std::collections::HashSet<u8> = [1_u8].into_iter().collect();",
+    "let _ = std::hash::RandomState::new();",
+    "let _ = std::sync::mpsc::channel::<u8>();",
+    "let _ = std::sync::mpsc::sync_channel::<u8>(1);",
+    "std::sync::Once::new().call_once(|| ());",
+    "let _ = std::env::temp_dir();",
+];
+
+/// The probe's denied macro, on the architecture the probe builds for.
+const PROBE_MACRO: &str = if cfg!(target_arch = "x86_64") {
+    "let _ = std::is_x86_feature_detected!(\"avx2\");"
+} else {
+    "let _ = std::arch::is_aarch64_feature_detected!(\"neon\");"
+};
+
 /// Runs clippy on a probe crate holding the list, with `allow-invalid` taken off every path this
-/// machine can resolve, and refuses any path clippy cannot find, or a list that does not deny the
-/// probe's one raw sleep.
+/// machine can resolve, and refuses any warning about the list itself (a path that does not
+/// exist, or names an item of another kind), and a list that leaves a line of the probe's
+/// denied inputs unflagged.
 fn resolve(root: &Path, text: &str) -> Lane {
     let target = env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from);
     let probe = target.join("world-lint-probe");
@@ -475,10 +524,10 @@ fn resolve(root: &Path, text: &str) -> Lane {
     fs::write(probe.join("conf/clippy.toml"), checked_here(text))?;
     // Written after the configuration, so cargo lints again: a changed `clippy.toml` alone does
     // not make it.
-    fs::write(
-        probe.join("src/main.rs"),
-        "//! Loads the crates the world-lint list names, and makes one call it denies.\nuse libc as _;\nuse worldports_host as _;\nfn main() {\n    std::thread::sleep(std::time::Duration::ZERO);\n}\n",
-    )?;
+    let head = "//! Loads the crates the world-lint list names, and makes each input it must deny.\nuse libc as _;\nuse worldports_host as _;\nfn main() {\n";
+    let first = head.lines().count() + 1;
+    let body: Vec<&str> = PROBE_LINES.iter().copied().chain([PROBE_MACRO]).collect();
+    fs::write(probe.join("src/main.rs"), format!("{head}    {}\n}}\n", body.join("\n    ")))?;
     let out = Command::new("cargo")
         .args(["clippy", "--offline", "--quiet"])
         .env("CLIPPY_CONF_DIR", probe.join("conf"))
@@ -489,16 +538,39 @@ fn resolve(root: &Path, text: &str) -> Lane {
     if !out.status.success() {
         return Err(Failure::Step(format!("clippy on the world-lint probe failed: {said}")));
     }
-    let unresolved: Vec<&str> = said.lines().filter(|l| l.contains("does not refer to")).collect();
-    if !unresolved.is_empty() {
-        return Err(Failure::Step(format!("the world-lint list names paths that do not exist: {unresolved:?}")));
+    let about_the_list = about_the_list(&said);
+    if !about_the_list.is_empty() {
+        return Err(Failure::Step(format!("clippy found the world-lint list itself wrong: {about_the_list:?}")));
     }
-    // The canary: the probe's one sleep is denied, with the door in the message.
-    if said.contains("use of a disallowed method `std::thread::sleep`") && said.contains("clock.sleep_by(deadline)") {
+    let unflagged: Vec<&str> = body
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| !said.contains(&format!("src/main.rs:{}:", first + i)))
+        .map(|(_, line)| *line)
+        .collect();
+    if !unflagged.is_empty() {
+        return Err(Failure::Step(format!("the world-lint list leaves these probe lines unflagged: {unflagged:?}\n{said}")));
+    }
+    // The door is in the message.
+    if said.contains("clock.sleep_by(deadline)") {
         Ok(())
     } else {
-        Err(Failure::Step(format!("clippy did not deny the probe's `std::thread::sleep` naming its door: {said}")))
+        Err(Failure::Step(format!("clippy denied the probe's `std::thread::sleep` without naming its door: {said}")))
     }
+}
+
+/// Returns the header of each diagnostic clippy located in the list's `clippy.toml`.
+fn about_the_list(said: &str) -> Vec<String> {
+    let mut header = "";
+    let mut found = Vec::new();
+    for line in said.lines() {
+        if line.starts_with("warning") || line.starts_with("error") {
+            header = line;
+        } else if line.trim_start().starts_with("-->") && line.contains("clippy.toml") {
+            found.push(header.to_owned());
+        }
+    }
+    found
 }
 
 /// Returns the list with `allow-invalid` taken off each path this machine can resolve: std's
@@ -525,7 +597,7 @@ mod tests {
 
     use worldports_host::RawCall;
 
-    use super::{LIST, NO_KERNEL_METHOD, NOT_IN_LIBC, TABLE, WAITS, checked_here, generate};
+    use super::{LIST, NO_KERNEL_METHOD, NOT_IN_LIBC, TABLE, WAITS, about_the_list, checked_here, generate};
     use crate::root;
 
     #[test]
@@ -563,6 +635,12 @@ mod tests {
         assert!(!reason("libc::mmap").contains("::drop"), "a release is no typed call");
         assert!(!text.contains("worldports_host::Kernel::ppoll"), "a wait has no `Kernel` method");
         assert!(!text.contains("libc::rtnl_getlink"), "a netlink request has no `libc` function");
+    }
+
+    #[test]
+    fn a_diagnostic_located_in_the_list_is_about_the_list() {
+        let said = "warning: expected a function, found a struct\n  --> /t/world-lint-probe/conf/clippy.toml:3:5\nwarning: use of a disallowed method\n --> src/main.rs:5:5\n";
+        assert_eq!(about_the_list(said), ["warning: expected a function, found a struct"]);
     }
 
     #[test]

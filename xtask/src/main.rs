@@ -96,7 +96,7 @@ fn main() -> ExitCode {
         "miri" => miri(),
         "docsrs" => docsrs(),
         "public-api" => public_api(bless),
-        "names" => names::names(),
+        "names" => names::names(&args.iter().skip(1).filter(|a| !a.starts_with("--")).cloned().collect::<Vec<_>>()),
         "lint-list" => world_lint::lint_list(args.iter().any(|a| a == "--check")),
         "release-scan" => release_scan::release_scan(),
         _ => help(),
@@ -119,10 +119,10 @@ fn help() -> Lane {
         \n  release-scan  onedep's release binary holds no site table and no fork handlers, and each plant is caught\
         \n  msrv        builds on the minimum supported Rust (1.100.0)\
         \n  hw          the world tests with the ones that read this machine's devices (`test_hw`)\
-        \n  miri        the crates' unit tests under Miri (nightly)\
+        \n  miri        the crates' unit tests under Miri (nightly), the store's races under 32 seeds\
         \n  docsrs      the docs as docs.rs builds them (nightly)\
         \n  public-api  diffs each crate's public items against its public-api.txt (nightly); --bless rewrites them\
-        \n  names       no private name, personal address or local path in shipped files, history, or published branch and tag names and tag messages ($WORLDPORTS_PRIVATE_NAMES)\n";
+        \n  names       no private name, personal address or local path in shipped files, the history of main, HEAD and every tag, or published branch and tag names, tag messages and taggers ($WORLDPORTS_PRIVATE_NAMES); `names <branch>..` adds branches pushed by name\n";
     io::stdout().write_all(text.as_bytes())?;
     Ok(())
 }
@@ -271,7 +271,10 @@ fn miri() -> Lane {
             .args(["+nightly", "miri", "test", "--package", krate, "--all-features", "--lib"])
             .env("MIRIFLAGS", "-Zmiri-strict-provenance"))?;
     }
-    Ok(())
+    // The store's racing inserts under many schedules: one seed misses most weakened orderings.
+    run(Command::new("cargo")
+        .args(["+nightly", "miri", "test", "--package", "worldports", "--all-features", "--lib", "cells::tests::racing_"])
+        .env("MIRIFLAGS", "-Zmiri-strict-provenance -Zmiri-many-seeds=0..32"))
 }
 
 fn package() -> Lane {

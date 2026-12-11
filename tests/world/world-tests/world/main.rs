@@ -1,6 +1,7 @@
 //! The world tier's one test binary: every conformance case on `Host`, on `parts! {}` and on a
 //! world built from the contract alone, plus composition, the kernel floor and the clocks.
 
+mod cells_fork;
 mod clock;
 mod compile;
 mod conformance;
@@ -19,6 +20,7 @@ mod net_facts;
 mod net_messages;
 mod net_resolve;
 mod net_rewrap;
+mod os_kept;
 mod os_memory;
 mod os_poller;
 mod os_process;

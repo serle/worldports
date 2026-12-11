@@ -24,12 +24,15 @@ macro_rules! descriptor_calls {
             /// Turns one status flag of `fd` on or off, leaving the others as they are (`fcntl(2)`
             /// `F_GETFL`, then `F_SETFL`): a library's blocking channel made non-blocking, say.
             ///
-            /// A descriptor the world made whose calls pass the kernel no per-call no-wait flag
-            /// stays non-blocking, and so does a duplicate of one: a listener (an accept) and an
-            /// eventfd (its write), which on a blocking descriptor would wait.
+            /// A description whose calls pass the kernel no per-call no-wait flag stays
+            /// non-blocking, through whichever handle names it (the world's own, a borrowed view, a
+            /// duplicate, one received over a socket): a listening socket (an accept) and an
+            /// eventfd (its write), which on a blocking descriptor would wait. A description
+            /// shared with another process is out of the world's reach: that process may change
+            /// its flags.
             ///
             /// # Errors
-            /// `InvalidInput` for turning [`StatusFlag::NonBlock`] off on such a descriptor; else
+            /// `InvalidInput` for turning [`StatusFlag::NonBlock`] off on such a description; else
             /// as `fcntl(2)`.
             fn fcntl_setfl(&self, fd: &(impl AsDescriptor<Self> + ?Sized), flag: StatusFlag, on: bool) -> io::Result<()>;
             /// Returns `fd`'s descriptor flags, `FD_CLOEXEC` (`fcntl(2)` `F_GETFD`).
@@ -71,7 +74,8 @@ macro_rules! descriptor_calls {
             /// the world and left blocking, it waits while the count is within `n` of its maximum.
             ///
             /// # Errors
-            /// `InvalidInput` for `n == u64::MAX`, as the kernel refuses it; else as `write(2)`.
+            /// `InvalidInput` for a descriptor that is not an eventfd, and for `n == u64::MAX`, as
+            /// the kernel refuses it; else as `write(2)`.
             fn eventfd_write(&self, fd: &(impl AsDescriptor<Self> + ?Sized), n: u64) -> io::Result<Option<()>>;
             /// Adds `n` as [`Os::eventfd_write`] does, waiting for room until `deadline` on the
             /// world's clock (`Ok(None)` then).

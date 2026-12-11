@@ -133,20 +133,15 @@ impl FromStr for Schedule {
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let digits = s.as_bytes();
+        if let Some(offset) = digits.iter().position(|&d| hex(d).is_none()) {
+            return Err(ParseScheduleError { offset });
+        }
         let (pairs, unpaired) = digits.as_chunks::<2>();
         if !unpaired.is_empty() {
             return Err(ParseScheduleError { offset: digits.len() - 1 });
         }
-        pairs
-            .iter()
-            .enumerate()
-            .map(|(i, &[high, low])| match (hex(high), hex(low)) {
-                (Some(h), Some(l)) => Ok((h << 4) | l),
-                (None, _) => Err(ParseScheduleError { offset: 2 * i }),
-                (Some(_), None) => Err(ParseScheduleError { offset: 2 * i + 1 }),
-            })
-            .collect::<Result<Vec<u8>, _>>()
-            .map(Self)
+        // Every digit is hex: the scan above found none that is not.
+        Ok(Self(pairs.iter().map(|&[high, low]| (hex(high).unwrap_or(0) << 4) | hex(low).unwrap_or(0)).collect()))
     }
 }
 
@@ -193,6 +188,8 @@ mod tests {
         assert_eq!("g0".parse::<Schedule>(), Err(ParseScheduleError { offset: 0 }));
         assert_eq!("00zz".parse::<Schedule>(), Err(ParseScheduleError { offset: 2 }));
         assert_eq!("abc".parse::<Schedule>(), Err(ParseScheduleError { offset: 2 }));
+        assert_eq!("g0a".parse::<Schedule>(), Err(ParseScheduleError { offset: 0 }), "a wrong digit before an unpaired tail");
+        assert_eq!("0g1".parse::<Schedule>(), Err(ParseScheduleError { offset: 1 }));
         assert_eq!("é".parse::<Schedule>().map_err(|e| e.offset()), Err(0));
         assert_eq!(ParseScheduleError { offset: 3 }.to_string(), "not a schedule: no hex pair at byte 3");
     }

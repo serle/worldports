@@ -392,7 +392,8 @@ fn readiness_answers_alike() {
 }
 
 /// An eventfd counted up and drained: a read of zero answers nothing yet, a write past the
-/// maximum is refused, and a wait whose count is already there returns at once.
+/// maximum is refused, a wait whose count is already there returns at once, and a write to a
+/// memfd is refused.
 pub(crate) fn eventfds<W: World>(w: &W) -> Vec<String> {
     let os = w.os();
     let far = w.clock().now() + Duration::from_secs(60);
@@ -404,7 +405,13 @@ pub(crate) fn eventfds<W: World>(w: &W) -> Vec<String> {
     let one = os.eventfd(0, EventfdFlags::SEMAPHORE).expect("eventfd");
     os.eventfd_write(&one, 2).expect("write");
     let semaphore = (os.eventfd_read(&one), os.eventfd_read(&one), os.eventfd_read(&one));
-    vec![format!("empty {empty:?}, added {added:?}, taken {taken:?}, max {max:?}"), format!("semaphore {semaphore:?}")]
+    let memfd = os.memfd_create(c"no eventfd", MemfdFlags::CLOEXEC).expect("memfd_create");
+    let other = (os.eventfd_write(&memfd, 1).map_err(|e| e.kind()), os.eventfd_write_by(&memfd, 1, far).map_err(|e| e.kind()));
+    vec![
+        format!("empty {empty:?}, added {added:?}, taken {taken:?}, max {max:?}"),
+        format!("semaphore {semaphore:?}"),
+        format!("a memfd {other:?}"),
+    ]
 }
 
 /// Doors: `os.eventfd`, `os.eventfd_read`, `os.eventfd_read_by`, `os.eventfd_write`,
@@ -418,6 +425,7 @@ fn an_eventfd_counts_alike() {
         [
             "empty Ok(None), added (Ok(Some(())), Ok(Some(()))), taken Ok(Some(5)), max Err(InvalidInput)",
             "semaphore (Ok(Some(1)), Ok(Some(1)), Ok(None))",
+            "a memfd (Err(InvalidInput), Err(InvalidInput))",
         ]
     );
     alike(&system, &eventfds(&parts! {}));

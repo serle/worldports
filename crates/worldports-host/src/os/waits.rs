@@ -292,7 +292,7 @@ macro_rules! wait_impl {
         #[track_caller]
         fn eventfd_write_by(&self, fd: &(impl AsDescriptor<Self> + ?Sized), n: u64, deadline: Timestamp) -> io::Result<Option<()>> {
             typed!(self, EventfdWriteBy, ("{} {n} by {deadline}", fd.as_descriptor()), 'call: {
-                let fd = ok!('call, fd.as_descriptor().fd());
+                let fd = ok!('call, self.eventfd_target(fd.as_descriptor()));
                 self.look_until(fd, libc::POLLOUT, deadline, || self.eventfd_add(fd, n))
             })
         }

@@ -159,6 +159,11 @@ impl<K: Kernel> fmt::Debug for LibcFd<K> {
 /// (`O_NONBLOCK` on its open file description, which any duplicate of it shares): an eventfd
 /// adopted this way would otherwise make the world's eventfd write wait, as that write passes the
 /// kernel no per-call no-wait flag.
+///
+/// The flag is the description's, so it reaches every holder of it, another process's too, and
+/// stays after the program exits: adopting a duplicate of a terminal's standard input leaves the
+/// shell's terminal non-blocking, and the shell's next read answers `EAGAIN`. Adopt only a
+/// description the program alone holds, or restore the flag before it ends.
 impl From<OwnedFd> for LibcFd {
     #[inline]
     fn from(fd: OwnedFd) -> Self {

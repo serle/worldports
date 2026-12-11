@@ -24,7 +24,7 @@ use std::{
 
 use super::{
     CellScope, Cells, MAX_NESTED_INITS, PerProcess, PerWorld, WorldCell, enter_forked_child,
-    fork::{CLAIMS, ProcessGeneration},
+    fork::{CLAIMS, ProcessGeneration, enter_child, wipe_page},
     slot::{self, DONE, EMPTY, Generation, Slot, Waiter, running},
     store::Store,
 };
@@ -149,6 +149,23 @@ fn racing_looks_run_init_once_and_agree() {
         });
         assert!(seen.windows(2).all(|w| w[0] == w[1]), "{seen:?}");
         assert_eq!(RUNS.load(SeqCst), 1);
+    }
+}
+
+#[test]
+fn racing_inserts_into_one_bucket_keep_every_cell() {
+    // Two cells' addresses in one bucket, and one of them again, each on fresh stores: a first
+    // look makes the buckets, so the threads race to publish them too.
+    for keys in [[0x8, 0x800, 0x8], [0x8, 0x8, 0x800]].repeat(4) {
+        let store: &'static Store = kept(Box::leak(Box::new(Store::new())));
+        let slots: Vec<usize> = thread::scope(|s| {
+            let hs: Vec<_> = keys.iter().map(|&key| s.spawn(move || ptr::from_ref(store.slot::<u32>(key)).addr())).collect();
+            hs.into_iter().map(|h| h.join().expect("an inserting thread")).collect()
+        });
+        let again: Vec<usize> = keys.iter().map(|&key| ptr::from_ref(store.slot::<u32>(key)).addr()).collect();
+        assert_eq!(slots, again, "no insert lost");
+        let same = |a: usize, b: usize| (keys[a] == keys[b]) == (slots[a] == slots[b]);
+        assert!(same(0, 1) && same(0, 2) && same(1, 2), "one slot per cell: {slots:?}");
     }
 }
 
@@ -287,6 +304,7 @@ fn a_mark_from_before_a_fork_is_claimed_in_the_child() {
     let cell = fresh::<u32>();
     cell.slot.state.store(running(ProcessGeneration.current()), SeqCst);
     assert_eq!(cached(Cells::PROCESS, cell, || 1), None, "another thread's mark, this generation");
+    wipe_page();
     // SAFETY: the test stands for a child's only thread: it holds every other test out.
     unsafe { enter_forked_child() };
     assert_eq!(cached(Cells::PROCESS, cell, || 2), Some(&2), "the parent's other thread is not in the child");
@@ -298,6 +316,7 @@ fn the_forking_threads_claim_stays_its_own() {
     let cell = fresh::<u32>();
     let cells = Cells::new();
     let got = cached(cells, cell, || {
+        wipe_page();
         // SAFETY: the test stands for a child's only thread: it holds every other test out.
         unsafe { enter_forked_child() };
         let other = thread::spawn(move || cached(cells, cell, || 2).copied()).join().expect("the child's thread");
@@ -313,12 +332,30 @@ fn a_remark_skips_a_word_an_install_marked_done() {
     let cell = fresh::<u32>();
     let got = cached(Cells::PROCESS, cell, || {
         let _ = Cells::PROCESS.put(&NoOs, cell, 5);
+        wipe_page();
         // SAFETY: the test stands for a child's only thread: it holds every other test out.
         unsafe { enter_forked_child() };
         assert_eq!(cell.slot.state.load(SeqCst), DONE, "the re-mark left the done word");
         1
     });
     assert_eq!(got, Some(&5));
+}
+
+#[test]
+fn the_handler_remarks_a_claim_whatever_generation_a_look_drew_first() {
+    let _g = GENERATION.write().unwrap_or_else(PoisonError::into_inner);
+    let cell = fresh::<u32>();
+    let got = cached(Cells::PROCESS, cell, || {
+        wipe_page();
+        // Another library's child handler, run before this one, looks at a cell: the wiped page
+        // draws a fresh generation before the handler moves it again.
+        let _ = ProcessGeneration.current();
+        enter_child();
+        assert_eq!(cell.slot.state.load(SeqCst), running(ProcessGeneration.current()), "the forking thread's claim is the child's");
+        1
+    });
+    assert_eq!(got, Some(&1));
+    assert_eq!(cell.slot.state.load(SeqCst), DONE);
 }
 
 /// A futex emulated with std's condition variable, with no deadline.
@@ -435,30 +472,28 @@ impl Scheduler for Recorder {
 }
 
 #[test]
-fn a_look_makes_a_point_before_its_claim_and_at_the_end_of_init_and_none_on_the_done_read() {
+fn a_look_makes_a_point_before_its_claim_and_after_the_end_of_init_and_none_on_the_done_read() {
     let _g = shared();
     static SEEN: Recorder = Recorder::new();
-    let mark = running(ProcessGeneration.current());
     let cell = fresh::<u32>();
     SEEN.watch(&cell.slot);
     assert_eq!(cached(Cells::PROCESS, cell, || 1), Some(&1));
-    assert_eq!(SEEN.take(), [(EMPTY, true), (mark, false)], "the claim's point, then the end's, after the publication");
+    assert_eq!(SEEN.take(), [(EMPTY, true), (DONE, false)], "the claim's point, then the end's, after the done mark");
     assert_eq!(cached(Cells::PROCESS, cell, || 2), Some(&1));
     assert_eq!(SEEN.take(), [], "the done read is no scheduling point");
     let _ = set_scheduler(None);
 }
 
 #[test]
-fn a_panicking_init_makes_its_point_before_the_cell_is_emptied() {
+fn a_panicking_init_makes_no_point_as_it_unwinds() {
     let _g = shared();
     static SEEN: Recorder = Recorder::new();
-    let mark = running(ProcessGeneration.current());
     let cell = fresh::<u32>();
     SEEN.watch(&cell.slot);
     let _ = panic_of(|| {
         let _ = cached(Cells::PROCESS, cell, || panic!("no SPX quote"));
     });
-    assert_eq!(SEEN.take(), [(EMPTY, true), (mark, true)]);
+    assert_eq!(SEEN.take(), [(EMPTY, true)], "the claim's point only: the guard's drop makes none while panicking");
     assert_eq!(cell.slot.state.load(SeqCst), EMPTY);
     let _ = set_scheduler(None);
 }
@@ -499,4 +534,105 @@ fn a_look_that_answers_none_makes_one_point_and_claims_nothing() {
     let _ = set_scheduler(None);
     release.send(()).expect("a waits");
     assert_eq!(a.join().expect("a"), Some(1));
+}
+
+/// A scheduler that unwinds at chosen points of its thread, as a simulator does to end a run.
+struct Stopping {
+    calls: AtomicUsize,
+    at: &'static [usize],
+}
+
+impl Stopping {
+    const fn new(at: &'static [usize]) -> Self {
+        Self { calls: AtomicUsize::new(0), at }
+    }
+
+    /// Installs this scheduler on the calling thread, counting its points from zero.
+    fn install(&'static self) {
+        self.calls.store(0, SeqCst);
+        let _ = set_scheduler(Some(self));
+    }
+}
+
+impl Scheduler for Stopping {
+    fn point(&self) {
+        let n = self.calls.fetch_add(1, SeqCst) + 1;
+        assert!(!self.at.contains(&n), "simulator: run stopped at point {n}");
+    }
+    fn block(&self, ready: &dyn Fn() -> bool) {
+        while !ready() {
+            thread::yield_now();
+        }
+    }
+    fn wake_all(&self) {}
+}
+
+/// Returns how many claims this thread's list holds.
+fn claims_held() -> usize {
+    CLAIMS.with(|claims| {
+        let mut n = 0;
+        claims.each(|_| n += 1);
+        n
+    })
+}
+
+#[test]
+fn a_point_that_unwinds_at_the_claim_leaves_no_claim_behind() {
+    let _g = shared();
+    static STOP: Stopping = Stopping::new(&[1]);
+    let cell = fresh::<u32>();
+    for _ in 0..=MAX_NESTED_INITS {
+        STOP.install();
+        let message = panic_of(|| {
+            let _ = cached(Cells::PROCESS, cell, || 1);
+        });
+        let _ = set_scheduler(None);
+        assert!(message.contains("run stopped at point 1"), "{message}");
+        assert_eq!((claims_held(), cell.slot.state.load(SeqCst)), (0, EMPTY), "no entry and no mark");
+    }
+    let (started, init_started) = mpsc::channel();
+    let (release, released) = mpsc::channel::<()>();
+    let a = thread::spawn(move || {
+        cached(Cells::PROCESS, cell, || {
+            started.send(()).expect("the test waits");
+            released.recv().expect("the test releases");
+            2
+        })
+        .copied()
+    });
+    init_started.recv().expect("init started");
+    let mine = catch_unwind(AssertUnwindSafe(|| cached(Cells::PROCESS, cell, || 3).copied()));
+    release.send(()).expect("a waits");
+    assert_eq!(a.join().expect("a"), Some(2));
+    assert!(matches!(mine, Ok(None)), "a plain look while another thread runs init answers `None`, never re-entry");
+}
+
+#[test]
+fn a_point_that_unwinds_beside_a_panicking_init_neither_aborts_nor_leaves_a_mark() {
+    let _g = shared();
+    static STOP: Stopping = Stopping::new(&[2, 3]);
+    let cell = fresh::<u32>();
+    STOP.install();
+    let message = panic_of(|| {
+        let _ = cached(Cells::PROCESS, cell, || panic!("init: no SPX quote"));
+    });
+    let _ = set_scheduler(None);
+    assert_eq!(message, "init: no SPX quote", "the init's own panic, and no second one in the guard");
+    assert_eq!((claims_held(), cell.slot.state.load(SeqCst)), (0, EMPTY));
+    assert_eq!(cached(Cells::PROCESS, cell, || 4), Some(&4), "the next look runs init again");
+}
+
+#[test]
+fn a_point_that_unwinds_after_an_init_ends_leaves_the_cell_done() {
+    let _g = shared();
+    static STOP: Stopping = Stopping::new(&[2]);
+    let cell = fresh::<u32>();
+    STOP.install();
+    let message = panic_of(|| {
+        let _ = cached(Cells::PROCESS, cell, || 5);
+    });
+    let _ = set_scheduler(None);
+    assert!(message.contains("run stopped at point 2"), "{message}");
+    assert_eq!((claims_held(), cell.slot.state.load(SeqCst)), (0, DONE));
+    assert_eq!(cached(Cells::PROCESS, cell, || 6), Some(&5));
 }

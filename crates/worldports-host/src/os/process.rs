@@ -6,15 +6,16 @@ use core::{
     num::{NonZeroU64, NonZeroUsize},
 };
 use std::{
+    format,
     io::{self, IoSliceMut},
-    os::fd::{AsFd, BorrowedFd},
+    os::fd::{AsFd, AsRawFd, BorrowedFd},
     path::Path,
     sync::OnceLock,
     vec::Vec,
 };
 
 use super::LibcOs;
-use crate::{Kernel, linux::os as raw};
+use crate::{HostDescriptor, Kernel, descriptor::StaysNonblocking, linux::os as raw};
 use worldports::CpuFeatures;
 use worldports::{AccessMode, Clock, ExitStatus, Pid, RwFlags, StatusFlag, StatusFlags, Timestamp};
 #[cfg(target_arch = "x86_64")]
@@ -62,6 +63,9 @@ pub(super) fn status_bit(flag: StatusFlag) -> io::Result<i32> {
 
 /// Why `fcntl_setfl` refuses to clear `O_NONBLOCK` on a descriptor the world keeps non-blocking.
 pub(super) const KEPT_NONBLOCKING: &str = "the world keeps this descriptor non-blocking: a call on it has no per-call way not to wait";
+
+/// Why the eventfd writes refuse a descriptor of another kind.
+const NOT_AN_EVENTFD: &str = "not an eventfd: an eventfd write on any other descriptor may wait past its deadline";
 
 /// `name` in the 16 bytes `PR_SET_NAME` takes, or `InvalidInput` past 15 bytes, which the kernel
 /// would cut short silently.
@@ -181,17 +185,52 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
 
     /// The process's file-mode creation mask, read from `/proc/self/status` through the kernel.
     pub(super) fn umask_body(&self) -> io::Result<u32> {
-        let status = self.fd(self.kernel.openat(None, Path::new("/proc/self/status"), libc::O_RDONLY | libc::O_CLOEXEC, 0)?);
+        umask_of(&self.read_proc(Path::new("/proc/self/status"))?)
+    }
+
+    /// Reads a whole `/proc` file through the kernel.
+    fn read_proc(&self, path: &Path) -> io::Result<Vec<u8>> {
+        let file = self.fd(self.kernel.openat(None, path, libc::O_RDONLY | libc::O_CLOEXEC, 0)?);
         let mut bytes = Vec::new();
         let mut chunk = [0; 1024];
         loop {
-            let n = self.kernel.read(status.as_fd(), &mut chunk)?;
+            let n = self.kernel.read(file.as_fd(), &mut chunk)?;
             if n == 0 {
-                break;
+                return Ok(bytes);
             }
             bytes.extend_from_slice(chunk.get(..n).ok_or_else(|| io::Error::other("a read answered more than its buffer"))?);
         }
-        umask_of(&bytes)
+    }
+
+    /// Returns whether `fd` is an eventfd: its `/proc/self/fdinfo` entry has an `eventfd-count`
+    /// line.
+    fn is_eventfd(&self, fd: BorrowedFd<'_>) -> io::Result<bool> {
+        let info = self.read_proc(Path::new(&format!("/proc/self/fdinfo/{}", fd.as_raw_fd())))?;
+        Ok(info.split(|&b| b == b'\n').any(|line| line.starts_with(b"eventfd-count:")))
+    }
+
+    /// Returns whether the description behind `fd` is one the world keeps non-blocking whatever
+    /// handle names it: a listening socket (its `accept4`) or an eventfd (its `write`). One
+    /// `getsockopt`, and for a descriptor that is no socket one read of its `fdinfo`.
+    pub(super) fn keeps_nonblocking(&self, fd: BorrowedFd<'_>) -> io::Result<bool> {
+        let mut listening = [0; 4];
+        match self.kernel.getsockopt(fd, libc::SOL_SOCKET, libc::SO_ACCEPTCONN, &mut listening) {
+            Ok(_) => Ok(i32::from_ne_bytes(listening) != 0),
+            Err(e) if e.raw_os_error() == Some(libc::ENOTSOCK) => self.is_eventfd(fd),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Returns the descriptor an eventfd write goes to, refusing one that is not an eventfd: a
+    /// descriptor the world marked is taken on its mark, any other is read in its `fdinfo`.
+    pub(super) fn eventfd_target<'a>(&self, d: HostDescriptor<'a>) -> io::Result<BorrowedFd<'a>> {
+        let fd = d.fd()?;
+        let eventfd = match d.stays_nonblocking() {
+            StaysNonblocking::Eventfd | StaysNonblocking::Free => true,
+            StaysNonblocking::Yes => false,
+            StaysNonblocking::No => self.is_eventfd(fd)?,
+        };
+        if eventfd { Ok(fd) } else { Err(io::Error::new(io::ErrorKind::InvalidInput, NOT_AN_EVENTFD)) }
     }
 
     /// Reaps the helper `pid` once it ends, waiting on a pidfd of it until `deadline`.
@@ -221,20 +260,29 @@ macro_rules! process_impl {
         fn fcntl_setfl(&self, fd: &(impl AsDescriptor<Self> + ?Sized), flag: StatusFlag, on: bool) -> io::Result<()> {
             typed!(self, FcntlSetfl, ("{} {flag:?} {on}", fd.as_descriptor()), 'call: {
                 let d = fd.as_descriptor();
-                if flag == StatusFlag::NonBlock && !on && d.stays_nonblocking() == StaysNonblocking::Yes {
+                let clears_nonblocking = flag == StatusFlag::NonBlock && !on;
+                if clears_nonblocking && matches!(d.stays_nonblocking(), StaysNonblocking::Yes | StaysNonblocking::Eventfd) {
                     break 'call Err(io::Error::new(io::ErrorKind::InvalidInput, process::KEPT_NONBLOCKING));
                 }
                 let fd = ok!('call, d.fd());
                 let old = ok!('call, self.kernel.fcntl(fd, Fcntl::GetFl));
                 let bit = ok!('call, process::status_bit(flag));
                 let new = if on { old | bit } else { old & !bit };
-                if new == old { Ok(()) } else { self.kernel.fcntl(fd, Fcntl::SetFl(new)).map(drop) }
+                if new == old {
+                    break 'call Ok(());
+                }
+                // Any other handle on a kept description (a borrowed view, a duplicate, one
+                // received over a socket) carries no mark: ask the kernel what it names.
+                if clears_nonblocking && d.stays_nonblocking() == StaysNonblocking::No && ok!('call, self.keeps_nonblocking(fd)) {
+                    break 'call Err(io::Error::new(io::ErrorKind::InvalidInput, process::KEPT_NONBLOCKING));
+                }
+                self.kernel.fcntl(fd, Fcntl::SetFl(new)).map(drop)
             })
         }
         #[inline]
         #[track_caller]
         fn eventfd(&self, initial: u32, flags: EventfdFlags) -> io::Result<LibcFd<K>> {
-            typed!(self, Eventfd, ("{initial} {flags:?}"), self.kernel.eventfd2(initial, flags).map(|fd| self.fd_keeping(fd, StaysNonblocking::Yes)))
+            typed!(self, Eventfd, ("{initial} {flags:?}"), self.kernel.eventfd2(initial, flags).map(|fd| self.fd_keeping(fd, StaysNonblocking::Eventfd)))
         }
         #[inline]
         #[track_caller]
@@ -248,7 +296,7 @@ macro_rules! process_impl {
         #[track_caller]
         fn eventfd_write(&self, fd: &(impl AsDescriptor<Self> + ?Sized), n: u64) -> io::Result<Option<()>> {
             typed!(self, EventfdWrite, ("{} {n}", fd.as_descriptor()), 'call: {
-                let fd = ok!('call, fd.as_descriptor().fd());
+                let fd = ok!('call, self.eventfd_target(fd.as_descriptor()));
                 self.eventfd_add(fd, n)
             })
         }

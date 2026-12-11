@@ -113,6 +113,82 @@ fn a_sim_case_fails_when_its_run_does_not_finish() {
     }
 }
 
+/// A simulator whose runs take `run_for` of real time, and whose stated bounds are `report` and
+/// `simulated`.
+struct Slow {
+    run_for: Duration,
+    report: Duration,
+    simulated: Duration,
+}
+
+impl Simulator for Slow {
+    type World = Parts;
+
+    fn run(&self, _seed: u64, _program: impl FnOnce(Parts) + Send + 'static) -> RunEnd {
+        thread::sleep(self.run_for);
+        RunEnd::Finished
+    }
+
+    fn replay(&self, _schedule: &Schedule, program: impl FnOnce(Parts) + Send + 'static) -> RunEnd {
+        self.run(0, program)
+    }
+
+    fn report_within(&self) -> Duration {
+        self.report
+    }
+
+    fn simulated_time_within(&self) -> Duration {
+        self.simulated
+    }
+}
+
+/// A simulator whose simulated-time bound is no longer than the case's own waits is a breach of
+/// that bound, before any run.
+#[test]
+fn a_sim_case_refuses_a_simulated_time_bound_below_its_waits() {
+    let short = Slow {
+        run_for: Duration::ZERO,
+        report: Duration::from_secs(5),
+        simulated: Duration::from_secs(1),
+    };
+    let answer = conformance::threads_sim_cached_wait(&short);
+    assert!(
+        matches!(
+            &answer,
+            Err(Breach::Answer {
+                call: "Simulator::simulated_time_within",
+                ..
+            })
+        ),
+        "{answer:?}"
+    );
+}
+
+/// A run still going well past the simulator's stated report bound aborts the process with a
+/// report, rather than hanging the suite: run in a forked child, which must end by `SIGABRT`.
+#[test]
+#[cfg_attr(miri, ignore = "fork")]
+fn a_sim_run_past_its_report_bound_aborts_rather_than_hangs() {
+    let hangs = Slow {
+        run_for: Duration::from_secs(60),
+        report: Duration::ZERO,
+        simulated: Duration::from_secs(3600),
+    };
+    // SAFETY: the child runs the case and leaves by `_exit` or the abort, running none of the
+    // parent's destructors; glibc's `malloc` has its own fork handlers.
+    let pid = unsafe { libc::fork() };
+    assert!(pid >= 0, "fork");
+    if pid == 0 {
+        let _ = conformance::threads_sim_cached_wait(&hangs);
+        // SAFETY: ends the child at once; reaching here means the run was not cut short.
+        unsafe { libc::_exit(1) };
+    }
+    let mut status = 0;
+    // SAFETY: `status` is a writable `int`; `pid` is this process's child.
+    assert_eq!(unsafe { libc::waitpid(pid, &raw mut status, 0) }, pid, "waitpid");
+    assert!(libc::WIFSIGNALED(status) && libc::WTERMSIG(status) == libc::SIGABRT, "the child ended {status:#x}, not by `SIGABRT`");
+}
+
 /// The seam's values: a replay of a run's schedule ends as the run did, and a printed schedule
 /// reads back equal.
 #[test]

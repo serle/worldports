@@ -3,7 +3,7 @@
 //! claims, registered at load from `.init_array`.
 
 use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
-use std::{sync::OnceLock, thread_local};
+use std::{process, sync::OnceLock, thread_local};
 
 use super::slot::{Claims, Generation, Slot, remark};
 
@@ -16,8 +16,8 @@ thread_local! {
 /// inherits it and draws a generation above every mark it inherited.
 static ISSUED: AtomicU32 = AtomicU32::new(1);
 
-/// This process's generation as of its last change: ordinary memory, so a child's handler reads
-/// the parent's generation here, the page being wiped.
+/// This process's generation as of its last change: the generation the steps read when the page
+/// could not be mapped.
 static LAST: AtomicU32 = AtomicU32::new(1);
 
 /// This process's generation on a page the kernel zeroes in every child (`MADV_WIPEONFORK`), so
@@ -54,17 +54,16 @@ fn fresh(word: &AtomicU32) -> u32 {
     }
 }
 
-/// Moves the process to a new generation and re-marks the calling thread's claims from the old
-/// one to it: the child handler's step.
-fn enter_child() {
-    let from = LAST.load(Relaxed);
+/// Moves the process to a new generation and re-marks the calling thread's claims to it: the
+/// child handler's step.
+pub(super) fn enter_child() {
     let to = ISSUED.load(Relaxed) + 1;
     ISSUED.store(to, Relaxed);
     LAST.store(to, Relaxed);
     if let Some(word) = PAGE.get() {
         word.store(to, Relaxed);
     }
-    CLAIMS.with(|claims| remark(claims, from, to));
+    CLAIMS.with(|claims| remark(claims, to));
 }
 
 /// Enters a child made without glibc's `fork`, as worldports' fork handler would have.
@@ -72,19 +71,39 @@ fn enter_child() {
 /// The process takes a new fork generation, and each cell the calling thread is initialising is
 /// re-marked as its own in it.
 ///
-/// A child of `clone`, `_Fork` or `vfork` runs no fork handler; a fork server's or a test
-/// harness's raw-clone path that keeps a world's cells calls this in the child instead. A
-/// simulator that models fork never calls it.
+/// A child of `_Fork`, or of `clone` without `CLONE_VM`, runs no fork handler; a fork server's or
+/// a test harness's raw-clone path that keeps a world's cells calls this in the child instead. A
+/// `vfork` or `CLONE_VM` child shares its parent's memory: it never calls this, and only execs or
+/// `_exit`s. A simulator that models fork never calls it.
+///
+/// In a debug build it aborts the process when its generation page shows a process that was
+/// not wiped at the fork: one that shares its parent's memory, ran the fork handler, or looked at
+/// a cell first.
 ///
 /// # Safety
 ///
-/// The caller is a child made by `clone`, `_Fork` or `vfork`, on that child's only thread,
-/// before any world call. Called anywhere else, it makes a claim another thread still holds look
-/// stale, and that cell's `init` runs twice; in a process that did not fork, it moves the
-/// generation for every world of the process.
+/// The caller is a child with its own copy of its parent's memory, made by `_Fork` or by `clone`
+/// without `CLONE_VM`, on that child's only thread, before any world call. Called anywhere else,
+/// it makes a claim another thread still holds look stale, and that cell's `init` runs twice: in
+/// a `vfork` or `CLONE_VM` child those writes land in the parent, and in a process that did not
+/// fork it moves the generation for every world of the process.
 #[expect(unsafe_code, reason = "a promise the compiler cannot check: the `# Safety` section states it")]
 pub unsafe fn enter_forked_child() {
+    // A wiped page reads 0 until the first look draws a generation: anything else is a process
+    // that shares its parent's page or has moved past its entry. Abort, not panic: an unwind in a
+    // `vfork` child would run on its parent's stack.
+    if cfg!(debug_assertions) && PAGE.get().is_some_and(|word| word.load(Relaxed) != 0) {
+        process::abort();
+    }
     enter_child();
+}
+
+/// Zeroes the generation page, as the kernel does in a child: for the tests that stand for one.
+#[cfg(test)]
+pub(crate) fn wipe_page() {
+    if let Some(word) = PAGE.get() {
+        word.store(0, Relaxed);
+    }
 }
 
 #[cfg(not(any(miri, worldports_loom)))]

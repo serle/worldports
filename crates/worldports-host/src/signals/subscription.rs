@@ -9,7 +9,7 @@ use std::{
 use worldports::{ForkGuard, Forked, Leak, Signal};
 
 use super::{handler, table};
-use crate::{HostDescriptor, HostForkGuard, Kernel, Leaked, Linux};
+use crate::{HostDescriptor, HostForkGuard, Kernel, Leaked, Linux, descriptor::StaysNonblocking};
 
 /// A subscription of [`LibcSignals`](struct@crate::LibcSignals): a claimed slot of the
 /// process's signal table, readable through the slot's eventfd while a delivery waits.
@@ -59,7 +59,7 @@ impl<K: Kernel> LibcSubscription<K> {
 
     /// The descriptor `Host`'s parts read: the eventfd, or none in a forked child.
     pub(crate) fn host_descriptor(&self) -> HostDescriptor<'_> {
-        self.eventfd().map_or(HostDescriptor::FOREIGN, HostDescriptor::new)
+        self.eventfd().map_or(HostDescriptor::FOREIGN, |fd| HostDescriptor::keeping(fd, StaysNonblocking::Free))
     }
 }
 
