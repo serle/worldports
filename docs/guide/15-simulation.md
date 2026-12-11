@@ -309,9 +309,11 @@ captures nothing; a capturing closure does not compile.
     Failed   { message }             the program answered Err(breach), printed
     Panicked { payload }             a panic escaped the program, or the run aborted
     Stopped  { threads, unreplayable }
-                                     the run could not progress, or made a call the simulator
-                                     traps; each thread and its call
-    Crashed  { signal, threads }     a signal the run did not handle killed it (a fault)
+                                     the run could not progress, made a call the simulator
+                                     traps, or (in a replay) departed from its schedule;
+                                     each thread and its call
+    Crashed  { signal, threads }     a signal the run did not handle killed it (a fault,
+                                     or a SIGKILL from outside the run)
 ```
 
 Every end carries its seed and schedule, read with `seed()` and `schedule()`, so a case can

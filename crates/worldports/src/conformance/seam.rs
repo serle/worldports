@@ -128,7 +128,8 @@ pub trait Simulator {
 
     /// Runs `program` again with `input` under the recorded `schedule`, and returns how the run
     /// ended: the recorded run's end, for the same program and input. A replay that departs from
-    /// the schedule answers the end it reached, which then differs from the recorded one. The end
+    /// the schedule, or runs past its last entry, is stopped there and answers
+    /// [`RunEnd::Stopped`], which then differs from the recorded end. The end
     /// carries the recorded run's seed, so a simulator's schedule encodes its seed.
     ///
     /// # Panics
@@ -193,8 +194,13 @@ pub enum RunEnd {
         /// it.
         payload: String,
     },
-    /// The run could not progress (a cycle of waits past the simulator's bound, a livelock, a
-    /// thread blocked outside the world), or made a call the simulator traps, and was stopped.
+    /// The simulator stopped the run: it could not progress (a cycle of waits past the
+    /// simulator's bound, a livelock, a thread blocked outside the world), it made a call the
+    /// simulator traps, or, in a replay, it departed from its schedule (the next recorded thread
+    /// was not runnable, or the run reached a point past the recording's last entry).
+    ///
+    /// The report's kind, and for a departure its point, are in the end's
+    /// [`Schedule`](RunEnd::schedule).
     Stopped {
         /// The run's seed.
         seed: u64,
@@ -206,11 +212,12 @@ pub enum RunEnd {
         /// so the schedule does not replay it.
         unreplayable: bool,
     },
-    /// The run's process was killed by a signal it did not handle (a fault, or one it had
-    /// blocked).
+    /// The run's process was killed by a signal it did not handle: a fault, one it had blocked,
+    /// or a `SIGKILL` from outside the run (the OOM killer, a user's `kill`).
     ///
     /// An abort that a panic began is [`Panicked`](Self::Panicked); a `SIGABRT` with no panic
-    /// (a C library's `abort`) is `Crashed`.
+    /// (a C library's `abort`) is `Crashed`. A replay of a run killed from outside cannot
+    /// reproduce the kill: it ends [`Stopped`](Self::Stopped) where the recording ends.
     Crashed {
         /// The run's seed.
         seed: u64,
