@@ -74,6 +74,13 @@ handles! {
 
 impl<K: Kernel> Fd for LibcReceivedFd<K> {}
 
+impl<K: Kernel> LibcReceivedFd<K> {
+    /// The descriptor `Host`'s parts read, with the mark a check of its kind files.
+    pub(crate) fn host_descriptor(&self) -> HostDescriptor<'_> {
+        self.0.host_descriptor()
+    }
+}
+
 /// Writes how `Host`'s parts read a listener: a descriptor the world keeps non-blocking, as
 /// `accept4(2)` takes no per-call no-wait flag.
 macro_rules! listeners {

@@ -15,7 +15,7 @@ use std::{
 };
 
 use super::LibcOs;
-use crate::{HostDescriptor, Kernel, descriptor::StaysNonblocking, linux::os as raw};
+use crate::{HostDescriptor, Kernel, LibcFd, descriptor::StaysNonblocking, linux::os as raw};
 use worldports::CpuFeatures;
 use worldports::{AccessMode, Clock, ExitStatus, Pid, RwFlags, StatusFlag, StatusFlags, Timestamp};
 #[cfg(target_arch = "x86_64")]
@@ -185,50 +185,45 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
 
     /// The process's file-mode creation mask, read from `/proc/self/status` through the kernel.
     pub(super) fn umask_body(&self) -> io::Result<u32> {
-        umask_of(&self.read_proc(Path::new("/proc/self/status"))?)
+        umask_of(&read_proc(&self.kernel, Path::new("/proc/self/status"))?)
     }
 
-    /// Reads a whole `/proc` file through the kernel.
-    fn read_proc(&self, path: &Path) -> io::Result<Vec<u8>> {
-        let file = self.fd(self.kernel.openat(None, path, libc::O_RDONLY | libc::O_CLOEXEC, 0)?);
-        let mut bytes = Vec::new();
-        let mut chunk = [0; 1024];
-        loop {
-            let n = self.kernel.read(file.as_fd(), &mut chunk)?;
-            if n == 0 {
-                return Ok(bytes);
+    /// Returns whether the description behind `d` is one the world keeps non-blocking whatever
+    /// handle names it: a listening socket (its `accept4`) or an eventfd (its `write`).
+    ///
+    /// The mark answers alone, except that a socket's listening is asked each time (one
+    /// `getsockopt`). An unmarked descriptor is asked in full ([`kind_of`]), and the answer is
+    /// filed in its handle's mark, if the handle keeps one.
+    pub(super) fn keeps_nonblocking(&self, d: HostDescriptor<'_>, fd: BorrowedFd<'_>) -> io::Result<bool> {
+        match d.stays_nonblocking() {
+            StaysNonblocking::Yes | StaysNonblocking::Eventfd => Ok(true),
+            StaysNonblocking::Free | StaysNonblocking::Plain => Ok(false),
+            StaysNonblocking::NotEventfd => Ok(listening(&self.kernel, fd)? == Some(true)),
+            StaysNonblocking::Unchecked => {
+                let kind = kind_of(&self.kernel, fd)?;
+                // A socket may stop listening: its handle asks again at the next clearing.
+                d.learn(if kind == StaysNonblocking::Yes { StaysNonblocking::NotEventfd } else { kind });
+                Ok(matches!(kind, StaysNonblocking::Yes | StaysNonblocking::Eventfd))
             }
-            bytes.extend_from_slice(chunk.get(..n).ok_or_else(|| io::Error::other("a read answered more than its buffer"))?);
         }
     }
 
-    /// Returns whether `fd` is an eventfd: its `/proc/self/fdinfo` entry has an `eventfd-count`
-    /// line.
-    fn is_eventfd(&self, fd: BorrowedFd<'_>) -> io::Result<bool> {
-        let info = self.read_proc(Path::new(&format!("/proc/self/fdinfo/{}", fd.as_raw_fd())))?;
-        Ok(info.split(|&b| b == b'\n').any(|line| line.starts_with(b"eventfd-count:")))
-    }
-
-    /// Returns whether the description behind `fd` is one the world keeps non-blocking whatever
-    /// handle names it: a listening socket (its `accept4`) or an eventfd (its `write`). One
-    /// `getsockopt`, and for a descriptor that is no socket one read of its `fdinfo`.
-    pub(super) fn keeps_nonblocking(&self, fd: BorrowedFd<'_>) -> io::Result<bool> {
-        let mut listening = [0; 4];
-        match self.kernel.getsockopt(fd, libc::SOL_SOCKET, libc::SO_ACCEPTCONN, &mut listening) {
-            Ok(_) => Ok(i32::from_ne_bytes(listening) != 0),
-            Err(e) if e.raw_os_error() == Some(libc::ENOTSOCK) => self.is_eventfd(fd),
-            Err(e) => Err(e),
-        }
-    }
-
-    /// Returns the descriptor an eventfd write goes to, refusing one that is not an eventfd: a
-    /// descriptor the world marked is taken on its mark, any other is read in its `fdinfo`.
+    /// Returns the descriptor an eventfd write goes to, refusing one that is not an eventfd.
+    ///
+    /// A marked descriptor is taken on its mark, with no system call. An unmarked one is read in
+    /// its `/proc/self/fdinfo` (an `openat`, two `read`s and a `close`), and the answer is filed
+    /// in its handle's mark, so a handle is read once. A borrowed view (`as_fd()`) or a
+    /// descriptor of std's keeps no mark, and is read at each write.
     pub(super) fn eventfd_target<'a>(&self, d: HostDescriptor<'a>) -> io::Result<BorrowedFd<'a>> {
         let fd = d.fd()?;
         let eventfd = match d.stays_nonblocking() {
             StaysNonblocking::Eventfd | StaysNonblocking::Free => true,
-            StaysNonblocking::Yes => false,
-            StaysNonblocking::No => self.is_eventfd(fd)?,
+            StaysNonblocking::Yes | StaysNonblocking::NotEventfd | StaysNonblocking::Plain => false,
+            StaysNonblocking::Unchecked => {
+                let eventfd = is_eventfd(&self.kernel, fd)?;
+                d.learn(if eventfd { StaysNonblocking::Eventfd } else { StaysNonblocking::NotEventfd });
+                eventfd
+            }
         };
         if eventfd { Ok(fd) } else { Err(io::Error::new(io::ErrorKind::InvalidInput, NOT_AN_EVENTFD)) }
     }
@@ -241,6 +236,56 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         let pidfd = self.fd(self.kernel.pidfd_open(pid)?);
         self.look_until(pidfd.as_fd(), libc::POLLIN, deadline, || self.kernel.wait4(pid))
     }
+}
+
+/// Reads a whole `/proc` file through `k`.
+fn read_proc<K: Kernel>(k: &K, path: &Path) -> io::Result<Vec<u8>> {
+    let file = LibcFd::new(k.openat(None, path, libc::O_RDONLY | libc::O_CLOEXEC, 0)?, k.clone());
+    let mut bytes = Vec::new();
+    let mut chunk = [0; 1024];
+    loop {
+        let n = k.read(file.as_fd(), &mut chunk)?;
+        if n == 0 {
+            return Ok(bytes);
+        }
+        bytes.extend_from_slice(chunk.get(..n).ok_or_else(|| io::Error::other("a read answered more than its buffer"))?);
+    }
+}
+
+/// Returns whether `fd` is an eventfd: its `/proc/self/fdinfo` entry has an `eventfd-count`
+/// line.
+fn is_eventfd<K: Kernel>(k: &K, fd: BorrowedFd<'_>) -> io::Result<bool> {
+    let info = read_proc(k, Path::new(&format!("/proc/self/fdinfo/{}", fd.as_raw_fd())))?;
+    Ok(info.split(|&b| b == b'\n').any(|line| line.starts_with(b"eventfd-count:")))
+}
+
+/// Returns whether the socket `fd` listens (`SO_ACCEPTCONN`), or `None` for a descriptor that is
+/// no socket.
+fn listening<K: Kernel>(k: &K, fd: BorrowedFd<'_>) -> io::Result<Option<bool>> {
+    let mut listening = [0; 4];
+    match k.getsockopt(fd, libc::SOL_SOCKET, libc::SO_ACCEPTCONN, &mut listening) {
+        Ok(_) => Ok(Some(i32::from_ne_bytes(listening) != 0)),
+        Err(e) if e.raw_os_error() == Some(libc::ENOTSOCK) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// The mark of the description behind `fd`, asked of the kernel: `Yes` for a listening socket,
+/// `NotEventfd` for another socket, `Eventfd` for an eventfd, `Plain` for anything else.
+///
+/// One `getsockopt`, and for a descriptor that is no socket one read of its `fdinfo`.
+///
+/// # Errors
+///
+/// As `getsockopt(2)`, and as the `openat(2)` and `read(2)` of `/proc/self/fdinfo`: without
+/// `/proc` (not mounted, or `openat` refused by a seccomp filter) a non-socket's kind is unknown.
+pub(super) fn kind_of<K: Kernel>(k: &K, fd: BorrowedFd<'_>) -> io::Result<StaysNonblocking> {
+    Ok(match listening(k, fd)? {
+        Some(true) => StaysNonblocking::Yes,
+        Some(false) => StaysNonblocking::NotEventfd,
+        None if is_eventfd(k, fd)? => StaysNonblocking::Eventfd,
+        None => StaysNonblocking::Plain,
+    })
 }
 
 /// Expands to `LibcOs`'s calls on status flags, the eventfd, process groups and the machine's
@@ -271,9 +316,9 @@ macro_rules! process_impl {
                 if new == old {
                     break 'call Ok(());
                 }
-                // Any other handle on a kept description (a borrowed view, a duplicate, one
-                // received over a socket) carries no mark: ask the kernel what it names.
-                if clears_nonblocking && d.stays_nonblocking() == StaysNonblocking::No && ok!('call, self.keeps_nonblocking(fd)) {
+                // A handle the world has not marked (a borrowed view, a duplicate, one received
+                // over a socket) is asked what it names; a socket, whether it listens now.
+                if clears_nonblocking && ok!('call, self.keeps_nonblocking(d, fd)) {
                     break 'call Err(io::Error::new(io::ErrorKind::InvalidInput, process::KEPT_NONBLOCKING));
                 }
                 self.kernel.fcntl(fd, Fcntl::SetFl(new)).map(drop)

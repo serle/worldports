@@ -61,6 +61,15 @@ pub use self::ring::{LibcCompletion, LibcRing};
 /// computed on the clock, then waited in real time. On a [`ManualClock`](crate::ManualClock) set
 /// in 2030, a deadline 100 ms ahead waits 100 ms.
 ///
+/// **Descriptors kept non-blocking.** `fcntl_setfl` refuses to clear `O_NONBLOCK` on a
+/// listener or an eventfd, and the eventfd writes refuse any other kind, through whichever handle
+/// names the description. A handle of the world's ([`LibcFd`], a listener) carries a mark of its
+/// kind, set when made or adopted, or filed by the first call that asks; a call through it asks
+/// the kernel nothing. A handle with no mark (a borrowed `as_fd()` view, a descriptor of std's)
+/// is asked at each such call: one `getsockopt(SO_ACCEPTCONN)`, and for a non-socket one read of
+/// `/proc/self/fdinfo`. That read needs `/proc`: where it is not mounted, or a seccomp filter
+/// refuses the `openat`, the call answers the `openat`'s error, and the flag is left as it was.
+///
 /// Zero-sized over [`SystemClock`] and [`Linux`].
 #[derive(Clone, Copy)]
 pub struct LibcOs<C: Clock = SystemClock, K: Kernel = Linux> {

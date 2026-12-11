@@ -1,7 +1,10 @@
 //! `HostDescriptor`: what `Host`'s parts read from a resource named in a call, a borrowed
 //! descriptor or none.
 
-use core::fmt;
+use core::{
+    fmt,
+    sync::atomic::{AtomicU8, Ordering::Relaxed},
+};
 use std::{
     fs::File,
     io::{self, PipeReader, PipeWriter},
@@ -41,42 +44,98 @@ use crate::Kernel;
 pub struct HostDescriptor<'a> {
     fd: Option<BorrowedFd<'a>>,
     stays: StaysNonblocking,
+    /// The handle's mark, where the handle keeps one: a check of an unmarked descriptor files its
+    /// answer there, so the handle is checked once.
+    mark: Option<&'a Mark>,
 }
 
 /// Whether the world keeps a descriptor non-blocking: one it made whose calls pass the kernel no
 /// per-call no-wait flag (a listener's `accept4`, an eventfd's `write`, a reopened standard
 /// input's `read`), so `fcntl_setfl` refuses to make it blocking.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
 pub(crate) enum StaysNonblocking {
-    /// Unmarked: its calls never wait whatever its flags say, or the world did not make it, or
-    /// this handle names it without the world's mark. `fcntl_setfl` asks the kernel what the
-    /// description is before making it blocking.
-    No,
+    /// Unmarked: the world did not make it, or this handle names it without the world's mark.
+    /// `fcntl_setfl` and the eventfd writes ask the kernel what the description is, and a handle
+    /// that keeps a [`Mark`] files the answer.
+    Unchecked,
     /// It stays non-blocking, and is no eventfd: a listener, a reopened standard input.
     Yes,
-    /// An eventfd the world made: it stays non-blocking.
+    /// An eventfd: it stays non-blocking.
     Eventfd,
     /// A signal subscription's eventfd: read with a per-call no-wait flag and written only by the
     /// world's own signal handler, so the program may make it blocking through this handle.
     Free,
+    /// No eventfd, and perhaps a socket: whether it listens is asked at each clearing of
+    /// `O_NONBLOCK` (one `getsockopt`), as a socket may start listening after it was marked.
+    NotEventfd,
+    /// Neither a socket nor an eventfd: nothing keeps it non-blocking, and nothing is asked.
+    Plain,
+}
+
+impl StaysNonblocking {
+    /// The mark `Mark` stores as `v`.
+    const fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::Yes,
+            2 => Self::Eventfd,
+            3 => Self::Free,
+            4 => Self::NotEventfd,
+            5 => Self::Plain,
+            _ => Self::Unchecked,
+        }
+    }
+}
+
+/// A handle's mark, which the first check of an unmarked descriptor fills in.
+///
+/// `Relaxed` throughout: the mark is a fact of the description that every thread reads from the
+/// kernel the same way, and no other data is published with it. A thread that misses a store
+/// asks the kernel again, and two racing stores file answers that are both true.
+#[derive(Debug)]
+pub(crate) struct Mark(AtomicU8);
+
+impl Mark {
+    /// A mark holding `stays`.
+    pub(crate) const fn new(stays: StaysNonblocking) -> Self {
+        Self(AtomicU8::new(stays as u8))
+    }
+
+    /// The mark.
+    #[inline]
+    pub(crate) fn get(&self) -> StaysNonblocking {
+        StaysNonblocking::from_u8(self.0.load(Relaxed))
+    }
 }
 
 impl<'a> HostDescriptor<'a> {
     /// A resource with no descriptor: a call given it fails with `EBADF`.
     pub const FOREIGN: Self = Self {
         fd: None,
-        stays: StaysNonblocking::No,
+        stays: StaysNonblocking::Unchecked,
+        mark: None,
     };
 
     /// Returns the descriptor `fd`.
     #[must_use]
     pub const fn new(fd: BorrowedFd<'a>) -> Self {
-        Self::keeping(fd, StaysNonblocking::No)
+        Self::keeping(fd, StaysNonblocking::Unchecked)
     }
 
     /// The descriptor `fd`, kept non-blocking as `stays` says.
     pub(crate) const fn keeping(fd: BorrowedFd<'a>, stays: StaysNonblocking) -> Self {
-        Self { fd: Some(fd), stays }
+        Self { fd: Some(fd), stays, mark: None }
+    }
+
+    /// The descriptor `fd`, kept non-blocking as its handle's `mark` says, which a check of it
+    /// while unmarked fills in.
+    #[inline]
+    pub(crate) fn marked(fd: BorrowedFd<'a>, mark: &'a Mark) -> Self {
+        Self {
+            fd: Some(fd),
+            stays: mark.get(),
+            mark: Some(mark),
+        }
     }
 
     /// Returns the descriptor.
@@ -92,6 +151,16 @@ impl<'a> HostDescriptor<'a> {
     /// Whether the world keeps the descriptor non-blocking.
     pub(crate) const fn stays_nonblocking(self) -> StaysNonblocking {
         self.stays
+    }
+
+    /// Files `stays`, the kernel's answer for an unmarked descriptor, in its handle's mark, if
+    /// the handle keeps one.
+    pub(crate) fn learn(self, stays: StaysNonblocking) {
+        if let Some(mark) = self.mark
+            && self.stays == StaysNonblocking::Unchecked
+        {
+            mark.0.store(stays as u8, Relaxed);
+        }
     }
 }
 
@@ -119,10 +188,11 @@ macro_rules! host_descriptors {
         host_descriptors!(@each [$($g)*] $part; File, OwnedFd, BorrowedFd<'_>, UnixStream, UnixListener, UnixDatagram, TcpStream, TcpListener, UdpSocket, PipeReader, PipeWriter,
             crate::StdDir);
         host_descriptors!(@kernel [$($g)*] $part; PosixRegion, LibcTcpStream, LibcUdpSocket, LibcUnixStream,
-            LibcUnixSeqpacket, LibcReceivedFd, LibcReceivedSocket, LibcPhc, LibcPoller, LibcRing, LibcChild, LibcPipeWriter, LibcPidfd);
+            LibcUnixSeqpacket, LibcReceivedSocket, LibcPhc, LibcPoller, LibcRing, LibcChild, LibcPipeWriter, LibcPidfd);
         // A subscription names its eventfd only in the process that claimed it; an eventfd, a
-        // listener and a reader of its own description stay non-blocking.
-        host_descriptors!(@own [$($g)*] $part; LibcSubscription, LibcFd, LibcTcpListener, LibcUnixStreamListener, LibcUnixSeqpacketListener, LibcPipeReader);
+        // listener and a reader of its own description stay non-blocking; a descriptor and a
+        // received one keep the mark a check of them files.
+        host_descriptors!(@own [$($g)*] $part; LibcSubscription, LibcFd, LibcReceivedFd, LibcTcpListener, LibcUnixStreamListener, LibcUnixSeqpacketListener, LibcPipeReader);
     };
     (@own [$($g:tt)*] $part:ty; $res:ident $(, $rest:ident)*) => {
         impl<R: Kernel, $($g)*> AsDescriptor<$part> for crate::$res<R> {

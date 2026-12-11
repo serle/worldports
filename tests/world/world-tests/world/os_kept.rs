@@ -1,18 +1,21 @@
 //! A description the world keeps non-blocking, a listening socket or an eventfd, stays so through
 //! every handle that names it, so the `_by` calls on it end at their deadlines; and the eventfd
-//! writes refuse a descriptor of any other kind.
+//! writes refuse a descriptor of any other kind. A handle of the world's is checked once: a
+//! write through a marked eventfd is one system call.
 
 use std::{
+    ffi::c_int,
     io::{self, ErrorKind, Read as _, Write as _},
     net::{TcpListener, TcpStream},
-    os::fd::{AsFd, OwnedFd},
-    sync::mpsc,
+    os::fd::{AsFd, BorrowedFd, OwnedFd},
+    path::Path,
+    sync::{Arc, Mutex, PoisonError, mpsc},
     thread,
     time::Duration,
 };
 
-use worldports::{AsDescriptor, EventfdFlags, StatusFlag, StatusFlags, prelude::*};
-use worldports_host::{Host, LibcNet};
+use worldports::{AsDescriptor, EventfdFlags, Reach, StatusFlag, StatusFlags, prelude::*};
+use worldports_host::{Host, Kernel, LibcFd, LibcNet, Linux, RawCall, SiteObserver};
 
 /// The bound a `_by` call is given.
 const SOON: Duration = Duration::from_millis(100);
@@ -114,4 +117,84 @@ fn other_descriptors_may_be_made_blocking_and_the_eventfd_writes_refuse_them() {
         Err(ErrorKind::InvalidInput),
         "a listener the world keeps non-blocking is no eventfd"
     );
+}
+
+/// The real kernel, logging each raw call it makes; with `no_proc`, its `openat` answers
+/// `ENOENT`, as on a system with no `/proc` mounted.
+#[derive(Clone, Default)]
+struct Logged {
+    calls: Arc<Mutex<Vec<RawCall>>>,
+    no_proc: bool,
+}
+
+impl Logged {
+    fn without_proc() -> Self {
+        Self { no_proc: true, ..Self::default() }
+    }
+    fn log(&self, call: RawCall) {
+        self.calls.lock().unwrap_or_else(PoisonError::into_inner).push(call);
+    }
+    /// The raw calls `f` made.
+    fn made(&self, f: impl FnOnce()) -> Vec<RawCall> {
+        self.calls.lock().unwrap_or_else(PoisonError::into_inner).clear();
+        f();
+        std::mem::take(&mut *self.calls.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+impl SiteObserver for Logged {}
+
+// SAFETY: every call is the real one, logged first; with `no_proc`, `openat` is refused instead,
+// with no effect.
+unsafe impl Kernel for Logged {
+    const REACH: Reach = Reach::REAL;
+    fn admits_real(&self, call: RawCall) -> bool {
+        self.log(call);
+        true
+    }
+    fn openat(&self, dir: Option<BorrowedFd<'_>>, path: &Path, flags: c_int, mode: u32) -> io::Result<OwnedFd> {
+        self.log(RawCall::Openat);
+        if self.no_proc {
+            return Err(io::Error::from_raw_os_error(libc::ENOENT));
+        }
+        Linux.openat(dir, path, flags, mode)
+    }
+}
+
+/// The kind check `fdinfo` costs: `openat`, two `read`s and a `close`, then the write.
+const CHECKED_WRITE: [RawCall; 5] = [RawCall::Openat, RawCall::Read, RawCall::Read, RawCall::Close, RawCall::Write];
+
+#[test]
+#[cfg_attr(miri, ignore = "real descriptors")]
+fn a_write_through_a_marked_eventfd_is_one_system_call() {
+    let k = Logged::default();
+    let w = Host::with_kernel(k.clone());
+    let os = w.os();
+    let write = |fd: &dyn AsDescriptor<_>| k.made(|| os.eventfd_write(fd, 1).expect("eventfd_write").expect("room"));
+    let made = os.eventfd(0, EventfdFlags::empty()).expect("eventfd");
+    let adopted = LibcFd::from(OwnedFd::from(Host.os().eventfd(0, EventfdFlags::empty()).expect("eventfd")));
+    assert_eq!([write(&made), write(&adopted)], [vec![RawCall::Write], vec![RawCall::Write]], "made, and adopted: marked once");
+    let unmarked = os.dup(&made.as_fd()).expect("a duplicate of a borrowed view");
+    assert_eq!([write(&unmarked), write(&unmarked)], [CHECKED_WRITE.to_vec(), vec![RawCall::Write]], "checked at the first write only");
+    let received = passed(&made);
+    assert_eq!([write(&received), write(&received)], [CHECKED_WRITE.to_vec(), vec![RawCall::Write]], "a received one, likewise");
+    assert_eq!(write(&made.as_fd()), CHECKED_WRITE.to_vec(), "a borrowed view keeps no mark: checked at each write");
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "real descriptors")]
+fn without_proc_an_unmarked_descriptor_is_never_made_blocking() {
+    let k = Logged::without_proc();
+    let w = Host::with_kernel(k.clone());
+    let os = w.os();
+    let (_r, pipe) = io::pipe().expect("a pipe");
+    os.fcntl_setfl(&pipe, StatusFlag::NonBlock, true).expect("non-blocking");
+    let refused = os.fcntl_setfl(&pipe, StatusFlag::NonBlock, false).map_err(|e| e.raw_os_error());
+    assert_eq!(refused, Err(Some(libc::ENOENT)), "the `openat` of its `fdinfo` refused");
+    assert!(os.fcntl_getfl(&pipe).expect("fcntl_getfl").contains(StatusFlags::NONBLOCK), "the flag is left as it was");
+    let e = os.eventfd(0, EventfdFlags::empty()).expect("eventfd");
+    let through_view = os.eventfd_write(&e.as_fd(), 1).map_err(|e| e.raw_os_error());
+    assert_eq!(through_view, Err(Some(libc::ENOENT)), "an unmarked view cannot be checked");
+    assert_eq!(os.eventfd_write(&e, 1).map_err(|e| e.kind()), Ok(Some(())), "a marked eventfd needs no `/proc`");
+    assert_eq!(os.eventfd_read(&e).expect("eventfd_read").map(|n| n.get()), Some(1), "only the marked write landed");
 }

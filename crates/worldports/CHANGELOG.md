@@ -137,6 +137,10 @@ one conformance suite, and the release ships a clippy list that keeps code insid
   refuses an unseeded random generator.
 - `Kernel` gains a row for every new system call, `admits_real(RawCall)`, which says which real
   calls and waits a kernel lets through, and `REACH`.
+- A `LibcFd` marks its descriptor's kind once (when made, when adopted through
+  `From<OwnedFd>`, or at the first call that checks it), so an eventfd write through it is one
+  `write`. The check of an unmarked handle (an `as_fd()` view) reads `/proc/self/fdinfo`; without
+  `/proc` it answers the `openat`'s error and changes nothing.
 
 ### worldports-macros
 

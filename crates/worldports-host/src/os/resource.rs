@@ -13,7 +13,11 @@ use std::{
     vec::Vec,
 };
 
-use crate::{Fcntl, HostDescriptor, IntoOwnedFd, IntoOwnedFdError, Kernel, Leaked, Linux, descriptor::StaysNonblocking};
+use super::process::kind_of;
+use crate::{
+    Fcntl, HostDescriptor, IntoOwnedFd, IntoOwnedFdError, Kernel, Leaked, Linux,
+    descriptor::{Mark, StaysNonblocking},
+};
 use worldports::{Fd, Leak, Mapping};
 
 /// A run [`LibcOs`](super::LibcOs) mapped: one `munmap` of the run, through its kernel, when
@@ -120,16 +124,22 @@ impl<K: Kernel> fmt::Debug for Closing<K> {
 }
 
 /// A descriptor [`LibcOs`](super::LibcOs) made: closed through its kernel when dropped.
-pub struct LibcFd<K: Kernel = Linux>(Closing<K>, StaysNonblocking);
+///
+/// The handle keeps a mark of what the world knows of its description: an eventfd and a
+/// listener stay non-blocking, any other may be made blocking. A descriptor the world made is
+/// marked when made, an adopted one (`From<OwnedFd>`) when adopted, and any other the first time
+/// a call asks (one `getsockopt`, and for a non-socket one read of `/proc/self/fdinfo`). A call
+/// through a marked handle asks the kernel nothing more: an eventfd write is one `write`.
+pub struct LibcFd<K: Kernel = Linux>(Closing<K>, Mark);
 
 impl<K: Kernel> LibcFd<K> {
     /// The descriptor, owned, closed through `kernel`.
     pub(crate) const fn new(fd: OwnedFd, kernel: K) -> Self {
-        Self(Closing::new(fd, kernel), StaysNonblocking::No)
+        Self(Closing::new(fd, kernel), Mark::new(StaysNonblocking::Unchecked))
     }
     /// The descriptor, owned, closed through `kernel`, and kept non-blocking as `stays` says.
     pub(crate) const fn keeping(fd: OwnedFd, kernel: K, stays: StaysNonblocking) -> Self {
-        Self(Closing::new(fd, kernel), stays)
+        Self(Closing::new(fd, kernel), Mark::new(stays))
     }
     /// Gives up the descriptor without closing it, with its kernel.
     pub(crate) fn into_parts(self) -> (OwnedFd, K) {
@@ -139,9 +149,11 @@ impl<K: Kernel> LibcFd<K> {
     pub(crate) const fn kernel(&self) -> &K {
         &self.0.kernel
     }
-    /// The descriptor `Host`'s parts read, marked when the world keeps it non-blocking.
+    /// The descriptor `Host`'s parts read, with the handle's mark, which a check of an unmarked
+    /// descriptor fills in.
+    #[inline]
     pub(crate) fn host_descriptor(&self) -> HostDescriptor<'_> {
-        HostDescriptor::keeping(self.as_fd(), self.1)
+        HostDescriptor::marked(self.as_fd(), &self.1)
     }
     /// Tells the kernel the socket is kept ([`Kernel::leak`]), then forgets it, open.
     #[track_caller]
@@ -164,8 +176,13 @@ impl<K: Kernel> fmt::Debug for LibcFd<K> {
 /// stays after the program exits: adopting a duplicate of a terminal's standard input leaves the
 /// shell's terminal non-blocking, and the shell's next read answers `EAGAIN`. Adopt only a
 /// description the program alone holds, or restore the flag before it ends.
+///
+/// Adoption also marks the descriptor by its kind, once: `getsockopt(SO_ACCEPTCONN)` tells a
+/// listener from another socket, and for a non-socket the `eventfd-count:` line of
+/// `/proc/self/fdinfo` tells an eventfd. Its calls then ask the kernel nothing more: an eventfd
+/// write is one `write`. Where `/proc` cannot be read, the descriptor is adopted unmarked, and
+/// the first call that needs its kind asks again.
 impl From<OwnedFd> for LibcFd {
-    #[inline]
     fn from(fd: OwnedFd) -> Self {
         // `F_GETFL` and an `F_SETFL` of `O_NONBLOCK` fail only on a closed descriptor, which an
         // `OwnedFd` never is.
@@ -174,7 +191,8 @@ impl From<OwnedFd> for LibcFd {
         {
             let _ = Linux.fcntl(fd.as_fd(), Fcntl::SetFl(flags | libc::O_NONBLOCK));
         }
-        Self::new(fd, Linux)
+        let stays = kind_of(&Linux, fd.as_fd()).unwrap_or(StaysNonblocking::Unchecked);
+        Self::keeping(fd, Linux, stays)
     }
 }
 impl<K: Kernel> Leak for LibcFd<K> {

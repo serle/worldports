@@ -452,7 +452,10 @@ Most of `Host`'s calls are the `std` call or the system call itself. These diffe
   environment, and a program not found is `NotFound` before anything runs.
 - **`stdin`** reads the process's own standard input without blocking by its kind: a pipe is read
   with `RWF_NOWAIT`, a socket and a file as they are, and anything else (a terminal) through a
-  non-blocking description of its own, so descriptor 0's flags stay as they were.
+  non-blocking description of its own, so descriptor 0's flags stay as they were. That
+  description stays non-blocking through the reader, but an alias of it (`as_fd()`, a
+  duplicate) is a terminal or FIFO like any other and can be made blocking; a read through the
+  reader then waits.
 - **Linking `worldports-host`** adds no constructor before `main` and registers no
   `pthread_atfork` handler: a release binary that uses `Host`'s files and system calls has the
   same `.init_array` as one on `std` alone. The fork guard detects a fork through a page of its
@@ -481,6 +484,13 @@ device's own processor, whose vendor kernel is older (a BlueField DPU's Arm core
 `Host::checked_on(DeviceFloor::BLUEFIELD)` checks that floor instead, and each call that needs a
 newer kernel answers `Unsupported` carrying `BelowFloor`, or takes its stated fallback. The
 minimum supported Rust version is 1.100.
+
+The kind check that keeps a listener or an eventfd non-blocking needs `/proc` for a descriptor
+the world has not marked (an `as_fd()` view, or a descriptor of std's, named to `fcntl_setfl` or
+an eventfd write): it reads `/proc/self/fdinfo`. A `LibcFd`, made or adopted, is marked once and
+never reads it again. Without `/proc` (not mounted, or `openat` refused by a seccomp filter),
+clearing `O_NONBLOCK` on an unmarked non-socket, and an eventfd write through an unmarked handle,
+answer the `openat`'s error and change nothing.
 
 ## Roadmap
 

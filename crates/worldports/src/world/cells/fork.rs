@@ -80,6 +80,11 @@ pub(super) fn enter_child() {
 /// not wiped at the fork: one that shares its parent's memory, ran the fork handler, or looked at
 /// a cell first.
 ///
+/// The check misses one case: a `vfork` or `CLONE_VM` child whose parent has never looked at a
+/// cell, as the shared page still reads 0. That case goes undetected and is harmless: with no
+/// look, no claim exists that the call could make look stale, and the one effect is that the
+/// generation moves, for the parent too.
+///
 /// # Safety
 ///
 /// The caller is a child with its own copy of its parent's memory, made by `_Fork` or by `clone`

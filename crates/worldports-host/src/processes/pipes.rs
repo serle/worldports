@@ -48,6 +48,12 @@ impl Kind {
 
 /// A non-blocking byte-stream read end of [`LibcProcesses`](struct@super::LibcProcesses): a
 /// child's pipe, or the process's own standard input.
+///
+/// A standard input that is a terminal or a named FIFO is reopened as a non-blocking description
+/// of its own, read with `read(2)`, which has no per-call no-wait flag. `fcntl_setfl` refuses to
+/// make it blocking through this reader, but not through an alias of it (`as_fd()`, a duplicate):
+/// to the kernel that is a FIFO or a terminal like any other, which a program may make blocking.
+/// Made blocking that way, a read through this reader waits for input. Leave its flags alone.
 pub struct LibcPipeReader<K: Kernel = Linux> {
     fd: LibcFd<K>,
     kind: AtomicU8,
@@ -138,7 +144,7 @@ impl<K: Kernel> LibcPipeReader<K> {
         // `Acquire`: as `read`'s, so a reader that sees `Read` names the reopened description.
         let stays = match Kind::from_u8(self.kind.load(Ordering::Acquire)) {
             Kind::Read => StaysNonblocking::Yes,
-            Kind::Nowait | Kind::Socket | Kind::File | Kind::Pipe => StaysNonblocking::No,
+            Kind::Nowait | Kind::Socket | Kind::File | Kind::Pipe => StaysNonblocking::Unchecked,
         };
         HostDescriptor::keeping(self.fd().as_fd(), stays)
     }
