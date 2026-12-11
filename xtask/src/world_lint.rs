@@ -150,7 +150,7 @@ const TABLE: &[Row] = &[
             "std::sync::atomic::AtomicUsize",
             "std::sync::atomic::AtomicPtr",
         ],
-        "the world's atomics: `AtomicOf<W, V>`, `AtomicBoolOf<W>`, `AtomicPtrOf<W, T>`; a static that cannot be a value keeps its `core` type under `#[expect(clippy::disallowed_types, reason = \"outside the world: ..\")]`",
+        "the world's atomics: `AtomicOf<W, V>`, `AtomicBoolOf<W>`, `AtomicPtrOf<W, T>`; a word another party lays out (memory a device or a C library writes) is viewed in place with `AtomicOf::<W, V>::from_ptr`; code that is not generic over a world, and a static that cannot be a value, keep the `core` type under `#[expect(clippy::disallowed_types, reason = \"outside the world: ..\")]`",
     ),
     types(
         &["std::sync::mpsc::Sender", "std::sync::mpsc::SyncSender", "std::sync::mpsc::Receiver"],
@@ -659,6 +659,10 @@ mod tests {
         for path in ["libc::dlsym", "libc::dl_iterate_phdr", "libloading::os::unix::Library::this"] {
             assert!(reason(path).contains("the dynamic linker: `loader.open`"), "{path} names the loader's doors");
         }
+        assert!(
+            reason("std::sync::atomic::AtomicU32").contains("viewed in place with `AtomicOf::<W, V>::from_ptr`"),
+            "a word another party lays out has its route"
+        );
         assert!(text.contains(r#"{ path = "libloading::Library", reason = "the dynamic linker: `loader.open` and its tokens", allow-invalid = true }"#));
     }
 

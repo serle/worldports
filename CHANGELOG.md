@@ -108,6 +108,8 @@ one conformance suite, and the release ships a clippy list that keeps code insid
   a simulator's wait-for graph.
 - A load or store through a world atomic's `as_std` is no world call: no scheduling point, and
   no simulator sees it.
+- `from_ptr` on `AtomicWord`, `AtomicFlag` and `AtomicPointer` views in place a word a device or
+  a C library writes; `world-lint.toml`'s atomics reason names it as the route for such a word.
 
 ### Random (new)
 

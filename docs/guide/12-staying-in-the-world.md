@@ -163,11 +163,14 @@ which builds `Host` and hands it down, and a test harness may call what they lik
 
 Some raw uses are right. A `static` cannot hold a world value, so a counter a signal handler bumps
 has to be std's atomic; a `OnceLock` whose initialiser makes no world call needs no world. The
-list's reasons say how to mark each one:
+list's reasons say how to mark each one. A word another party lays out (memory a device or a C
+library writes) needs no exception: code generic over the world views it in place with
+`AtomicOf::<W, V>::from_ptr`, as the atomics' reason says.
 
 | Kind | Escape the reason prescribes |
 |---|---|
 | a static that cannot be a value | `#[expect(clippy::disallowed_types, reason = "outside the world: ..")]` |
+| code that is not generic over a world | `#[expect(clippy::disallowed_types, reason = "outside the world: ..")]` |
 | an initialiser that makes no world call | `#[expect(clippy::disallowed_methods, reason = "no world call: ..")]` |
 | a map whose hasher is seeded from the world | `#[expect(clippy::disallowed_types, reason = "seeded from the world: ..")]` |
 

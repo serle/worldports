@@ -28,6 +28,10 @@ pub trait AtomicWord<V: Word>: Send + Sync + Default + Debug + 'static {
 
     /// Views the word at `p` as this atomic, in place.
     ///
+    /// This is how code generic over a world reads a word a device or a C library writes (a
+    /// registered region, a library's global): on `Host` the view is the `core` atomic, and a
+    /// simulated `Threads` schedules its accesses as it does any world atomic's.
+    ///
     /// # Safety
     ///
     /// As `AtomicU64::from_ptr`: `p` is aligned to `align_of::<Self>()`, valid for reads and
@@ -95,6 +99,10 @@ pub trait AtomicFlag: Send + Sync + Default + Debug + 'static {
 
     /// Views the byte at `p` as this atomic, in place.
     ///
+    /// This is how code generic over a world reads a word a device or a C library writes (a
+    /// registered region, a library's global): on `Host` the view is the `core` atomic, and a
+    /// simulated `Threads` schedules its accesses as it does any world atomic's.
+    ///
     /// # Safety
     ///
     /// As `AtomicBool::from_ptr`: `p` is valid for reads and writes for `'a`, holds `0` or `1`,
@@ -153,6 +161,10 @@ pub trait AtomicPointer<T: 'static>: Send + Sync + Default + Debug + 'static {
     fn new(p: *mut T) -> Self;
 
     /// Views the pointer at `p` as this atomic, in place.
+    ///
+    /// This is how code generic over a world reads a word a device or a C library writes (a
+    /// registered region, a library's global): on `Host` the view is the `core` atomic, and a
+    /// simulated `Threads` schedules its accesses as it does any world atomic's.
     ///
     /// # Safety
     ///

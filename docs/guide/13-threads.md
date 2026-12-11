@@ -191,7 +191,9 @@ order of all `SeqCst` operations. Two methods are extra: `as_std` lends the word
 to hand to a kernel call (`futex_wait_by`, the spins); a load or store through it is no world
 call, so it makes no scheduling point and no simulator sees it, and a program stores to a world
 word through the world atomic. The `unsafe` `from_ptr` views a word another party laid out (a
-ring's head in shared memory) as the world's atomic.
+ring's head in shared memory, a registered region a device writes, a C library's global) as the
+world's atomic: this is how code generic over a world reads such a word. On `Host` the view is
+the `core` atomic; a simulated `Threads` schedules its accesses as it does any world atomic's.
 
 *A `static` atomic is outside the world.* An associated type cannot be the type of a `static` in
 generic code, so a counter shared by world threads lives in a value they share (an `Arc`, a
