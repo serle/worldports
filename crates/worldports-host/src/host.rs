@@ -26,7 +26,7 @@ use crate::{
 /// - `env().var` returns `None` for a value that is not UTF-8;
 /// - `threads()` locks never poison, and every wait of theirs has a deadline;
 /// - [`SystemClock`]'s async `sleep_by_async` is served by a timer thread of worldports' own;
-/// - in debug builds, the first `fs()` checks the kernel (below).
+/// - in debug builds, every part's accessor but `clock()` and `env()` checks the kernel (below).
 ///
 /// Its value is the constant of the same name, so `QuoteReader::in_world(Host)` reads as it
 /// should.
@@ -42,8 +42,11 @@ use crate::{
 /// Linux 7.0 and a random generator not yet seeded, with a typed [`StartupError`]; the constant
 /// `Host` and `Host::default()` do not check.
 /// A program that skips the check runs its calls directly, and a call that needs a newer kernel
-/// fails as that kernel fails it. In debug builds, `fs()` also panics at its first use on an
-/// older kernel, naming the skipped check; release builds carry no check on any call.
+/// fails as that kernel fails it. In debug builds, every part's accessor but `clock()` and
+/// `env()` (`fs()`, `os()`, `net()`, `processes()`, `signals()`, `shm()`, `random()`,
+/// `threads()`, `loader()`) also panics on an older kernel, naming the skipped check: the kernel
+/// is read at the first and the answer kept, so each later check is one load. Release builds
+/// carry no check on any call.
 ///
 /// ```
 /// use worldports_host::{Host, StartupError};

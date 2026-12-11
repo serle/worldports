@@ -162,9 +162,9 @@ fn main() -> Result<(), StartupError> {
 `StartupError` says which check refused: `KernelTooOld` names the running kernel's release and
 the version required; `RandomUnseeded` says the kernel's random generator is not yet seeded, so
 every `random().fill` would fail until it is. The constant `Host` does not check.
-A program that skips the check runs its calls directly; in debug builds, the
-first use of `Host`'s files, system calls, shared memory or loader on an older kernel panics,
-naming the skipped check.
+A program that skips the check runs its calls directly; in debug builds, the use of any of
+`Host`'s parts but its clock and environment on an older kernel panics, naming the skipped
+check.
 
 ## Replacing a part in a test
 
@@ -463,8 +463,10 @@ Most of `Host`'s calls are the `std` call or the system call itself. These diffe
   own, without handlers. `enable_workers!` adds the fork server's constructor, which registers
   childsafe's handlers before `main`; without it they are registered at the first use of a
   `ChildSafe` lock or of the fork generation.
-- **In debug builds,** the first `fs()`, `os()`, `net()`, `processes()`, `signals()`, `shm()` or `loader()` checks the kernel once (one
-  `uname`, cached) and panics on a kernel older than Linux 7.0. Release builds make no check.
+- **In debug builds,** every accessor but `clock()` and `env()` (`fs()`, `os()`, `net()`,
+  `processes()`, `signals()`, `shm()`, `random()`, `threads()`, `loader()`) checks the kernel
+  (one `uname` at the first, cached) and panics on a kernel older than Linux 7.0. Release
+  builds make no check.
 
 ## Guarantees
 

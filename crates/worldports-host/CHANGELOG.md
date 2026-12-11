@@ -140,7 +140,8 @@ one conformance suite, and the release ships a clippy list that keeps code insid
   `LibcSignals`, and `LibcOs`'s `LibcPoller` and `LibcRing`; their `parts!` keys `net`,
   `threads`, `random`, `processes` and `signals`, and `cells` for the world's `Cells`.
 - `Host::checked_on(DeviceFloor)` for a device's own processor, and `StartupError`, which also
-  refuses an unseeded random generator.
+  refuses an unseeded random generator. In debug builds, every accessor but `clock()` and
+  `env()` checks the kernel.
 - `Kernel` gains a row for every new system call, `admits_real(RawCall)`, which says which real
   calls and waits a kernel lets through, and `REACH`.
 - `StdFs`'s `sync_all`, `sync_data`, `set_len`, `fstat` and `fstatfs` go through its kernel,
