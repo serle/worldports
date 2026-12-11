@@ -21,7 +21,8 @@ one conformance suite, and the release ships a clippy list that keeps code insid
   `_by(deadline)` form waits until a `Timestamp` on the world's own clock, and a deadline reached
   is `None`, never an error. `Host` keeps the rule with a per-call no-wait flag
   (`MSG_DONTWAIT`, `RWF_NOWAIT`) or a descriptor it keeps non-blocking; `fcntl_setfl` refuses to
-  make a listener or an eventfd blocking.
+  make a listening socket or an eventfd blocking, through any handle that names it, and the
+  eventfd writes refuse a descriptor that is not an eventfd.
 - A call that consumes a resource and fails gives it back in a `HandBackError<T>` (`munmap`,
   `mmap_fixed`, a ring push).
 - Handles that cannot survive a fork (the poller, the ring, a signal subscription, a child, a
@@ -333,6 +334,6 @@ of them.
 - The kernel floor: `KernelVersion` and `KernelTooOld`.
 - Features: `std` (default) and `serde` (`Deserialize` for `Timestamp`).
 
-[0.3.0]: https://github.com/serle/worldports/compare/worldports-v0.2.0...v0.3.0
+[0.3.0]: https://github.com/serle/worldports/compare/worldports-v0.2.0...worldports-v0.3.0
 [0.2.0]: https://github.com/serle/worldports/releases/tag/worldports-v0.2.0
 [0.1.0]: https://crates.io/crates/worldports/0.1.0

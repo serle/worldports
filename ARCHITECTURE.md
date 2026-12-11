@@ -58,12 +58,16 @@ dev-dependency or by a lane.
   kernel's only from its push to its operation's final completion.
 - No plain call of `Host` waits: every call on a descriptor passes the kernel a per-call no-wait
   flag (`MSG_DONTWAIT`, `RWF_NOWAIT`) or runs on a descriptor the world keeps non-blocking (a
-  listener, an eventfd, a reopened standard input), which `fcntl_setfl` refuses to make blocking.
+  listener, an eventfd, a reopened standard input), which `fcntl_setfl` refuses to make blocking:
+  by the world's mark on its own handle, and by asking the kernel what any other handle names
+  (`SO_ACCEPTCONN`, the eventfd's `fdinfo`); the eventfd writes refuse a descriptor that is no
+  eventfd.
 - A conformance case reaches the world only through the contract (no implementation, no `unsafe`), so a simulator outside the workspace runs it on its own world; a fork is the caller's `Forker`.
 - The contract never names an implementation: no item, doc or doc link in `crates/worldports`
   names worldports-host or a type of it (the `boundary` lane).
 - The contract's normal dependencies are thiserror and, optionally, serde, worldports-macros
-  (`macros`) and linkme (`site_tables`): no libc, no system call, and `#![deny(unsafe_code)]`.
+  (`macros`) and linkme (`site_tables`): no libc, no system call but the cells' constructor's
+  (below), and `#![deny(unsafe_code)]`.
   Its `unsafe fn` declarations are contracts, with `#[expect]`; its `unsafe` blocks are the
   labelled views of those calls, each forwarding its caller's obligation unchanged, and the
   cells' (`world/cells`), each item marked `#[expect]`: their values' pointers, and the
@@ -84,11 +88,14 @@ dev-dependency or by a lane.
   dev-dependency (its README is doc-tested in world-tests).
 - forktools never depends on worldports, and the contract names no childsafe or forkserver type.
 - `crates/worldports/world-lint.toml` is generated, never edited: `RAW_CALLS` and the generator's
-  table of ambient inputs make it, every denial names its door, and every path it names that this
-  machine can resolve (std's, the `libc` crate's, worldports-host's) resolves (`lint-list --check`).
-- The `names` lane scans what a push publishes: the shipped files, the history of `main` and of
-  the branch `HEAD` is on, those branches' names, and every tag's name and message; a branch kept
-  local is not scanned.
+  table of ambient inputs make it, every denial names its door, every path it names that this
+  machine can resolve (std's, the `libc` crate's, worldports-host's) resolves to an item of its
+  kind, and clippy flags each line of a probe of denied inputs (`lint-list --check`).
+- The `names` lane scans what a push publishes: the shipped files (lossily, so a file that is not
+  UTF-8 is read), the history of `main`, of the branch `HEAD` is on and of every tag, those
+  branches' names, every tag's name, message and tagger, and each branch named to it
+  (`names <branch>`) for a push by name; a branch kept local is not scanned. A word is found in
+  any case and inside a camel-case join.
 - A `Timestamp` and a `WallTime` never convert into each other: no wait takes a `WallTime`, and
   `Timestamp` has no calendar form.
 - `Host`, `StdFs`, `LibcOs`, `LibcNet`, `LibcProcesses`, `LibcSignals`, `PosixShm`, `LibcRandom` and `LibcThreads` over `Linux` are zero-sized (`const` assertions beside each
