@@ -198,3 +198,52 @@ fn without_proc_an_unmarked_descriptor_is_never_made_blocking() {
     assert_eq!(os.eventfd_write(&e, 1).map_err(|e| e.kind()), Ok(Some(())), "a marked eventfd needs no `/proc`");
     assert_eq!(os.eventfd_read(&e).expect("eventfd_read").map(|n| n.get()), Some(1), "only the marked write landed");
 }
+
+/// A loopback TCP socket made outside the world: bound, not yet listening.
+fn bound_socket() -> OwnedFd {
+    use std::os::fd::FromRawFd as _;
+    // SAFETY: `socket` returns a fresh descriptor or -1, and takes no pointers.
+    let raw = unsafe { libc::socket(libc::AF_INET, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0) };
+    assert!(raw >= 0, "socket");
+    // SAFETY: `raw` is fresh, and nothing else owns it.
+    let fd = unsafe { OwnedFd::from_raw_fd(raw) };
+    // SAFETY: `sockaddr_in` is plain data, and all zeroes is a valid value of it.
+    let mut addr: libc::sockaddr_in = unsafe { core::mem::zeroed() };
+    addr.sin_family = libc::sa_family_t::try_from(libc::AF_INET).expect("AF_INET fits");
+    addr.sin_addr.s_addr = u32::from_ne_bytes([127, 0, 0, 1]);
+    let len = u32::try_from(size_of::<libc::sockaddr_in>()).expect("a small struct");
+    // SAFETY: `addr` is a valid `sockaddr_in` of `len` bytes, and lives across the call.
+    let rc = unsafe { libc::bind(raw, (&raw const addr).cast(), len) };
+    assert_eq!(rc, 0, "bind");
+    fd
+}
+
+/// Makes a bound socket listen, from outside the world.
+fn start_listening(fd: BorrowedFd<'_>) {
+    use std::os::fd::AsRawFd as _;
+    // SAFETY: `fd` is open for the call, and `listen` takes no pointers.
+    assert_eq!(unsafe { libc::listen(fd.as_raw_fd(), 4) }, 0, "listen");
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "real sockets")]
+fn an_adopted_socket_that_starts_listening_stays_non_blocking() {
+    let adopted = LibcFd::from(bound_socket());
+    start_listening(adopted.as_fd());
+    assert_eq!(try_blocking(&adopted), (Err(ErrorKind::InvalidInput), true), "adopted, then listens");
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "real sockets")]
+fn a_checked_socket_that_starts_listening_stays_non_blocking() {
+    let os = Host.os();
+    let raw = bound_socket();
+    let unmarked = os.dup(&raw.as_fd()).expect("dup of a view");
+    os.fcntl_setfl(&unmarked, StatusFlag::NonBlock, true).expect("non-blocking");
+    // Not listening: it may be made blocking, and its mark says only "not an eventfd".
+    assert_eq!(try_blocking(&unmarked), (Ok(()), false), "not listening");
+    os.fcntl_setfl(&unmarked, StatusFlag::NonBlock, true).expect("non-blocking again");
+    // Listening now: the mark can't answer, so the clear asks again and is refused.
+    start_listening(unmarked.as_fd());
+    assert_eq!(try_blocking(&unmarked), (Err(ErrorKind::InvalidInput), true), "listens now");
+}
