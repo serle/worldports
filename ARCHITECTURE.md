@@ -34,7 +34,7 @@ dev-dependency or by a lane.
 
 | Module | Holds |
 |---|---|
-| `host`, `parts`, `cache`, `foreign` | `Host`; `Parts` and `parts!`; `Cache`, a composed world's cached values; `foreign_part!` |
+| `host`, `parts`, `foreign` | `Host`; `Parts` and `parts!`; `foreign_part!` |
 | `clock` | `ProcessClock`, `SystemClock` (step-free, from the process's anchor), `ManualClock`, `TokioClock`; `counter`, the cycle counter's reads and its rate, discovered once per process outside any `Kernel` |
 | `fs`, `env`, `os`, `shm`, `loader`, `random`, `net` | `StdFs` (its storage calls through its `Kernel`), `StdEnv`, `LibcOs` (each typed call between its kernel's `enter` and `leave`), `PosixShm`, `DlLoader`, `LibcRandom`, `Live` |
 | `threads` | `LibcThreads` (a cast of `LibcOs`), `LibcJoinHandle` and `LibcThread`; `word`, the mutex, condition variable and barrier algorithms written once over a futex, which the loom models (`--cfg worldports_loom`) run over an emulated one; `lock`, `LibcMutex`, `LibcCondvar`, `LibcBarrier`; the `Scheduled` impls of every host part |
@@ -44,7 +44,7 @@ dev-dependency or by a lane.
 | `signals` | `LibcSignals` (a cast of `LibcOs`), `LibcSubscription`; `table`, the slot table's algorithm written once over words, which the loom models run over emulated ones; `handler`, the process's 64 slots, their guard on a wipe-on-fork page, and the handler, which makes only atomic operations and one `write(2)` per slot |
 | `processes` | `LibcProcesses` (a cast of `LibcOs`), `LibcChild`, `LibcPipeReader`, `LibcPipeWriter`, `SpawnPlan`; `reap`, a child's reap word written once over a futex, which the loom models run over an emulated one; `worker`, `enable_workers!` and the worker's trampoline over forkserver |
 | `kernel` | `Kernel` (an `unsafe trait`: one method per system call the typed parts make, defaulting to the real one, `admits_real`, and the hooks), `RawCall`, `RefusedCall`, `RAW_CALLS`, `Linux` and its own file calls, `TypedCall`, `Leaked`, `SiteObserver`; the running kernel, read once; the debug backstop |
-| `kept` | `Kept`, a set read and added to without a lock (the loader's tokens and names, `Cache`'s worlds and each world's values) |
+| `kept` | `Kept`, a set read and added to without a lock (the loader's tokens and names) |
 | `linux` | the raw calls, one function per system call; private |
 
 `lib.rs` re-exports only, in both crates.
@@ -64,13 +64,17 @@ dev-dependency or by a lane.
   names worldports-host or a type of it (the `boundary` lane).
 - The contract's normal dependencies are thiserror and, optionally, serde, worldports-macros
   (`macros`) and linkme (`site_tables`): no libc, no system call, and `#![deny(unsafe_code)]`.
-  Its `unsafe fn` declarations are contracts, with `#[expect]`; its only `unsafe` blocks are the
-  labelled views of those calls, each forwarding its caller's obligation unchanged.
+  Its `unsafe fn` declarations are contracts, with `#[expect]`; its `unsafe` blocks are the
+  labelled views of those calls, each forwarding its caller's obligation unchanged, and the
+  cells' (`world/cells`), each item marked `#[expect]`: their values' pointers, and the
+  constructor in `.init_array` that maps the fork generation's wipe-on-fork page and registers
+  the `pthread_atfork` child handler, declared by `extern "C"` since the contract has no libc.
 - worldports-macros is a leaf: `syn`, `quote` and `proc-macro2`. Its call list equals the
   contract's call markers (a contract unit test).
 - A release build of a `Host` program links no site table and no site name, no fork-detection
-  code unless it takes a fork guard, and no constructor or fork-handler registration unless it
-  starts workers (the `release-scan` lane, each check with a planted build it must catch).
+  code unless it takes a fork guard, no constructor of the fork crates unless it starts workers,
+  and always the cells' constructor and the fork handler it registers (the `release-scan` lane,
+  each check with a planted build it must catch).
 - The contract's flag values are Linux's numbers as literals, and world-tests pins each against
   libc; the exceptions, `Interest`, `Readiness` and `StatusFlags`, are the contract's own bits,
   which a host maps.
@@ -82,7 +86,7 @@ dev-dependency or by a lane.
 - A `Timestamp` and a `WallTime` never convert into each other: no wait takes a `WallTime`, and
   `Timestamp` has no calendar form.
 - `Host`, `StdFs`, `LibcOs`, `LibcNet`, `LibcProcesses`, `LibcSignals`, `PosixShm`, `LibcRandom` and `LibcThreads` over `Linux` are zero-sized (`const` assertions beside each
-  type); a `Parts` world holds only its parts and its `Cache`.
+  type); a `Parts` world holds only its parts and its `Cells`.
 - `LibcOs` and `PosixShm` reach the kernel only through their `Kernel`, except the waits and a
   ring's enters (each asks `Kernel::admits_real` first), `futex_wake`, the facts read once (`page_size`,
   `cpu_features`), the fork guard and the workers, and `fcntl_getfd_number`/`kcmp_file_number`

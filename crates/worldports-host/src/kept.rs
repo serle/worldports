@@ -38,10 +38,10 @@ impl<T: 'static> Kept<T> {
 
     /// The newest node, or `None` for an empty set.
     fn newest(&self) -> Option<&'static Node<T>> {
-        // Acquire: pairs with the `Release` of the push that published the node, so its value and
+        // Acquire: pairs with the `Release` of the addition that published the node, so its value and
         // its link are seen whole.
         let p = self.head.load(Ordering::Acquire);
-        // SAFETY: the head is null or a node `find_or_add` or `push` published whole by its `Release`
+        // SAFETY: the head is null or a node `find_or_add` published whole by its `Release`
         // compare-and-swap; nodes are never freed, so it is valid for `'static`.
         unsafe { p.as_ref() }
     }
@@ -63,30 +63,6 @@ impl<T: 'static> Kept<T> {
             from = node.older;
         }
         None
-    }
-
-    /// Adds `value` whatever the set holds, without looking for it, and returns it.
-    pub(crate) fn push(&self, value: T) -> &'static T {
-        let node = Box::into_raw(Box::new(Node { value, older: self.newest() }));
-        loop {
-            // SAFETY: the node is not yet published, so it is this thread's alone.
-            let older = unsafe { (*node).older };
-            let expected = older.map_or(ptr::null_mut(), |n| ptr::from_ref(n).cast_mut());
-            // Release: publishes the node's value and link to the readers' `Acquire`.
-            match self.head.compare_exchange(expected, node, Ordering::AcqRel, Ordering::Acquire) {
-                Ok(_) => {
-                    // SAFETY: the node is published and never freed: valid for `'static`.
-                    let node: &'static Node<T> = unsafe { &*node };
-                    return &node.value;
-                }
-                Err(now) => {
-                    // SAFETY: as in `newest`: a node published whole and never freed.
-                    let now = unsafe { now.as_ref() };
-                    // SAFETY: still unpublished, still this thread's alone.
-                    unsafe { (*node).older = now };
-                }
-            }
-        }
     }
 
     /// Returns the value `found` accepts, adding `make()` when none does. Two threads that add
@@ -127,7 +103,7 @@ impl<T: 'static> Kept<T> {
 
 #[cfg(test)]
 mod tests {
-    use core::{cell::Cell, ptr};
+    use core::ptr;
     use std::{sync::Barrier, thread, vec::Vec};
 
     use super::Kept;
@@ -141,29 +117,6 @@ mod tests {
         let again = SET.find_or_add(|v| *v == 7, || unreachable!("7 is kept"));
         assert!(ptr::eq(first, again));
         assert_eq!(SET.find(|v| *v == 7), Some(&7));
-    }
-
-    /// Values pushed from racing threads are all kept, each once.
-    #[test]
-    fn racing_pushes_keep_every_value() {
-        static SET: Kept<u32> = Kept::new();
-        thread::scope(|s| {
-            for t in 0..3_u32 {
-                s.spawn(move || (0..4).for_each(|v| _ = SET.push(t * 10 + v)));
-            }
-        });
-        for v in (0..3).flat_map(|t| (0..4).map(move |v| t * 10 + v)) {
-            assert_eq!(SET.find(|k| *k == v), Some(&v));
-        }
-        let n = Cell::new(0);
-        assert_eq!(
-            SET.find(|_| {
-                n.set(n.get() + 1);
-                false
-            }),
-            None
-        );
-        assert_eq!(n.get(), 12);
     }
 
     /// Threads adding the same values at once agree on one copy of each.

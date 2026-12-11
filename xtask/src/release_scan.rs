@@ -7,6 +7,10 @@ use crate::{Failure, Lane, root};
 /// The fixture's one site, which no release build may carry as text.
 const SITE_NAMES: &[&str] = &["quotes.read"];
 
+/// The cells' load-time constructor, which registers their fork handler in every program of the
+/// contract.
+const CELLS_CONSTRUCTOR: &str = "worldports::world::cells::fork::at_load::at_load";
+
 /// What a scan of one binary found, one line per finding, by kind.
 #[derive(Debug, Default)]
 struct Findings {
@@ -18,31 +22,36 @@ struct Findings {
     constructor: Vec<String>,
     /// A registration of fork handlers (`pthread_atfork`).
     atfork: Vec<String>,
+    /// Whether the cells' constructor is in `.init_array`.
+    cells_constructor: bool,
 }
 
 impl Findings {
-    fn is_empty(&self) -> bool {
-        self.site_table.is_empty() && self.fork_code.is_empty() && self.constructor.is_empty() && self.atfork.is_empty()
+    /// Whether the build carries nothing but the cells' constructor and its fork handler.
+    fn is_clean(&self) -> bool {
+        self.site_table.is_empty() && self.fork_code.is_empty() && self.constructor.is_empty() && self.cells_constructor && !self.atfork.is_empty()
     }
 }
 
 /// Builds the fixture with no feature and with each plant, and holds each build to what it must
-/// (or must not) carry: a site table only with `site_tables`; fork-detection code only with a
-/// fork guard, which still brings no constructor and no `pthread_atfork`; both of those only
-/// with workers. Each check is proved by the plant that must fail it.
+/// (or must not) carry: the cells' constructor and the fork handler it registers in every build;
+/// a site table only with `site_tables`; fork-detection code only with a fork guard, which still
+/// brings no constructor of its own; the fork crates' constructor only with workers. Each check
+/// is proved by the plant that must fail it.
 pub(crate) fn release_scan() -> Lane {
     let clean = scan(&build(None)?)?;
-    if !clean.is_empty() {
-        return Err(Failure::Step(format!("the release build of onedep carries what it never asked for: {clean:?}")));
+    if !clean.is_clean() {
+        return Err(Failure::Step(format!(
+            "the release build of onedep carries what it never asked for, or lacks the cells' fork handler: {clean:?}"
+        )));
     }
     let tables = scan(&build(Some("site_tables"))?)?;
     expect("site_tables", "the site table", !tables.site_table.is_empty(), &tables)?;
     let guard = scan(&build(Some("fork_guard"))?)?;
     expect("fork_guard", "the guard's code", !guard.fork_code.is_empty(), &guard)?;
-    expect("fork_guard", "no constructor and no fork handlers", guard.constructor.is_empty() && guard.atfork.is_empty(), &guard)?;
+    expect("fork_guard", "no constructor of the fork crates", guard.constructor.is_empty(), &guard)?;
     let workers = scan(&build(Some("workers"))?)?;
-    expect("workers", "the constructor", !workers.constructor.is_empty(), &workers)?;
-    expect("workers", "the fork handlers' registration", !workers.atfork.is_empty(), &workers)
+    expect("workers", "the constructor", !workers.constructor.is_empty(), &workers)
 }
 
 /// Fails the lane unless the build with plant `feature` showed `what`.
@@ -101,7 +110,9 @@ fn scan(binary: &str) -> Result<Findings, Failure> {
         .filter(|l| l.contains("childsafe::") || l.contains("forkserver::"))
         .map(|l| format!("symbol {l}"))
         .collect();
-    found.constructor = constructors(binary, &sections, &symbols)?
+    let constructors = constructors(binary, &sections, &symbols)?;
+    found.cells_constructor = constructors.iter().any(|name| name == CELLS_CONSTRUCTOR);
+    found.constructor = constructors
         .into_iter()
         .filter(|name| name.contains("childsafe") || name.contains("forkserver"))
         .map(|name| format!("constructor {name}"))

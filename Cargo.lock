@@ -600,6 +600,7 @@ name = "worldports"
 version = "0.2.0"
 dependencies = [
  "linkme",
+ "loom",
  "serde",
  "thiserror",
  "worldports-macros",

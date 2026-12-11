@@ -139,6 +139,14 @@ pub fn worldports::conformance::subscription_after_fork<W: worldports::World>(&W
 pub fn worldports::conformance::threads_atomic_counts<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::threads_barrier<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::threads_barrier_width<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_cached_fork<W: worldports::World>(&W, &impl worldports::conformance::Forker) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_cached_install<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_cached_look<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_cached_panic<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_cached_per_world<W: worldports::World, V: worldports::World>(&W, &V) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_cached_reentrant<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_cached_stored_key<W: worldports::World, V: worldports::World>(&W, &V) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_cached_tls_destructor<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::threads_condvar<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::threads_condvar_retake_deadline<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::threads_fork_guarded<W: worldports::World>(&W, &impl worldports::conformance::Forker) -> core::result::Result<(), worldports::conformance::Breach>
@@ -1213,13 +1221,15 @@ pub type worldports::prelude::World::Signals: worldports::Signals<Subscriptionwo
 pub type worldports::prelude::World::Store<T: worldports::Table>: worldports::Store<T>
 pub type worldports::prelude::World::Threads: worldports::Threads + worldports::Scheduled<Self::Threads>
 pub fn worldports::prelude::World::at<C: worldports::Call>(&self, worldports::Site<C>) -> worldports::At<'_, Self, C>
-pub fn worldports::prelude::World::cached<T: core::marker::Send + core::marker::Sync + 'static>(&self, &'static std::sync::once_lock::OnceLock<T>, impl core::ops::function::FnOnce() -> T) -> &'static T
+pub fn worldports::prelude::World::cached<T: core::marker::Send + core::marker::Sync + 'static>(&self, &'static worldports::WorldCell<T>, impl core::ops::function::FnOnce() -> T) -> core::option::Option<&'static T>
+pub fn worldports::prelude::World::cached_by<T: core::marker::Send + core::marker::Sync + 'static>(&self, &'static worldports::WorldCell<T>, worldports::Timestamp, impl core::ops::function::FnOnce() -> T) -> core::option::Option<&'static T>
 pub fn worldports::prelude::World::check_kernel(&self) -> core::result::Result<(), worldports::KernelTooOld>
 pub fn worldports::prelude::World::clock(&self) -> Self::Clock
 pub fn worldports::prelude::World::endpoint<P: worldports::Port>(&self, P, core::net::socket_addr::SocketAddr) -> Self::Endpoint
 pub fn worldports::prelude::World::enter_site(&self, &'static str, &'static str)
 pub fn worldports::prelude::World::env(&self) -> &Self::Env
 pub fn worldports::prelude::World::fs(&self) -> &Self::Fs
+pub fn worldports::prelude::World::install<T: core::marker::Send + core::marker::Sync + 'static>(&self, &'static worldports::WorldCell<T>, T) -> &'static T
 pub fn worldports::prelude::World::leave_site(&self)
 pub fn worldports::prelude::World::loader(&self) -> &Self::Loader
 pub fn worldports::prelude::World::net(&self) -> &Self::Net
@@ -1923,6 +1933,32 @@ impl core::fmt::Display for worldports::ParseWallTimeError
 pub fn worldports::ParseWallTimeError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for worldports::ParseWallTimeError
 impl core::marker::StructuralPartialEq for worldports::ParseWallTimeError
+pub enum worldports::PerProcess
+impl core::clone::Clone for worldports::PerProcess
+pub fn worldports::PerProcess::clone(&self) -> Self
+impl core::cmp::Eq for worldports::PerProcess
+impl core::cmp::PartialEq for worldports::PerProcess
+pub fn worldports::PerProcess::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::PerProcess
+pub fn worldports::PerProcess::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::PerProcess
+pub fn worldports::PerProcess::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::PerProcess
+impl core::marker::StructuralPartialEq for worldports::PerProcess
+impl worldports::CellScope for worldports::PerProcess
+pub enum worldports::PerWorld
+impl core::clone::Clone for worldports::PerWorld
+pub fn worldports::PerWorld::clone(&self) -> Self
+impl core::cmp::Eq for worldports::PerWorld
+impl core::cmp::PartialEq for worldports::PerWorld
+pub fn worldports::PerWorld::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::PerWorld
+pub fn worldports::PerWorld::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::PerWorld
+pub fn worldports::PerWorld::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for worldports::PerWorld
+impl core::marker::StructuralPartialEq for worldports::PerWorld
+impl worldports::CellScope for worldports::PerWorld
 #[non_exhaustive] pub enum worldports::ProcessAdvice
 pub worldports::ProcessAdvice::Cold
 pub worldports::ProcessAdvice::Collapse
@@ -2864,6 +2900,29 @@ impl core::hash::Hash for worldports::CapSet
 pub fn worldports::CapSet::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::CapSet
 impl core::marker::StructuralPartialEq for worldports::CapSet
+pub struct worldports::Cells<S: worldports::CellScope>
+impl worldports::Cells<worldports::PerProcess>
+pub const worldports::Cells<worldports::PerProcess>::PROCESS: Self
+impl worldports::Cells<worldports::PerWorld>
+pub fn worldports::Cells<worldports::PerWorld>::new() -> Self
+impl<S: worldports::CellScope> worldports::Cells<S>
+pub fn worldports::Cells<S>::cached<W: worldports::World, T: core::marker::Send + core::marker::Sync + 'static>(&self, &W, &'static worldports::WorldCell<T>, impl core::ops::function::FnOnce() -> T) -> core::option::Option<&'static T> where Self: worldports::Scheduled<<W as worldports::World>::Threads>
+pub fn worldports::Cells<S>::cached_by<W: worldports::World, T: core::marker::Send + core::marker::Sync + 'static>(&self, &W, &'static worldports::WorldCell<T>, worldports::Timestamp, impl core::ops::function::FnOnce() -> T) -> core::option::Option<&'static T> where Self: worldports::Scheduled<<W as worldports::World>::Threads>
+pub fn worldports::Cells<S>::install<W: worldports::World, T: core::marker::Send + core::marker::Sync + 'static>(&self, &W, &'static worldports::WorldCell<T>, T) -> &'static T where Self: worldports::Scheduled<<W as worldports::World>::Threads>
+impl core::default::Default for worldports::Cells<worldports::PerWorld>
+pub fn worldports::Cells<worldports::PerWorld>::default() -> Self
+impl worldports::Scheduled<worldports::NoThreads> for worldports::Cells<worldports::PerProcess>
+impl<S: worldports::CellScope> core::clone::Clone for worldports::Cells<S>
+pub fn worldports::Cells<S>::clone(&self) -> Self
+impl<S: worldports::CellScope> core::cmp::Eq for worldports::Cells<S>
+impl<S: worldports::CellScope> core::cmp::PartialEq for worldports::Cells<S>
+pub fn worldports::Cells<S>::eq(&self, &Self) -> bool
+impl<S: worldports::CellScope> core::fmt::Debug for worldports::Cells<S>
+pub fn worldports::Cells<S>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<S: worldports::CellScope> core::hash::Hash for worldports::Cells<S>
+pub fn worldports::Cells<S>::hash<H: core::hash::Hasher>(&self, &mut H)
+impl<S: worldports::CellScope> core::marker::Copy for worldports::Cells<S>
+impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::Cells<worldports::PerWorld>
 pub struct worldports::ChildFd<'d, P: worldports::Processes>
 pub worldports::ChildFd::fd: &'d (dyn worldports::AsDescriptor<P> + core::marker::Sync)
 pub worldports::ChildFd::number: u32
@@ -4625,6 +4684,7 @@ impl core::hash::Hash for worldports::NoThreads
 pub fn worldports::NoThreads::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::NoThreads
 impl core::marker::StructuralPartialEq for worldports::NoThreads
+impl worldports::Scheduled<worldports::NoThreads> for worldports::Cells<worldports::PerProcess>
 impl worldports::Scheduled<worldports::NoThreads> for worldports::NoOs
 impl worldports::Scheduled<worldports::NoThreads> for worldports::NoThreads
 impl worldports::Threads for worldports::NoThreads
@@ -6087,6 +6147,13 @@ pub fn worldports::WorkerStart<P>::into_fds(self) -> alloc::vec::Vec<<P as world
 pub const fn worldports::WorkerStart<P>::new(alloc::vec::Vec<u8>, alloc::vec::Vec<<P as worldports::Processes>::InheritedFd>) -> Self
 impl<P: worldports::Processes> core::fmt::Debug for worldports::WorkerStart<P>
 pub fn worldports::WorkerStart<P>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct worldports::WorldCell<T>
+impl<T> worldports::WorldCell<T>
+pub const fn worldports::WorldCell<T>::new() -> Self
+impl<T> core::default::Default for worldports::WorldCell<T>
+pub fn worldports::WorldCell<T>::default() -> Self
+impl<T> core::fmt::Debug for worldports::WorldCell<T>
+pub fn worldports::WorldCell<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[repr(transparent)] pub struct worldports::XattrFlags(_)
 impl worldports::XattrFlags
 pub const worldports::XattrFlags::CREATE: Self
@@ -6115,6 +6182,7 @@ impl core::marker::StructuralPartialEq for worldports::XattrFlags
 impl core::ops::bit::BitOr for worldports::XattrFlags
 pub type worldports::XattrFlags::Output = worldports::XattrFlags
 pub fn worldports::XattrFlags::bitor(self, Self) -> Self
+pub const worldports::MAX_NESTED_INITS: usize
 pub trait worldports::AsDescriptor<P: worldports::Descriptors + ?core::marker::Sized>
 pub fn worldports::AsDescriptor::as_descriptor(&self) -> <P as worldports::Descriptors>::Descriptor
 impl worldports::AsDescriptor<worldports::NoNet> for std::fs::File
@@ -6466,6 +6534,9 @@ pub trait worldports::Call
 pub const worldports::Call::ENTRY: &'static str
 impl<T: 'static> worldports::Call for worldports::Point<T>
 pub const worldports::Point<T>::ENTRY: &'static str
+pub trait worldports::CellScope: worldports::world::cells::sealed::Sealed + core::marker::Copy + core::fmt::Debug + core::marker::Send + core::marker::Sync + 'static
+impl worldports::CellScope for worldports::PerProcess
+impl worldports::CellScope for worldports::PerWorld
 pub trait worldports::Clock: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
 pub fn worldports::Clock::now(&self) -> worldports::Timestamp
 pub fn worldports::Clock::sleep_by(&self, worldports::Timestamp)
@@ -7164,8 +7235,10 @@ pub fn worldports::NoRandom::fill(&self, &mut [u8]) -> core::io::error::Result<(
 pub fn worldports::NoRandom::next_u64(&self) -> core::io::error::Result<u64>
 pub fn worldports::NoRandom::stream(&self, u64) -> core::io::error::Result<worldports::RandomStream>
 pub trait worldports::Scheduled<T: worldports::Threads>
+impl worldports::Scheduled<worldports::NoThreads> for worldports::Cells<worldports::PerProcess>
 impl worldports::Scheduled<worldports::NoThreads> for worldports::NoOs
 impl worldports::Scheduled<worldports::NoThreads> for worldports::NoThreads
+impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::Cells<worldports::PerWorld>
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoEnv
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoFs
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoLoader
@@ -7329,13 +7402,15 @@ pub type worldports::World::Signals: worldports::Signals<Subscriptionworldports:
 pub type worldports::World::Store<T: worldports::Table>: worldports::Store<T>
 pub type worldports::World::Threads: worldports::Threads + worldports::Scheduled<Self::Threads>
 pub fn worldports::World::at<C: worldports::Call>(&self, worldports::Site<C>) -> worldports::At<'_, Self, C>
-pub fn worldports::World::cached<T: core::marker::Send + core::marker::Sync + 'static>(&self, &'static std::sync::once_lock::OnceLock<T>, impl core::ops::function::FnOnce() -> T) -> &'static T
+pub fn worldports::World::cached<T: core::marker::Send + core::marker::Sync + 'static>(&self, &'static worldports::WorldCell<T>, impl core::ops::function::FnOnce() -> T) -> core::option::Option<&'static T>
+pub fn worldports::World::cached_by<T: core::marker::Send + core::marker::Sync + 'static>(&self, &'static worldports::WorldCell<T>, worldports::Timestamp, impl core::ops::function::FnOnce() -> T) -> core::option::Option<&'static T>
 pub fn worldports::World::check_kernel(&self) -> core::result::Result<(), worldports::KernelTooOld>
 pub fn worldports::World::clock(&self) -> Self::Clock
 pub fn worldports::World::endpoint<P: worldports::Port>(&self, P, core::net::socket_addr::SocketAddr) -> Self::Endpoint
 pub fn worldports::World::enter_site(&self, &'static str, &'static str)
 pub fn worldports::World::env(&self) -> &Self::Env
 pub fn worldports::World::fs(&self) -> &Self::Fs
+pub fn worldports::World::install<T: core::marker::Send + core::marker::Sync + 'static>(&self, &'static worldports::WorldCell<T>, T) -> &'static T
 pub fn worldports::World::leave_site(&self)
 pub fn worldports::World::loader(&self) -> &Self::Loader
 pub fn worldports::World::net(&self) -> &Self::Net
@@ -7347,8 +7422,10 @@ pub fn worldports::World::shm(&self) -> &Self::Shm
 pub fn worldports::World::signals(&self) -> &Self::Signals
 pub fn worldports::World::store<T: worldports::Table>(&self, T, &str) -> Self::Store
 pub fn worldports::World::threads(&self) -> &Self::Threads
+pub unsafe fn worldports::enter_forked_child()
 pub fn worldports::makedev(u32, u32) -> u64
 pub fn worldports::reaches_real_device<W: worldports::World>(&W) -> bool
+pub fn worldports::shares_process_values<W: worldports::World>(&W) -> bool
 pub type worldports::AtomicBoolOf<W> = <<W as worldports::World>::Threads as worldports::Threads>::AtomicBool
 pub type worldports::AtomicOf<W, V> = <<W as worldports::World>::Threads as worldports::Threads>::Atomic
 pub type worldports::AtomicPtrOf<W, T> = <<W as worldports::World>::Threads as worldports::Threads>::AtomicPtr

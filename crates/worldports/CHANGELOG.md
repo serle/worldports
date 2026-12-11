@@ -78,6 +78,20 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
   `main` is given (`type World`, built fresh in the worker); a request's descriptors are found at
   the numbers it gives them (`ChildFd`), and its `drop_within` bounds the child's drop.
 
+- `World::cached` keeps its values in cells: a `WorldCell<T>` static is the key, and a world's
+  `Cells` (`Cells<PerProcess>` for `Host`, `Cells<PerWorld>` for a composed world's own) holds
+  the values. `cached(cell, init)` never waits: it answers `None` while another thread runs
+  `init`. A look from inside the cell's own `init` panics, naming the type, where 0.2 deadlocked.
+  `World::cached_by(cell, deadline, init)` waits on the world's futex until the deadline, and
+  `World::install(cell, value)` sets a value and always answers. Every `World` implements the
+  three by forwarding to its `Cells`, whose world-taking methods are bound by
+  `Scheduled<W::Threads>`. A forked child keeps every done value, runs `init` again for a cell
+  another thread of the parent was initialising, and keeps a cell the forking thread was
+  initialising as its own: a `pthread_atfork` child handler, registered at load, re-marks it.
+  A child of `clone`, `_Fork` or `vfork` calls `enter_forked_child` first.
+- `Parts` takes a last parameter, `Cs: CellScope = PerWorld`, with the field `cells` and
+  `with_cells`; the `parts!` key `cache` is `cells` (`cells: Cells::PROCESS` shares `Host`'s).
+
 ### Added
 
 - The conformance suite, with `std`: one function of the contract per case, for every part,
@@ -301,6 +315,7 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
 
 ### Removed
 
+- worldports-host's `Cache` (`Cells`), and `Kept::push`.
 - `Worker`, `WorkerExit`, `WorkerOf`, `Os::Worker` and `Os::fork_worker` (`Processes`), and
   worldports-host's `HostWorker`.
 - `Timestamp::EPOCH`, `Timestamp::parse_rfc3339`, its `FromStr`, RFC 3339 `Display` and serde

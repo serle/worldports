@@ -26,10 +26,10 @@ use std::{
 };
 
 use worldports::{
-    Clock, DiscardAdvice, GetrandomFlags, HandBackError, IoasMapFlags, IommuOption, Leak, MapFlags, Mapping, MemfdFlags, MlockAllFlags, Net, Os, PageSize, Point, ProcessAdvice, Processes, Prot,
-    Random, Reach, Rlimit, RlimitResource, Shm, ShmRegion, Site, SocketKind, Uname, WallClockId, WorkerError, WorkerMain, WorkerRequest, WorkerStart, World, os_calls,
+    Cells, Clock, DiscardAdvice, GetrandomFlags, HandBackError, IoasMapFlags, IommuOption, Leak, MapFlags, Mapping, MemfdFlags, MlockAllFlags, Net, Os, PageSize, Point, ProcessAdvice, Processes,
+    Prot, Random, Reach, Rlimit, RlimitResource, Shm, ShmRegion, Site, SocketKind, Uname, WallClockId, WorkerError, WorkerMain, WorkerRequest, WorkerStart, World, os_calls,
 };
-use worldports_host::{Cache, Host, IntoOwnedFd, Kernel, Leaked, LibcOs, LibcProcesses, Linux, ManualClock, PosixShm, RawCall, SiteObserver, SystemClock, TypedCall, parts};
+use worldports_host::{Host, IntoOwnedFd, Kernel, Leaked, LibcOs, LibcProcesses, Linux, ManualClock, PosixShm, RawCall, SiteObserver, SystemClock, TypedCall, parts};
 
 use crate::{every_part, fs_storage, net, net_facts, os_memory, os_poller, os_process, os_ring, os_ring_ops, processes, random, raw_calls::catalogue, signals, threads};
 
@@ -628,8 +628,8 @@ fn populated_pages_are_resident() {
 #[test]
 fn the_values_describe_themselves() {
     assert_eq!(format!("{:?}", PosixShm), "PosixShm");
-    assert!(format!("{:?}", Cache::new()).starts_with("Cache(world "));
-    assert_eq!(format!("{:?}", Cache::PROCESS), "Cache::PROCESS");
+    assert!(format!("{:?}", Cells::new()).starts_with("Cells(world "));
+    assert_eq!(format!("{:?}", Cells::PROCESS), "Cells::PROCESS");
     let detail = |f: &mut std::fmt::Formatter<'_>| f.write_str("0..4096");
     let call = TypedCall::new("os.munmap", &detail);
     assert_eq!((call.to_string(), format!("{call:?}")), ("0..4096".to_owned(), "os.munmap 0..4096".to_owned()));

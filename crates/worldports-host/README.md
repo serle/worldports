@@ -162,13 +162,13 @@ naming the skipped check.
 | `random` | a `Random` | `LibcRandom`: `getrandom` |
 | `threads` | a `Threads`, which schedules every other part | `LibcThreads`: std's threads, with a futex mutex, condition variable and barrier, reading the world's clock |
 | `sites` | a `SiteObserver`, told the program's labelled sites | `()`, which observes nothing |
-| `cache` | a `Cache`, where `World::cached` keeps its values | `Cache::new()`: the world's own |
+| `cells` | a `Cells`, where `World::cached` keeps its values | `Cells::new()`: the world's own |
 
 A value that is not the part it names is refused where it is written
 (`` `{integer}` is not an environment part ``), and an unknown or repeated key is refused naming
-the key. `parts! {}` is `Parts::host()` with a cache of its own: a value a library caches per
+the key. `parts! {}` is `Parts::host()` with cells of its own: a value a library caches per
 world (`w.cached(&FACT, init)`) is computed again in each composed world, so a value made
-through a replaced part (a test loader's token) never reaches `Host`'s; `cache: Cache::PROCESS`
+through a replaced part (a test loader's token) never reaches `Host`'s; `cells: Cells::PROCESS`
 shares `Host`'s. `parts!` writes a `Parts`
 value, whose fields are public, so the full literal is the same thing; prefer `parts!`, which fills
 in every part a later release adds.

@@ -7,7 +7,7 @@ use core::{
 
 use std::net::SocketAddr;
 
-use worldports::{DeviceFloor, KernelTooOld, Port, Scheduled, Table, World};
+use worldports::{Cells, DeviceFloor, KernelTooOld, Port, Scheduled, Table, Timestamp, World, WorldCell};
 
 use crate::{
     DeviceLinux, DlLoader, Kernel, LibcNet, LibcOs, LibcProcesses, LibcRandom, LibcSignals, LibcThreads, Linux, Live, PosixShm, ProcessClock, StartupError, StdEnv, StdFs, SystemClock, kernel,
@@ -320,6 +320,24 @@ impl<C: ProcessClock + Scheduled<LibcThreads<C, K>>, K: Kernel> World for Host<C
     #[inline]
     fn store<T: Table>(&self, _table: T, url: &str) -> Self::Store<T> {
         Live(T::connect(self, url))
+    }
+
+    /// Keeps the value in the process's cells, the static itself: a done read is one load.
+    #[inline]
+    fn cached<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, init: impl FnOnce() -> T) -> Option<&'static T> {
+        Cells::PROCESS.cached(self, cell, init)
+    }
+
+    /// Keeps the value in the process's cells, waiting on the kernel's futex.
+    #[inline]
+    fn cached_by<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, deadline: Timestamp, init: impl FnOnce() -> T) -> Option<&'static T> {
+        Cells::PROCESS.cached_by(self, cell, deadline, init)
+    }
+
+    /// Installs the value in the process's cells.
+    #[inline]
+    fn install<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, value: T) -> &'static T {
+        Cells::PROCESS.install(self, cell, value)
     }
 
     /// Tells the kernel ([`SiteObserver::enter_site`](crate::SiteObserver::enter_site)); [`Linux`]: nothing.

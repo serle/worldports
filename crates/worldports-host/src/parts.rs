@@ -2,11 +2,14 @@
 //! `Host`'s.
 
 use core::any::Any;
-use std::{net::SocketAddr, sync::OnceLock};
+use std::net::SocketAddr;
 
-use worldports::{AsDescriptor, AsPidfd, Clock, Env, Fs, KernelTooOld, Loader, Net, Os, Port, Processes, Random, Scheduled, Shm, Signals, Table, Threads, World};
+use worldports::{
+    AsDescriptor, AsPidfd, CellScope, Cells, Clock, Env, Fs, KernelTooOld, Loader, Net, Os, PerProcess, PerWorld, Port, Processes, Random, Scheduled, Shm, Signals, Table, Threads, Timestamp, World,
+    WorldCell,
+};
 
-use crate::{Cache, DlLoader, LibcNet, LibcOs, LibcProcesses, LibcRandom, LibcSignals, LibcThreads, Live, PosixShm, SiteObserver, StdEnv, StdFs, SystemClock, running_kernel};
+use crate::{DlLoader, LibcNet, LibcOs, LibcProcesses, LibcRandom, LibcSignals, LibcThreads, Live, PosixShm, SiteObserver, StdEnv, StdFs, SystemClock, running_kernel};
 
 /// A world composed from parts: one field per part, each named as its accessor.
 ///
@@ -26,10 +29,11 @@ use crate::{Cache, DlLoader, LibcNet, LibcOs, LibcProcesses, LibcRandom, LibcSig
 /// deadlines on the world's clock:
 ///
 /// ```
-/// use worldports_host::{Cache, DlLoader, LibcNet, LibcOs, LibcProcesses, LibcRandom, LibcSignals, LibcThreads, ManualClock, Parts, PosixShm, StdEnv, StdFs, parts};
+/// use worldports::Cells;
+/// use worldports_host::{DlLoader, LibcNet, LibcOs, LibcProcesses, LibcRandom, LibcSignals, LibcThreads, ManualClock, Parts, PosixShm, StdEnv, StdFs, parts};
 ///
 /// let clock = ManualClock::at("2026-12-09T14:30:00Z");
-/// let literal = Parts { clock: clock.clone(), fs: StdFs, env: StdEnv, os: LibcOs::reading(clock.clone()), net: LibcNet::reading(clock.clone()), processes: LibcProcesses::reading(clock.clone()), signals: LibcSignals::reading(clock.clone()), shm: PosixShm, loader: DlLoader, random: LibcRandom, threads: LibcThreads::reading(clock.clone()), sites: (), cache: Cache::new() };
+/// let literal = Parts { clock: clock.clone(), fs: StdFs, env: StdEnv, os: LibcOs::reading(clock.clone()), net: LibcNet::reading(clock.clone()), processes: LibcProcesses::reading(clock.clone()), signals: LibcSignals::reading(clock.clone()), shm: PosixShm, loader: DlLoader, random: LibcRandom, threads: LibcThreads::reading(clock.clone()), sites: (), cells: Cells::new() };
 /// let mut same = parts! { clock: clock.clone() };
 /// same = literal; // one type: the literal is what `parts!` writes
 /// # let _ = same;
@@ -61,6 +65,7 @@ pub struct Parts<
     R: Random = LibcRandom,
     Th: Threads = LibcThreads<C>,
     X: SiteObserver = (),
+    Cs: CellScope = PerWorld,
 > {
     /// The clock: [`World::clock`] returns a clone of it.
     pub clock: C,
@@ -90,14 +95,15 @@ pub struct Parts<
     /// declared on a site reaches it once.
     pub sites: X,
     /// Where the world keeps the values a library caches with [`World::cached`]: its own
-    /// ([`Cache::new`], what `parts!` writes), so a value computed through a replaced part never
-    /// reaches `Host`'s; or the process's ([`Cache::PROCESS`]), shared with `Host`.
-    pub cache: Cache,
+    /// ([`Cells::new`], what `parts!` writes), so a value computed through a replaced part never
+    /// reaches `Host`'s; or the process's ([`Cells::PROCESS`]), shared with `Host`, which only a
+    /// world on the kernel's threads may name.
+    pub cells: Cells<Cs>,
 }
 
-impl Parts {
-    /// Returns [`Host`](struct@crate::Host)'s parts, each in its field, sharing `Host`'s cache:
-    /// what `parts! { cache: Cache::PROCESS }` writes.
+impl Parts<SystemClock, StdFs, StdEnv, LibcOs, LibcNet, LibcProcesses, LibcSignals, PosixShm, DlLoader, LibcRandom, LibcThreads, (), PerProcess> {
+    /// Returns [`Host`](struct@crate::Host)'s parts, each in its field, sharing `Host`'s cells:
+    /// what `parts! { cells: Cells::PROCESS }` writes.
     #[inline]
     #[must_use]
     pub const fn host() -> Self {
@@ -114,12 +120,52 @@ impl Parts {
             random: LibcRandom,
             threads: LibcThreads::reading(SystemClock),
             sites: (),
-            cache: Cache::PROCESS,
+            cells: Cells::PROCESS,
         }
     }
 }
 
-impl<C, F, E, O, N, Ps, Sg, S, L, R, Th, X> World for Parts<C, F, E, O, N, Ps, Sg, S, L, R, Th, X>
+impl<C: Clock, F: Fs, E: Env, O: Os, N: Net, Ps: Processes, Sg: Signals, S: Shm, L: Loader, R: Random, Th: Threads, X: SiteObserver, Cs: CellScope> Parts<C, F, E, O, N, Ps, Sg, S, L, R, Th, X, Cs> {
+    /// Returns this world with `cells` in place of its own: `parts.with_cells(Cells::PROCESS)`
+    /// for a `Parts` named by type (a struct update cannot change a type parameter).
+    #[inline]
+    #[must_use]
+    #[expect(clippy::type_complexity, reason = "the same `Parts`, its last parameter changed")]
+    pub fn with_cells<Cs2: CellScope>(self, cells: Cells<Cs2>) -> Parts<C, F, E, O, N, Ps, Sg, S, L, R, Th, X, Cs2> {
+        let Self {
+            clock,
+            fs,
+            env,
+            os,
+            net,
+            processes,
+            signals,
+            shm,
+            loader,
+            random,
+            threads,
+            sites,
+            cells: _,
+        } = self;
+        Parts {
+            clock,
+            fs,
+            env,
+            os,
+            net,
+            processes,
+            signals,
+            shm,
+            loader,
+            random,
+            threads,
+            sites,
+            cells,
+        }
+    }
+}
+
+impl<C, F, E, O, N, Ps, Sg, S, L, R, Th, X, Cs> World for Parts<C, F, E, O, N, Ps, Sg, S, L, R, Th, X, Cs>
 where
     C: Clock + Scheduled<Th>,
     F: Fs<File: AsDescriptor<O> + AsDescriptor<N> + AsDescriptor<Ps>, Dir: AsDescriptor<O>> + Scheduled<Th> + 'static,
@@ -149,6 +195,8 @@ where
     R: Random + Scheduled<Th>,
     Th: Threads + Scheduled<Th>,
     X: SiteObserver,
+    Cs: CellScope,
+    Cells<Cs>: Scheduled<Th>,
 {
     type Clock = C;
     type Fs = F;
@@ -250,10 +298,22 @@ where
         self.sites.reach_point(point, payload);
     }
 
-    /// Keeps the value in the world's [`Cache`]: its own unless it was given the process's.
+    /// Keeps the value in the world's [`Cells`]: its own unless it was given the process's.
     #[inline]
-    fn cached<T: Send + Sync + 'static>(&self, process: &'static OnceLock<T>, init: impl FnOnce() -> T) -> &'static T {
-        self.cache.cached(process, init)
+    fn cached<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, init: impl FnOnce() -> T) -> Option<&'static T> {
+        self.cells.cached(self, cell, init)
+    }
+
+    /// Keeps the value in the world's [`Cells`], waiting on its `os` futex.
+    #[inline]
+    fn cached_by<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, deadline: Timestamp, init: impl FnOnce() -> T) -> Option<&'static T> {
+        self.cells.cached_by(self, cell, deadline, init)
+    }
+
+    /// Installs the value in the world's [`Cells`].
+    #[inline]
+    fn install<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, value: T) -> &'static T {
+        self.cells.install(self, cell, value)
     }
 
     /// Checks the running kernel, as `Host` does: the parts that pass a call to the real system
@@ -285,7 +345,7 @@ where
 /// | `random` | a [`Random`] | [`LibcRandom`](struct@LibcRandom) |
 /// | `threads` | a [`Threads`], which schedules every other part | [`LibcThreads`](struct@LibcThreads) reading the world's clock |
 /// | `sites` | a [`SiteObserver`], told the program's labelled sites and points | `()`, which observes nothing |
-/// | `cache` | a [`Cache`], where [`World::cached`] keeps its values | [`Cache::new()`]: the world's own |
+/// | `cells` | a [`Cells`], where [`World::cached`] keeps its values: `Cells::PROCESS` shares the process's | [`Cells::new()`]: the world's own |
 ///
 /// A test that faults a part through a [`Kernel`](crate::Kernel) gives the part and `sites` the
 /// same kernel, so a fault declared on a site reaches it exactly once:
@@ -307,7 +367,7 @@ where
 ///
 /// It writes the [`Parts`] literal with every field filled, the clock evaluated first; the system
 /// calls, network and threads left to `Host` read their deadlines on that clock (`LibcOs::reading(clock.clone())`).
-/// `parts! {}` is [`Parts::host()`] with a [`Cache`] of its own. The cost is that of the literal: a
+/// `parts! {}` is [`Parts::host()`] with [`Cells`] of its own. The cost is that of the literal: a
 /// field read per accessor.
 ///
 /// ```
@@ -350,7 +410,7 @@ where
 /// use worldports_host::{ManualClock, parts};
 ///
 /// let w = parts! { clokc: ManualClock::at("2026-12-09T14:30:00Z") };
-/// // error: no key `clokc` in parts!; the keys are clock, fs, env, os, net, processes, signals, shm, loader, random, threads, sites, cache
+/// // error: no key `clokc` in parts!; the keys are clock, fs, env, os, net, processes, signals, shm, loader, random, threads, sites, cells
 /// ```
 ///
 /// ```compile_fail
@@ -362,7 +422,7 @@ where
 #[macro_export]
 macro_rules! parts {
     // Done: every slot that is still empty takes `Host`'s part.
-    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cache:expr)?] ;) => {{
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cells:expr)?] ;) => {{
         let clock = $crate::parts!(@or [$($clock)?] $crate::SystemClock);
         let os = $crate::parts!(@or [$($os)?] $crate::LibcOs::reading(::core::clone::Clone::clone(&clock)));
         let net = $crate::parts!(@or [$($net)?] $crate::LibcNet::reading(::core::clone::Clone::clone(&clock)));
@@ -382,56 +442,56 @@ macro_rules! parts {
             random: $crate::parts!(@or [$($random)?] $crate::LibcRandom),
             threads,
             sites: $crate::parts!(@or [$($sites)?] ()),
-            cache: $crate::parts!(@or [$($cache)?] $crate::Cache::new()),
+            cells: $crate::parts!(@or [$($cells)?] $crate::__worldports::Cells::new()),
         }
     }};
 
-    (@slots [] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cache:expr)?] ; clock : $value:expr $(, $($rest:tt)*)?) => {
-        $crate::parts!(@slots [$value] [$($fs)?] [$($env)?] [$($os)?] [$($net)?] [$($processes)?] [$($signals)?] [$($shm)?] [$($loader)?] [$($random)?] [$($threads)?] [$($sites)?] [$($cache)?] ; $($($rest)*)?)
+    (@slots [] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cells:expr)?] ; clock : $value:expr $(, $($rest:tt)*)?) => {
+        $crate::parts!(@slots [$value] [$($fs)?] [$($env)?] [$($os)?] [$($net)?] [$($processes)?] [$($signals)?] [$($shm)?] [$($loader)?] [$($random)?] [$($threads)?] [$($sites)?] [$($cells)?] ; $($($rest)*)?)
     };
-    (@slots [$($clock:expr)?] [] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cache:expr)?] ; fs : $value:expr $(, $($rest:tt)*)?) => {
-        $crate::parts!(@slots [$($clock)?] [$value] [$($env)?] [$($os)?] [$($net)?] [$($processes)?] [$($signals)?] [$($shm)?] [$($loader)?] [$($random)?] [$($threads)?] [$($sites)?] [$($cache)?] ; $($($rest)*)?)
+    (@slots [$($clock:expr)?] [] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cells:expr)?] ; fs : $value:expr $(, $($rest:tt)*)?) => {
+        $crate::parts!(@slots [$($clock)?] [$value] [$($env)?] [$($os)?] [$($net)?] [$($processes)?] [$($signals)?] [$($shm)?] [$($loader)?] [$($random)?] [$($threads)?] [$($sites)?] [$($cells)?] ; $($($rest)*)?)
     };
-    (@slots [$($clock:expr)?] [$($fs:expr)?] [] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cache:expr)?] ; env : $value:expr $(, $($rest:tt)*)?) => {
-        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$value] [$($os)?] [$($net)?] [$($processes)?] [$($signals)?] [$($shm)?] [$($loader)?] [$($random)?] [$($threads)?] [$($sites)?] [$($cache)?] ; $($($rest)*)?)
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cells:expr)?] ; env : $value:expr $(, $($rest:tt)*)?) => {
+        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$value] [$($os)?] [$($net)?] [$($processes)?] [$($signals)?] [$($shm)?] [$($loader)?] [$($random)?] [$($threads)?] [$($sites)?] [$($cells)?] ; $($($rest)*)?)
     };
-    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cache:expr)?] ; os : $value:expr $(, $($rest:tt)*)?) => {
-        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$value] [$($net)?] [$($processes)?] [$($signals)?] [$($shm)?] [$($loader)?] [$($random)?] [$($threads)?] [$($sites)?] [$($cache)?] ; $($($rest)*)?)
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cells:expr)?] ; os : $value:expr $(, $($rest:tt)*)?) => {
+        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$value] [$($net)?] [$($processes)?] [$($signals)?] [$($shm)?] [$($loader)?] [$($random)?] [$($threads)?] [$($sites)?] [$($cells)?] ; $($($rest)*)?)
     };
-    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cache:expr)?] ; net : $value:expr $(, $($rest:tt)*)?) => {
-        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$value] [$($processes)?] [$($signals)?] [$($shm)?] [$($loader)?] [$($random)?] [$($threads)?] [$($sites)?] [$($cache)?] ; $($($rest)*)?)
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cells:expr)?] ; net : $value:expr $(, $($rest:tt)*)?) => {
+        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$value] [$($processes)?] [$($signals)?] [$($shm)?] [$($loader)?] [$($random)?] [$($threads)?] [$($sites)?] [$($cells)?] ; $($($rest)*)?)
     };
-    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cache:expr)?] ; processes : $value:expr $(, $($rest:tt)*)?) => {
-        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$($net)?] [$value] [$($signals)?] [$($shm)?] [$($loader)?] [$($random)?] [$($threads)?] [$($sites)?] [$($cache)?] ; $($($rest)*)?)
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cells:expr)?] ; processes : $value:expr $(, $($rest:tt)*)?) => {
+        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$($net)?] [$value] [$($signals)?] [$($shm)?] [$($loader)?] [$($random)?] [$($threads)?] [$($sites)?] [$($cells)?] ; $($($rest)*)?)
     };
-    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cache:expr)?] ; signals : $value:expr $(, $($rest:tt)*)?) => {
-        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$($net)?] [$($processes)?] [$value] [$($shm)?] [$($loader)?] [$($random)?] [$($threads)?] [$($sites)?] [$($cache)?] ; $($($rest)*)?)
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cells:expr)?] ; signals : $value:expr $(, $($rest:tt)*)?) => {
+        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$($net)?] [$($processes)?] [$value] [$($shm)?] [$($loader)?] [$($random)?] [$($threads)?] [$($sites)?] [$($cells)?] ; $($($rest)*)?)
     };
-    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cache:expr)?] ; shm : $value:expr $(, $($rest:tt)*)?) => {
-        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$($net)?] [$($processes)?] [$($signals)?] [$value] [$($loader)?] [$($random)?] [$($threads)?] [$($sites)?] [$($cache)?] ; $($($rest)*)?)
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cells:expr)?] ; shm : $value:expr $(, $($rest:tt)*)?) => {
+        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$($net)?] [$($processes)?] [$($signals)?] [$value] [$($loader)?] [$($random)?] [$($threads)?] [$($sites)?] [$($cells)?] ; $($($rest)*)?)
     };
-    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cache:expr)?] ; loader : $value:expr $(, $($rest:tt)*)?) => {
-        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$($net)?] [$($processes)?] [$($signals)?] [$($shm)?] [$value] [$($random)?] [$($threads)?] [$($sites)?] [$($cache)?] ; $($($rest)*)?)
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cells:expr)?] ; loader : $value:expr $(, $($rest:tt)*)?) => {
+        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$($net)?] [$($processes)?] [$($signals)?] [$($shm)?] [$value] [$($random)?] [$($threads)?] [$($sites)?] [$($cells)?] ; $($($rest)*)?)
     };
-    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [] [$($threads:expr)?] [$($sites:expr)?] [$($cache:expr)?] ; random : $value:expr $(, $($rest:tt)*)?) => {
-        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$($net)?] [$($processes)?] [$($signals)?] [$($shm)?] [$($loader)?] [$value] [$($threads)?] [$($sites)?] [$($cache)?] ; $($($rest)*)?)
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [] [$($threads:expr)?] [$($sites:expr)?] [$($cells:expr)?] ; random : $value:expr $(, $($rest:tt)*)?) => {
+        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$($net)?] [$($processes)?] [$($signals)?] [$($shm)?] [$($loader)?] [$value] [$($threads)?] [$($sites)?] [$($cells)?] ; $($($rest)*)?)
     };
-    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [] [$($sites:expr)?] [$($cache:expr)?] ; threads : $value:expr $(, $($rest:tt)*)?) => {
-        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$($net)?] [$($processes)?] [$($signals)?] [$($shm)?] [$($loader)?] [$($random)?] [$value] [$($sites)?] [$($cache)?] ; $($($rest)*)?)
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [] [$($sites:expr)?] [$($cells:expr)?] ; threads : $value:expr $(, $($rest:tt)*)?) => {
+        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$($net)?] [$($processes)?] [$($signals)?] [$($shm)?] [$($loader)?] [$($random)?] [$value] [$($sites)?] [$($cells)?] ; $($($rest)*)?)
     };
-    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [] [$($cache:expr)?] ; sites : $value:expr $(, $($rest:tt)*)?) => {
-        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$($net)?] [$($processes)?] [$($signals)?] [$($shm)?] [$($loader)?] [$($random)?] [$($threads)?] [$value] [$($cache)?] ; $($($rest)*)?)
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [] [$($cells:expr)?] ; sites : $value:expr $(, $($rest:tt)*)?) => {
+        $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$($net)?] [$($processes)?] [$($signals)?] [$($shm)?] [$($loader)?] [$($random)?] [$($threads)?] [$value] [$($cells)?] ; $($($rest)*)?)
     };
-    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [] ; cache : $value:expr $(, $($rest:tt)*)?) => {
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [] ; cells : $value:expr $(, $($rest:tt)*)?) => {
         $crate::parts!(@slots [$($clock)?] [$($fs)?] [$($env)?] [$($os)?] [$($net)?] [$($processes)?] [$($signals)?] [$($shm)?] [$($loader)?] [$($random)?] [$($threads)?] [$($sites)?] [$value] ; $($($rest)*)?)
     };
 
     // A known key whose slot is already filled.
-    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cache:expr)?] ; $key:ident : $($rest:tt)*) => {
+    (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cells:expr)?] ; $key:ident : $($rest:tt)*) => {
         $crate::parts!(@unknown_or_repeated $key)
     };
     (@slots $($rest:tt)*) => {
-        ::core::compile_error!("parts! takes `key: value` pairs separated by commas; the keys are clock, fs, env, os, net, processes, signals, shm, loader, random, threads, sites, cache")
+        ::core::compile_error!("parts! takes `key: value` pairs separated by commas; the keys are clock, fs, env, os, net, processes, signals, shm, loader, random, threads, sites, cells")
     };
 
     (@unknown_or_repeated clock) => { ::core::compile_error!("the key `clock` is given twice in parts!") };
@@ -446,9 +506,9 @@ macro_rules! parts {
     (@unknown_or_repeated random) => { ::core::compile_error!("the key `random` is given twice in parts!") };
     (@unknown_or_repeated threads) => { ::core::compile_error!("the key `threads` is given twice in parts!") };
     (@unknown_or_repeated sites) => { ::core::compile_error!("the key `sites` is given twice in parts!") };
-    (@unknown_or_repeated cache) => { ::core::compile_error!("the key `cache` is given twice in parts!") };
+    (@unknown_or_repeated cells) => { ::core::compile_error!("the key `cells` is given twice in parts!") };
     (@unknown_or_repeated $key:ident) => {
-        ::core::compile_error!(::core::concat!("no key `", ::core::stringify!($key), "` in parts!; the keys are clock, fs, env, os, net, processes, signals, shm, loader, random, threads, sites, cache"))
+        ::core::compile_error!(::core::concat!("no key `", ::core::stringify!($key), "` in parts!; the keys are clock, fs, env, os, net, processes, signals, shm, loader, random, threads, sites, cells"))
     };
 
     (@or [$value:expr] $default:expr) => { $value };

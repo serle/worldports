@@ -1,0 +1,288 @@
+//! One cell's state word and value pointer in one world, and the steps every look, claim, end of
+//! `init` and install takes on them, written once over the atomics so the loom models run the
+//! same code.
+
+use core::{
+    cell::Cell,
+    mem, ptr,
+    sync::atomic::{
+        AtomicPtr, AtomicU32,
+        Ordering::{self, Acquire, Relaxed, Release},
+    },
+};
+
+/// The deepest nesting of initialisers one thread may be inside at once: a claim past it panics.
+pub const MAX_NESTED_INITS: usize = 16;
+
+/// The cell has no value and no thread is initialising it.
+pub(crate) const EMPTY: u32 = 0;
+/// The cell's value is published.
+pub(crate) const DONE: u32 = 1;
+
+/// Returns the running mark of fork generation `generation` (at least 1, so the mark is neither
+/// [`EMPTY`] nor [`DONE`]).
+#[inline]
+pub(crate) const fn running(generation: u32) -> u32 {
+    generation + 1
+}
+
+/// The atomic operations the steps take on one slot's state word and value pointer.
+pub(crate) trait Atoms {
+    /// Loads the state word.
+    fn load_state(&self, order: Ordering) -> u32;
+    /// Stores `new` in the state word if it is `current`.
+    fn swap_state(&self, current: u32, new: u32, success: Ordering) -> Result<u32, u32>;
+    /// Stores `v` in the state word.
+    fn store_state(&self, v: u32, order: Ordering);
+    /// Loads the value pointer.
+    fn load_value(&self, order: Ordering) -> *mut ();
+    /// Stores `new` in the value pointer if it is null; answers the pointer already there if not.
+    fn publish(&self, new: *mut (), success: Ordering, failure: Ordering) -> Result<(), *mut ()>;
+}
+
+/// How a call waits for a cell another thread is initialising: the world's futex, with the
+/// call's deadline.
+pub(crate) trait Waiter<S> {
+    /// Sleeps while `slot`'s state word is `seen`, until a wake or the deadline: `false` only at
+    /// the deadline, and at once for a call that never waits. It may return early.
+    fn wait(&self, slot: &S, seen: u32) -> bool;
+    /// Wakes every thread sleeping on `slot`'s state word.
+    fn wake(&self, slot: &S);
+}
+
+/// The process's fork generation, as the steps read it.
+pub(crate) trait Generation {
+    /// Returns the current generation (at least 1).
+    fn current(&self) -> u32;
+}
+
+/// One world's state word and value pointer for one cell.
+#[derive(Debug)]
+pub(crate) struct Slot {
+    pub(crate) state: AtomicU32,
+    pub(crate) value: AtomicPtr<()>,
+}
+
+impl Slot {
+    /// Returns an empty slot.
+    pub(crate) const fn new() -> Self {
+        Self {
+            state: AtomicU32::new(EMPTY),
+            value: AtomicPtr::new(ptr::null_mut()),
+        }
+    }
+}
+
+impl Atoms for Slot {
+    #[inline]
+    fn load_state(&self, order: Ordering) -> u32 {
+        self.state.load(order)
+    }
+    #[inline]
+    fn swap_state(&self, current: u32, new: u32, success: Ordering) -> Result<u32, u32> {
+        self.state.compare_exchange(current, new, success, Relaxed)
+    }
+    #[inline]
+    fn store_state(&self, v: u32, order: Ordering) {
+        self.state.store(v, order);
+    }
+    #[inline]
+    fn load_value(&self, order: Ordering) -> *mut () {
+        self.value.load(order)
+    }
+    #[inline]
+    fn publish(&self, new: *mut (), success: Ordering, failure: Ordering) -> Result<(), *mut ()> {
+        self.value.compare_exchange(ptr::null_mut(), new, success, failure).map(drop)
+    }
+}
+
+/// The cells one thread is initialising, innermost last: written only by its own thread, and
+/// read by the fork handler in a child, where that thread is the only one.
+///
+/// It needs no destructor, so a thread-local of it is never gone, even in a later thread-local's
+/// destructor.
+pub(crate) struct Claims<'a, S> {
+    slots: [Cell<Option<&'a S>>; MAX_NESTED_INITS],
+    len: Cell<usize>,
+}
+
+impl<'a, S> Claims<'a, S> {
+    /// Returns an empty list.
+    pub(crate) const fn new() -> Self {
+        Self {
+            slots: [const { Cell::new(None) }; MAX_NESTED_INITS],
+            len: Cell::new(0),
+        }
+    }
+
+    /// Adds `slot`, innermost.
+    ///
+    /// # Panics
+    ///
+    /// When the thread is already inside [`MAX_NESTED_INITS`] initialisers.
+    pub(crate) fn push(&self, slot: &'a S) {
+        let len = self.len.get();
+        let Some(entry) = self.slots.get(len) else {
+            panic!("more than {MAX_NESTED_INITS} nested cell initialisers on one thread (MAX_NESTED_INITS)");
+        };
+        entry.set(Some(slot));
+        self.len.set(len + 1);
+    }
+
+    /// Removes `slot`, the innermost entry that is it.
+    pub(crate) fn pop(&self, slot: &S) {
+        let len = self.len.get();
+        if let Some(at) = self.slots[..len].iter().rposition(|e| e.get().is_some_and(|s| ptr::eq(s, slot))) {
+            for i in at..len - 1 {
+                self.slots[i].set(self.slots[i + 1].get());
+            }
+            self.slots[len - 1].set(None);
+            self.len.set(len - 1);
+        }
+    }
+
+    /// Returns whether this thread is initialising `slot`.
+    pub(crate) fn holds(&self, slot: &S) -> bool {
+        self.slots[..self.len.get()].iter().any(|e| e.get().is_some_and(|s| ptr::eq(s, slot)))
+    }
+
+    /// Calls `f` on every slot on the list.
+    pub(crate) fn each(&self, mut f: impl FnMut(&'a S)) {
+        self.slots[..self.len.get()].iter().filter_map(Cell::get).for_each(&mut f);
+    }
+}
+
+/// Returns the value of a slot whose word was read [`DONE`] by an `Acquire` load.
+///
+/// # Panics
+///
+/// When the value is not visible: the `Release` that marks a slot done follows its publication.
+fn done_value(slot: &impl Atoms) -> *mut () {
+    // Relaxed: the `Acquire` load of `DONE` already ordered the publication and the value it
+    // published before this load.
+    let value = slot.load_value(Relaxed);
+    assert!(!value.is_null(), "a cell marked done has no value: its publication was not ordered before the mark");
+    value
+}
+
+/// Looks up the cell's value, running `init` when the cell is empty or stale: the value, or
+/// `None` while another thread of this generation runs `init` and the waiter's deadline has
+/// passed (at once, for a waiter that never waits).
+///
+/// `init` makes the value (a pointer to a leaked box); `discard` frees one that lost to a value
+/// published first, and is given only a value `init` made that was never published.
+///
+/// # Panics
+///
+/// On a re-entrant look (this thread is in the cell's own `init`), naming `name`; past
+/// [`MAX_NESTED_INITS`] nested claims; and whatever `init` panics with, after the guard has left
+/// the cell empty again.
+#[expect(unsafe_code, reason = "`discard` frees a value this call made that lost the publication")]
+pub(crate) fn look<'a, S: Atoms, W: Waiter<S>>(
+    slot: &'a S,
+    claims: &Claims<'a, S>,
+    generation: &impl Generation,
+    waiter: &W,
+    name: &str,
+    init: impl FnOnce() -> *mut (),
+    discard: unsafe fn(*mut ()),
+) -> Option<*mut ()> {
+    loop {
+        // The value first: an install may have published before its done mark lands.
+        let value = slot.load_value(Acquire);
+        if !value.is_null() {
+            return Some(value);
+        }
+        let state = slot.load_state(Acquire);
+        if state == DONE {
+            return Some(done_value(slot));
+        }
+        let mark = running(generation.current());
+        if state == mark {
+            assert!(!claims.holds(slot), "re-entrant initialisation of `{name}`: a look at a cell from inside its own initialiser");
+            if !waiter.wait(slot, state) {
+                let value = slot.load_value(Acquire);
+                return (!value.is_null()).then_some(value);
+            }
+            continue;
+        }
+        // Empty, or marked by a thread of an earlier generation (one not in this child). The
+        // push comes before the claim, so its panic leaves no mark behind.
+        claims.push(slot);
+        if slot.swap_state(state, mark, Relaxed).is_err() {
+            claims.pop(slot);
+            continue;
+        }
+        let guard = Guard { slot, claims, generation, waiter };
+        let made = init();
+        let stored = match slot.publish(made, Release, Acquire) {
+            Ok(()) => made,
+            Err(first) => {
+                // SAFETY: `made` is `init`'s, and lost the exchange: no other thread has seen it.
+                unsafe { discard(made) };
+                first
+            }
+        };
+        guard.end();
+        return Some(stored);
+    }
+}
+
+/// Publishes `made` unless a value is already published, marks the cell done and wakes its
+/// waiters: the stored value, whichever it is. It never reads the word and never waits.
+///
+/// # Safety
+///
+/// `made` is the caller's own value, never published, that `discard` frees.
+#[expect(unsafe_code, reason = "`discard` frees the caller's value when it loses the publication")]
+pub(crate) unsafe fn install<S: Atoms, W: Waiter<S>>(slot: &S, waiter: &W, made: *mut (), discard: unsafe fn(*mut ())) -> *mut () {
+    let stored = match slot.publish(made, Release, Acquire) {
+        Ok(()) => made,
+        Err(first) => {
+            // SAFETY: the caller's promise: `made` is its own, and lost the exchange, so no
+            // other thread has seen it.
+            unsafe { discard(made) };
+            first
+        }
+    };
+    slot.store_state(DONE, Release);
+    waiter.wake(slot);
+    stored
+}
+
+/// Moves each running mark on `claims` from generation `from` to `to`, skipping a word that
+/// holds anything else (an install may have marked it done): the fork handler's step, on the
+/// child's only thread.
+pub(crate) fn remark<S: Atoms>(claims: &Claims<'_, S>, from: u32, to: u32) {
+    claims.each(|slot| {
+        let _ = slot.swap_state(running(from), running(to), Relaxed);
+    });
+}
+
+/// A claimed cell, armed from the claim on: its drop, by unwind out of `init`, empties the cell,
+/// leaves the list and wakes the waiters, so the next look runs `init` again.
+struct Guard<'a, 'c, S: Atoms, G: Generation, W: Waiter<S>> {
+    slot: &'a S,
+    claims: &'c Claims<'a, S>,
+    generation: &'c G,
+    waiter: &'c W,
+}
+
+impl<S: Atoms, G: Generation, W: Waiter<S>> Guard<'_, '_, S, G, W> {
+    /// Marks the cell done unless the word has moved (an install marked it), leaves the list and
+    /// wakes the waiters. The mark is the current generation's: a fork inside `init` re-marked it.
+    fn end(self) {
+        let _ = self.slot.swap_state(running(self.generation.current()), DONE, Release);
+        self.claims.pop(self.slot);
+        self.waiter.wake(self.slot);
+        mem::forget(self);
+    }
+}
+
+impl<S: Atoms, G: Generation, W: Waiter<S>> Drop for Guard<'_, '_, S, G, W> {
+    fn drop(&mut self) {
+        let _ = self.slot.swap_state(running(self.generation.current()), EMPTY, Relaxed);
+        self.claims.pop(self.slot);
+        self.waiter.wake(self.slot);
+    }
+}

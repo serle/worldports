@@ -31,7 +31,7 @@ pub use self::{
     ring::{MemCompletion, MemRing},
     shm::{HeapRegion, MemShm},
 };
-use worldports::{KernelTooOld, KernelVersion, NoNet, NoProcesses, NoSignals, NoThreads, Port, Scheduled, Table, Threads, Timestamp, World};
+use worldports::{Cells, KernelTooOld, KernelVersion, NoNet, NoProcesses, NoSignals, NoThreads, Port, Scheduled, Table, Threads, Timestamp, World, WorldCell};
 
 /// A whole world of its own, built from the contract alone.
 ///
@@ -56,6 +56,8 @@ pub struct Bench {
     pub random: SeededRandom,
     /// The kernel release the bench declares: what its kernel check reads.
     pub release: &'static str,
+    /// The bench's own cells: a simulated machine never shares the process's values.
+    pub cells: Cells,
     /// Each labelled call and point the program reached, in order: `enter quotes.save fs.write`,
     /// `leave`, `reach quotes.published`.
     pub journal: Arc<Mutex<Vec<String>>>,
@@ -87,6 +89,7 @@ impl Bench {
             loader: MemLoader,
             random: SeededRandom::new([0x5e; 32]),
             release: "7.0.0",
+            cells: Cells::new(),
             journal: Arc::default(),
         }
     }
@@ -185,6 +188,18 @@ impl World for Bench {
 
     fn reach_point(&self, point: &'static str, payload: Option<&mut dyn Any>) {
         self.note(format!("reach {point}{}", if payload.is_some() { " with a payload" } else { "" }));
+    }
+
+    fn cached<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, init: impl FnOnce() -> T) -> Option<&'static T> {
+        self.cells.cached(self, cell, init)
+    }
+
+    fn cached_by<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, deadline: Timestamp, init: impl FnOnce() -> T) -> Option<&'static T> {
+        self.cells.cached_by(self, cell, deadline, init)
+    }
+
+    fn install<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, value: T) -> &'static T {
+        self.cells.install(self, cell, value)
     }
 
     /// A simulated kernel is the one the bench declares.

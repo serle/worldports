@@ -6,6 +6,7 @@
 //! use worldports::world::World;
 //! ```
 
+mod cells;
 mod descriptor;
 mod endpoint;
 mod env;
@@ -31,11 +32,12 @@ mod tables;
 mod threads;
 
 use core::any::Any;
-use std::{mem, net::SocketAddr, sync::OnceLock};
+use std::{mem, net::SocketAddr};
 
 pub(crate) use self::os::unsupported;
 pub use self::os::{Arch, CpuFeature, CpuFeatures, ForeignFeature, UnknownFeature};
 pub use self::{
+    cells::{CellScope, Cells, MAX_NESTED_INITS, PerProcess, PerWorld, WorldCell, enter_forked_child, shares_process_values},
     descriptor::{AsDescriptor, AsPidfd, AsSocket, Descriptors, LibraryFd},
     endpoint::{CallError, Endpoint, LiveEndpoint, LiveStore, Port, Store, StoreError, Table},
     env::Env,
@@ -70,7 +72,7 @@ pub use self::{
     storage::{EncryptionKey, EncryptionPolicy, FileFlags, FileTime, FileTimes, KeyStatus, RenameFlags, RwFlags, StatxAttributes, SyncRangeFlags},
     threads::{AtomicFlag, AtomicPointer, AtomicWord, NoBarrier, NoCondvar, NoJoinHandle, NoMutex, NoThread, NoThreads, Scheduled, Threads, Word},
 };
-use crate::{Clock, KernelTooOld};
+use crate::{Clock, KernelTooOld, Timestamp};
 
 /// A resource a part returns (a mapping, a region, a file, a directory, a descriptor) that its
 /// owner may keep for the rest of the process on purpose: `resource.leak()`.
@@ -313,24 +315,73 @@ pub trait World: Clone + Send + Sync + 'static {
         let _ = (point, payload);
     }
 
-    /// Returns the value of a process-wide cache, kept per world by a world that models more
-    /// than one machine in a process.
+    /// Returns `cell`'s value in this world, running `init` when the cell is empty: `None` only
+    /// while another thread of the process is running `init` for that cell in this world. It
+    /// never waits.
     ///
-    /// A library that caches a fact of the machine in a `static OnceLock` (a resolved symbol, a
-    /// boot id) reads it as `w.cached(&FACT, init)`. The default is `FACT.get_or_init(init)`. A
-    /// world that models several machines in one process keeps one value per world, keyed by
-    /// the static's address, so two of them never share a fact; a value once handed out stays
-    /// valid for the rest of the process, and a forked child keeps it (a world whose child
-    /// stands for a real `fork` answers the child with its parent's values).
+    /// A library that keeps a fact of the machine (a resolved symbol, a boot id) in a
+    /// [`WorldCell`] reads it here, so each world keeps its own and a value computed through one
+    /// world's parts never reaches another's. Every world forwards to its [`Cells`], passing
+    /// itself: `Cells::PROCESS.cached(self, cell, init)` for the process's values,
+    /// `self.cells.cached(self, cell, init)` for its own.
     ///
-    /// `init` may call this world's parts, and may call `cached` for **another** static (a
-    /// library's table binding its library through the library's own cell); a world must not
-    /// hold a lock of its own across `init`. As with `get_or_init`, `init` runs once per world
-    /// and static, and a call for the **same** static inside its own `init` deadlocks.
-    #[inline]
-    fn cached<T: Send + Sync + 'static>(&self, process: &'static OnceLock<T>, init: impl FnOnce() -> T) -> &'static T {
-        process.get_or_init(init)
-    }
+    /// `init` may call this world's parts, and `cached` for another cell. A look at the same cell
+    /// from inside its own `init` panics; a value once handed out stays valid for the rest of the
+    /// process, and a forked child keeps it.
+    ///
+    /// ```
+    /// use worldports::{Threads, World, WorldCell};
+    ///
+    /// static LOT: WorldCell<u32> = WorldCell::new();
+    ///
+    /// fn spx_lot<W: World>(w: &W) -> u32 {
+    ///     loop {
+    ///         if let Some(lot) = w.cached(&LOT, || 100) {
+    ///             return *lot;
+    ///         }
+    ///         w.threads().yield_now(); // another thread is building it
+    ///     }
+    /// }
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// From inside the cell's own `init`, naming the type; past
+    /// [`MAX_NESTED_INITS`] nested initialisers on one thread; and with `init`'s own panic, after
+    /// leaving the cell empty.
+    fn cached<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, init: impl FnOnce() -> T) -> Option<&'static T>;
+
+    /// Returns `cell`'s value in this world as [`World::cached`] does, waiting while another
+    /// thread runs `init`: `None` only once `deadline` passes on the world's clock.
+    ///
+    /// The wait is the world's own [`Os::futex_wait_by`], so a simulated world's scheduler sees
+    /// it.
+    ///
+    /// ```
+    /// use worldports::{Timestamp, World, WorldCell};
+    ///
+    /// /// An SPX order book, built once per world.
+    /// struct OrderBook(&'static str);
+    ///
+    /// static BOOK: WorldCell<OrderBook> = WorldCell::new();
+    ///
+    /// fn book<W: World>(w: &W, deadline: Timestamp) -> Result<&'static OrderBook, &'static str> {
+    ///     w.cached_by(&BOOK, deadline, || OrderBook("SPX")).ok_or("the book is still being built")
+    /// }
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// As [`World::cached`].
+    fn cached_by<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, deadline: Timestamp, init: impl FnOnce() -> T) -> Option<&'static T>;
+
+    /// Publishes `value` as `cell`'s value in this world unless one is published already, and
+    /// returns the stored value.
+    ///
+    /// It always answers and never waits: a library that builds its value first (a gate built
+    /// from a device scan) must not see "nothing yet" from a cell it is filling. An `init` running
+    /// in another thread at that moment loses, and drops its own value.
+    fn install<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, value: T) -> &'static T;
 
     /// Checks that the kernel this world runs on is Linux 7.0 or later.
     ///

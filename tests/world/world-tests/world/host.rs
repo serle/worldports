@@ -3,14 +3,14 @@
 use std::mem::size_of_val;
 
 use outside::Bench;
-use worldports::{KernelVersion, World};
-use worldports_host::{Cache, DlLoader, Host, Parts, PosixShm, StdEnv, StdFs, SystemClock, parts, running_kernel};
+use worldports::{Cells, KernelVersion, World};
+use worldports_host::{DlLoader, Host, Parts, PosixShm, StdEnv, StdFs, SystemClock, parts, running_kernel};
 
 #[test]
 fn host_and_its_parts_are_zero_sized() {
-    assert_eq!(size_of::<Cache>(), 8);
+    assert_eq!(size_of::<Cells>(), 8);
     assert_eq!(size_of_val(&Host), 0);
-    assert_eq!(size_of_val(&parts! {}), size_of::<Cache>(), "a composed world holds only its cache");
+    assert_eq!(size_of_val(&parts! {}), size_of::<Cells>(), "a composed world holds only its cells");
     assert_eq!(size_of_val(Host.fs()), 0);
     assert_eq!(size_of_val(Host.env()), 0);
     assert_eq!(size_of_val(Host.os()), 0);

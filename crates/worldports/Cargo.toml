@@ -40,5 +40,8 @@ worldports-macros = { workspace = true, optional = true }
 [target.'cfg(target_os = "linux")'.dependencies]
 linkme = { workspace = true, optional = true }
 
+[target.'cfg(worldports_loom)'.dev-dependencies]
+loom = "0.7.2"
+
 [lints]
 workspace = true

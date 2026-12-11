@@ -24,8 +24,12 @@ use std::{
 };
 
 use outside::Bench;
-use worldports::conformance::{self, Breach, ChildEnd, Forker};
-use worldports_host::{Host, parts};
+use worldports::{
+    Cells,
+    conformance::{self, Breach, ChildEnd, Forker},
+    shares_process_values,
+};
+use worldports_host::{Host, Parts, TokioClock, parts};
 
 use crate::alone;
 
@@ -131,7 +135,15 @@ macro_rules! on_every_world {
     )*};
 }
 
-on_every_world!(fs_round_trip, fs_missing_is_not_found, fs_rename, random_fills, push_hands_back, ring_foreign_claim);
+on_every_world!(
+    fs_round_trip,
+    fs_missing_is_not_found,
+    fs_rename,
+    random_fills,
+    push_hands_back,
+    ring_foreign_claim,
+    threads_cached_reentrant
+);
 
 on_both!(
     clock_never_backwards,
@@ -187,6 +199,10 @@ on_both!(
     ring_registered_descriptor,
     ring_index_reuse,
     ring_cancel,
+    threads_cached_look,
+    threads_cached_install,
+    threads_cached_panic,
+    threads_cached_tls_destructor,
 );
 
 on_both_alone!(
@@ -201,7 +217,34 @@ on_both_alone!(
     subscribe_race,
 );
 
-forked!(threads_fork_guarded, child_after_fork, subscription_after_fork, ring_forked);
+forked!(threads_fork_guarded, child_after_fork, subscription_after_fork, ring_forked, threads_cached_fork);
+
+/// Two composed worlds keep their own values; `Host` and a composed world given the process's
+/// cells share one, and `shares_process_values` says which worlds share.
+///
+/// Doors: `World::cached_by`, `World::install`.
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn threads_cached_per_world() {
+    passes(conformance::threads_cached_per_world(&parts! {}, &parts! {}), "two parts! {}");
+    passes(
+        conformance::threads_cached_per_world(&Host, &parts! { cells: Cells::PROCESS }),
+        "Host and parts! { cells: Cells::PROCESS }",
+    );
+    passes(conformance::threads_cached_per_world(&Host, &parts! {}), "Host and parts! {}");
+    passes(conformance::threads_cached_per_world(&parts! {}, &Bench::new()), "parts! {} and the outside Bench");
+    assert!(shares_process_values(&Host) && shares_process_values(&Parts::host()));
+    assert!(!shares_process_values(&parts! {}) && !shares_process_values(&Bench::new()));
+}
+
+/// The per-world singleton keyed by `MutexOf<W, _>`: `Host` and `Host<TokioClock>` share one.
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn threads_cached_stored_key() {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().expect("a runtime");
+    let _inside = runtime.enter();
+    passes(conformance::threads_cached_stored_key(&Host, &Host::<TokioClock>::default()), "Host and Host<TokioClock>");
+}
 
 /// A forker that runs nothing and answers the end it was given: what a child that failed looks
 /// like to the case.
@@ -219,6 +262,8 @@ impl Forker for Ends {
 fn a_fork_case_fails_when_its_child_fails() {
     for end in [ChildEnd::Breached, ChildEnd::Panicked, ChildEnd::Other] {
         let answer = conformance::threads_fork_guarded(&Host, &Ends(end));
+        assert!(matches!(answer, Err(Breach::Child { end: e, .. }) if e == end), "{end:?}: {answer:?}");
+        let answer = conformance::threads_cached_fork(&parts! {}, &Ends(end));
         assert!(matches!(answer, Err(Breach::Child { end: e, .. }) if e == end), "{end:?}: {answer:?}");
     }
 }

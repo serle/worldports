@@ -31,6 +31,7 @@
 
 mod breach;
 mod case;
+mod cells;
 mod child;
 mod clock;
 mod fs;
@@ -47,6 +48,10 @@ mod threads;
 
 pub use self::{
     breach::Breach,
+    cells::{
+        threads_cached_fork, threads_cached_install, threads_cached_look, threads_cached_panic, threads_cached_per_world, threads_cached_reentrant, threads_cached_stored_key,
+        threads_cached_tls_destructor,
+    },
     child::{ChildEnd, Forker},
     clock::{clock_never_backwards, sleep_by_deadline, wall_time_is_wall},
     fs::{fs_missing_is_not_found, fs_rename, fs_round_trip, positional_shared, rename_noreplace},

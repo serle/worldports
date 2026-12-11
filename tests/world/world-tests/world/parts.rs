@@ -1,11 +1,11 @@
 //! Composition: `parts!` fills each part not named with `Host`'s, and is the full literal.
 
-use std::{cell::RefCell, ffi::OsString, sync::OnceLock, time::Duration};
+use std::{cell::RefCell, ffi::OsString, time::Duration};
 
 use crate::mixed::MixFs;
 use outside::{MapEnv, MemLoader};
-use worldports::{Clock, Env, Fs, Issuer, Library, Loader, Scheduled, Threads, World};
-use worldports_host::{Cache, DlLoader, Host, LibcNet, LibcOs, LibcProcesses, LibcRandom, LibcSignals, LibcThreads, ManualClock, Parts, PosixShm, StdEnv, StdFs, SystemClock, parts};
+use worldports::{Cells, Clock, Env, Fs, Issuer, Library, Loader, Scheduled, Threads, World, WorldCell};
+use worldports_host::{DlLoader, Host, LibcNet, LibcOs, LibcProcesses, LibcRandom, LibcSignals, LibcThreads, ManualClock, Parts, PosixShm, StdEnv, StdFs, SystemClock, parts};
 
 #[test]
 fn each_key_replaces_one_part_and_leaves_the_others_as_hosts() {
@@ -49,7 +49,7 @@ fn the_macro_writes_the_full_literal() {
         random: LibcRandom,
         threads: LibcThreads::reading(clock),
         sites: (),
-        cache: Cache::new(),
+        cells: Cells::new(),
     };
     assert_eq!((by_macro.fs, by_macro.env), (by_literal.fs, by_literal.env));
     assert_eq!(by_macro.clock().now(), by_literal.clock().now());
@@ -84,27 +84,27 @@ impl Env for Empty {
 }
 
 #[test]
-fn a_world_of_zero_sized_parts_holds_only_its_cache() {
-    assert_eq!(size_of::<Parts<SystemClock, StdFs, Empty>>(), size_of::<Cache>());
+fn a_world_of_zero_sized_parts_holds_only_its_cells() {
+    assert_eq!(size_of::<Parts<SystemClock, StdFs, Empty>>(), size_of::<Cells>());
     assert_eq!(parts! { env: Empty }.env().vars(), []);
 }
 
 /// The main program's token, as a library caches it per world.
 fn main_program<W: World>(w: &W) -> Library {
-    static MAIN: OnceLock<Library> = OnceLock::new();
-    *w.cached(&MAIN, || w.loader().main_program())
+    static MAIN: WorldCell<Library> = WorldCell::new();
+    *w.cached(&MAIN, || w.loader().main_program()).expect("one thread looks")
 }
 
 /// A token's issuer, cached beside it: `init` reads another static through the same world.
 fn issuer_of_main<W: World>(w: &W) -> Issuer {
-    static ISSUER: OnceLock<Issuer> = OnceLock::new();
-    *w.cached(&ISSUER, || main_program(w).issuer())
+    static ISSUER: WorldCell<Issuer> = WorldCell::new();
+    *w.cached(&ISSUER, || main_program(w).issuer()).expect("one thread looks")
 }
 
 /// A world with a loader of its own and `Host`, in one process, keep their own cached values:
 /// `Host`'s loader is never handed the other loader's token.
 ///
-/// Doors: `World::cached`, `Parts::cache`.
+/// Doors: `World::cached`, `Parts::cells`, `Parts::with_cells`.
 #[test]
 #[cfg_attr(miri, ignore = "the dynamic linker")]
 fn a_composed_world_and_host_keep_their_own_cached_values() {
@@ -117,6 +117,8 @@ fn a_composed_world_and_host_keep_their_own_cached_values() {
     let copy = fake;
     assert_eq!(main_program(&copy), lib, "a copy is the same world");
     assert_eq!(issuer_of_main(&fake), lib.issuer(), "a cached value read inside another's `init`");
-    assert_ne!(issuer_of_main(&parts! { cache: Cache::PROCESS }), lib.issuer(), "the process's cache is Host's");
-    assert_eq!(main_program(&parts! { cache: Cache::PROCESS }), host_lib);
+    assert_ne!(issuer_of_main(&parts! { cells: Cells::PROCESS }), lib.issuer(), "the process's cells are Host's");
+    assert_eq!(main_program(&parts! { cells: Cells::PROCESS }), host_lib);
+    assert_eq!(main_program(&parts! {}.with_cells(Cells::PROCESS)), host_lib);
+    assert_eq!(main_program(&Parts::host()), host_lib);
 }

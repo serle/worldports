@@ -30,7 +30,7 @@ use crate::{
     kernel::{RawCall, refused},
     linux::os as raw,
 };
-use worldports::{Call, Clock, NoThreads, Scheduled, Threads, Timestamp, Word, threads_calls};
+use worldports::{Call, Cells, Clock, NoThreads, PerProcess, Scheduled, Threads, Timestamp, Word, threads_calls};
 
 /// [`Host`](struct@crate::Host)'s threads: std's threads, std's atomics, and a mutex, condition
 /// variable and barrier whose every wait has a deadline, over kernel `K` ([`Linux`] by default)
@@ -348,3 +348,7 @@ scheduled_by_real_threads! {
 
 #[cfg(feature = "tokio")]
 scheduled_by_real_threads! { [] TokioClock }
+
+/// The process's cells sit beside real threads over any clock and kernel (the contract marks
+/// them for `NoThreads`).
+impl<C: Clock, K: Kernel> Scheduled<LibcThreads<C, K>> for Cells<PerProcess> {}

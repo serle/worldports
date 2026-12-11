@@ -18,8 +18,8 @@ use std::{
 };
 
 use worldports::{
-    AtomicOf, AtomicWord, Clock, Command, Env, Fs, Loader, MutexOf, Net, NoEnv, NoFs, NoLoader, NoNet, NoOs, NoProcesses, NoRandom, NoShm, NoSignals, NoThreads, Os, Port, Processes, Random, Shm,
-    Table, Threads, Timestamp, World,
+    AtomicOf, AtomicWord, Cells, Clock, Command, Env, Fs, Loader, MutexOf, Net, NoEnv, NoFs, NoLoader, NoNet, NoOs, NoProcesses, NoRandom, NoShm, NoSignals, NoThreads, Os, Port, Processes, Random,
+    Shm, Table, Threads, Timestamp, World, WorldCell,
 };
 use worldports_host::{Host, ManualClock, Parts, SystemClock, TokioClock, parts};
 
@@ -144,6 +144,15 @@ impl World for Nothing {
     }
     fn store<T: Table>(&self, table: T, url: &str) -> Self::Store<T> {
         Host.store(table, url)
+    }
+    fn cached<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, init: impl FnOnce() -> T) -> Option<&'static T> {
+        Cells::PROCESS.cached(self, cell, init)
+    }
+    fn cached_by<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, deadline: Timestamp, init: impl FnOnce() -> T) -> Option<&'static T> {
+        Cells::PROCESS.cached_by(self, cell, deadline, init)
+    }
+    fn install<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, value: T) -> &'static T {
+        Cells::PROCESS.install(self, cell, value)
     }
 }
 

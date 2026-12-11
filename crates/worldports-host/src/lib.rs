@@ -4,7 +4,6 @@
 #[cfg(not(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64"))))]
 compile_error!("worldports-host builds on Linux (x86_64, aarch64) only: it is the reference implementation on the real kernel");
 
-mod cache;
 mod clock;
 mod descriptor;
 mod env;
@@ -26,7 +25,6 @@ mod shm;
 mod signals;
 mod threads;
 
-pub use cache::Cache;
 #[cfg(feature = "tokio")]
 pub use clock::TokioClock;
 pub use clock::{ManualClock, ProcessClock, SystemClock};

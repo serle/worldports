@@ -81,7 +81,7 @@ pub fn threads_join_deadline<W: World>(w: &W) -> Result<(), Breach> {
 }
 
 /// Runs its closure when the thread's locals are destroyed.
-struct OnExit(RefCell<Option<Box<dyn FnOnce()>>>);
+pub(super) struct OnExit(pub(super) RefCell<Option<Box<dyn FnOnce()>>>);
 
 impl Drop for OnExit {
     fn drop(&mut self) {
@@ -92,7 +92,7 @@ impl Drop for OnExit {
 }
 
 thread_local! {
-    static ON_EXIT: OnExit = const { OnExit(RefCell::new(None)) };
+    pub(super) static ON_EXIT: OnExit = const { OnExit(RefCell::new(None)) };
 }
 
 /// Checks `join_by` on a thread whose thread-local destructor sleeps 50 ms: a 10 ms deadline

@@ -6,11 +6,10 @@ use std::{
     ffi::c_void,
     panic::{AssertUnwindSafe, catch_unwind},
     ptr::NonNull,
-    sync::OnceLock,
 };
 
 use worldports::{
-    Issuer, Library, LoadedObject, Loader, Scheduled, Threads, World,
+    Issuer, Library, LoadedObject, Loader, Scheduled, Threads, World, WorldCell,
     conformance::{LoaderProbe, loader_coherence},
 };
 use worldports_host::{Host, parts};
@@ -87,14 +86,15 @@ fn issuers_are_unique() {
 /// across `init`.
 #[test]
 fn a_cached_value_may_read_another_cached_value() {
-    static TABLE: OnceLock<u32> = OnceLock::new();
-    static LIBRARY: OnceLock<u32> = OnceLock::new();
-    assert_eq!(*Host.cached(&TABLE, || Host.cached(&LIBRARY, || 2) + 1), 3);
+    static TABLE: WorldCell<u32> = WorldCell::new();
+    static LIBRARY: WorldCell<u32> = WorldCell::new();
+    let one = "one thread";
+    assert_eq!(Host.cached(&TABLE, || Host.cached(&LIBRARY, || 2).expect(one) + 1), Some(&3));
 
-    static COMPOSED_TABLE: OnceLock<u32> = OnceLock::new();
-    static COMPOSED_LIBRARY: OnceLock<u32> = OnceLock::new();
+    static COMPOSED_TABLE: WorldCell<u32> = WorldCell::new();
+    static COMPOSED_LIBRARY: WorldCell<u32> = WorldCell::new();
     let w = parts! {};
-    assert_eq!(*w.cached(&COMPOSED_TABLE, || w.cached(&COMPOSED_LIBRARY, || 4) + 1), 5);
+    assert_eq!(w.cached(&COMPOSED_TABLE, || w.cached(&COMPOSED_LIBRARY, || 4).expect(one) + 1), Some(&5));
 }
 
 /// The generic coherence check passes on `Host` and `parts! {}` with the C library's `getpid` as

@@ -46,7 +46,7 @@ Run `cargo xtask ci` before a change. It runs fmt, clippy, the contract's bounda
 dependencies, and no name of an implementation), the README's program built alone on the default
 features, the tests and doc tests, the docs, each feature alone, the `no_std` fixture,
 `cargo deny`, the file-length check, the package lists, and the release scan (a release build of
-the README's program holds no site table and no fork handlers it did not ask for).
+the README's program holds no site table and no fork crates' code it did not ask for).
 
 ## License
 

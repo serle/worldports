@@ -4,10 +4,10 @@
 use core::{mem::size_of_val, time::Duration};
 use std::ffi::OsString;
 
-use worldports::{Clock, Env, Scheduled, Threads, World};
+use worldports::{Cells, Clock, Env, Scheduled, Threads, World};
 
 use super::without_paths;
-use crate::{Cache, Host, ManualClock, Parts, StdEnv, StdFs, SystemClock, parts};
+use crate::{Host, ManualClock, Parts, StdEnv, StdFs, SystemClock, parts};
 
 #[derive(Clone)]
 struct OneVar;
@@ -30,10 +30,11 @@ impl Env for OneVar {
 fn an_empty_block_is_hosts_parts() {
     let w = parts! {};
     assert_eq!((w.clock, w.fs, w.env), (SystemClock, StdFs, StdEnv));
-    assert_eq!(size_of_val(&w), size_of::<Cache>(), "a composed world holds only its cache");
+    assert_eq!(size_of_val(&w), size_of::<Cells>(), "a composed world holds only its cells");
     assert_eq!(size_of_val(&Host), 0);
-    assert_eq!(Parts::host().cache, Cache::PROCESS);
-    assert_ne!(w.cache, Cache::PROCESS, "`parts!` gives each world its own");
+    assert_eq!(Parts::host().cells, Cells::PROCESS);
+    assert!(format!("{:?}", w.cells).starts_with("Cells(world "), "`parts!` gives each world its own");
+    assert_ne!(w.cells, parts! {}.cells, "each `parts!` world is its own");
 }
 
 #[test]
