@@ -157,7 +157,9 @@ one conformance suite, and the release ships a clippy list that keeps code insid
   its world an `Os` whose waits block in its scheduler.
 - `world-lint.toml`, shipped in the `worldports` package: clippy's `disallowed-methods`,
   `disallowed-types` and `disallowed-macros` for every call that goes around the world, each
-  naming the door that replaces it. Merge it into a crate's `clippy.toml`.
+  naming the door that replaces it. Merge it into a crate's `clippy.toml`. It denies the
+  dynamic linker's raw calls too (`libc::dlopen`, `dlsym` and the rest of `dl*`, `libloading`'s
+  `Library`), naming the `loader` doors.
 
 ### worldports-host
 

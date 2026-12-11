@@ -82,7 +82,7 @@ contract leaves room for it (section 5).
 ### 3a. What the list is
 
 The `worldports` package ships `world-lint.toml`, three arrays in clippy's format. In 0.3.0 it
-holds 355 `disallowed-methods` entries, 42 `disallowed-types` entries and 2 `disallowed-macros`
+holds 373 `disallowed-methods` entries, 44 `disallowed-types` entries and 2 `disallowed-macros`
 entries. Every entry's reason names its door:
 
 ```toml
@@ -102,7 +102,11 @@ It is generated, never edited by hand. The generator (`cargo xtask lint-list` in
 builds it from two sources: the table of every raw call worldports-host itself makes
 ([`RAW_CALLS`](https://docs.rs/worldports-host/0.3.0/worldports_host/constant.RAW_CALLS.html)),
 and a table of the other ambient inputs (the clocks, randomness, threads, std's locks and
-channels, the environment, CPU feature detection). A path in a crate the program may not use
+channels, the environment, CPU feature detection, the dynamic linker). The dynamic linker's
+calls (`libc::dlopen`, `dlsym` and the rest, `libloading`'s `Library`) are there because
+`DlLoader` makes them directly rather than through `Kernel`, so `RAW_CALLS` has no row for them;
+their reason names the `loader` doors (`loader.open`, `loader.symbol`, ...), since a symbol looked
+up around the world reaches a library a simulated world's loader never sees. A path in a crate the program may not use
 (`rand`, `tokio`, `libc`) carries `allow-invalid = true`, so clippy does not complain that it
 cannot find it.
 

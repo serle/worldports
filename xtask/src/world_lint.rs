@@ -338,6 +338,26 @@ const TABLE: &[Row] = &[
         "a child process: `processes.spawn`, or a worker by `processes.fork_worker_by`; a world under a simulator's threads refuses a fork",
     ),
     methods(&["libc::eventfd"], "`os.eventfd`"),
+    methods(
+        &[
+            "libc::dlopen",
+            "libc::dlmopen",
+            "libc::dlclose",
+            "libc::dlsym",
+            "libc::dlvsym",
+            "libc::dlerror",
+            "libc::dladdr",
+            "libc::dladdr1",
+            "libc::dlinfo",
+            "libc::dl_iterate_phdr",
+            "libloading::Library::new",
+            "libloading::os::unix::Library::new",
+            "libloading::os::unix::Library::open",
+            "libloading::os::unix::Library::this",
+        ],
+        "the dynamic linker: `loader.open`, `loader.in_process`, `loader.symbol`, `loader.versioned_symbol`, `loader.global_symbol`, `loader.object_at`, `loader.link_map`",
+    ),
+    types(&["libloading::Library", "libloading::os::unix::Library"], "the dynamic linker: `loader.open` and its tokens"),
 ];
 
 /// One denial, as written to the list.
@@ -494,6 +514,7 @@ const PROBE_LINES: &[&str] = &[
     "let _ = std::sync::mpsc::sync_channel::<u8>(1);",
     "std::sync::Once::new().call_once(|| ());",
     "let _ = std::env::temp_dir();",
+    "let _ = unsafe { libc::dlerror() };",
 ];
 
 /// The probe's denied macro, on the architecture the probe builds for.
@@ -635,6 +656,10 @@ mod tests {
         assert!(!reason("libc::mmap").contains("::drop"), "a release is no typed call");
         assert!(!text.contains("worldports_host::Kernel::ppoll"), "a wait has no `Kernel` method");
         assert!(!text.contains("libc::rtnl_getlink"), "a netlink request has no `libc` function");
+        for path in ["libc::dlsym", "libc::dl_iterate_phdr", "libloading::os::unix::Library::this"] {
+            assert!(reason(path).contains("the dynamic linker: `loader.open`"), "{path} names the loader's doors");
+        }
+        assert!(text.contains(r#"{ path = "libloading::Library", reason = "the dynamic linker: `loader.open` and its tokens", allow-invalid = true }"#));
     }
 
     #[test]
