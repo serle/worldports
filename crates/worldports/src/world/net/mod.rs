@@ -1,7 +1,8 @@
 //! The network part: `Net`, its sockets, and the values its calls pass.
 //!
 //! Every call that can have nothing yet answers `Ok(None)` at once, and its `_by` form waits for
-//! something, or the deadline, then answers the same way.
+//! something, or the deadline, then answers the same way: it looks once more at the deadline, so
+//! what arrived as the wait ended is answered, not `Ok(None)`.
 
 mod fact_calls;
 mod facts;
@@ -27,7 +28,7 @@ use crate::Timestamp;
 ///
 /// Every call has a default answering `ErrorKind::Unsupported`, so a test double implements only
 /// the calls its test reaches; the `_by` forms are provided, built from the plain call and
-/// [`Net::poll_by`]. A socket call takes any socket of the part (`&impl AsSocket<Self>`): a
+/// [`Net::poll_by`], with one last plain call once the deadline is reached. A socket call takes any socket of the part (`&impl AsSocket<Self>`): a
 /// file or a pipe is refused by the compiler.
 ///
 /// ```compile_fail
@@ -577,15 +578,20 @@ pub trait Net: Descriptors + Clone + Send + Sync + Sized + 'static {
 }
 
 /// Repeats `look` until it answers `Some`, waiting for `s` to be ready for `interest` between
-/// looks: `Ok(None)` once `deadline` has passed on the part's clock, read on every pass, or once
-/// the wait reaches it.
+/// looks. The last look is made at the deadline: `Ok(None)` when a look made once `deadline` had
+/// passed on the part's clock, read on every pass, finds nothing, and a wait that reaches the
+/// deadline is followed by that look.
 fn wait_for<N: Net, T>(net: &N, s: &(impl AsSocket<N> + ?Sized), interest: Interest, deadline: Timestamp, mut look: impl FnMut() -> io::Result<Option<T>>) -> io::Result<Option<T>> {
     loop {
+        let passed = net.now() >= deadline;
         if let Some(answer) = look()? {
             return Ok(Some(answer));
         }
-        if net.now() >= deadline || net.poll_by(s, interest, deadline)?.is_none() {
+        if passed {
             return Ok(None);
+        }
+        if net.poll_by(s, interest, deadline)?.is_none() {
+            return look();
         }
     }
 }

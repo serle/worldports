@@ -1,5 +1,6 @@
 //! The provided `_by` forms end at their deadline on a socket that stays ready while its look
-//! finds nothing: they read the deadline themselves, never trusting `poll_by` alone.
+//! finds nothing: they read the deadline themselves, never trusting `poll_by` alone. A wait that
+//! reaches the deadline is followed by one last look.
 
 use core::{
     sync::atomic::{AtomicU64, Ordering},
@@ -64,4 +65,55 @@ fn a_wait_on_a_socket_that_stays_ready_ends_at_its_deadline() {
     let deadline = Timestamp::ZERO + Duration::from_millis(10);
     assert_eq!(net.recv_by(&Sock, &mut [0; 8], deadline).expect("no error"), None);
     assert!(net.polls.load(Ordering::Relaxed) <= 10, "one look per clock reading before the deadline");
+}
+
+/// A network whose wait always reaches its deadline, and whose message arrives as the wait ends:
+/// the first look finds nothing, every later one finds 4 bytes.
+#[derive(Clone, Debug, Default)]
+struct ArrivesAtTheDeadline {
+    looks: Arc<AtomicU64>,
+}
+
+impl Descriptors for ArrivesAtTheDeadline {
+    type Descriptor<'a> = ();
+    fn library_descriptor(_: &LibraryFd<'_>) {}
+}
+
+impl AsDescriptor<ArrivesAtTheDeadline> for Sock {
+    fn as_descriptor(&self) {}
+}
+
+impl AsSocket<ArrivesAtTheDeadline> for Sock {}
+
+impl Net for ArrivesAtTheDeadline {
+    type TcpStream = Never;
+    type TcpListener = Never;
+    type UdpSocket = Never;
+    type UnixStream = Never;
+    type UnixStreamListener = Never;
+    type UnixSeqpacket = Never;
+    type UnixSeqpacketListener = Never;
+    type ReceivedFd = Never;
+    type ReceivedSocket = Never;
+    type Phc = Never;
+
+    fn now(&self) -> Timestamp {
+        Timestamp::ZERO
+    }
+
+    fn recv(&self, _: &(impl AsSocket<Self> + ?Sized), _: &mut [u8]) -> io::Result<Option<usize>> {
+        Ok((self.looks.fetch_add(1, Ordering::Relaxed) > 0).then_some(4))
+    }
+
+    fn poll_by(&self, _: &(impl AsSocket<Self> + ?Sized), _: Interest, _: Timestamp) -> io::Result<Option<Readiness>> {
+        Ok(None)
+    }
+}
+
+#[test]
+fn a_wait_that_reaches_its_deadline_looks_once_more() {
+    let net = ArrivesAtTheDeadline::default();
+    let deadline = Timestamp::ZERO + Duration::from_millis(10);
+    assert_eq!(net.recv_by(&Sock, &mut [0; 8], deadline).expect("no error"), Some(4));
+    assert_eq!(net.looks.load(Ordering::Relaxed), 2, "a look before the wait, and one at its deadline");
 }
