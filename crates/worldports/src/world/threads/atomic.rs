@@ -41,6 +41,9 @@ pub trait AtomicWord<V: Word>: Send + Sync + Default + Debug + 'static {
     /// Returns the value, consuming the atomic.
     fn into_inner(self) -> V;
     /// Returns the word as std's atomic, to hand to a kernel call (`futex_wait_by`, the spins).
+    ///
+    /// A load or store through it is no world call: no scheduling point, and no simulator sees
+    /// it. A program stores to a world word through the world atomic.
     fn as_std(&self) -> &V::Std;
 
     /// Loads the value.
@@ -103,7 +106,10 @@ pub trait AtomicFlag: Send + Sync + Default + Debug + 'static {
     fn get_mut(&mut self) -> &mut bool;
     /// Returns the value, consuming the atomic.
     fn into_inner(self) -> bool;
-    /// Returns the flag as std's atomic.
+    /// Returns the flag as std's atomic, to hand to a kernel call.
+    ///
+    /// A load or store through it is no world call: no scheduling point, and no simulator sees
+    /// it. A program stores to a world word through the world atomic.
     fn as_std(&self) -> &atomic::AtomicBool;
 
     /// Loads the value.
@@ -159,7 +165,10 @@ pub trait AtomicPointer<T: 'static>: Send + Sync + Default + Debug + 'static {
     fn get_mut(&mut self) -> &mut *mut T;
     /// Returns the pointer, consuming the atomic.
     fn into_inner(self) -> *mut T;
-    /// Returns the pointer as std's atomic.
+    /// Returns the pointer as std's atomic, to hand to a kernel call.
+    ///
+    /// A load or store through it is no world call: no scheduling point, and no simulator sees
+    /// it. A program stores to a world word through the world atomic.
     fn as_std(&self) -> &atomic::AtomicPtr<T>;
 
     /// Loads the pointer.

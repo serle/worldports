@@ -189,6 +189,10 @@ impl Threads for SimThreads {
 
 impl Scheduled<Self> for SimThreads {}
 // The simulator's opt-ins: once it installs the scheduler hook on every thread, a `ManualClock`
-// waits through it; the stand-in `Os` never waits.
+// waits through it.
 impl Scheduled<SimThreads> for ManualClock {}
+// `NoOs` answers a futex wait at once from the word, which is right only where no other thread
+// can store it. It is right here: `SimThreads` runs the single-threaded stand-in's calls, so no
+// second thread ever exists to store the word. A simulator whose threads take turns gives its
+// world an `Os` whose waits block in its scheduler instead.
 impl Scheduled<SimThreads> for NoOs {}

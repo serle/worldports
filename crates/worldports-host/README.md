@@ -457,10 +457,12 @@ Most of `Host`'s calls are the `std` call or the system call itself. These diffe
   description stays non-blocking through the reader, but an alias of it (`as_fd()`, a
   duplicate) is a terminal or FIFO like any other and can be made blocking; a read through the
   reader then waits.
-- **Linking `worldports-host`** adds no constructor before `main` and registers no
-  `pthread_atfork` handler: a release binary that uses `Host`'s files and system calls has the
-  same `.init_array` as one on `std` alone. The fork guard detects a fork through a page of its
-  own, without handlers. `enable_workers!` adds the fork server's constructor, which registers
+- **Linking `worldports-host`** adds no constructor of its own before `main` and registers no
+  `pthread_atfork` handler of its own. The contract crate, which every `Host` binary links, has
+  one constructor in `.init_array`: it maps the cells' fork-generation page and registers their
+  `pthread_atfork` child handler, so a forked child keeps the forking thread's cells its own. So
+  a release binary that uses `Host`'s files and system calls has that one entry beyond what `std`
+  adds. The fork guard detects a fork through a page of its own, without handlers. `enable_workers!` adds the fork server's constructor, which registers
   childsafe's handlers before `main`; without it they are registered at the first use of a
   `ChildSafe` lock or of the fork generation.
 - **In debug builds,** every accessor but `clock()` and `env()` (`fs()`, `os()`, `net()`,

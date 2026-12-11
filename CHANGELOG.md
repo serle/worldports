@@ -98,6 +98,8 @@ one conformance suite, and the release ships a clippy list that keeps code insid
   provided `init_began`/`init_ended` tell it which thread runs each cell's `init`, naming the cell
   by a `CellId` (its futex word's address and its value's type), so a wait on a cell is an edge of
   a simulator's wait-for graph.
+- A load or store through a world atomic's `as_std` is no world call: no scheduling point, and
+  no simulator sees it.
 
 ### Random (new)
 
@@ -143,6 +145,8 @@ one conformance suite, and the release ships a clippy list that keeps code insid
   `sim_trap_fault`.
 - Stand-ins for a part a world does not have: `NoFs`, `NoEnv`, `NoOs`, `NoNet`, `NoShm`,
   `NoLoader`, `NoRandom`, `NoThreads`, `NoProcesses`, `NoSignals`, and the resource `Never`.
+  `NoOs` answers a futex wait at once, so it is right only beside `NoThreads`: a simulator gives
+  its world an `Os` whose waits block in its scheduler.
 - `world-lint.toml`, shipped in the `worldports` package: clippy's `disallowed-methods`,
   `disallowed-types` and `disallowed-macros` for every call that goes around the world, each
   naming the door that replaces it. Merge it into a crate's `clippy.toml`.

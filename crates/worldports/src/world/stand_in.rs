@@ -138,8 +138,9 @@ impl Descriptors for NoOs {
 }
 
 /// `NoOs` answers a wait at once from the word, which is right only where no other thread can
-/// store it: it is scheduled by `NoThreads` alone. A simulator whose `Threads` runs one thread at
-/// a time states its own `impl Scheduled<SimThreads> for NoOs`.
+/// store it: it is scheduled by `NoThreads` alone. Beside a simulated `Threads` that runs one
+/// thread at a time, another thread still runs between two turns and stores the word, so the
+/// at-once answer would end a `cached_by` before its deadline.
 impl Scheduled<NoThreads> for NoOs {}
 
 /// The files of a world with none: every call answers `Unsupported`.
@@ -233,6 +234,10 @@ impl<T: Threads> Scheduled<T> for NoEnv {}
 /// 4096 bytes and no CPU features. A wait never blocks, since no other thread can wake it: it
 /// answers at once from the word. Its fork guard never reports a fork: a world on it starts no
 /// worker.
+///
+/// A simulator gives its world an `Os` whose futex waits and spins block in its scheduler, so a
+/// `cached_by` waits while another thread runs `init`: `NoOs` answers them at once and is right
+/// only where no other thread can store the word, as beside `NoThreads`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct NoOs;
 
