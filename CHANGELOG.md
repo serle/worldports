@@ -159,6 +159,9 @@ one conformance suite, and the release ships a clippy list that keeps code insid
   `NoLoader`, `NoRandom`, `NoThreads`, `NoProcesses`, `NoSignals`, and the resource `Never`.
   `NoOs` answers a futex wait at once, so it is right only beside `NoThreads`: a simulator gives
   its world an `Os` whose waits block in its scheduler.
+- `Call` is open: a library implements it for its own entries (`<library>.<entry>`, such as a C
+  library's), so a test world counts and faults them by entry. The prefixes of the contract's
+  parts, and `trap`, are the contract's; `World::at` labels only the contract's calls.
 - `Watched`, the word `spin_until_by` watches, is `#[non_exhaustive]`: a part reads it through
   `load`, never by matching on its kind, so a later kind of word (a device register) changes no
   part.

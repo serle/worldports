@@ -42,6 +42,25 @@ use crate::{Timestamp, WallClockId, WallTime};
 ///
 /// Its one const is the whole contract: any item added to it has a default. Only the contract's
 /// own calls have labelled methods (`At`'s).
+///
+/// `Call` is open: a library implements it for calls of its own, such as each entry of a C library
+/// it binds, so a test world can count and fault them by entry. Such an `ENTRY` is
+/// `<library>.<entry>`. The prefixes `clock`, `fs`, `env`, `os`, `net`, `shm`, `loader`,
+/// `random`, `threads`, `processes`, `signals` and `trap` are the contract's. [`World::at`] labels
+/// only the contract's own calls: a `Site` of another library's call has no method.
+///
+/// ```
+/// use worldports::Call;
+///
+/// /// `ibv_post_send`, one entry of the verbs library a device layer binds.
+/// struct PostSend;
+///
+/// impl Call for PostSend {
+///     const ENTRY: &'static str = "verbs.ibv_post_send";
+/// }
+///
+/// assert_eq!(PostSend::ENTRY, "verbs.ibv_post_send");
+/// ```
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a call a site can label",
     label = "a site is declared for a part's call",

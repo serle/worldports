@@ -154,6 +154,12 @@ site and its call's entry (`("closes.sync_close", "fs.sync_data")`). Each consta
 labels. The call is a [`Call`](https://docs.rs/worldports/0.3.0/worldports/trait.Call.html), a
 type standing for one method, whose one constant is its catalogue entry.
 
+`Call` is open. A library implements it for calls of its own, such as each entry of a C library
+it binds (`verbs.ibv_post_send`), so a test world can count and fault them by the same entry name.
+Such an entry is `<library>.<entry>`; the prefixes `clock`, `fs`, `env`, `os`, `net`, `shm`,
+`loader`, `random`, `threads`, `processes`, `signals` and `trap` are the contract's own.
+`w.at(site)` labels only the contract's calls: a `Site` of another library's call has no method.
+
 The macro checks each row where it is written, so a mistake is a compile error at the token that
 breaks the rule:
 
