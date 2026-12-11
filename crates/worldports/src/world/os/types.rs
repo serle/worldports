@@ -538,6 +538,10 @@ flag_set! {
 }
 
 /// A word `spin_until_by` watches: a 32-bit or a 64-bit atomic.
+///
+/// More kinds of word may be added (a device register). A part reads a watched word through
+/// [`load`](Self::load), never by matching on the kind, so a new kind needs no change there.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug)]
 pub enum Watched<'a> {
     /// A 32-bit word.

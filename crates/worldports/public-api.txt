@@ -2347,7 +2347,7 @@ impl core::hash::Hash for worldports::WallClockId
 pub fn worldports::WallClockId::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::WallClockId
 impl core::marker::StructuralPartialEq for worldports::WallClockId
-pub enum worldports::Watched<'a>
+#[non_exhaustive] pub enum worldports::Watched<'a>
 pub worldports::Watched::U32(&'a core::sync::atomic::AtomicU32)
 pub worldports::Watched::U64(&'a core::sync::atomic::AtomicU64)
 impl worldports::Watched<'_>

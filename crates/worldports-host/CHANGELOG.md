@@ -155,6 +155,9 @@ one conformance suite, and the release ships a clippy list that keeps code insid
   `NoLoader`, `NoRandom`, `NoThreads`, `NoProcesses`, `NoSignals`, and the resource `Never`.
   `NoOs` answers a futex wait at once, so it is right only beside `NoThreads`: a simulator gives
   its world an `Os` whose waits block in its scheduler.
+- `Watched`, the word `spin_until_by` watches, is `#[non_exhaustive]`: a part reads it through
+  `load`, never by matching on its kind, so a later kind of word (a device register) changes no
+  part.
 - `world-lint.toml`, shipped in the `worldports` package: clippy's `disallowed-methods`,
   `disallowed-types` and `disallowed-macros` for every call that goes around the world, each
   naming the door that replaces it. Merge it into a crate's `clippy.toml`. It denies the
