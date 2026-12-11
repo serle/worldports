@@ -122,7 +122,7 @@ fn help() -> Lane {
         \n  miri        the crates' unit tests under Miri (nightly), the store's races under 32 seeds\
         \n  docsrs      the docs as docs.rs builds them (nightly)\
         \n  public-api  diffs each crate's public items against its public-api.txt (nightly); --bless rewrites them\
-        \n  names       no private name, personal address or local path in shipped files, the history of main, HEAD and every tag, or published branch and tag names, tag messages and taggers ($WORLDPORTS_PRIVATE_NAMES); `names <branch>..` adds branches pushed by name\n";
+        \n  names       no private name, personal address or local path in shipped files, the history of main, HEAD and every tag, or published branch and tag names, tag messages and taggers ($WORLDPORTS_DENY_NAMES); `names <branch>..` adds branches pushed by name\n";
     io::stdout().write_all(text.as_bytes())?;
     Ok(())
 }

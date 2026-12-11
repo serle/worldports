@@ -8,7 +8,7 @@ use crate::{Failure, Lane, git, git_in, root};
 
 /// The environment variable holding the comma-separated words no shipped file or commit may
 /// contain. The list lives outside the repository, because the list itself would name them.
-const NAMES_VAR: &str = "WORLDPORTS_PRIVATE_NAMES";
+const NAMES_VAR: &str = "WORLDPORTS_DENY_NAMES";
 
 /// The one local path the history may hold: forktools' repository, which the workspace pinned by
 /// revision before forktools was published. Built from pieces, as the lane's own word for the
