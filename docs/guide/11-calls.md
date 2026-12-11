@@ -389,7 +389,9 @@ simulated world (chapter [15](15-simulation.md)) runs one thread at a time, so a
 blocks inside a real system call would stop every other thread with it. The wrapper's calls are
 real reads and syncs, so it is `Scheduled` only by `Host`'s threads, `LibcThreads`, and a world
 that put it beside a simulated `Threads` would not compile. A stand-in part that never waits is
-`Scheduled` by every `Threads`.
+`Scheduled` by every `Threads`. `foreign_part!` writes no `Scheduled` impl, so the part states
+its own beside the macro: `impl<C: Clock, K: Kernel> Scheduled<LibcThreads<C, K>> for LoadFails
+{}` for the wrapper, and `impl<T: Threads> Scheduled<T> for P {}` for a part that never waits.
 
 The last requirement is not a question but a marker: `Fs::File` and `Fs::Dir` must implement
 [`Leak`](https://docs.rs/worldports/0.3.0/worldports/trait.Leak.html), the trait behind

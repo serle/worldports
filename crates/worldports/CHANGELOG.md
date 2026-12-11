@@ -202,6 +202,9 @@ one conformance suite, and the release ships a clippy list that keeps code insid
   kernel, as the other drops that cannot release their resource do: `Leaked::Unmappable`
   carries the run and the `munmap`'s error.
 
+- `foreign_part!` writes no `Scheduled` impl, as its documentation now says: the part states
+  its own beside the macro. Its example is a world that compiles as one.
+
 ### worldports-macros
 
 - The call markers of every new part, so `sites!` can label any call of the world.

@@ -13,6 +13,9 @@
 /// The part and its resources are named as types with no parameters of their own: a generic
 /// part (`MemFs<T>`) writes the impls by hand, or names one instance (`MemFs<Quotes>`).
 ///
+/// It writes no `Scheduled` impl: a part that never waits writes `impl<T: Threads> Scheduled<T>
+/// for P {}` beside it.
+///
 /// ```
 /// # use std::{io, path::Path};
 /// # use worldports::{DirEntry, Fs, Leak, Metadata, OpenOptions, Reach};
@@ -37,10 +40,9 @@
 ///         Some(0)
 ///     }
 /// }
+/// /// Never waits, so any `Threads` may schedule it.
+/// impl<T: worldports::Threads> worldports::Scheduled<T> for NoFiles {}
 /// # impl Leak for Never {}
-/// # impl io::Read for Never { fn read(&mut self, _: &mut [u8]) -> io::Result<usize> { Ok(0) } }
-/// # impl io::Write for Never { fn write(&mut self, b: &[u8]) -> io::Result<usize> { Ok(b.len()) } fn flush(&mut self) -> io::Result<()> { Ok(()) } }
-/// # impl io::Seek for Never { fn seek(&mut self, _: io::SeekFrom) -> io::Result<u64> { Ok(0) } }
 /// # impl Fs for NoFiles {
 /// #     type File = Never;
 /// #     type Dir = Never;
@@ -54,7 +56,8 @@
 /// foreign_part! { part: NoFiles, resources: [Never] }
 ///
 /// let w = parts! { fs: NoFiles };
-/// # let _ = w;
+/// fn takes<W: worldports::World>(_: &W) {}
+/// takes(&w);
 /// ```
 #[macro_export]
 macro_rules! foreign_part {
