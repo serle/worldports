@@ -22,7 +22,10 @@ one conformance suite, and the release ships a clippy list that keeps code insid
   is `None`, never an error. `Host` keeps the rule with a per-call no-wait flag
   (`MSG_DONTWAIT`, `RWF_NOWAIT`) or a descriptor it keeps non-blocking; `fcntl_setfl` refuses to
   make a listening socket or an eventfd blocking, through any handle that names it, and the
-  eventfd writes refuse a descriptor that is not an eventfd.
+  eventfd writes refuse a descriptor that is not an eventfd. An eventfd write is the one plain
+  call the kernel gives no per-call no-wait flag: on an eventfd a library made and left blocking
+  (a `LibraryFd`), it can wait while the count is within `n` of its maximum, as `LibraryFd` and
+  `Os::eventfd_write` document. An accept never takes a library's descriptor.
 - A call that consumes a resource and fails gives it back in a `HandBackError<T>` (`munmap`,
   `mmap_fixed`, a ring push).
 - Handles that cannot survive a fork (the poller, the ring, a signal subscription, a child, a

@@ -70,6 +70,23 @@ impl<P: Descriptors + ?Sized, R: AsDescriptor<P> + ?Sized> AsDescriptor<P> for &
 /// The number enters only here, through `unsafe`: the library keeps it open, and its kind is the
 /// caller's promise, which the kernel checks at each call.
 ///
+/// The library's description keeps the flags the library set, and the waiting rule holds on it
+/// all the same: a plain call passes the kernel a per-call no-wait flag (`MSG_DONTWAIT`,
+/// `RWF_NOWAIT`), so it never waits on a description left blocking. The one exception is
+/// `Os::eventfd_write`, for which the kernel has no such flag: on an eventfd the library left
+/// blocking it waits while the count is within `n` of its maximum, 2^64 − 2; take ownership of
+/// the descriptor (a world adopting it makes it non-blocking), or `poll_by` for room first. An
+/// `accept` never takes it: the accepts take the part's own listeners, which the world keeps
+/// non-blocking.
+///
+/// ```compile_fail,E0308
+/// use worldports::{LibraryFd, World};
+///
+/// fn accept_on<W: World>(w: &W, l: &LibraryFd<'_>) {
+///     let _ = w.net().tcp_accept(l); // error[E0308]: an accept takes the part's own listener
+/// }
+/// ```
+///
 /// ```
 /// use std::os::fd::AsRawFd;
 ///

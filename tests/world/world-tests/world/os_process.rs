@@ -5,7 +5,7 @@
 use std::{
     cmp::Ordering,
     ffi::{c_int, c_void},
-    io,
+    io::{self, IoSlice},
     num::{NonZeroU64, NonZeroUsize},
     os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
     ptr,
@@ -18,10 +18,10 @@ use std::{
 };
 
 use worldports::{
-    AccessMode, AsDescriptor, Clock, EventfdFlags, FileHandle, Interest, MapFlags, MemfdFlags, OpenOptions, Pid, PollEntry, Prot, Rlimit, RlimitResource, SchedPolicy, Signal, StatusFlag, StatusFlags,
-    WaitEnd, Watched, World, prelude::*,
+    AccessMode, AsDescriptor, Clock, EventfdFlags, FileHandle, Interest, MapFlags, MemfdFlags, OpenOptions, Pid, PollEntry, Prot, Rlimit, RlimitResource, RwFlags, SchedPolicy, Signal, StatusFlag,
+    StatusFlags, WaitEnd, Watched, World, prelude::*,
 };
-use worldports_host::{Host, LibcFd, LibcOs, parts};
+use worldports_host::{Host, Kernel, LibcFd, LibcOs, Linux, parts};
 
 use crate::{alike, kernel::counted, shape};
 
@@ -508,6 +508,19 @@ fn the_worlds_eventfd_stays_nonblocking() {
     let memfd = os.memfd_create(c"plain", MemfdFlags::CLOEXEC).expect("memfd_create");
     os.fcntl_setfl(&memfd, StatusFlag::NonBlock, true).expect("set");
     os.fcntl_setfl(&memfd, StatusFlag::NonBlock, false).expect("a memfd's flag is the program's");
+}
+
+/// The kernel has no per-call no-wait flag for an eventfd write (`RWF_NOWAIT` answers
+/// `EOPNOTSUPP`), so a plain `eventfd_write` on a blocking eventfd a library keeps (a
+/// `LibraryFd`) can wait while the count is within `n` of its maximum: the one exception to "a
+/// plain call never waits" that `Os::eventfd_write` documents. A kernel that gains the flag
+/// fails this test, and the write should then pass it.
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn an_eventfd_write_has_no_per_call_no_wait_flag() {
+    let fd = blocking_eventfd();
+    let refused = Linux.pwritev2(fd.as_fd(), &[IoSlice::new(&1u64.to_ne_bytes())], None, RwFlags::NOWAIT);
+    assert_eq!(refused.map_err(|e| e.raw_os_error()), Err(Some(libc::EOPNOTSUPP)));
 }
 
 /// A descriptor adopted from outside (`LibcFd::from`) is made non-blocking: a blocking eventfd
