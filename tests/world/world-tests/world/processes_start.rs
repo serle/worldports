@@ -2,7 +2,8 @@
 //! written-out `clone`): every disposition at its default and an empty mask, only the named
 //! descriptors, the parent-death signal; and what is refused, reaped or kept: a missing program, a
 //! child whose number cannot be read, a number past the descriptor limit, an auto-reaped child,
-//! the floor, a child inherited by a fork, and the world's own stdin of each kind.
+//! the floor, a child inherited by a fork, and the world's own stdin of each kind; and a child of a
+//! world whose environment is replaced, which starts from that environment.
 //!
 //! Doors: `processes.spawn`, `processes.wait_by`, `processes.stdin`, `processes.read`.
 
@@ -18,8 +19,8 @@ use std::{
     time::Duration,
 };
 
-use worldports::{ChildFd, Command, DeviceFloor, ExitStatus, Forked, OpenOptions, Pid, Processes, Reach, Signal, StatusFlag, Stdio, Timestamp, prelude::*};
-use worldports_host::{DeviceLinux, Host, Kernel, LibcChild, RawCall, SiteObserver, SystemClock};
+use worldports::{ChildFd, Command, DeviceFloor, Env, ExitStatus, Forked, OpenOptions, Pid, Processes, Reach, Scheduled, Signal, StatusFlag, Stdio, Threads, Timestamp, prelude::*};
+use worldports_host::{DeviceLinux, Host, Kernel, LibcChild, RawCall, SiteObserver, SystemClock, parts};
 
 use crate::{alone, net_messages::in_a_child};
 
@@ -303,4 +304,43 @@ fn stdin_reads(kind: Writer) -> bool {
         Writer::Pipe | Writer::Socket => cleared.is_ok(),
     };
     chosen && empty && wrote && read && kept
+}
+
+/// An environment of two variables, neither of them the process's: a `PATH` and a feed name.
+#[derive(Clone, Copy, Debug)]
+struct Replaced;
+
+impl<T: Threads> Scheduled<T> for Replaced {}
+
+impl Env for Replaced {
+    fn args_os(&self) -> Vec<OsString> {
+        Vec::new()
+    }
+    fn var_os(&self, key: &str) -> Option<OsString> {
+        self.vars().into_iter().find(|(k, _)| k == key).map(|(_, v)| v)
+    }
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        vec![("PATH".into(), "/usr/bin:/bin".into()), ("SPX_FEED".into(), "replaced".into())]
+    }
+}
+
+/// A child of a `parts!` world whose `env` is replaced starts from that environment: it sees the
+/// world's variables and none of the process's, and `CommandEnv` applies over them.
+#[test]
+#[cfg_attr(miri, ignore = "a real child")]
+fn a_child_starts_from_the_worlds_environment_not_the_processs() {
+    assert!(env::var_os("HOME").is_some(), "the process has a variable the world does not");
+    let w = parts! { env: Replaced };
+    let mut cmd = Command::new("sh");
+    cmd.args = vec![OsString::from("-c"), OsString::from(r#"printf '%s|%s|%s' "$SPX_FEED" "${HOME-unset}" "$SPX_ADDED""#)];
+    cmd.stdout = Stdio::Pipe;
+    cmd.env.set.insert("SPX_ADDED".into(), "added".into());
+    let (child, pipes) = w.processes().spawn(&cmd, &[]).expect("spawn");
+    let out = pipes.stdout.expect("a piped stdout");
+    let (mut text, mut buf) = (Vec::new(), [0u8; 128]);
+    while let Some(n) = w.processes().read_by(&out, &mut buf, soon()).expect("read_by").filter(|&n| n > 0) {
+        text.extend_from_slice(&buf[..n]);
+    }
+    assert_eq!(w.processes().wait_by(&child, soon()).expect("wait_by"), Some(ExitStatus::Exited(0)));
+    assert_eq!(String::from_utf8(text).expect("text"), "replaced|unset|added");
 }

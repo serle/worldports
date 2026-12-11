@@ -78,7 +78,7 @@ macro_rules! foreign_part {
                     $crate::HostDescriptor::FOREIGN
                 }
             }
-            impl<C: $crate::__worldports::Clock, K: $crate::Kernel> $crate::__worldports::AsDescriptor<$crate::LibcProcesses<C, K>> for $resource {
+            impl<C: $crate::__worldports::Clock, K: $crate::Kernel, E: $crate::__worldports::Env + 'static> $crate::__worldports::AsDescriptor<$crate::LibcProcesses<C, K, E>> for $resource {
                 #[inline]
                 fn as_descriptor(&self) -> $crate::HostDescriptor<'_> {
                     $crate::HostDescriptor::FOREIGN

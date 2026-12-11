@@ -9,7 +9,7 @@ use std::{
 
 use super::{LibcChild, LibcPipeReader, LibcProcesses, spawn::nonblocking};
 use crate::{Kernel, LibcFd, linux::spawn as raw_spawn};
-use worldports::{ChildPipes, Clock, Pid, Timestamp, WorkerError, WorkerMain, WorkerRequest, WorkerStart};
+use worldports::{ChildPipes, Clock, Env, Pid, Timestamp, WorkerError, WorkerMain, WorkerRequest, WorkerStart};
 
 /// The bytes in front of a request's data: the count of descriptors, then each one's number.
 fn framed(data: &[u8], numbers: &[u32]) -> Vec<u8> {
@@ -35,7 +35,7 @@ fn unframed(bytes: &[u8]) -> Option<(Vec<u32>, &[u8])> {
     Some((numbers, rest))
 }
 
-impl<C: Clock, K: Kernel> LibcProcesses<C, K> {
+impl<C: Clock, K: Kernel, E: Env + 'static> LibcProcesses<C, K, E> {
     /// Forks a worker running `M` through the process's fork server: `None` when `deadline` has
     /// passed before the request is sent. The exchange with the server is not bounded by it.
     #[expect(clippy::type_complexity, reason = "`Processes::fork_worker_by`'s answer, as the trait writes it")]
@@ -55,7 +55,7 @@ impl<C: Clock, K: Kernel> LibcProcesses<C, K> {
         if self.os().passed(deadline) {
             return Ok(None);
         }
-        let handle = server.fork(trampoline::<C, K, M>, &framed(req.data, &numbers), &fds).map_err(|e| match e {
+        let handle = server.fork(trampoline::<C, K, E, M>, &framed(req.data, &numbers), &fds).map_err(|e| match e {
             forkserver::ForkError::Forked => WorkerError::Forked,
             e if e.may_have_run() => WorkerError::Unanswered(io::Error::other(e)),
             e => WorkerError::Refused(io::Error::other(e)),
@@ -78,11 +78,12 @@ impl<C: Clock, K: Kernel> LibcProcesses<C, K> {
 /// Runs in the worker: puts the request's descriptors at their numbers, over the kernel
 /// [`Kernel::for_worker`] makes from nothing (checked before the fork), and runs `M`'s `main` in
 /// a world of its own.
-fn trampoline<C, K, M>(w: forkserver::Worker)
+fn trampoline<C, K, E, M>(w: forkserver::Worker)
 where
     C: Clock,
     K: Kernel,
-    M: WorkerMain<LibcProcesses<C, K>>,
+    E: Env + 'static,
+    M: WorkerMain<LibcProcesses<C, K, E>>,
 {
     let kernel = K::for_worker().unwrap_or_else(|| unreachable!("a worker forks only over a kernel it rebuilds"));
     let bytes = w.data().to_vec();

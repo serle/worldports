@@ -11,7 +11,7 @@ mod worker;
 
 use core::{fmt, ptr};
 use std::{
-    env, io,
+    io,
     os::fd::{AsFd, BorrowedFd},
     time::Instant,
     vec::Vec,
@@ -24,23 +24,29 @@ use self::reap::Claim;
 pub use self::spawn::SpawnPlan;
 use self::spawn::{Streams, passed_numbers, program_path};
 use crate::{
-    Kernel, LibcFd, LibcOs, Linux, SystemClock, TypedCall,
+    Kernel, LibcFd, LibcOs, Linux, StdEnv, SystemClock, TypedCall,
     kernel::RawCall,
     threads::{Until, Wake},
 };
-use worldports::{Call, ChildFd, ChildPipes, Clock, Command, ExitStatus, Pid, Processes, Timestamp, WorkerError, WorkerMain, WorkerRequest, processes_calls};
+use worldports::{Call, ChildFd, ChildPipes, Clock, Command, Env, ExitStatus, Pid, Processes, Timestamp, WorkerError, WorkerMain, WorkerRequest, processes_calls};
 
-/// [`Host`](struct@crate::Host)'s processes: children over kernel `K` ([`Linux`] by default),
-/// with the world's clock `C`, on which a wait's deadline is read.
+/// [`Host`](struct@crate::Host)'s processes: children over a kernel, a clock and an environment.
 ///
-/// It is the system calls part, [`LibcOs`], seen as the processes part. A child is started with
+/// `K` is the kernel ([`Linux`] by default), `C` the world's clock, on which a wait's deadline is
+/// read, and `E` the world's environment ([`StdEnv`] by default), from which a child's variables
+/// start.
+///
+/// It is the system calls part, [`LibcOs`], seen as the processes part. A child's environment is
+/// its [`Command`]'s `env` resolved against `E`'s variables, so a world whose environment is
+/// replaced (`parts! { env: … }`, which hands the processes part a clone of it) starts its
+/// children from that environment, not the process's. A child is started with
 /// `pidfd_spawn(3)` (or, with a parent-death signal, a written-out `clone(2)` start that sets it
 /// before `execve`), every descriptor but its standard streams and the passed ones closed, every
 /// signal at its default and an empty mask. Its handle is its pidfd; one waiter at a time reaps
 /// it, and every later wait answers the kept status. Pipe ends are non-blocking on the parent's
 /// side only. A worker is forked by the process's fork server: `fork_worker_by`'s deadline is
 /// read before the request is sent, and the exchange with the server after it is not bounded by
-/// it. Zero-sized over [`SystemClock`] and [`Linux`].
+/// it. Zero-sized over [`SystemClock`], [`Linux`] and [`StdEnv`].
 ///
 /// ```
 /// use std::time::Duration;
@@ -64,9 +70,10 @@ use worldports::{Call, ChildFd, ChildPipes, Clock, Command, ExitStatus, Pid, Pro
 /// # Ok::<(), std::io::Error>(())
 /// ```
 #[derive(Clone, Copy, Default)]
-#[repr(transparent)]
-pub struct LibcProcesses<C: Clock = SystemClock, K: Kernel = Linux> {
+#[repr(C)]
+pub struct LibcProcesses<C: Clock = SystemClock, K: Kernel = Linux, E: Env = StdEnv> {
     os: LibcOs<C, K>,
+    env: E,
 }
 
 /// [`LibcProcesses`](struct@LibcProcesses) over [`SystemClock`] and [`Linux`], as a value:
@@ -74,6 +81,7 @@ pub struct LibcProcesses<C: Clock = SystemClock, K: Kernel = Linux> {
 #[expect(non_upper_case_globals, reason = "the value reads as the type it is: `processes: LibcProcesses`")]
 pub const LibcProcesses: LibcProcesses = LibcProcesses {
     os: LibcOs::with_kernel(SystemClock, Linux),
+    env: StdEnv,
 };
 
 const _: () = assert!(size_of::<LibcProcesses>() == 0, "`LibcProcesses` is zero-sized over the system clock and Linux");
@@ -84,7 +92,10 @@ impl<C: Clock> LibcProcesses<C> {
     #[inline]
     #[must_use]
     pub const fn reading(clock: C) -> Self {
-        Self { os: LibcOs::reading(clock) }
+        Self {
+            os: LibcOs::reading(clock),
+            env: StdEnv,
+        }
     }
 }
 
@@ -95,7 +106,40 @@ impl<C: Clock, K: Kernel> LibcProcesses<C, K> {
     pub const fn with_kernel(clock: C, kernel: K) -> Self {
         Self {
             os: LibcOs::with_kernel(clock, kernel),
+            env: StdEnv,
         }
+    }
+
+    /// Lends the system calls part `os` as the processes part over its clock and kernel, and the
+    /// process's environment, for as long as it lives.
+    #[inline]
+    pub(crate) const fn lend(os: &LibcOs<C, K>) -> &Self {
+        const { assert!(size_of::<Self>() == size_of::<LibcOs<C, K>>() && align_of::<Self>() == align_of::<LibcOs<C, K>>()) };
+        // SAFETY: `LibcProcesses<C, K, StdEnv>` is `#[repr(C)]` with its `LibcOs<C, K>` first, at
+        // offset 0, and then a `StdEnv`, zero-sized with alignment 1 (asserted below the type),
+        // so it has the system calls part's size and alignment (asserted above) and a valid,
+        // aligned reference to one is a reference to the other, for the same lifetime; the
+        // zero-sized field reads no memory.
+        unsafe { &*ptr::from_ref(os).cast::<Self>() }
+    }
+}
+
+const _: () = assert!(size_of::<StdEnv>() == 0 && align_of::<StdEnv>() == 1, "`StdEnv` adds nothing to a lent processes part");
+
+impl<C: Clock, K: Kernel, E: Env + 'static> LibcProcesses<C, K, E> {
+    /// Returns this part with `env` as the environment a child's variables start from: the
+    /// world's, for a world whose environment is not the process's.
+    #[inline]
+    #[must_use]
+    pub fn with_env<E2: Env + 'static>(self, env: E2) -> LibcProcesses<C, K, E2> {
+        LibcProcesses { os: self.os, env }
+    }
+
+    /// Returns the environment a child's variables start from.
+    #[inline]
+    #[must_use]
+    pub const fn env(&self) -> &E {
+        &self.env
     }
 
     /// Returns the kernel this part calls.
@@ -108,16 +152,6 @@ impl<C: Clock, K: Kernel> LibcProcesses<C, K> {
     /// The system calls part this one is a view of.
     const fn os(&self) -> &LibcOs<C, K> {
         &self.os
-    }
-
-    /// Lends the system calls part `os` as the processes part over its clock and kernel, for as
-    /// long as it lives.
-    #[inline]
-    pub(crate) const fn lend(os: &LibcOs<C, K>) -> &Self {
-        // SAFETY: `LibcProcesses<C, K>` is `#[repr(transparent)]` over its one field, a
-        // `LibcOs<C, K>`, so a valid, aligned reference to one is a reference to the other, for
-        // the same lifetime.
-        unsafe { &*ptr::from_ref(os).cast::<Self>() }
     }
 
     /// Makes typed call `M` (`processes.spawn`): tells the kernel it starts, runs `body`, tells
@@ -136,7 +170,7 @@ impl<C: Clock, K: Kernel> LibcProcesses<C, K> {
     fn spawned(&self, cmd: &Command, pass: &[ChildFd<'_, Self>]) -> io::Result<(LibcChild<K>, ChildPipes<Self>)> {
         let k = self.kernel();
         passed_numbers(k, pass)?;
-        let vars = cmd.env.resolve(env::vars_os().collect());
+        let vars = cmd.env.resolve(self.env.vars());
         let path = program_path(k, &cmd.program, &vars)?;
         let streams = Streams::open(k, cmd)?;
         let mut fds: Vec<(BorrowedFd<'_>, u32)> = streams.child.iter().map(|(fd, n)| (fd.as_fd(), *n)).collect();
@@ -212,13 +246,13 @@ impl<C: Clock, K: Kernel> LibcProcesses<C, K> {
     }
 }
 
-impl<C: Clock, K: Kernel> fmt::Debug for LibcProcesses<C, K> {
+impl<C: Clock, K: Kernel, E: Env> fmt::Debug for LibcProcesses<C, K, E> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("LibcProcesses")
     }
 }
 
-impl<C: Clock, K: Kernel> Processes for LibcProcesses<C, K> {
+impl<C: Clock, K: Kernel, E: Env + 'static> Processes for LibcProcesses<C, K, E> {
     type Child = LibcChild<K>;
     type PipeReader = LibcPipeReader<K>;
     type PipeWriter = LibcPipeWriter<K>;
@@ -300,5 +334,22 @@ impl<C: Clock, K: Kernel> Processes for LibcProcesses<C, K> {
         let error = answer.as_ref().err().map(|e| io::Error::other(e.to_string()));
         self.kernel().leave(&info, error.as_ref().map_or(Ok(()), Err));
         answer
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use core::ptr;
+
+    use super::LibcProcesses;
+    use crate::{LibcOs, Linux, ManualClock};
+
+    /// A part lent from the system calls part is that part, over a clock with a size of its own.
+    #[test]
+    fn a_lent_part_is_the_system_calls_part_it_was_lent() {
+        let os = LibcOs::with_kernel(ManualClock::at("2026-12-09T14:30:00Z"), Linux);
+        let p = LibcProcesses::lend(&os);
+        assert!(ptr::eq(p.os(), &raw const os));
+        assert_eq!(p.os().clock().wall_anchor(), os.clock().wall_anchor());
     }
 }

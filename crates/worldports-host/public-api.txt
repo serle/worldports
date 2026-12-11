@@ -626,11 +626,11 @@ impl<K: worldports_host::Kernel> std::os::fd::owned::AsFd for worldports_host::L
 pub fn worldports_host::LibcChild<K>::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>
 impl<K: worldports_host::Kernel> worldports::world::Leak for worldports_host::LibcChild<K>
 pub fn worldports_host::LibcChild<K>::leak(self)
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcChild<R>
+pub fn worldports_host::LibcChild<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcChild<R>
 pub fn worldports_host::LibcChild<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcChild<R>
-pub fn worldports_host::LibcChild<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcChild<R>
 pub fn worldports_host::LibcChild<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcChild<R>
 pub fn worldports_host::LibcChild<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
@@ -681,11 +681,11 @@ pub fn worldports_host::LibcFd<K>::leak(self)
 impl<K: worldports_host::Kernel> worldports::world::os::resource::Fd for worldports_host::LibcFd<K>
 impl<K: worldports_host::Kernel> worldports_host::IntoOwnedFd for worldports_host::LibcFd<K>
 pub fn worldports_host::LibcFd<K>::into_owned_fd(self) -> core::result::Result<std::os::fd::owned::OwnedFd, worldports_host::IntoOwnedFdError<Self>>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcFd<R>
+pub fn worldports_host::LibcFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcFd<R>
 pub fn worldports_host::LibcFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcFd<R>
-pub fn worldports_host::LibcFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcFd<R>
 pub fn worldports_host::LibcFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcFd<R>
 pub fn worldports_host::LibcFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
@@ -1109,11 +1109,11 @@ impl<K: worldports_host::Kernel> std::os::fd::owned::AsFd for worldports_host::L
 pub fn worldports_host::LibcPhc<K>::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>
 impl<K: worldports_host::Kernel> worldports::world::Leak for worldports_host::LibcPhc<K>
 pub fn worldports_host::LibcPhc<K>::leak(self)
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcPhc<R>
+pub fn worldports_host::LibcPhc<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcPhc<R>
 pub fn worldports_host::LibcPhc<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcPhc<R>
-pub fn worldports_host::LibcPhc<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcPhc<R>
 pub fn worldports_host::LibcPhc<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcPhc<R>
 pub fn worldports_host::LibcPhc<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
@@ -1136,11 +1136,11 @@ impl<K: worldports_host::Kernel> worldports::world::Leak for worldports_host::Li
 pub fn worldports_host::LibcPidfd<K>::leak(self)
 impl<K: worldports_host::Kernel> worldports_host::IntoOwnedFd for worldports_host::LibcPidfd<K>
 pub fn worldports_host::LibcPidfd<K>::into_owned_fd(self) -> core::result::Result<std::os::fd::owned::OwnedFd, worldports_host::IntoOwnedFdError<Self>>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcPidfd<R>
+pub fn worldports_host::LibcPidfd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcPidfd<R>
 pub fn worldports_host::LibcPidfd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcPidfd<R>
-pub fn worldports_host::LibcPidfd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcPidfd<R>
 pub fn worldports_host::LibcPidfd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcPidfd<R>
 pub fn worldports_host::LibcPidfd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
@@ -1162,11 +1162,11 @@ pub fn worldports_host::LibcPipeReader<K>::fmt(&self, &mut core::fmt::Formatter<
 impl<K: worldports_host::Kernel> std::os::fd::owned::AsFd for worldports_host::LibcPipeReader<K>
 pub fn worldports_host::LibcPipeReader<K>::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>
 impl<K: worldports_host::Kernel> worldports::world::Leak for worldports_host::LibcPipeReader<K>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcPipeReader<R>
+pub fn worldports_host::LibcPipeReader<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcPipeReader<R>
 pub fn worldports_host::LibcPipeReader<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcPipeReader<R>
-pub fn worldports_host::LibcPipeReader<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcPipeReader<R>
 pub fn worldports_host::LibcPipeReader<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcPipeReader<R>
 pub fn worldports_host::LibcPipeReader<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
@@ -1186,11 +1186,11 @@ pub fn worldports_host::LibcPipeWriter<K>::fmt(&self, &mut core::fmt::Formatter<
 impl<K: worldports_host::Kernel> std::os::fd::owned::AsFd for worldports_host::LibcPipeWriter<K>
 pub fn worldports_host::LibcPipeWriter<K>::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>
 impl<K: worldports_host::Kernel> worldports::world::Leak for worldports_host::LibcPipeWriter<K>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcPipeWriter<R>
+pub fn worldports_host::LibcPipeWriter<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcPipeWriter<R>
 pub fn worldports_host::LibcPipeWriter<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcPipeWriter<R>
-pub fn worldports_host::LibcPipeWriter<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcPipeWriter<R>
 pub fn worldports_host::LibcPipeWriter<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcPipeWriter<R>
 pub fn worldports_host::LibcPipeWriter<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
@@ -1213,11 +1213,11 @@ impl<K: worldports_host::Kernel> std::os::fd::owned::AsFd for worldports_host::L
 pub fn worldports_host::LibcPoller<K>::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>
 impl<K: worldports_host::Kernel> worldports::world::Leak for worldports_host::LibcPoller<K>
 pub fn worldports_host::LibcPoller<K>::leak(self)
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcPoller<R>
+pub fn worldports_host::LibcPoller<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcPoller<R>
 pub fn worldports_host::LibcPoller<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcPoller<R>
-pub fn worldports_host::LibcPoller<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcPoller<R>
 pub fn worldports_host::LibcPoller<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcPoller<R>
 pub fn worldports_host::LibcPoller<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
@@ -1231,101 +1231,104 @@ impl<R: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<wor
 pub fn worldports_host::LibcPoller<R>::as_descriptor(&self)
 impl<R: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports::world::stand_in::NoNet> for worldports_host::LibcPoller<R>
 pub fn worldports_host::LibcPoller<R>::as_descriptor(&self)
-#[repr(transparent)] pub struct worldports_host::LibcProcesses<C: worldports::clock::Clock, K: worldports_host::Kernel>
+#[repr(C)] pub struct worldports_host::LibcProcesses<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env>
+impl<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports_host::LibcProcesses<C, K, E>
+pub const fn worldports_host::LibcProcesses<C, K, E>::env(&self) -> &E
+pub const fn worldports_host::LibcProcesses<C, K, E>::kernel(&self) -> &K
+pub fn worldports_host::LibcProcesses<C, K, E>::with_env<E2: worldports::world::env::Env + 'static>(self, E2) -> worldports_host::LibcProcesses<C, K, E2>
 impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports_host::LibcProcesses<C, K>
-pub const fn worldports_host::LibcProcesses<C, K>::kernel(&self) -> &K
 pub const fn worldports_host::LibcProcesses<C, K>::with_kernel(C, K) -> Self
 impl<C: worldports::clock::Clock> worldports_host::LibcProcesses<C>
 pub const fn worldports_host::LibcProcesses<C>::reading(C) -> Self
-impl<C: core::clone::Clone + worldports::clock::Clock, K: core::clone::Clone + worldports_host::Kernel> core::clone::Clone for worldports_host::LibcProcesses<C, K>
-pub fn worldports_host::LibcProcesses<C, K>::clone(&self) -> Self
-impl<C: core::default::Default + worldports::clock::Clock, K: core::default::Default + worldports_host::Kernel> core::default::Default for worldports_host::LibcProcesses<C, K>
-pub fn worldports_host::LibcProcesses<C, K>::default() -> Self
-impl<C: core::marker::Copy + worldports::clock::Clock, K: core::marker::Copy + worldports_host::Kernel> core::marker::Copy for worldports_host::LibcProcesses<C, K>
-impl<C: worldports::clock::Clock, K: worldports_host::Kernel, C2: worldports::clock::Clock, K2: worldports_host::Kernel> worldports::world::threads::Scheduled<worldports_host::LibcThreads<C2, K2>> for worldports_host::LibcProcesses<C, K>
-impl<C: worldports::clock::Clock, K: worldports_host::Kernel> core::fmt::Debug for worldports_host::LibcProcesses<C, K>
-pub fn worldports_host::LibcProcesses<C, K>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for std::fs::File
+impl<C: core::clone::Clone + worldports::clock::Clock, K: core::clone::Clone + worldports_host::Kernel, E: core::clone::Clone + worldports::world::env::Env> core::clone::Clone for worldports_host::LibcProcesses<C, K, E>
+pub fn worldports_host::LibcProcesses<C, K, E>::clone(&self) -> Self
+impl<C: core::default::Default + worldports::clock::Clock, K: core::default::Default + worldports_host::Kernel, E: core::default::Default + worldports::world::env::Env> core::default::Default for worldports_host::LibcProcesses<C, K, E>
+pub fn worldports_host::LibcProcesses<C, K, E>::default() -> Self
+impl<C: core::marker::Copy + worldports::clock::Clock, K: core::marker::Copy + worldports_host::Kernel, E: core::marker::Copy + worldports::world::env::Env> core::marker::Copy for worldports_host::LibcProcesses<C, K, E>
+impl<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static, C2: worldports::clock::Clock, K2: worldports_host::Kernel> worldports::world::threads::Scheduled<worldports_host::LibcThreads<C2, K2>> for worldports_host::LibcProcesses<C, K, E>
+impl<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for std::fs::File
 pub fn std::fs::File::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for std::io::pipe::PipeReader
+impl<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for std::io::pipe::PipeReader
 pub fn std::io::pipe::PipeReader::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for std::io::pipe::PipeWriter
+impl<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for std::io::pipe::PipeWriter
 pub fn std::io::pipe::PipeWriter::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for std::net::tcp::TcpListener
+impl<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for std::net::tcp::TcpListener
 pub fn std::net::tcp::TcpListener::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for std::net::tcp::TcpStream
+impl<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for std::net::tcp::TcpStream
 pub fn std::net::tcp::TcpStream::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for std::net::udp::UdpSocket
+impl<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for std::net::udp::UdpSocket
 pub fn std::net::udp::UdpSocket::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for std::os::fd::owned::BorrowedFd<'_>
+impl<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for std::os::fd::owned::BorrowedFd<'_>
 pub fn std::os::fd::owned::BorrowedFd<'_>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for std::os::fd::owned::OwnedFd
+impl<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for std::os::fd::owned::OwnedFd
 pub fn std::os::fd::owned::OwnedFd::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for std::os::unix::net::datagram::UnixDatagram
+impl<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for std::os::unix::net::datagram::UnixDatagram
 pub fn std::os::unix::net::datagram::UnixDatagram::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for std::os::unix::net::listener::UnixListener
+impl<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for std::os::unix::net::listener::UnixListener
 pub fn std::os::unix::net::listener::UnixListener::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for std::os::unix::net::stream::UnixStream
+impl<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for std::os::unix::net::stream::UnixStream
 pub fn std::os::unix::net::stream::UnixStream::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::StdDir
+impl<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::StdDir
 pub fn worldports_host::StdDir::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::Descriptors for worldports_host::LibcProcesses<C, K>
-pub type worldports_host::LibcProcesses<C, K>::Descriptor<'a> where Self: 'a = worldports_host::HostDescriptor<'a>
-pub fn worldports_host::LibcProcesses<C, K>::library_descriptor<'a>(&'a worldports::world::descriptor::LibraryFd<'_>) -> worldports_host::HostDescriptor<'a>
-impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::processes::Processes for worldports_host::LibcProcesses<C, K>
-pub type worldports_host::LibcProcesses<C, K>::Child = worldports_host::LibcChild<K>
-pub type worldports_host::LibcProcesses<C, K>::InheritedFd = worldports_host::LibcFd<K>
-pub type worldports_host::LibcProcesses<C, K>::PipeReader = worldports_host::LibcPipeReader<K>
-pub type worldports_host::LibcProcesses<C, K>::PipeWriter = worldports_host::LibcPipeWriter<K>
-pub fn worldports_host::LibcProcesses<C, K>::exit(&self, u8) -> never
-pub fn worldports_host::LibcProcesses<C, K>::fork_worker_by<M: worldports::world::processes::worker::WorkerMain<Self>>(&self, &worldports::world::processes::worker::WorkerRequest<'_, Self>, worldports::clock::timestamp::Timestamp) -> core::result::Result<core::option::Option<(worldports_host::LibcChild<K>, worldports::world::processes::ChildPipes<Self>)>, worldports::world::processes::worker::WorkerError>
-pub fn worldports_host::LibcProcesses<C, K>::pid(&self, &worldports_host::LibcChild<K>) -> core::io::error::Result<worldports::world::os::ids::Pid>
-pub fn worldports_host::LibcProcesses<C, K>::read(&self, &worldports_host::LibcPipeReader<K>, &mut [u8]) -> core::io::error::Result<core::option::Option<usize>>
-pub fn worldports_host::LibcProcesses<C, K>::read_by(&self, &worldports_host::LibcPipeReader<K>, &mut [u8], worldports::clock::timestamp::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
-pub fn worldports_host::LibcProcesses<C, K>::spawn(&self, &worldports::world::processes::command::Command, &[worldports::world::processes::command::ChildFd<'_, Self>]) -> core::io::error::Result<(worldports_host::LibcChild<K>, worldports::world::processes::ChildPipes<Self>)>
-pub fn worldports_host::LibcProcesses<C, K>::stdin(&self) -> core::io::error::Result<worldports_host::LibcPipeReader<K>>
-pub fn worldports_host::LibcProcesses<C, K>::wait(&self, &worldports_host::LibcChild<K>) -> core::io::error::Result<core::option::Option<worldports::world::os::ids::ExitStatus>>
-pub fn worldports_host::LibcProcesses<C, K>::wait_by(&self, &worldports_host::LibcChild<K>, worldports::clock::timestamp::Timestamp) -> core::io::error::Result<core::option::Option<worldports::world::os::ids::ExitStatus>>
-pub fn worldports_host::LibcProcesses<C, K>::write(&self, &worldports_host::LibcPipeWriter<K>, &[u8]) -> core::io::error::Result<core::option::Option<usize>>
-pub fn worldports_host::LibcProcesses<C, K>::write_by(&self, &worldports_host::LibcPipeWriter<K>, &[u8], worldports::clock::timestamp::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
-impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::threads::Scheduled<worldports::world::threads::none::NoThreads> for worldports_host::LibcProcesses<C, K>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcChild<R>
+impl<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::Descriptors for worldports_host::LibcProcesses<C, K, E>
+pub type worldports_host::LibcProcesses<C, K, E>::Descriptor<'a> where Self: 'a = worldports_host::HostDescriptor<'a>
+pub fn worldports_host::LibcProcesses<C, K, E>::library_descriptor<'a>(&'a worldports::world::descriptor::LibraryFd<'_>) -> worldports_host::HostDescriptor<'a>
+impl<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::processes::Processes for worldports_host::LibcProcesses<C, K, E>
+pub type worldports_host::LibcProcesses<C, K, E>::Child = worldports_host::LibcChild<K>
+pub type worldports_host::LibcProcesses<C, K, E>::InheritedFd = worldports_host::LibcFd<K>
+pub type worldports_host::LibcProcesses<C, K, E>::PipeReader = worldports_host::LibcPipeReader<K>
+pub type worldports_host::LibcProcesses<C, K, E>::PipeWriter = worldports_host::LibcPipeWriter<K>
+pub fn worldports_host::LibcProcesses<C, K, E>::exit(&self, u8) -> never
+pub fn worldports_host::LibcProcesses<C, K, E>::fork_worker_by<M: worldports::world::processes::worker::WorkerMain<Self>>(&self, &worldports::world::processes::worker::WorkerRequest<'_, Self>, worldports::clock::timestamp::Timestamp) -> core::result::Result<core::option::Option<(worldports_host::LibcChild<K>, worldports::world::processes::ChildPipes<Self>)>, worldports::world::processes::worker::WorkerError>
+pub fn worldports_host::LibcProcesses<C, K, E>::pid(&self, &worldports_host::LibcChild<K>) -> core::io::error::Result<worldports::world::os::ids::Pid>
+pub fn worldports_host::LibcProcesses<C, K, E>::read(&self, &worldports_host::LibcPipeReader<K>, &mut [u8]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports_host::LibcProcesses<C, K, E>::read_by(&self, &worldports_host::LibcPipeReader<K>, &mut [u8], worldports::clock::timestamp::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports_host::LibcProcesses<C, K, E>::spawn(&self, &worldports::world::processes::command::Command, &[worldports::world::processes::command::ChildFd<'_, Self>]) -> core::io::error::Result<(worldports_host::LibcChild<K>, worldports::world::processes::ChildPipes<Self>)>
+pub fn worldports_host::LibcProcesses<C, K, E>::stdin(&self) -> core::io::error::Result<worldports_host::LibcPipeReader<K>>
+pub fn worldports_host::LibcProcesses<C, K, E>::wait(&self, &worldports_host::LibcChild<K>) -> core::io::error::Result<core::option::Option<worldports::world::os::ids::ExitStatus>>
+pub fn worldports_host::LibcProcesses<C, K, E>::wait_by(&self, &worldports_host::LibcChild<K>, worldports::clock::timestamp::Timestamp) -> core::io::error::Result<core::option::Option<worldports::world::os::ids::ExitStatus>>
+pub fn worldports_host::LibcProcesses<C, K, E>::write(&self, &worldports_host::LibcPipeWriter<K>, &[u8]) -> core::io::error::Result<core::option::Option<usize>>
+pub fn worldports_host::LibcProcesses<C, K, E>::write_by(&self, &worldports_host::LibcPipeWriter<K>, &[u8], worldports::clock::timestamp::Timestamp) -> core::io::error::Result<core::option::Option<usize>>
+impl<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::threads::Scheduled<worldports::world::threads::none::NoThreads> for worldports_host::LibcProcesses<C, K, E>
+impl<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env> core::fmt::Debug for worldports_host::LibcProcesses<C, K, E>
+pub fn worldports_host::LibcProcesses<C, K, E>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcChild<R>
 pub fn worldports_host::LibcChild<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcFd<R>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcFd<R>
 pub fn worldports_host::LibcFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcPhc<R>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcPhc<R>
 pub fn worldports_host::LibcPhc<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcPidfd<R>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcPidfd<R>
 pub fn worldports_host::LibcPidfd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcPipeReader<R>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcPipeReader<R>
 pub fn worldports_host::LibcPipeReader<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcPipeWriter<R>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcPipeWriter<R>
 pub fn worldports_host::LibcPipeWriter<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcPoller<R>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcPoller<R>
 pub fn worldports_host::LibcPoller<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcReceivedFd<R>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcReceivedFd<R>
 pub fn worldports_host::LibcReceivedFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcReceivedSocket<R>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcReceivedSocket<R>
 pub fn worldports_host::LibcReceivedSocket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcRing<R>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcRing<R>
 pub fn worldports_host::LibcRing<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcSubscription<R>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcSubscription<R>
 pub fn worldports_host::LibcSubscription<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcTcpListener<R>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcTcpListener<R>
 pub fn worldports_host::LibcTcpListener<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcTcpStream<R>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcTcpStream<R>
 pub fn worldports_host::LibcTcpStream<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcUdpSocket<R>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcUdpSocket<R>
 pub fn worldports_host::LibcUdpSocket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcUnixSeqpacket<R>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcUnixSeqpacket<R>
 pub fn worldports_host::LibcUnixSeqpacket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcUnixSeqpacketListener<R>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcUnixSeqpacketListener<R>
 pub fn worldports_host::LibcUnixSeqpacketListener<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcUnixStream<R>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcUnixStream<R>
 pub fn worldports_host::LibcUnixStream<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcUnixStreamListener<R>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcUnixStreamListener<R>
 pub fn worldports_host::LibcUnixStreamListener<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::PosixRegion<R>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::PosixRegion<R>
 pub fn worldports_host::PosixRegion<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 #[repr(transparent)] pub struct worldports_host::LibcRandom<K: worldports_host::Kernel>
 impl<K: worldports_host::Kernel> worldports_host::LibcRandom<K>
@@ -1356,11 +1359,11 @@ pub fn worldports_host::LibcReceivedFd<K>::as_fd(&self) -> std::os::fd::owned::B
 impl<K: worldports_host::Kernel> worldports::world::Leak for worldports_host::LibcReceivedFd<K>
 pub fn worldports_host::LibcReceivedFd<K>::leak(self)
 impl<K: worldports_host::Kernel> worldports::world::os::resource::Fd for worldports_host::LibcReceivedFd<K>
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcReceivedFd<R>
+pub fn worldports_host::LibcReceivedFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcReceivedFd<R>
 pub fn worldports_host::LibcReceivedFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcReceivedFd<R>
-pub fn worldports_host::LibcReceivedFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcReceivedFd<R>
 pub fn worldports_host::LibcReceivedFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcReceivedFd<R>
 pub fn worldports_host::LibcReceivedFd<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
@@ -1382,11 +1385,11 @@ impl<K: worldports_host::Kernel> std::os::fd::owned::AsFd for worldports_host::L
 pub fn worldports_host::LibcReceivedSocket<K>::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>
 impl<K: worldports_host::Kernel> worldports::world::Leak for worldports_host::LibcReceivedSocket<K>
 pub fn worldports_host::LibcReceivedSocket<K>::leak(self)
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcReceivedSocket<R>
+pub fn worldports_host::LibcReceivedSocket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcReceivedSocket<R>
 pub fn worldports_host::LibcReceivedSocket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcReceivedSocket<R>
-pub fn worldports_host::LibcReceivedSocket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcReceivedSocket<R>
 pub fn worldports_host::LibcReceivedSocket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcReceivedSocket<R>
 pub fn worldports_host::LibcReceivedSocket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
@@ -1411,11 +1414,11 @@ impl<K: worldports_host::Kernel> std::os::fd::owned::AsFd for worldports_host::L
 pub fn worldports_host::LibcRing<K>::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>
 impl<K: worldports_host::Kernel> worldports::world::Leak for worldports_host::LibcRing<K>
 pub fn worldports_host::LibcRing<K>::leak(self)
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcRing<R>
+pub fn worldports_host::LibcRing<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcRing<R>
 pub fn worldports_host::LibcRing<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcRing<R>
-pub fn worldports_host::LibcRing<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcRing<R>
 pub fn worldports_host::LibcRing<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcRing<R>
 pub fn worldports_host::LibcRing<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
@@ -1533,11 +1536,11 @@ impl<K: worldports_host::Kernel> core::ops::drop::Drop for worldports_host::Libc
 pub fn worldports_host::LibcSubscription<K>::drop(&mut self)
 impl<K: worldports_host::Kernel> worldports::world::Leak for worldports_host::LibcSubscription<K>
 pub fn worldports_host::LibcSubscription<K>::leak(self)
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcSubscription<R>
+pub fn worldports_host::LibcSubscription<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcSubscription<R>
 pub fn worldports_host::LibcSubscription<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcSubscription<R>
-pub fn worldports_host::LibcSubscription<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcSubscription<R>
 pub fn worldports_host::LibcSubscription<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcSubscription<R>
 pub fn worldports_host::LibcSubscription<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
@@ -1559,11 +1562,11 @@ impl<K: worldports_host::Kernel> std::os::fd::owned::AsFd for worldports_host::L
 pub fn worldports_host::LibcTcpListener<K>::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>
 impl<K: worldports_host::Kernel> worldports::world::Leak for worldports_host::LibcTcpListener<K>
 pub fn worldports_host::LibcTcpListener<K>::leak(self)
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcTcpListener<R>
+pub fn worldports_host::LibcTcpListener<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcTcpListener<R>
 pub fn worldports_host::LibcTcpListener<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcTcpListener<R>
-pub fn worldports_host::LibcTcpListener<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcTcpListener<R>
 pub fn worldports_host::LibcTcpListener<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcTcpListener<R>
 pub fn worldports_host::LibcTcpListener<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
@@ -1585,11 +1588,11 @@ impl<K: worldports_host::Kernel> std::os::fd::owned::AsFd for worldports_host::L
 pub fn worldports_host::LibcTcpStream<K>::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>
 impl<K: worldports_host::Kernel> worldports::world::Leak for worldports_host::LibcTcpStream<K>
 pub fn worldports_host::LibcTcpStream<K>::leak(self)
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcTcpStream<R>
+pub fn worldports_host::LibcTcpStream<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcTcpStream<R>
 pub fn worldports_host::LibcTcpStream<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcTcpStream<R>
-pub fn worldports_host::LibcTcpStream<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcTcpStream<R>
 pub fn worldports_host::LibcTcpStream<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcTcpStream<R>
 pub fn worldports_host::LibcTcpStream<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
@@ -1626,9 +1629,9 @@ pub fn worldports_host::LibcThreads<C, K>::default() -> Self
 impl<C: core::marker::Copy + worldports::clock::Clock, K: core::marker::Copy + worldports_host::Kernel> core::marker::Copy for worldports_host::LibcThreads<C, K>
 impl<C: worldports::clock::Clock, K: worldports_host::Kernel, C2: worldports::clock::Clock, K2: worldports_host::Kernel> worldports::world::threads::Scheduled<worldports_host::LibcThreads<C2, K2>> for worldports_host::LibcNet<C, K>
 impl<C: worldports::clock::Clock, K: worldports_host::Kernel, C2: worldports::clock::Clock, K2: worldports_host::Kernel> worldports::world::threads::Scheduled<worldports_host::LibcThreads<C2, K2>> for worldports_host::LibcOs<C, K>
-impl<C: worldports::clock::Clock, K: worldports_host::Kernel, C2: worldports::clock::Clock, K2: worldports_host::Kernel> worldports::world::threads::Scheduled<worldports_host::LibcThreads<C2, K2>> for worldports_host::LibcProcesses<C, K>
 impl<C: worldports::clock::Clock, K: worldports_host::Kernel, C2: worldports::clock::Clock, K2: worldports_host::Kernel> worldports::world::threads::Scheduled<worldports_host::LibcThreads<C2, K2>> for worldports_host::LibcSignals<C, K>
 impl<C: worldports::clock::Clock, K: worldports_host::Kernel, C2: worldports::clock::Clock, K2: worldports_host::Kernel> worldports::world::threads::Scheduled<worldports_host::LibcThreads<C2, K2>> for worldports_host::LibcThreads<C, K>
+impl<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static, C2: worldports::clock::Clock, K2: worldports_host::Kernel> worldports::world::threads::Scheduled<worldports_host::LibcThreads<C2, K2>> for worldports_host::LibcProcesses<C, K, E>
 impl<C: worldports::clock::Clock, K: worldports_host::Kernel> core::fmt::Debug for worldports_host::LibcThreads<C, K>
 pub fn worldports_host::LibcThreads<C, K>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::threads::Scheduled<worldports::world::threads::none::NoThreads> for worldports_host::LibcThreads<C, K>
@@ -1672,11 +1675,11 @@ impl<K: worldports_host::Kernel> std::os::fd::owned::AsFd for worldports_host::L
 pub fn worldports_host::LibcUdpSocket<K>::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>
 impl<K: worldports_host::Kernel> worldports::world::Leak for worldports_host::LibcUdpSocket<K>
 pub fn worldports_host::LibcUdpSocket<K>::leak(self)
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcUdpSocket<R>
+pub fn worldports_host::LibcUdpSocket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcUdpSocket<R>
 pub fn worldports_host::LibcUdpSocket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcUdpSocket<R>
-pub fn worldports_host::LibcUdpSocket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcUdpSocket<R>
 pub fn worldports_host::LibcUdpSocket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcUdpSocket<R>
 pub fn worldports_host::LibcUdpSocket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
@@ -1698,11 +1701,11 @@ impl<K: worldports_host::Kernel> std::os::fd::owned::AsFd for worldports_host::L
 pub fn worldports_host::LibcUnixSeqpacket<K>::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>
 impl<K: worldports_host::Kernel> worldports::world::Leak for worldports_host::LibcUnixSeqpacket<K>
 pub fn worldports_host::LibcUnixSeqpacket<K>::leak(self)
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcUnixSeqpacket<R>
+pub fn worldports_host::LibcUnixSeqpacket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcUnixSeqpacket<R>
 pub fn worldports_host::LibcUnixSeqpacket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcUnixSeqpacket<R>
-pub fn worldports_host::LibcUnixSeqpacket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcUnixSeqpacket<R>
 pub fn worldports_host::LibcUnixSeqpacket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcUnixSeqpacket<R>
 pub fn worldports_host::LibcUnixSeqpacket<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
@@ -1724,11 +1727,11 @@ impl<K: worldports_host::Kernel> std::os::fd::owned::AsFd for worldports_host::L
 pub fn worldports_host::LibcUnixSeqpacketListener<K>::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>
 impl<K: worldports_host::Kernel> worldports::world::Leak for worldports_host::LibcUnixSeqpacketListener<K>
 pub fn worldports_host::LibcUnixSeqpacketListener<K>::leak(self)
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcUnixSeqpacketListener<R>
+pub fn worldports_host::LibcUnixSeqpacketListener<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcUnixSeqpacketListener<R>
 pub fn worldports_host::LibcUnixSeqpacketListener<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcUnixSeqpacketListener<R>
-pub fn worldports_host::LibcUnixSeqpacketListener<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcUnixSeqpacketListener<R>
 pub fn worldports_host::LibcUnixSeqpacketListener<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcUnixSeqpacketListener<R>
 pub fn worldports_host::LibcUnixSeqpacketListener<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
@@ -1750,11 +1753,11 @@ impl<K: worldports_host::Kernel> std::os::fd::owned::AsFd for worldports_host::L
 pub fn worldports_host::LibcUnixStream<K>::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>
 impl<K: worldports_host::Kernel> worldports::world::Leak for worldports_host::LibcUnixStream<K>
 pub fn worldports_host::LibcUnixStream<K>::leak(self)
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcUnixStream<R>
+pub fn worldports_host::LibcUnixStream<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcUnixStream<R>
 pub fn worldports_host::LibcUnixStream<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcUnixStream<R>
-pub fn worldports_host::LibcUnixStream<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcUnixStream<R>
 pub fn worldports_host::LibcUnixStream<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcUnixStream<R>
 pub fn worldports_host::LibcUnixStream<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
@@ -1776,11 +1779,11 @@ impl<K: worldports_host::Kernel> std::os::fd::owned::AsFd for worldports_host::L
 pub fn worldports_host::LibcUnixStreamListener<K>::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>
 impl<K: worldports_host::Kernel> worldports::world::Leak for worldports_host::LibcUnixStreamListener<K>
 pub fn worldports_host::LibcUnixStreamListener<K>::leak(self)
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::LibcUnixStreamListener<R>
+pub fn worldports_host::LibcUnixStreamListener<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::LibcUnixStreamListener<R>
 pub fn worldports_host::LibcUnixStreamListener<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::LibcUnixStreamListener<R>
-pub fn worldports_host::LibcUnixStreamListener<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::LibcUnixStreamListener<R>
 pub fn worldports_host::LibcUnixStreamListener<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::LibcUnixStreamListener<R>
 pub fn worldports_host::LibcUnixStreamListener<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
@@ -2080,11 +2083,11 @@ pub fn worldports_host::PosixRegion<K>::leak(self)
 impl<K: worldports_host::Kernel> worldports::world::shm::ShmRegion for worldports_host::PosixRegion<K>
 pub fn worldports_host::PosixRegion<K>::as_ptr(&self) -> *mut u8
 pub fn worldports_host::PosixRegion<K>::len(&self) -> usize
+impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::PosixRegion<R>
+pub fn worldports_host::PosixRegion<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::PosixRegion<R>
 pub fn worldports_host::PosixRegion<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::PosixRegion<R>
-pub fn worldports_host::PosixRegion<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::PosixRegion<R>
 pub fn worldports_host::PosixRegion<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<R: worldports_host::Kernel, C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::PosixRegion<R>
 pub fn worldports_host::PosixRegion<R>::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
@@ -2270,11 +2273,11 @@ impl worldports::world::descriptor::AsDescriptor<worldports::world::signals::non
 pub fn worldports_host::StdDir::as_descriptor(&self)
 impl worldports::world::descriptor::AsDescriptor<worldports::world::stand_in::NoNet> for worldports_host::StdDir
 pub fn worldports_host::StdDir::as_descriptor(&self)
+impl<C: worldports::clock::Clock, K: worldports_host::Kernel, E: worldports::world::env::Env + 'static> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K, E>> for worldports_host::StdDir
+pub fn worldports_host::StdDir::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcNet<C, K>> for worldports_host::StdDir
 pub fn worldports_host::StdDir::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcOs<C, K>> for worldports_host::StdDir
-pub fn worldports_host::StdDir::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
-impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcProcesses<C, K>> for worldports_host::StdDir
 pub fn worldports_host::StdDir::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>
 impl<C: worldports::clock::Clock, K: worldports_host::Kernel> worldports::world::descriptor::AsDescriptor<worldports_host::LibcSignals<C, K>> for worldports_host::StdDir
 pub fn worldports_host::StdDir::as_descriptor(&self) -> worldports_host::HostDescriptor<'_>

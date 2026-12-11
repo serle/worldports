@@ -30,7 +30,7 @@ use crate::{
     kernel::{RawCall, refused},
     linux::os as raw,
 };
-use worldports::{Call, Cells, Clock, NoThreads, PerProcess, Scheduled, Threads, Timestamp, Word, threads_calls};
+use worldports::{Call, Cells, Clock, Env, NoThreads, PerProcess, Scheduled, Threads, Timestamp, Word, threads_calls};
 
 /// [`Host`](struct@crate::Host)'s threads: std's threads, std's atomics, and a mutex, condition
 /// variable and barrier whose every wait has a deadline, over kernel `K` ([`Linux`] by default)
@@ -339,7 +339,7 @@ scheduled_by_real_threads! {
     [] DlLoader,
     [C: Clock, K: Kernel,] LibcOs<C, K>,
     [C: Clock, K: Kernel,] LibcNet<C, K>,
-    [C: Clock, K: Kernel,] LibcProcesses<C, K>,
+    [C: Clock, K: Kernel, E: Env + 'static,] LibcProcesses<C, K, E>,
     [C: Clock, K: Kernel,] LibcSignals<C, K>,
     [K: Kernel,] PosixShm<K>,
     [K: Kernel,] LibcRandom<K>,

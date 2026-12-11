@@ -15,7 +15,7 @@ use std::{
     },
 };
 
-use worldports::{AsDescriptor, AsPidfd, Clock, Descriptors, LibraryFd, NoNet, NoProcesses, NoSignals};
+use worldports::{AsDescriptor, AsPidfd, Clock, Descriptors, Env, LibraryFd, NoNet, NoProcesses, NoSignals};
 
 use crate::Kernel;
 
@@ -230,7 +230,7 @@ host_descriptors!([K: Kernel] crate::StdFs<K>);
 host_descriptors!([C: Clock, K: Kernel] crate::LibcOs<C, K>);
 host_descriptors!([K: Kernel] crate::PosixShm<K>);
 host_descriptors!([C: Clock, K: Kernel] crate::LibcNet<C, K>);
-host_descriptors!([C: Clock, K: Kernel] crate::LibcProcesses<C, K>);
+host_descriptors!([C: Clock, K: Kernel, E: Env + 'static] crate::LibcProcesses<C, K, E>);
 host_descriptors!([C: Clock, K: Kernel] crate::LibcSignals<C, K>);
 
 /// Writes `AsPidfd` of `Host`'s process descriptors (a child, a pidfd of `Os`) for a signals

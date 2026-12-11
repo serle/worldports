@@ -9,7 +9,7 @@ use worldports::{
     WorldCell,
 };
 
-use crate::{DlLoader, LibcNet, LibcOs, LibcProcesses, LibcRandom, LibcSignals, LibcThreads, Live, PosixShm, SiteObserver, StdEnv, StdFs, SystemClock, running_kernel};
+use crate::{DlLoader, LibcNet, LibcOs, LibcProcesses, LibcRandom, LibcSignals, LibcThreads, Linux, Live, PosixShm, SiteObserver, StdEnv, StdFs, SystemClock, running_kernel};
 
 /// A world composed from parts: one field per part, each named as its accessor.
 ///
@@ -58,7 +58,7 @@ pub struct Parts<
     E: Env = StdEnv,
     O: Os = LibcOs<C>,
     N: Net = LibcNet<C>,
-    Ps: Processes = LibcProcesses<C>,
+    Ps: Processes = LibcProcesses<C, Linux, E>,
     Sg: Signals = LibcSignals<C>,
     S: Shm = PosixShm,
     L: Loader = DlLoader,
@@ -338,7 +338,7 @@ where
 /// | `env` | an [`Env`] | [`StdEnv`] |
 /// | `os` | an [`Os`] | [`LibcOs`] reading the world's clock |
 /// | `net` | a [`Net`] | [`LibcNet`](struct@LibcNet) reading the world's clock |
-/// | `processes` | a [`Processes`] | [`LibcProcesses`](struct@LibcProcesses) reading the world's clock |
+/// | `processes` | a [`Processes`] | [`LibcProcesses`](struct@LibcProcesses) reading the world's clock, its children starting from the world's environment |
 /// | `signals` | a [`Signals`] | [`LibcSignals`](struct@LibcSignals) reading the world's clock |
 /// | `shm` | a [`Shm`] | [`PosixShm`](struct@PosixShm) |
 /// | `loader` | a [`Loader`] | [`DlLoader`] |
@@ -365,8 +365,10 @@ where
 /// assert!(w.os().getpid().as_raw() > 0);
 /// ```
 ///
-/// It writes the [`Parts`] literal with every field filled, the clock evaluated first; the system
-/// calls, network and threads left to `Host` read their deadlines on that clock (`LibcOs::reading(clock.clone())`).
+/// It writes the [`Parts`] literal with every field filled, the clock and the environment
+/// evaluated first; the system calls, network and threads left to `Host` read their deadlines on
+/// that clock (`LibcOs::reading(clock.clone())`), and the processes part left to `Host` starts
+/// its children from a clone of that environment (`.with_env(env.clone())`).
 /// `parts! {}` is [`Parts::host()`] with [`Cells`] of its own. The cost is that of the literal: a
 /// field read per accessor.
 ///
@@ -424,15 +426,16 @@ macro_rules! parts {
     // Done: every slot that is still empty takes `Host`'s part.
     (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cells:expr)?] ;) => {{
         let clock = $crate::parts!(@or [$($clock)?] $crate::SystemClock);
+        let env = $crate::parts!(@or [$($env)?] $crate::StdEnv);
         let os = $crate::parts!(@or [$($os)?] $crate::LibcOs::reading(::core::clone::Clone::clone(&clock)));
         let net = $crate::parts!(@or [$($net)?] $crate::LibcNet::reading(::core::clone::Clone::clone(&clock)));
-        let processes = $crate::parts!(@or [$($processes)?] $crate::LibcProcesses::reading(::core::clone::Clone::clone(&clock)));
+        let processes = $crate::parts!(@or [$($processes)?] $crate::LibcProcesses::reading(::core::clone::Clone::clone(&clock)).with_env(::core::clone::Clone::clone(&env)));
         let signals = $crate::parts!(@or [$($signals)?] $crate::LibcSignals::reading(::core::clone::Clone::clone(&clock)));
         let threads = $crate::parts!(@or [$($threads)?] $crate::LibcThreads::reading(::core::clone::Clone::clone(&clock)));
         $crate::Parts {
             clock,
             fs: $crate::parts!(@or [$($fs)?] $crate::StdFs),
-            env: $crate::parts!(@or [$($env)?] $crate::StdEnv),
+            env,
             os,
             net,
             processes,

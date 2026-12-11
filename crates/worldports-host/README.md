@@ -448,8 +448,9 @@ Most of `Host`'s calls are the `std` call or the system call itself. These diffe
   `waitid`, and its standard input is `/dev/null`. The deadline is checked before the request is
   sent; the request itself does not wait on it.
 - **`spawn`** is `pidfd_spawn`; a command with a parent-death signal takes a written-out `clone`
-  with `CLONE_PIDFD` that sets the signal before `execve`. The `PATH` search reads the world's
-  environment, and a program not found is `NotFound` before anything runs.
+  with `CLONE_PIDFD` that sets the signal before `execve`. The child's variables start from the
+  processes part's environment (`StdEnv` on `Host`; under `parts!`, the world's `env`), which the
+  `PATH` search also reads, and a program not found is `NotFound` before anything runs.
 - **`stdin`** reads the process's own standard input without blocking by its kind: a pipe is read
   with `RWF_NOWAIT`, a socket and a file as they are, and anything else (a terminal) through a
   non-blocking description of its own, so descriptor 0's flags stay as they were. That

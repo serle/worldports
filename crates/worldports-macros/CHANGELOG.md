@@ -146,6 +146,9 @@ one conformance suite, and the release ships a clippy list that keeps code insid
   `From<OwnedFd>`, or at the first call that checks it), so an eventfd write through it is one
   `write`. The check of an unmarked handle (an `as_fd()` view) reads `/proc/self/fdinfo`; without
   `/proc` it answers the `openat`'s error and changes nothing.
+- `LibcProcesses<C, K, E: Env = StdEnv>` starts a child's variables from its environment `E`, and
+  `parts!` hands it a clone of the world's `env`, so a world whose environment is replaced spawns
+  children that see the replaced variables, not the process's (`with_env`, `env`).
 
 ### worldports-macros
 
