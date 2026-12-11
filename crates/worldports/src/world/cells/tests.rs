@@ -33,7 +33,7 @@ use crate::{NoOs, Scheduler, Timestamp, set_scheduler};
 /// Held shared by every test, and exclusively by a test that moves the fork generation.
 static GENERATION: RwLock<()> = RwLock::new(());
 
-fn shared() -> RwLockReadGuard<'static, ()> {
+pub(super) fn shared() -> RwLockReadGuard<'static, ()> {
     GENERATION.read().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -54,7 +54,7 @@ fn kept<T>(leaked: &'static T) -> &'static T {
 }
 
 /// A fresh cell, so no test sees another's value.
-fn fresh<T>() -> &'static WorldCell<T> {
+pub(super) fn fresh<T>() -> &'static WorldCell<T> {
     kept(Box::leak(Box::new(WorldCell::new())))
 }
 
@@ -374,6 +374,8 @@ impl Waiter<Slot> for Emulated {
         self.1.notify_all();
     }
     fn point(&self) {}
+    fn init_began(&self, _slot: &Slot, _value_type: &'static str) {}
+    fn init_ended(&self, _slot: &Slot, _value_type: &'static str) {}
 }
 
 #[test]

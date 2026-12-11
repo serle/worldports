@@ -2968,6 +2968,20 @@ impl core::hash::Hash for worldports::CapSet
 pub fn worldports::CapSet::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for worldports::CapSet
 impl core::marker::StructuralPartialEq for worldports::CapSet
+pub struct worldports::CellId
+impl worldports::CellId
+pub const fn worldports::CellId::value_type(self) -> &'static str
+pub const fn worldports::CellId::word_addr(self) -> usize
+impl core::clone::Clone for worldports::CellId
+pub fn worldports::CellId::clone(&self) -> Self
+impl core::cmp::Eq for worldports::CellId
+impl core::cmp::PartialEq for worldports::CellId
+pub fn worldports::CellId::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::CellId
+pub fn worldports::CellId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for worldports::CellId
+pub fn worldports::CellId::hash<H: core::hash::Hasher>(&self, &mut H)
+impl core::marker::Copy for worldports::CellId
 pub struct worldports::Cells<S: worldports::CellScope>
 impl worldports::Cells<worldports::PerProcess>
 pub const worldports::Cells<worldports::PerProcess>::PROCESS: Self
@@ -7317,6 +7331,8 @@ impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoShm
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoSignals
 pub trait worldports::Scheduler: core::marker::Send + core::marker::Sync + 'static
 pub fn worldports::Scheduler::block(&self, &dyn core::ops::function::Fn() -> bool)
+pub fn worldports::Scheduler::init_began(&self, worldports::CellId)
+pub fn worldports::Scheduler::init_ended(&self, worldports::CellId)
 pub fn worldports::Scheduler::point(&self)
 pub fn worldports::Scheduler::wake_all(&self)
 pub trait worldports::Shm: core::marker::Send + core::marker::Sync + core::marker::Sized + core::clone::Clone + worldports::Descriptors

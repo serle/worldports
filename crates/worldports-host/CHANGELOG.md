@@ -94,7 +94,10 @@ one conformance suite, and the release ships a clippy list that keeps code insid
   `AtomicPointer`), and a mutex, condition variable and barrier whose every wait has a deadline.
 - `Scheduled<T: Threads>`: every part of a world is scheduled by its `Threads`, so a part that
   blocks in the kernel never sits beside a simulated `Threads`. The `Scheduler` hook
-  (`set_scheduler`, `scheduler()`) lets a simulator take over the scheduling points.
+  (`set_scheduler`, `scheduler()`) lets a simulator take over the scheduling points, and its
+  provided `init_began`/`init_ended` tell it which thread runs each cell's `init`, naming the cell
+  by a `CellId` (its futex word's address and its value's type), so a wait on a cell is an edge of
+  a simulator's wait-for graph.
 
 ### Random (new)
 

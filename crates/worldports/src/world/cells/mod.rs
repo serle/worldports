@@ -3,6 +3,8 @@
 //! forwards those calls to, [`Cells`].
 
 mod fork;
+#[cfg(test)]
+mod hook_tests;
 #[cfg(all(test, worldports_loom))]
 mod loom_models;
 mod slot;
@@ -26,7 +28,7 @@ use self::{
     slot::{Slot, Waiter},
     store::Store,
 };
-use super::{NoThreads, Os, Scheduled, Threads, World, scheduler};
+use super::{CellId, NoThreads, Os, Scheduled, Threads, World, scheduler};
 use crate::Timestamp;
 
 /// A value kept once per world: a library's `static` that it reads through a world, as
@@ -142,7 +144,10 @@ impl CellScope for PerProcess {}
 ///
 /// **Scheduling points.** A claim, an answer of `None`, the end of an `init` and an install each
 /// make one through the thread's [`Scheduler`](crate::Scheduler), when a simulator installed one;
-/// a look that finds the value makes none, so a hot caller pays no hand-off.
+/// a look that finds the value makes none, so a hot caller pays no hand-off. The scheduler is also
+/// told which thread runs each `init`
+/// ([`init_began`](crate::Scheduler::init_began), [`init_ended`](crate::Scheduler::init_ended)),
+/// for the cells of a world and of the process alike.
 ///
 /// **Scope is a type.** `Cells<PerProcess>` is [`Scheduled`] only by the kernel's threads, and
 /// each method is bounded by `Self: Scheduled<W::Threads>`, so a world with a simulated
@@ -338,6 +343,24 @@ impl<O: Os> Waiter<Slot> for OsWaiter<'_, O> {
             s.point();
         }
     }
+
+    fn init_began(&self, slot: &Slot, value_type: &'static str) {
+        if let Some(s) = scheduler() {
+            s.init_began(cell_id(slot, value_type));
+        }
+    }
+
+    fn init_ended(&self, slot: &Slot, value_type: &'static str) {
+        if let Some(s) = scheduler() {
+            s.init_ended(cell_id(slot, value_type));
+        }
+    }
+}
+
+/// Returns the id the scheduler hook names `slot` by: the address of the word the world's futex
+/// is handed.
+fn cell_id(slot: &Slot, value_type: &'static str) -> CellId {
+    CellId::new(ptr::from_ref(&slot.state).addr(), value_type)
 }
 
 /// Returns the slot's value when it is published: the done read, one `Acquire` load.

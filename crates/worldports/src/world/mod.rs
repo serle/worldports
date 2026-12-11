@@ -70,7 +70,7 @@ pub use self::{
     },
     stand_in::{Never, NoEnv, NoFs, NoLoader, NoNet, NoOs, NoShm},
     storage::{EncryptionKey, EncryptionPolicy, FileFlags, FileTime, FileTimes, KeyStatus, RenameFlags, RwFlags, StatxAttributes, SyncRangeFlags},
-    threads::{AtomicFlag, AtomicPointer, AtomicWord, NoBarrier, NoCondvar, NoJoinHandle, NoMutex, NoThread, NoThreads, Scheduled, Scheduler, Threads, Word, scheduler, set_scheduler},
+    threads::{AtomicFlag, AtomicPointer, AtomicWord, CellId, NoBarrier, NoCondvar, NoJoinHandle, NoMutex, NoThread, NoThreads, Scheduled, Scheduler, Threads, Word, scheduler, set_scheduler},
 };
 use crate::{Clock, KernelTooOld, Timestamp};
 

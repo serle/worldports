@@ -51,6 +51,12 @@ pub(crate) trait Waiter<S> {
     fn wake(&self, slot: &S);
     /// Makes a scheduling point: where a simulator's scheduler may switch threads.
     fn point(&self);
+    /// Tells the thread's scheduler that this thread has begun `slot`'s `init`, whose value is a
+    /// `value_type`. It makes no point.
+    fn init_began(&self, slot: &S, value_type: &'static str);
+    /// Tells the thread's scheduler that this thread's `init` of `slot` has ended. It makes no
+    /// point.
+    fn init_ended(&self, slot: &S, value_type: &'static str);
 }
 
 /// The process's fork generation, as the steps read it.
@@ -178,7 +184,9 @@ fn done_value(slot: &impl Atoms) -> *mut () {
 /// It makes a scheduling point before it claims the cell and before it answers `None`, and
 /// [`Guard`] another once `init` has ended and the cell is marked; a look that finds the value
 /// makes none. Each point may unwind (a simulator ending a run): every one is made where no claim
-/// is half-taken, so an unwind leaves no mark and no entry on `claims`.
+/// is half-taken, so an unwind leaves no mark and no entry on `claims`. Right after the claim,
+/// with its guard already armed, it tells the waiter `init` began; the guard tells it `init`
+/// ended, after the word moves and before the wake.
 ///
 /// # Panics
 ///
@@ -191,7 +199,7 @@ pub(crate) fn look<'a, S: Atoms, W: Waiter<S>>(
     claims: &Claims<'a, S>,
     generation: &impl Generation,
     waiter: &W,
-    name: &str,
+    name: &'static str,
     init: impl FnOnce() -> *mut (),
     discard: unsafe fn(*mut ()),
 ) -> Option<*mut ()> {
@@ -227,7 +235,16 @@ pub(crate) fn look<'a, S: Atoms, W: Waiter<S>>(
             claims.pop(slot);
             continue;
         }
-        let guard = Guard { slot, claims, generation, waiter };
+        // The guard first: a hook that unwinds then leaves the cell empty, as a panicking `init`
+        // does, rather than marked with no one to end it.
+        let guard = Guard {
+            slot,
+            claims,
+            generation,
+            waiter,
+            value_type: name,
+        };
+        waiter.init_began(slot, name);
         let made = init();
         let stored = match slot.publish(made, Release, Acquire) {
             Ok(()) => made,
@@ -279,8 +296,9 @@ pub(crate) fn remark<S: Atoms>(claims: &Claims<'_, S>, to: u32) {
     });
 }
 
-/// A claimed cell, armed from the claim on: its drop, by unwind out of `init`, empties the cell,
-/// leaves the list and wakes the waiters, so the next look runs `init` again.
+/// A claimed cell, armed from the claim on: its drop, by unwind out of `init` or out of the
+/// waiter's `init_began`, empties the cell, leaves the list, tells the waiter `init` ended and
+/// wakes the waiters, so the next look runs `init` again.
 ///
 /// Its scheduling point comes after the cell is marked, so a point that unwinds leaves nothing
 /// half-done; its drop makes none while the thread is panicking, since a second panic there
@@ -290,15 +308,17 @@ struct Guard<'a, 'c, S: Atoms, G: Generation, W: Waiter<S>> {
     claims: &'c Claims<'a, S>,
     generation: &'c G,
     waiter: &'c W,
+    value_type: &'static str,
 }
 
 impl<S: Atoms, G: Generation, W: Waiter<S>> Guard<'_, '_, S, G, W> {
     /// Marks the cell done unless the word has moved (an install marked it), leaves the list,
-    /// wakes the waiters, then makes its point. The mark is the current generation's: a fork
-    /// inside `init` re-marked it.
+    /// tells the waiter `init` ended, wakes the waiters, then makes its point. The mark is the
+    /// current generation's: a fork inside `init` re-marked it.
     fn end(self) {
         let _ = self.slot.swap_state(running(self.generation.current()), DONE, Release);
         self.claims.pop(self.slot);
+        self.waiter.init_ended(self.slot, self.value_type);
         self.waiter.wake(self.slot);
         let waiter = self.waiter;
         mem::forget(self);
@@ -310,6 +330,7 @@ impl<S: Atoms, G: Generation, W: Waiter<S>> Drop for Guard<'_, '_, S, G, W> {
     fn drop(&mut self) {
         let _ = self.slot.swap_state(running(self.generation.current()), EMPTY, Relaxed);
         self.claims.pop(self.slot);
+        self.waiter.init_ended(self.slot, self.value_type);
         self.waiter.wake(self.slot);
         if !thread::panicking() {
             self.waiter.point();

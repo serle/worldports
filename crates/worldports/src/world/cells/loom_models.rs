@@ -118,6 +118,9 @@ impl Waiter<Slot> for Futex<'_> {
     }
     // loom chooses its own switches at every atomic step; a simulator's point adds none.
     fn point(&self) {}
+    // The hooks touch no atomic, so they add no step to a model.
+    fn init_began(&self, _slot: &Slot, _value_type: &'static str) {}
+    fn init_ended(&self, _slot: &Slot, _value_type: &'static str) {}
 }
 
 /// Fires `deadline`, waking the sleepers on `slot`.
