@@ -10,7 +10,7 @@ contract's proc macro, and the test-only packages that check them.
 | `crates/worldports` | surface | the contract: `World`, its parts' traits, their value types, `Timestamp`, the kernel floor's values |
 | `crates/worldports-host` | surface | the reference implementation: `Host`, `Parts`, `parts!`, the clocks, the parts over `std` and the system calls, child processes and workers, and the fork guard |
 | `crates/worldports-macros` | macros | the proc macro behind `worldports::sites!`, reached only through it |
-| `tests/world/world-tests` | tests | the one test binary of the tier, `world`, and the contract README's doc tests |
+| `tests/world/world-tests` | tests | the one test binary of the tier, `world`, the contract README's doc tests, and the `SimThreads` stand-in its compile-fail cases import |
 | `tests/world/fixtures/nostd` | fixture | `Clock` and `Timestamp` build in a `#![no_std]` crate |
 | `tests/world/fixtures/onedep` | fixture | the README's program, with one line for each crate and one labelled call; the release scan's subject, with a feature per plant |
 | `tests/world/fixtures/outside` | fixture | a whole world, every part, built from the contract alone, its completion ring simulated in memory |
@@ -25,10 +25,10 @@ dev-dependency or by a lane.
 |---|---|
 | `prelude` | the traits a caller needs in scope, re-exported |
 | `clock` | `Clock`; `Timestamp` (the deadline clock, never a date), `WallTime` and `WallClockId` (the calendar), `Ticks` and `TickRate` (the cycle counter) |
-| `world` | `World` and its aliases; `descriptor` (`Descriptors`, `AsDescriptor`), `fs`, `env`, `os`, `shm`, `loader`, `random`, `threads` (`Threads`, `Scheduled`, the atomic traits, `NoThreads`), `stand_in` (`NoFs`, `NoEnv`, `NoOs`, `NoShm`, `NoLoader`, `Never`), `net`, `processes` (`Processes`, `Command`, `Stdio`, `ChildFd`, `ChildPipes`, `WorkerMain`, `WorkerRequest`, `WorkerStart`, `NoProcesses`), `signals` (`Signals`, `SignalSet`, `SigAction`, `Disposition`, `AltStack`, `NoSignals`), `fork`, `site` (the labelled views and call markers), `tables` (`sites!`, `Sites::linked()`), `flags`; `hand_back` (`HandBackError`, `Discard`), `fs_io` (`FileReader`, `FileWriter`) |
+| `world` | `World` and its aliases; `descriptor` (`Descriptors`, `AsDescriptor`), `fs`, `env`, `os`, `shm`, `loader`, `random`, `threads` (`Threads`, `Scheduled`, the atomic traits, `NoThreads`, the scheduler hook `Scheduler`), `stand_in` (`NoFs`, `NoEnv`, `NoOs`, `NoShm`, `NoLoader`, `Never`), `net`, `processes` (`Processes`, `Command`, `Stdio`, `ChildFd`, `ChildPipes`, `WorkerMain`, `WorkerRequest`, `WorkerStart`, `NoProcesses`), `signals` (`Signals`, `SignalSet`, `SigAction`, `Disposition`, `AltStack`, `NoSignals`), `fork`, `site` (the labelled views and call markers), `tables` (`sites!`, `Sites::linked()`), `flags`; `hand_back` (`HandBackError`, `Discard`), `fs_io` (`FileReader`, `FileWriter`) |
 | `__private` | what the macros' expansions name: the proc macro, `linkme` and the link section (hidden) |
 | `kernel` | `KernelVersion`, `KernelTooOld`, the release parser |
-| `conformance` | checks of any world's answers against the contract's rules, one function per case and one module per part, using only the contract: `Breach` (the case, the call and the answer), `Forker` and `ChildEnd` for the cases that fork, `case` (the timing checks on the world's clock: at once, at the deadline, a blocking descriptor rescued by a world thread), and the checks with their own errors, `loader_coherence` and `fds_truncation` |
+| `conformance` | checks of any world's answers against the contract's rules, one function per case and one module per part, using only the contract: `Breach` (the case, the call and the answer), `Forker` and `ChildEnd` for the cases that fork, `seam` (`Simulator`, `RunEnd`, `Schedule`) for the simulator-only cases, `case` (the timing checks on the world's clock: at once, at the deadline, a blocking descriptor rescued by a world thread), and the checks with their own errors, `loader_coherence` and `fds_truncation` |
 
 ## Inside `crates/worldports-host`
 

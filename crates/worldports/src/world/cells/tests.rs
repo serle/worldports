@@ -7,8 +7,8 @@
 use core::{
     cell::RefCell,
     hash::{Hash, Hasher},
-    ptr,
-    sync::atomic::{AtomicUsize, Ordering::SeqCst},
+    mem, ptr,
+    sync::atomic::{AtomicPtr, AtomicUsize, Ordering::SeqCst},
     time::Duration,
 };
 use std::{
@@ -28,7 +28,7 @@ use super::{
     slot::{self, DONE, EMPTY, Generation, Slot, Waiter, running},
     store::Store,
 };
-use crate::{NoOs, Timestamp};
+use crate::{NoOs, Scheduler, Timestamp, set_scheduler};
 
 /// Held shared by every test, and exclusively by a test that moves the fork generation.
 static GENERATION: RwLock<()> = RwLock::new(());
@@ -336,6 +336,7 @@ impl Waiter<Slot> for Emulated {
         let _held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         self.1.notify_all();
     }
+    fn point(&self) {}
 }
 
 #[test]
@@ -388,4 +389,114 @@ fn cells_describe_and_compare_by_world() {
     assert_eq!(format!("{:?}", Cells::<PerProcess>::PROCESS), "Cells::PROCESS");
     assert_eq!(Cells::<PerProcess>::PROCESS, Cells::PROCESS);
     assert_eq!(format!("{:?}", WorldCell::<u32>::new()), "WorldCell<u32>");
+}
+
+/// What a scheduler saw at each point of its thread: the watched slot's state word, and whether
+/// its value was published yet.
+struct Recorder {
+    watched: AtomicPtr<Slot>,
+    seen: Mutex<Vec<(u32, bool)>>,
+}
+
+impl Recorder {
+    const fn new() -> Self {
+        Self {
+            watched: AtomicPtr::new(ptr::null_mut()),
+            seen: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// Installs this recorder on the calling thread, watching `slot`, with an empty record.
+    fn watch(&'static self, slot: &'static Slot) {
+        self.watched.store(ptr::from_ref(slot).cast_mut(), SeqCst);
+        self.seen.lock().unwrap_or_else(PoisonError::into_inner).clear();
+        let _ = set_scheduler(Some(self));
+    }
+
+    /// Returns what the points saw, emptying the record.
+    fn take(&self) -> Vec<(u32, bool)> {
+        mem::take(&mut *self.seen.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+impl Scheduler for Recorder {
+    fn point(&self) {
+        // SAFETY: the watched slot is a leaked cell's, live for the rest of the run.
+        let slot = unsafe { &*self.watched.load(SeqCst) };
+        let at = (slot.state.load(SeqCst), slot.value.load(SeqCst).is_null());
+        self.seen.lock().unwrap_or_else(PoisonError::into_inner).push(at);
+    }
+    fn block(&self, ready: &dyn Fn() -> bool) {
+        while !ready() {
+            thread::yield_now();
+        }
+    }
+    fn wake_all(&self) {}
+}
+
+#[test]
+fn a_look_makes_a_point_before_its_claim_and_at_the_end_of_init_and_none_on_the_done_read() {
+    let _g = shared();
+    static SEEN: Recorder = Recorder::new();
+    let mark = running(ProcessGeneration.current());
+    let cell = fresh::<u32>();
+    SEEN.watch(&cell.slot);
+    assert_eq!(cached(Cells::PROCESS, cell, || 1), Some(&1));
+    assert_eq!(SEEN.take(), [(EMPTY, true), (mark, false)], "the claim's point, then the end's, after the publication");
+    assert_eq!(cached(Cells::PROCESS, cell, || 2), Some(&1));
+    assert_eq!(SEEN.take(), [], "the done read is no scheduling point");
+    let _ = set_scheduler(None);
+}
+
+#[test]
+fn a_panicking_init_makes_its_point_before_the_cell_is_emptied() {
+    let _g = shared();
+    static SEEN: Recorder = Recorder::new();
+    let mark = running(ProcessGeneration.current());
+    let cell = fresh::<u32>();
+    SEEN.watch(&cell.slot);
+    let _ = panic_of(|| {
+        let _ = cached(Cells::PROCESS, cell, || panic!("no SPX quote"));
+    });
+    assert_eq!(SEEN.take(), [(EMPTY, true), (mark, true)]);
+    assert_eq!(cell.slot.state.load(SeqCst), EMPTY);
+    let _ = set_scheduler(None);
+}
+
+#[test]
+fn an_install_makes_its_point_before_it_publishes() {
+    let _g = shared();
+    static SEEN: Recorder = Recorder::new();
+    let cell = fresh::<u32>();
+    SEEN.watch(&cell.slot);
+    assert_eq!(Cells::PROCESS.put(&NoOs, cell, 4), &4);
+    assert_eq!(SEEN.take(), [(EMPTY, true)]);
+    assert_eq!(Cells::PROCESS.put(&NoOs, cell, 5), &4);
+    assert_eq!(SEEN.take(), [(DONE, false)], "every install is a point, a late one too");
+    let _ = set_scheduler(None);
+}
+
+#[test]
+fn a_look_that_answers_none_makes_one_point_and_claims_nothing() {
+    let _g = shared();
+    static SEEN: Recorder = Recorder::new();
+    let mark = running(ProcessGeneration.current());
+    let cell = fresh::<u32>();
+    let (started, init_started) = mpsc::channel();
+    let (release, released) = mpsc::channel::<()>();
+    let a = thread::spawn(move || {
+        cached(Cells::PROCESS, cell, || {
+            started.send(()).expect("the test waits");
+            released.recv().expect("the test releases");
+            1
+        })
+        .copied()
+    });
+    init_started.recv().expect("init started");
+    SEEN.watch(&cell.slot);
+    assert_eq!(cached(Cells::PROCESS, cell, || 2), None);
+    assert_eq!(SEEN.take(), [(mark, true)]);
+    let _ = set_scheduler(None);
+    release.send(()).expect("a waits");
+    assert_eq!(a.join().expect("a"), Some(1));
 }

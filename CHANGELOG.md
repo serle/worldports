@@ -94,6 +94,17 @@ All notable changes to worldports, worldports-host and worldports-macros are rec
 
 ### Added
 
+- The scheduler hook: `Scheduler` (`point`, `block`, `wake_all`), installed per thread with
+  `set_scheduler` (answering the hook it replaces) and read with `scheduler()`. A simulated
+  `Threads` installs it on every thread it runs. `Cells` makes a scheduling point when it claims a
+  cell, answers `None`, ends an `init` and installs, never on the read of a done cell. On a
+  thread with a hook, `ManualClock::now` is a scheduling point and `sleep_by` blocks in the
+  scheduler; `advance` and `advance_to` wake the sleepers through the hooks the clock keeps.
+- The conformance seam, with `std`: `conformance::Simulator` (`run` under a seed, `replay` of a
+  `Schedule`, `report_within`, `simulated_time_within`), `RunEnd` (`Finished`, `Panicked`,
+  `Stopped`) and `StoppedThread`; `Schedule` (`new`, `as_bytes`) prints as hex and reads back
+  with `FromStr` (`ParseScheduleError`). The first simulator-only case is
+  `threads_sim_cached_wait`.
 - The conformance suite, with `std`: one function of the contract per case, for every part,
   which any world runs on itself and which answers `Ok(())` or the first rule broken as a
   `Breach` (the case, the call, what the world answered). The clock (`clock_never_backwards`,

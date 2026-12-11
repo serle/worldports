@@ -26,6 +26,9 @@
 //! }
 //! ```
 //!
+//! The simulator-only cases ([`threads_sim_cached_wait`]) run through a [`Simulator`]: a run
+//! under a seed, its replay, and how it ended ([`RunEnd`]).
+//!
 //! Two checks keep their own errors: [`loader_coherence`] for a `Loader`, and
 //! [`fds_truncation`] for a `Net`'s cut `recv_fds`.
 
@@ -43,6 +46,7 @@ mod os_waits;
 mod processes;
 mod random;
 mod ring;
+mod seam;
 mod signals;
 mod threads;
 
@@ -50,7 +54,7 @@ pub use self::{
     breach::Breach,
     cells::{
         threads_cached_fork, threads_cached_install, threads_cached_look, threads_cached_panic, threads_cached_per_world, threads_cached_reentrant, threads_cached_stored_key,
-        threads_cached_tls_destructor,
+        threads_cached_tls_destructor, threads_sim_cached_wait,
     },
     child::{ChildEnd, Forker},
     clock::{clock_never_backwards, sleep_by_deadline, wall_time_is_wall},
@@ -63,6 +67,7 @@ pub use self::{
     processes::{child_after_fork, child_status, command_path, missing_program, pipe_broken, pipe_round_trip, process_group, processes_nothing_yet_is_none, readable_on_exit, wait_deadline},
     random::random_fills,
     ring::{push_hands_back, ring_cancel, ring_enter_deadline, ring_foreign_claim, ring_forked, ring_index_reuse, ring_no_buffers, ring_registered_descriptor},
+    seam::{ParseScheduleError, RunEnd, Schedule, Simulator, StoppedThread},
     signals::{
         every_subscription, no_cross_delivery, recv_nothing_yet, refused_signals, signal_child, signals_coalesce, signals_poller_first, subscribe_and_raise, subscribe_race, subscription_after_fork,
     },

@@ -1,4 +1,4 @@
-//! Unit tests of `ManualClock`'s waits.
+//! Unit tests of `ManualClock`'s waits, without a scheduler hook and with one.
 
 mod manual {
     use core::{
@@ -120,5 +120,121 @@ mod manual {
     #[should_panic(expected = "ManualClock::at(\"14:30\")")]
     fn a_malformed_start_is_reported_where_it_is_written() {
         let _ = ManualClock::at("14:30");
+    }
+}
+
+mod hooked {
+    use core::time::Duration;
+    use std::{
+        sync::{
+            Condvar, Mutex, PoisonError,
+            atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
+        },
+        thread,
+        time::Instant,
+    };
+
+    use worldports::{Clock, Scheduler, set_scheduler};
+
+    use crate::ManualClock;
+
+    /// A scheduler that counts its points and wakes, and blocks a thread on its own condition
+    /// variable, which only `wake_all` signals.
+    struct Counting {
+        points: AtomicUsize,
+        wakes: AtomicUsize,
+        blocked: AtomicBool,
+        moved: Mutex<()>,
+        woken: Condvar,
+    }
+
+    impl Counting {
+        const fn new() -> Self {
+            Self {
+                points: AtomicUsize::new(0),
+                wakes: AtomicUsize::new(0),
+                blocked: AtomicBool::new(false),
+                moved: Mutex::new(()),
+                woken: Condvar::new(),
+            }
+        }
+    }
+
+    impl Scheduler for Counting {
+        fn point(&self) {
+            self.points.fetch_add(1, SeqCst);
+        }
+        fn block(&self, ready: &dyn Fn() -> bool) {
+            let give_up = Instant::now() + Duration::from_secs(10);
+            let mut held = self.moved.lock().unwrap_or_else(PoisonError::into_inner);
+            self.blocked.store(true, SeqCst);
+            while !ready() {
+                assert!(Instant::now() < give_up, "blocked in the scheduler, never woken by an advance");
+                held = self.woken.wait_timeout(held, Duration::from_millis(50)).unwrap_or_else(PoisonError::into_inner).0;
+            }
+        }
+        fn wake_all(&self) {
+            self.wakes.fetch_add(1, SeqCst);
+            let _held = self.moved.lock().unwrap_or_else(PoisonError::into_inner);
+            self.woken.notify_all();
+        }
+    }
+
+    #[test]
+    fn now_is_a_point_on_a_thread_with_a_scheduler_and_formatting_is_not() {
+        static HOOK: Counting = Counting::new();
+        let clock = ManualClock::at("2026-12-09T14:30:00Z");
+        thread::spawn(move || {
+            let _ = clock.now();
+            assert_eq!(HOOK.points.load(SeqCst), 0, "no hook, no point");
+            let _ = set_scheduler(Some(&HOOK));
+            let _ = clock.now();
+            let _ = clock.now();
+            let _ = format!("{clock:?}");
+            assert_eq!(HOOK.points.load(SeqCst), 2);
+        })
+        .join()
+        .expect("the reader does not panic");
+    }
+
+    #[test]
+    fn a_sleep_blocks_in_the_scheduler_and_an_advance_from_a_thread_without_one_wakes_it() {
+        static HOOK: Counting = Counting::new();
+        let clock = ManualClock::at("2026-12-09T14:30:00Z");
+        let deadline = clock.now() + Duration::from_secs(1);
+        let sleeper = clock.clone();
+        let slept = thread::spawn(move || {
+            let _ = set_scheduler(Some(&HOOK));
+            sleeper.sleep_by(deadline);
+            sleeper.now()
+        });
+        let give_up = Instant::now() + Duration::from_secs(10);
+        while !HOOK.blocked.load(SeqCst) {
+            assert!(Instant::now() < give_up, "the sleep never blocked in the scheduler");
+            thread::yield_now();
+        }
+        clock.advance(Duration::from_millis(999));
+        assert_eq!(HOOK.wakes.load(SeqCst), 1, "every advance wakes the kept hook");
+        clock.advance(Duration::from_millis(1));
+        assert_eq!(slept.join().expect("the sleeper does not panic"), deadline);
+        assert_eq!(HOOK.wakes.load(SeqCst), 2);
+        clock.advance(Duration::from_secs(1));
+        assert_eq!(HOOK.wakes.load(SeqCst), 2, "a hook whose sleeper has left is no longer kept");
+    }
+
+    #[test]
+    fn a_sleep_already_due_passes_through_the_scheduler_and_keeps_nothing() {
+        static HOOK: Counting = Counting::new();
+        let clock = ManualClock::at("2026-12-09T14:30:00Z");
+        let sleeper = clock.clone();
+        thread::spawn(move || {
+            let _ = set_scheduler(Some(&HOOK));
+            sleeper.sleep_by(sleeper.now());
+        })
+        .join()
+        .expect("the sleeper does not panic");
+        assert!(HOOK.blocked.load(SeqCst), "the wait went through the scheduler");
+        clock.advance(Duration::from_secs(1));
+        assert_eq!(HOOK.wakes.load(SeqCst), 0);
     }
 }

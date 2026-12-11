@@ -52,6 +52,25 @@ impl core::fmt::Debug for worldports::conformance::CutIncoherence
 pub fn worldports::conformance::CutIncoherence::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for worldports::conformance::CutIncoherence
 pub fn worldports::conformance::CutIncoherence::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum worldports::conformance::RunEnd
+pub worldports::conformance::RunEnd::Finished
+pub worldports::conformance::RunEnd::Panicked
+pub worldports::conformance::RunEnd::Panicked::payload: alloc::string::String
+pub worldports::conformance::RunEnd::Panicked::schedule: worldports::conformance::Schedule
+pub worldports::conformance::RunEnd::Panicked::seed: u64
+pub worldports::conformance::RunEnd::Stopped
+pub worldports::conformance::RunEnd::Stopped::schedule: worldports::conformance::Schedule
+pub worldports::conformance::RunEnd::Stopped::seed: u64
+pub worldports::conformance::RunEnd::Stopped::threads: alloc::vec::Vec<worldports::conformance::StoppedThread>
+pub worldports::conformance::RunEnd::Stopped::unreplayable: bool
+impl core::clone::Clone for worldports::conformance::RunEnd
+pub fn worldports::conformance::RunEnd::clone(&self) -> Self
+impl core::cmp::Eq for worldports::conformance::RunEnd
+impl core::cmp::PartialEq for worldports::conformance::RunEnd
+pub fn worldports::conformance::RunEnd::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::conformance::RunEnd
+pub fn worldports::conformance::RunEnd::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for worldports::conformance::RunEnd
 pub struct worldports::conformance::Incoherence
 impl worldports::conformance::Incoherence
 pub const fn worldports::conformance::Incoherence::rule(&self) -> u8
@@ -77,8 +96,56 @@ pub fn worldports::conformance::LoaderProbe<'a>::clone(&self) -> Self
 impl<'a> core::fmt::Debug for worldports::conformance::LoaderProbe<'a>
 pub fn worldports::conformance::LoaderProbe<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Copy for worldports::conformance::LoaderProbe<'a>
+pub struct worldports::conformance::ParseScheduleError
+impl worldports::conformance::ParseScheduleError
+pub const fn worldports::conformance::ParseScheduleError::offset(&self) -> usize
+impl core::clone::Clone for worldports::conformance::ParseScheduleError
+pub fn worldports::conformance::ParseScheduleError::clone(&self) -> Self
+impl core::cmp::Eq for worldports::conformance::ParseScheduleError
+impl core::cmp::PartialEq for worldports::conformance::ParseScheduleError
+pub fn worldports::conformance::ParseScheduleError::eq(&self, &Self) -> bool
+impl core::error::Error for worldports::conformance::ParseScheduleError
+impl core::fmt::Debug for worldports::conformance::ParseScheduleError
+pub fn worldports::conformance::ParseScheduleError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for worldports::conformance::ParseScheduleError
+pub fn worldports::conformance::ParseScheduleError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for worldports::conformance::ParseScheduleError
+pub struct worldports::conformance::Schedule(_)
+impl worldports::conformance::Schedule
+pub fn worldports::conformance::Schedule::as_bytes(&self) -> &[u8]
+pub const fn worldports::conformance::Schedule::new(alloc::vec::Vec<u8>) -> Self
+impl core::clone::Clone for worldports::conformance::Schedule
+pub fn worldports::conformance::Schedule::clone(&self) -> Self
+impl core::cmp::Eq for worldports::conformance::Schedule
+impl core::cmp::PartialEq for worldports::conformance::Schedule
+pub fn worldports::conformance::Schedule::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::conformance::Schedule
+pub fn worldports::conformance::Schedule::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for worldports::conformance::Schedule
+pub fn worldports::conformance::Schedule::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for worldports::conformance::Schedule
+impl core::str::traits::FromStr for worldports::conformance::Schedule
+pub type worldports::conformance::Schedule::Err = worldports::conformance::ParseScheduleError
+pub fn worldports::conformance::Schedule::from_str(&str) -> core::result::Result<Self, Self::Err>
+pub struct worldports::conformance::StoppedThread
+pub worldports::conformance::StoppedThread::call: &'static str
+pub worldports::conformance::StoppedThread::name: alloc::string::String
+impl core::clone::Clone for worldports::conformance::StoppedThread
+pub fn worldports::conformance::StoppedThread::clone(&self) -> Self
+impl core::cmp::Eq for worldports::conformance::StoppedThread
+impl core::cmp::PartialEq for worldports::conformance::StoppedThread
+pub fn worldports::conformance::StoppedThread::eq(&self, &Self) -> bool
+impl core::fmt::Debug for worldports::conformance::StoppedThread
+pub fn worldports::conformance::StoppedThread::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for worldports::conformance::StoppedThread
 pub trait worldports::conformance::Forker
 pub fn worldports::conformance::Forker::run_in_child(&self, &mut dyn core::ops::function::FnMut() -> core::result::Result<(), worldports::conformance::Breach>) -> worldports::conformance::ChildEnd
+pub trait worldports::conformance::Simulator
+pub type worldports::conformance::Simulator::World: worldports::World
+pub fn worldports::conformance::Simulator::replay(&self, &worldports::conformance::Schedule, impl core::ops::function::FnOnce(Self::World) + core::marker::Send + 'static) -> worldports::conformance::RunEnd
+pub fn worldports::conformance::Simulator::report_within(&self) -> core::time::Duration
+pub fn worldports::conformance::Simulator::run(&self, u64, impl core::ops::function::FnOnce(Self::World) + core::marker::Send + 'static) -> worldports::conformance::RunEnd
+pub fn worldports::conformance::Simulator::simulated_time_within(&self) -> core::time::Duration
 pub fn worldports::conformance::accept_shape<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::child_after_fork<W: worldports::World>(&W, &impl worldports::conformance::Forker) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::child_status<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
@@ -155,6 +222,7 @@ pub fn worldports::conformance::threads_join_panic<W: worldports::World>(&W) -> 
 pub fn worldports::conformance::threads_join_tls_destructor<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::threads_lock_deadline<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::threads_park_deadline<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
+pub fn worldports::conformance::threads_sim_cached_wait<S: worldports::conformance::Simulator>(&S) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::threads_spawn_join<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::threads_spawn_long_name<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
 pub fn worldports::conformance::threads_unpark_before_park<W: worldports::World>(&W) -> core::result::Result<(), worldports::conformance::Breach>
@@ -7247,6 +7315,10 @@ impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoProcesse
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoRandom
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoShm
 impl<T: worldports::Threads> worldports::Scheduled<T> for worldports::NoSignals
+pub trait worldports::Scheduler: core::marker::Send + core::marker::Sync + 'static
+pub fn worldports::Scheduler::block(&self, &dyn core::ops::function::Fn() -> bool)
+pub fn worldports::Scheduler::point(&self)
+pub fn worldports::Scheduler::wake_all(&self)
 pub trait worldports::Shm: core::marker::Send + core::marker::Sync + core::marker::Sized + core::clone::Clone + worldports::Descriptors
 pub type worldports::Shm::Region: worldports::ShmRegion + worldports::AsDescriptor<Self>
 pub fn worldports::Shm::create(&self, &str, usize, worldports::PageSize) -> core::io::error::Result<Self::Region>
@@ -7425,6 +7497,8 @@ pub fn worldports::World::threads(&self) -> &Self::Threads
 pub unsafe fn worldports::enter_forked_child()
 pub fn worldports::makedev(u32, u32) -> u64
 pub fn worldports::reaches_real_device<W: worldports::World>(&W) -> bool
+pub fn worldports::scheduler() -> core::option::Option<&'static dyn worldports::Scheduler>
+pub fn worldports::set_scheduler(core::option::Option<&'static dyn worldports::Scheduler>) -> core::option::Option<&'static dyn worldports::Scheduler>
 pub fn worldports::shares_process_values<W: worldports::World>(&W) -> bool
 pub type worldports::AtomicBoolOf<W> = <<W as worldports::World>::Threads as worldports::Threads>::AtomicBool
 pub type worldports::AtomicOf<W, V> = <<W as worldports::World>::Threads as worldports::Threads>::Atomic

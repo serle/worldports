@@ -26,7 +26,7 @@ use self::{
     slot::{Slot, Waiter},
     store::Store,
 };
-use super::{NoThreads, Os, Scheduled, Threads, World};
+use super::{NoThreads, Os, Scheduled, Threads, World, scheduler};
 use crate::Timestamp;
 
 /// A value kept once per world: a library's `static` that it reads through a world, as
@@ -139,6 +139,10 @@ impl CellScope for PerProcess {}
 /// `init` leaves the cell empty. A forked child takes a new generation, so a mark left by a
 /// thread the child does not have reads as empty there; the forking thread's own claims are
 /// re-marked by a `pthread_atfork` child handler registered at load.
+///
+/// **Scheduling points.** A claim, an answer of `None`, the end of an `init` and an install each
+/// make one through the thread's [`Scheduler`](crate::Scheduler), when a simulator installed one;
+/// a look that finds the value makes none, so a hot caller pays no hand-off.
 ///
 /// **Scope is a type.** `Cells<PerProcess>` is [`Scheduled`] only by the kernel's threads, and
 /// each method is bounded by `Self: Scheduled<W::Threads>`, so a world with a simulated
@@ -327,6 +331,12 @@ impl<O: Os> Waiter<Slot> for OsWaiter<'_, O> {
 
     fn wake(&self, slot: &Slot) {
         self.os.futex_wake(&slot.state, u32::MAX);
+    }
+
+    fn point(&self) {
+        if let Some(s) = scheduler() {
+            s.point();
+        }
     }
 }
 

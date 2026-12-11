@@ -1,7 +1,7 @@
 //! The cells' cases: `World::cached` answers `None` only while another thread runs `init`, a
 //! look from inside its own `init` panics, `install` always answers, a panicking `init` hands
 //! over to a waiter, a look from a thread-local destructor answers, a fork keeps the forking
-//! thread's claim its own, and the scope of a world's values.
+//! thread's claim its own, the scope of a world's values, and a waiter through a simulator.
 
 use core::{
     any::{self, Any},
@@ -14,14 +14,14 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind, panic_any},
     string::String,
     sync::{
-        Arc,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::SeqCst},
     },
     vec::Vec,
 };
 
 use super::{
-    Breach, Forker,
+    Breach, Forker, RunEnd, Simulator,
     case::{AT_ONCE, Case, SOON, WAIT},
     child::in_child,
     threads::ON_EXIT,
@@ -388,4 +388,68 @@ pub fn threads_cached_stored_key<W: World, V: World>(w: &W, other: &V) -> Result
         }),
         (a, b) => Err(case.breach("World::cached_by", format!("the gate answered {:?} and {:?}", a.err(), b.err()))),
     }
+}
+
+/// The seeds [`threads_sim_cached_wait`] runs.
+const SIM_SEEDS: u64 = 8;
+
+/// Checks, through a simulator, that a `cached_by` waits through the world while another thread
+/// runs `init`.
+///
+/// The `init` makes world calls. Two threads asking for one cell both get the value, and while
+/// `init` has not ended, a second asker answers `None` at its deadline. Each seed in `0..8` must
+/// end its run `Finished`.
+///
+/// # Errors
+///
+/// The first rule broken, as a [`Breach`]; a run that did not finish is a breach of
+/// `Simulator::run`.
+pub fn threads_sim_cached_wait<S: Simulator>(sim: &S) -> Result<(), Breach> {
+    const NAME: &str = "threads_sim_cached_wait";
+    for seed in 0..SIM_SEEDS {
+        let answer: Arc<Mutex<Option<Result<(), Breach>>>> = Arc::new(Mutex::new(None));
+        let given = Arc::clone(&answer);
+        let end = sim.run(seed, move |w| {
+            let checked = cached_wait(&w);
+            *given.lock().unwrap_or_else(PoisonError::into_inner) = Some(checked);
+        });
+        let run = |what: String| Breach::Answer {
+            case: NAME,
+            call: "Simulator::run",
+            what: format!("seed {seed} {what}"),
+        };
+        if end != RunEnd::Finished {
+            return Err(run(format!("ended {end:?}, not Finished")));
+        }
+        answer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+            .unwrap_or_else(|| Err(run("finished without running the program".into())))?;
+    }
+    Ok(())
+}
+
+/// [`threads_sim_cached_wait`]'s program, in the run's world.
+fn cached_wait<W: World>(w: &W) -> Result<(), Breach> {
+    let case = Case::new("threads_sim_cached_wait", w.clock());
+    let cell = fresh::<u32>();
+    let running = InInit::start(w, &case, cell, || 7)?;
+    let theirs = w.clone();
+    let mut waiter = case.setup(
+        "threads.spawn",
+        w.threads().spawn("case-waiter", move || theirs.cached_by(cell, theirs.clock().now() + SOON, || 8).copied()),
+    )?;
+    w.clock().sleep_by(case.after(WAIT));
+    let first = running.finish(w, &case)?.copied();
+    let second = w.threads().join_by(&mut waiter, case.after(SOON));
+    case.ensure(first == Some(7) && matches!(second, Ok(Some(Ok(Some(7))))), "World::cached_by", || {
+        format!("the thread in `init` answered {first:?} and the one waiting on it {second:?}, not 7 to both")
+    })?;
+
+    let cell = fresh::<u32>();
+    let running = InInit::start(w, &case, cell, || 9)?;
+    case.nothing_by("World::cached_by", |by| w.cached_by(cell, by, || 10).copied())?;
+    let first = running.finish(w, &case)?.copied();
+    case.ensure(first == Some(9), "World::cached", || format!("the thread in `init` answered {first:?} after a waiter gave up, not 9"))
 }

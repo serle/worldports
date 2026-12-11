@@ -48,6 +48,8 @@ pub(crate) trait Waiter<S> {
     fn wait(&self, slot: &S, seen: u32) -> bool;
     /// Wakes every thread sleeping on `slot`'s state word.
     fn wake(&self, slot: &S);
+    /// Makes a scheduling point: where a simulator's scheduler may switch threads.
+    fn point(&self);
 }
 
 /// The process's fork generation, as the steps read it.
@@ -172,6 +174,9 @@ fn done_value(slot: &impl Atoms) -> *mut () {
 /// `init` makes the value (a pointer to a leaked box); `discard` frees one that lost to a value
 /// published first, and is given only a value `init` made that was never published.
 ///
+/// It makes a scheduling point before it claims the cell and before it answers `None`, and
+/// [`Guard`] another at the end of `init`; a look that finds the value makes none.
+///
 /// # Panics
 ///
 /// On a re-entrant look (this thread is in the cell's own `init`), naming `name`; past
@@ -202,13 +207,18 @@ pub(crate) fn look<'a, S: Atoms, W: Waiter<S>>(
             assert!(!claims.holds(slot), "re-entrant initialisation of `{name}`: a look at a cell from inside its own initialiser");
             if !waiter.wait(slot, state) {
                 let value = slot.load_value(Acquire);
-                return (!value.is_null()).then_some(value);
+                if value.is_null() {
+                    waiter.point();
+                    return None;
+                }
+                return Some(value);
             }
             continue;
         }
         // Empty, or marked by a thread of an earlier generation (one not in this child). The
         // push comes before the claim, so its panic leaves no mark behind.
         claims.push(slot);
+        waiter.point();
         if slot.swap_state(state, mark, Relaxed).is_err() {
             claims.pop(slot);
             continue;
@@ -229,13 +239,15 @@ pub(crate) fn look<'a, S: Atoms, W: Waiter<S>>(
 }
 
 /// Publishes `made` unless a value is already published, marks the cell done and wakes its
-/// waiters: the stored value, whichever it is. It never reads the word and never waits.
+/// waiters: the stored value, whichever it is. It never reads the word and never waits, and makes
+/// one scheduling point first.
 ///
 /// # Safety
 ///
 /// `made` is the caller's own value, never published, that `discard` frees.
 #[expect(unsafe_code, reason = "`discard` frees the caller's value when it loses the publication")]
 pub(crate) unsafe fn install<S: Atoms, W: Waiter<S>>(slot: &S, waiter: &W, made: *mut (), discard: unsafe fn(*mut ())) -> *mut () {
+    waiter.point();
     let stored = match slot.publish(made, Release, Acquire) {
         Ok(()) => made,
         Err(first) => {
@@ -272,6 +284,7 @@ impl<S: Atoms, G: Generation, W: Waiter<S>> Guard<'_, '_, S, G, W> {
     /// Marks the cell done unless the word has moved (an install marked it), leaves the list and
     /// wakes the waiters. The mark is the current generation's: a fork inside `init` re-marked it.
     fn end(self) {
+        self.waiter.point();
         let _ = self.slot.swap_state(running(self.generation.current()), DONE, Release);
         self.claims.pop(self.slot);
         self.waiter.wake(self.slot);
@@ -281,6 +294,7 @@ impl<S: Atoms, G: Generation, W: Waiter<S>> Guard<'_, '_, S, G, W> {
 
 impl<S: Atoms, G: Generation, W: Waiter<S>> Drop for Guard<'_, '_, S, G, W> {
     fn drop(&mut self) {
+        self.waiter.point();
         let _ = self.slot.swap_state(running(self.generation.current()), EMPTY, Relaxed);
         self.claims.pop(self.slot);
         self.waiter.wake(self.slot);

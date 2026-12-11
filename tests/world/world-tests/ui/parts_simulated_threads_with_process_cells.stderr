@@ -1,0 +1,32 @@
+error[E0277]: `Cells<PerProcess>` is not scheduled by `SimThreads`
+  --> ui/parts_simulated_threads_with_process_cells.rs:10:14
+   |
+10 |       in_world(parts! {
+   |  _____--------_^
+   | |     |
+   | |     required by a bound introduced by this call
+11 | |         clock: ManualClock::at("2026-12-11T14:30:00Z"),
+12 | |         fs: NoFs,
+13 | |         env: NoEnv,
+...  |
+22 | |         cells: Cells::PROCESS,
+23 | |     });
+   | |_____^ the trait `Scheduled<SimThreads>` is not implemented for `Cells<PerProcess>`
+   |
+   = note: every part of one world must be scheduled by the world's `Threads`: a host part beside a simulated `Threads` (or the reverse) would block the simulator or escape it
+help: `Cells<PerProcess>` implements trait `Scheduled<T>`
+  --> $WORKSPACE/crates/worldports/src/world/cells/mod.rs
+   |
+   | impl Scheduled<NoThreads> for Cells<PerProcess> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Scheduled<NoThreads>`
+   |
+  ::: $WORKSPACE/crates/worldports-host/src/threads.rs
+   |
+   | impl<C: Clock, K: Kernel> Scheduled<LibcThreads<C, K>> for Cells<PerProcess> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Scheduled<LibcThreads<C, K>>`
+   = note: required for `Parts<ManualClock, NoFs, NoEnv, NoOs, NoNet, NoProcesses, NoSignals, NoShm, NoLoader, NoRandom, SimThreads, (), PerProcess>` to implement `World`
+note: required by a bound in `in_world`
+  --> ui/parts_simulated_threads_with_process_cells.rs:6:16
+   |
+ 6 | fn in_world<W: World>(_w: W) {}
+   |                ^^^^^ required by this bound in `in_world`

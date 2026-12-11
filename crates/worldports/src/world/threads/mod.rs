@@ -3,6 +3,7 @@
 
 mod atomic;
 mod none;
+mod scheduler;
 
 use core::{
     fmt::Debug,
@@ -14,6 +15,7 @@ use std::{io, thread};
 pub use self::{
     atomic::{AtomicFlag, AtomicPointer, AtomicWord, Word},
     none::{NoBarrier, NoCondvar, NoJoinHandle, NoMutex, NoThread, NoThreads},
+    scheduler::{Scheduler, scheduler, set_scheduler},
 };
 use super::Leak;
 use crate::Timestamp;

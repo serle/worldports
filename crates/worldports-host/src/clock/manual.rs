@@ -3,6 +3,7 @@
 use core::{
     fmt,
     pin::Pin,
+    ptr,
     task::{Context, Poll},
     time::Duration,
 };
@@ -12,7 +13,7 @@ use std::{
     task::Waker,
 };
 
-use worldports::{Clock, Timestamp, WallTime};
+use worldports::{Clock, Scheduler, Timestamp, WallTime, scheduler};
 
 /// A clock a test moves by hand, never by reading the wall: composed into a world with
 /// `parts! { clock: .. }`.
@@ -39,8 +40,16 @@ use worldports::{Clock, Timestamp, WallTime};
 /// wait. If a test advances by one second while a spawned worker has not yet reached its
 /// `sleep_by(now + 500 ms)`, the worker registers its deadline after the advance and waits
 /// for the next one. A test that needs "advance, then wait until every thread has parked or
-/// finished" needs a clock that counts its threads, which a simulator provides by implementing
-/// [`Clock`] itself.
+/// finished" needs a scheduler that sees every thread: a simulator's, below.
+///
+/// **Under a simulator.** On a thread with a [`Scheduler`] (installed by
+/// [`set_scheduler`](worldports::set_scheduler)), `now` is a scheduling point and `sleep_by`
+/// blocks in the scheduler, not on the clock's own condition variable, until an advance passes
+/// its deadline. The clock keeps the scheduler of each thread that waits, so an advance from any
+/// thread, one with no scheduler included, wakes the sleepers through
+/// [`wake_all`](Scheduler::wake_all). A simulated `Threads` opts the clock in with
+/// `impl Scheduled<SimThreads> for ManualClock {}` once it installs the hook on every thread it
+/// runs. Without a hook, nothing changes.
 #[derive(Clone)]
 pub struct ManualClock(Arc<Shared>);
 
@@ -56,6 +65,9 @@ struct State {
     next_id: u64,
     /// The pending `sleep_by_async` futures: their deadline and latest waker, by registration id.
     sleepers: BTreeMap<u64, (Timestamp, Waker)>,
+    /// The schedulers of the threads blocked in `sleep_by` through one, each with how many of its
+    /// threads are blocked: an advance wakes them, whichever thread advances.
+    hooks: Vec<(&'static dyn Scheduler, usize)>,
 }
 
 impl ManualClock {
@@ -95,6 +107,7 @@ impl ManualClock {
                 wall,
                 next_id: 0,
                 sleepers: BTreeMap::new(),
+                hooks: Vec::new(),
             }),
             moved: Condvar::new(),
         }))
@@ -135,26 +148,78 @@ impl ManualClock {
         state.now = to;
         let due: Vec<u64> = state.sleepers.iter().filter(|(_, (at, _))| *at <= to).map(|(id, _)| *id).collect();
         let wakers: Vec<Waker> = due.iter().filter_map(|id| state.sleepers.remove(id)).map(|(_, w)| w).collect();
+        let hooks: Vec<&'static dyn Scheduler> = state.hooks.iter().map(|&(s, _)| s).collect();
         drop(state);
         self.0.moved.notify_all();
         for waker in wakers {
             waker.wake();
+        }
+        for hook in hooks {
+            hook.wake_all();
+        }
+    }
+
+    /// Blocks this thread in `hook` until the clock reaches `deadline`, keeping the hook while it
+    /// waits so an advance from any thread wakes it.
+    fn block_in(&self, hook: &'static dyn Scheduler, deadline: Timestamp) {
+        let _kept = KeptHook::new(self, hook);
+        hook.block(&|| self.lock().now >= deadline);
+    }
+}
+
+/// A scheduler kept by the clock while one of its threads waits in it: given back on drop, an
+/// unwind out of the scheduler's `block` included.
+struct KeptHook<'a> {
+    clock: &'a ManualClock,
+    hook: &'static dyn Scheduler,
+}
+
+impl<'a> KeptHook<'a> {
+    fn new(clock: &'a ManualClock, hook: &'static dyn Scheduler) -> Self {
+        let mut state = clock.lock();
+        match state.hooks.iter_mut().find(|(s, _)| ptr::addr_eq(*s, hook)) {
+            Some((_, waiting)) => *waiting += 1,
+            None => state.hooks.push((hook, 1)),
+        }
+        Self { clock, hook }
+    }
+}
+
+impl Drop for KeptHook<'_> {
+    fn drop(&mut self) {
+        let mut state = self.clock.lock();
+        if let Some(at) = state.hooks.iter().position(|(s, _)| ptr::addr_eq(*s, self.hook)) {
+            state.hooks[at].1 -= 1;
+            if state.hooks[at].1 == 0 {
+                state.hooks.swap_remove(at);
+            }
         }
     }
 }
 
 impl fmt::Debug for ManualClock {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "ManualClock({})", self.now())
+        // Formatting is no scheduling point, so it reads the instant without the hook.
+        write!(f, "ManualClock({})", self.lock().now)
     }
 }
 
 impl Clock for ManualClock {
+    /// Reads the clock; on a thread with a [`Scheduler`], after a scheduling point.
     fn now(&self) -> Timestamp {
+        if let Some(s) = scheduler() {
+            s.point();
+        }
         self.lock().now
     }
 
+    /// Waits until the clock reaches `deadline`; on a thread with a [`Scheduler`], blocked in it
+    /// rather than on the clock's own condition variable.
     fn sleep_by(&self, deadline: Timestamp) {
+        if let Some(s) = scheduler() {
+            self.block_in(s, deadline);
+            return;
+        }
         let mut state = self.lock();
         while state.now < deadline {
             state = self.0.moved.wait(state).unwrap_or_else(PoisonError::into_inner);

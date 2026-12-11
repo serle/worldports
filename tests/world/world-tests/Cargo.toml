@@ -24,6 +24,11 @@ test_hw = []
 name = "world"
 path = "world/main.rs"
 
+[dependencies]
+# The library's stand-ins for the compile-fail cases.
+worldports = { workspace = true, features = ["std"] }
+worldports-host = { path = "../../../crates/worldports-host" }
+
 [dev-dependencies]
 outside = { path = "../fixtures/outside" }
 worldports = { workspace = true, features = ["std", "serde", "macros", "site_tables"] }

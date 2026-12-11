@@ -34,6 +34,7 @@ mod random;
 mod raw_calls;
 mod reach;
 mod signals;
+mod simulator;
 mod sites;
 mod threads;
 mod wall_time;

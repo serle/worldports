@@ -112,6 +112,8 @@ impl Waiter<Slot> for Futex<'_> {
         q.granted = q.sleepers;
         slot.woken.notify_all();
     }
+    // loom chooses its own switches at every atomic step; a simulator's point adds none.
+    fn point(&self) {}
 }
 
 /// Fires `deadline`, waking the sleepers on `slot`.
