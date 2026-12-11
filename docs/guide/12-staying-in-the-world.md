@@ -4,7 +4,7 @@ A world only controls the calls that go through it. This chapter is about the on
 stray `Instant::now()` or `std::fs::read` in a program written against `W: World`. It covers why
 such a call breaks testing and simulation, the **world-lint list** worldports ships to catch them
 when the program is built, how to merge it into a crate's `clippy.toml`, how to make a deliberate
-exception, and the lesson of one gap in the list: the atomic type aliases. It ends with the
+exception, and the lesson the atomic type aliases teach about any deny-list. It ends with the
 check a simulator makes when the program runs.
 
 -----
@@ -108,6 +108,14 @@ cannot find it.
 
 ### 3b. Merging it into a crate
 
+**Where to get the list.** `world-lint.toml` is part of the published `worldports` package, at its
+root, so it is on disk once Cargo has fetched the crate: in Cargo's registry sources,
+`$CARGO_HOME/registry/src/<index>/worldports-0.3.0/world-lint.toml` (`$CARGO_HOME` is `~/.cargo`
+unless set). The same file is in the repository at
+[`crates/worldports/world-lint.toml`](https://github.com/serle/worldports/blob/main/crates/worldports/world-lint.toml);
+take it from the tag of the release you depend on, so the list matches the API. 0.3 offers no
+command that does the merge for you: it is a copy, redone at each upgrade.
+
 Clippy reads one `clippy.toml`, the one beside the crate's `Cargo.toml` or in a directory above
 it. To keep a crate inside the world, copy the list's three arrays into that file. If the file
 already has one of the arrays, put the entries of both into one array: a key may appear only once
@@ -127,6 +135,22 @@ disallowed-macros = [
   # ...
 ]
 ```
+
+```text
+   my-workspace/
+   ├── Cargo.toml
+   ├── clippy.toml            <- the shared settings, and the merged arrays, for every crate below
+   ├── app/                      (a binary's main may still call what it likes: see below)
+   └── crates/
+       └── quotes/
+           ├── Cargo.toml
+           └── src/            code written against W: World, linted by ../../clippy.toml
+
+   from: $CARGO_HOME/registry/src/<index>/worldports-0.3.0/world-lint.toml   (copied, not linked)
+```
+
+A crate that needs different settings from its neighbours (the binary, say) gets its own
+`clippy.toml` beside its `Cargo.toml`, which clippy then reads instead.
 
 Merge it only where the rule holds: the crates written against `W: World`. A binary's `main`,
 which builds `Host` and hands it down, and a test harness may call what they like.
@@ -151,10 +175,10 @@ would sit there silently forever.
 
 ## 4. The atomic aliases: a deny-list must list every name
 
-### 4a. What happened
+### 4a. A list that names one atomic
 
-The list's first version denied std's atomics with one entry, `std::sync::atomic::Atomic`. It
-never fired. To see why, look at how std defines its atomics in Rust 1.100
+Suppose a deny-list denies std's atomics with one entry, `std::sync::atomic::Atomic`. It never
+fires. To see why, look at how std defines its atomics in Rust 1.100
 (`core/src/sync/atomic.rs` in the toolchain's source):
 
 ```text
@@ -185,9 +209,9 @@ this chapter), a program that makes an `AtomicU32` gets no warning at all:
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
 ```
 
-It was worse than silent. The list's own reason told users to mark a legitimate static with
-`#[expect(clippy::disallowed_types, ..)]`, and that `expect`, with nothing for it to expect, was
-itself a warning:
+It is worse than silent. If the list's reason tells users to mark a legitimate static with
+`#[expect(clippy::disallowed_types, ..)]`, that `expect`, with nothing for it to expect, is itself
+a warning:
 
 ```text
 warning: this lint expectation is unfulfilled
@@ -199,7 +223,7 @@ warning: this lint expectation is unfulfilled
 
 ### 4b. The fix, and the check that keeps it fixed
 
-The list now names every alias by its own path: `Atomic`, `AtomicBool`, `AtomicI8`, `AtomicI16`,
+worldports' list names every alias by its own path: `Atomic`, `AtomicBool`, `AtomicI8`, `AtomicI16`,
 `AtomicI32`, `AtomicI64`, `AtomicIsize`, `AtomicU8`, `AtomicU16`, `AtomicU32`, `AtomicU64`,
 `AtomicUsize` and `AtomicPtr`, each under `std::sync::atomic`. With `AtomicU32` listed, the same
 program is flagged where it names the type:
@@ -237,12 +261,12 @@ where a type was meant).
 ### 4c. The general lesson
 
 **A deny-list keyed by name must list every name the thing is reachable by.** The atomics are
-one case. The same gap showed up three more times in the list:
+one case. Three more of the same kind are easy to miss, and worldports' list covers each:
 
-- **`HashMap::default()`.** The list first denied `std::hash::RandomState`, the hasher that reads
-  the kernel's entropy. But `HashMap::default()`, `HashMap::from([..])` and `.collect()` into a
+- **`HashMap::default()`.** Denying only `std::hash::RandomState`, the hasher that reads the
+  kernel's entropy, is not enough: `HashMap::default()`, `HashMap::from([..])` and `.collect()` into a
   `HashSet` never write `RandomState`: it is the map's default type parameter, filled in by the
-  compiler. The fix denies `HashMap` and `HashSet` as types too.
+  compiler. So the list denies `HashMap` and `HashSet` as types too.
 - **`started.elapsed()`.** `Instant::elapsed` reads the clock on a line that never writes
   `Instant::now`. It is listed on its own.
 - **`let (tx, rx) = channel()`.** Names no denied type at all, so `mpsc::channel` and
@@ -266,8 +290,8 @@ with a report naming the call, the seed and the schedule, so it replays.
 
 The contract has a place for that ending:
 [`RunEnd::Stopped`](https://docs.rs/worldports/0.3.0/worldports/conformance/enum.RunEnd.html)
-covers "made a call the simulator traps" (chapter [05](05-simulation.md),
-chapter [14](14-conformance.md)). What such a trap cannot see either (an instruction like
+covers "made a call the simulator traps" (chapter [15](15-simulation.md),
+chapter [17](17-conformance.md)). What such a trap cannot see either (an instruction like
 `rdrand` that no fault exists for, memory a device writes, the AArch64 counter register reads) is
 for the simulator to state.
 
@@ -294,7 +318,7 @@ world's atomic and clock instead of std's.
 ```rust
 use std::sync::atomic::Ordering;
 
-use worldports::{AtomicOf, AtomicWord, Timestamp, prelude::*};
+use worldports::{AtomicOf, Timestamp, prelude::*};
 use worldports_host::{Host, ManualClock, parts};
 
 /// Counts SPX quotes, and remembers when the last one arrived.
@@ -307,7 +331,7 @@ struct QuoteTally<W: World = Host> {
 impl<W: World> QuoteTally<W> {
     fn new(w: W) -> Self {
         let last = w.clock().now();
-        Self { w, seen: <AtomicOf<W, u64> as AtomicWord<u64>>::new(0), last }
+        Self { w, seen: AtomicOf::<W, u64>::new(0), last }
     }
 
     fn quote_arrived(&mut self) {
@@ -324,8 +348,9 @@ assert_eq!(tally.seen.load(Ordering::Relaxed), 1);
 assert_eq!(tally.last, clock.now()); // the test's clock, which moved only when told
 ```
 
-Notice that `AtomicOf<W, u64>` names neither `Atomic` nor `AtomicU64`, so the lint stays quiet,
-though on `Host` it is the same type: the lint is about what code names, and code that names the
+Notice that [`AtomicOf<W, u64>`](https://docs.rs/worldports/0.3.0/worldports/type.AtomicOf.html)
+names neither `Atomic` nor `AtomicU64`, so the lint stays quiet, though on `Host` it is the same
+type: the lint is about what code names, and code that names the
 world's alias asks the world.
 
 **A deliberate exception.** A static the signal handler bumps cannot be a world value, so it keeps
@@ -377,7 +402,7 @@ static is ever rewritten to use the world's type, the `expect` warns and is remo
   list prescribes.
 - No program-local alias or macro hides a std atomic, map, clock or thread call from the lint.
 - A map that must be a `HashMap` takes a hasher seeded from `w.random()`, not
-  `RandomState`.
+  `RandomState` ([09](09-memory-random.md) shows how).
 - Any deny-list you write yourself is checked by a probe that must be flagged line by line,
   with one line per name a thing is reachable by.
 
@@ -392,9 +417,9 @@ static is ever rewritten to use the world's type, the `expect` warns and is remo
   [`AtomicOf`](https://docs.rs/worldports/0.3.0/worldports/type.AtomicOf.html),
   [`AtomicWord`](https://docs.rs/worldports/0.3.0/worldports/trait.AtomicWord.html),
   [`RunEnd`](https://docs.rs/worldports/0.3.0/worldports/conformance/enum.RunEnd.html).
-- In this guide: [04 Threads](04-threads.md) for the world's atomics and locks;
-  [05 Simulation](05-simulation.md) for what a simulator schedules;
-  [14 Conformance](14-conformance.md) for the seam a simulator implements.
+- In this guide: [13 Threads](13-threads.md) for the world's atomics and locks;
+  [15 Simulation](15-simulation.md) for what a simulator schedules;
+  [17 Conformance](17-conformance.md) for the seam a simulator implements.
 - Clippy: [`disallowed_methods`](https://rust-lang.github.io/rust-clippy/master/index.html#disallowed_methods),
   [`disallowed_types`](https://rust-lang.github.io/rust-clippy/master/index.html#disallowed_types),
   and [configuring clippy](https://doc.rust-lang.org/clippy/configuration.html).

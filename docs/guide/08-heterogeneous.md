@@ -60,9 +60,9 @@ DPU's Arm cores. Each door brings a failure a unit test cannot reach:
    │                                thread, joined with a deadline                  │
    │                                                                                │
    │  NICs: RDMA, ethtool, DCB,     net.rdma_*, ethtool_*, dcb_get, phc_* ─ read    │
-   │  a hardware clock (PHC)        at startup (chapter 08)                         │
+   │  a hardware clock (PHC)        at startup (chapter 05)                         │
    │                                                                                │
-   │  NVMe drives                   ring nvme_read / nvme_write (chapter 09)        │
+   │  NVMe drives                   ring nvme_read / nvme_write (chapter 06)        │
    │                                                                                │
    └───────────────┬────────────────────────────────────────────────────────────────┘
                    │ PCIe
@@ -72,7 +72,9 @@ DPU's Arm cores. Each door brings a failure a unit test cannot reach:
    └────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Every arrow is a call on `w`, so a test, or a simulator, can stand in for each of them: declare a
+The memory calls in the second row (mappings, pinning with `mlock`, NUMA placement with `mbind`,
+and the IOMMU and FPGA DMA maps) are taught in [09](09-memory-random.md), and
+the loader in [10](10-other-parts.md). Every arrow is a call on `w`, so a test, or a simulator, can stand in for each of them: declare a
 machine without AVX-512, a kernel at 6.8, a completion channel that never fires. A device layer
 that builds on worldports, with discovery, lifecycles and typed handles for GPUs, NICs, DPUs and
 FPGAs, is coming separately; every call it makes to the kernel or a vendor library goes through
@@ -161,9 +163,11 @@ only through `unsafe { LibraryFd::borrow_raw(fd) }`, whose promise is that the l
 open while the borrow lives.
 
 The library may have made the descriptor blocking, and worldports never changes another owner's
-flags. It does not need to: on `Host` every plain call on a descriptor passes the kernel a
-per-call no-wait flag (`MSG_DONTWAIT`, `RWF_NOWAIT`), so a plain `recv` on a blocking channel still
-answers `Ok(None)` at once, and `recv_by` waits only until its deadline (chapter [02](02-waiting.md)).
+flags. It does not need to: on `Host` every plain socket, pipe and eventfd call on a descriptor
+passes the kernel a per-call no-wait flag (`MSG_DONTWAIT`, `RWF_NOWAIT`), so a plain `recv` on a
+blocking channel still answers `Ok(None)` at once, and `recv_by` waits only until its deadline
+(chapter [02](02-waiting.md)). File reads and syncs are not waits, and may block for the device
+(chapter [04](04-files.md)).
 
 ### 3d. A vendor library's blocking call
 
@@ -183,7 +187,7 @@ an entry is never called on a caller's wait path. There are two ways to keep it 
 
 The thread is the world's, so a simulator schedules it like any other, and its deadline is on the
 world's clock. A handle dropped while its thread is still stuck detaches the thread and reports
-the leak (`Leaked::Detached`, chapter [04](04-threads.md)); it never hangs the dropping thread.
+the leak (`Leaked::Detached`, chapter [13](13-threads.md)); it never hangs the dropping thread.
 
 -----
 
@@ -292,8 +296,8 @@ program a deadline, not its main loop.
 - `cpu_features` answers what the processor has and the kernel enabled, by std's rules on both
   architectures, read once per process; a declared set answers the CPUID leaves and `AT_HWCAP`
   words a probe would read.
-- A `LibraryFd` is a descriptor and a socket of every part, and a plain call on it never blocks,
-  whatever flags the library set.
+- A `LibraryFd` is a descriptor and a socket of every part, and a plain socket, pipe or eventfd
+  call on it never blocks, whatever flags the library set.
 
 **It does not:**
 
@@ -314,10 +318,10 @@ them on the device they are for:
   `AT_HWCAP2` on a real Arm processor, and `Host::checked_on` with its refusals and fallbacks on a
   BlueField DPU's own Arm cores. The floor logic itself runs anywhere, as the example above does
   on an x86-64 host.
-- **NVMe passthrough** on a real NVMe character device (chapter [09](09-ring.md)): the tests cover
+- **NVMe passthrough** on a real NVMe character device (chapter [06](06-ring.md)): the tests cover
   the ring's books, the refusals and the command encoding, not a drive.
 - **The PHC reads** (`phc_open`, `phc_gettime`, `phc_offset`) against a network card's hardware
-  clock (chapter [08](08-net.md)).
+  clock (chapter [05](05-net.md)).
 
 -----
 
@@ -348,9 +352,9 @@ them on the device they are for:
   [`Host`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.Host.html),
   [`DeviceLinux`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.DeviceLinux.html).
 - In this guide: [03 Time](03-time.md) for the cycle counter on both architectures;
-  [04 Threads](04-threads.md) for spawn, `join_by` and leaks; [08 Net](08-net.md) for the
-  interface and device facts; [09 The ring](09-ring.md) for NVMe passthrough;
-  [13 Staying in the world](13-staying-in-the-world.md) for the lint that catches a stray
+  [13 Threads](13-threads.md) for spawn, `join_by` and leaks; [05 Net](05-net.md) for the
+  interface and device facts; [06 The ring](06-ring.md) for NVMe passthrough;
+  [12 Staying in the world](12-staying-in-the-world.md) for the lint that catches a stray
   `is_x86_feature_detected!`.
 - Outside: [`getauxval(3)`](https://man7.org/linux/man-pages/man3/getauxval.3.html), the kernel's
   [AArch64 ELF hwcaps](https://docs.kernel.org/arch/arm64/elf_hwcaps.html),

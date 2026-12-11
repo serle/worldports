@@ -5,7 +5,7 @@ how one thread puts itself to sleep until another wakes it, and the locks and at
 threads share. Every wait has a deadline, every operation is a call on the world, and on `Host`
 each one is the same machine code as the std form. It ends with what happens to a thread whose
 handle is dropped, and which threads a library may start. How a simulated world uses all of this
-to choose the order threads run in is the next chapter, [05](05-simulation.md).
+to choose the order threads run in is chapter [15](15-simulation.md).
 
 -----
 
@@ -31,10 +31,12 @@ should release the lock is stuck (blocked on a socket, spinning on a flag nobody
 buggy), the waiter never returns. In a test suite that is a job killed by the CI runner's timer
 an hour later, with no report of which thread waited on what.
 
-**A wait the world cannot see cannot be scheduled.** A network layer has a drain thread that files
-completions and a waiter on another thread that sleeps until its key is filed. The bug that
-loses the waiter's wake needs the drainer to run in a window two instructions wide; on a real
-machine that is once in a million runs. A simulated world that runs one thread at a time can
+**A wait the world cannot see cannot be scheduled.** Take an order book's event queue: a worker
+thread pushes events onto it and then wakes the waiter, and a waiter thread checks the queue and,
+finding it empty, goes to sleep until it is woken. If the worker pushes and sends its wake in the
+instant between the waiter's check and its sleep, the wake is lost and the waiter sleeps with an
+event waiting: a **lost wake**. The bug needs the worker to run in a window two instructions wide;
+on a real machine that is once in a million runs. A simulated world that runs one thread at a time can
 choose that order on purpose and replay it, but only if every point where threads meet (a lock,
 an atomic, a park) is a call it sees. A raw `std` atomic or a `std::sync::Mutex` is invisible to
 it, and a thread blocked in the kernel while it is the one allowed to run stops the whole
@@ -58,8 +60,11 @@ world's types. The world decides what each one is:
             |                      |                        |
           Host                 NoThreads              a simulated world
    std threads, std atomics,   one thread only:     real OS threads, but one
-   futex locks with deadlines  spawn refused,        runs at a time; each call
-   (same machine code as std)  locks always free     is a scheduling point (05)
+   futex locks with deadlines  spawn refused;        runs at a time; each call
+   (same machine code as std)  locks work (one       is a scheduling point: a
+                               thread): a free lock  place it may switch
+                               is taken, a held one  threads (05)
+                               answers None
 ```
 
 Each wait follows the waiting rule of chapter [02](02-waiting.md): the plain verb (`join`,
@@ -183,7 +188,7 @@ ring's head in shared memory) as the world's atomic.
 
 *A `static` atomic is outside the world.* An associated type cannot be the type of a `static` in
 generic code, so a counter shared by world threads lives in a value they share (an `Arc`, a
-field), not in a `static`. Chapter [13](13-staying-in-the-world.md) covers the lint that flags
+field), not in a `static`. Chapter [12](12-staying-in-the-world.md) covers the lint that flags
 the raw forms.
 
 ### 3e. What it costs on `Host`: nothing
@@ -256,31 +261,41 @@ fourth usage example records both reports.
 ### 3g. Threads a library starts
 
 A program links libraries (a GPU driver, a NIC's user-space library, a resolver) that start
-threads of their own. The contract sorts them into three classes by **what code runs on them**:
+threads of their own. The contract sorts them into three classes by **what code runs on them**. Two terms used below: a
+**provider** is the user-space library for one kind of device (an RDMA NIC's, say), and its
+**asynchronous-event thread** is the thread it starts to read the device's out-of-band reports
+(a port going down) and hand them to the library.
 
 | Class | Example | In a world |
 |---|---|---|
 | (a) the library's own thread, running none of the program's code | a GPU driver's internal threads, started at initialisation; a provider's asynchronous-event thread | library internals, like the library's own system calls. It can never make a world call, so it is invisible to the contract. In a simulated world the simulated driver replaces the library, and the thread does not exist |
-| (b) a library thread that runs the program's code | a GPU stream callback or host function; a packet library's per-core worker function; glibc's thread for an asynchronous name lookup's notification | allowed only through an entry point the device layer marks as starting one. On `Host` it is an ordinary thread of the process, and every world call it makes is the real call; a simulated driver starts it through `spawn`, so it is scheduled |
-| (c) any other library thread | a monitoring or profiling thread a configuration key would start | refused: the device layer denies the entry point, or refuses the configuration |
+| (b) a library thread that runs the program's code | a GPU stream callback or host function; a packet library's per-core worker function; glibc's thread for an asynchronous name lookup's notification | allowed only through an entry point that the library's wrapper declares as starting one. On `Host` it is an ordinary thread of the process, and every world call it makes is the real call; a simulated driver starts it through `spawn`, so it is scheduled |
+| (c) any other library thread | a monitoring or profiling thread a configuration key would start | refused: the library's wrapper must not offer the entry point, or must refuse the configuration |
 
 *Why three, not "no library threads":* a library whose initialisation starts threads cannot be
 refused without refusing the library, and a thread that never runs the program's code can never
 make a world call, so it is harmless to the contract on both sides. A callback the library runs
 on the *calling* thread, inside one of its polling calls, simply runs on that thread.
 
+worldports 0.3 does not enforce these classes for you: it has no wrapper over any vendor library.
+They are the rule a **library wrapper** (the crate that puts a vendor's C library behind a world)
+must follow. A companion device layer that wraps GPU, NIC and storage libraries this way is
+planned for a later release; until then, a program that wraps a vendor library itself applies the
+table to each of the library's entry points.
+
 ### 3h. `NoThreads`
 
 [`NoThreads`](https://docs.rs/worldports/0.3.0/worldports/struct.NoThreads.html) is the stand-in for a program of one thread: `spawn` answers `Unsupported`, and
 `park_by` and `condvar_wait_by` answer `None` at once (no other thread could wake them). Its
-locks work, since one thread can always take a free lock, so single-threaded code built on a
-stand-in world keeps its locking code unchanged.
+locks work, since one thread can always take a free lock; a lock that is already held (by the
+same thread) answers `None` at once, even from `lock_by`, since no other thread could release it.
+So single-threaded code built on a stand-in world keeps its locking code unchanged.
 
 ### 3i. Where the simulator comes in
 
 In a simulated world every call of this part, every operation on its atomics, and a guard's drop
 are **scheduling points**: places where the simulator may switch which thread runs. On `Host`
-they cost nothing, as section 3e showed. Chapter [05](05-simulation.md) explains the points, the seed
+they cost nothing, as section 3e showed. Chapter [15](15-simulation.md) explains the points, the seed
 and the replay.
 
 -----
@@ -471,9 +486,9 @@ program's intent, and a drop reports only a thread that was still running.
 - An unpark before a park is kept.
 - A dropped handle of a running thread is reported as `Leaked::Detached`, a kept one as
   `Leaked::Thread`. In a forked child a dropped handle reports nothing, since its thread is not
-  there (chapter [11](11-fork.md)).
+  there (chapter [16](16-fork.md)).
 - In a forked child, `join` and `join_by` on a handle the parent made answer `Forked`
-  (chapter [11](11-fork.md)).
+  (chapter [16](16-fork.md)).
 
 **Not guaranteed:**
 
@@ -484,7 +499,7 @@ program's intent, and a drop reports only a thread that was still running.
 - **A condvar can wake with no notify**, in every world. Always loop.
 - **Weak memory is not tested by a world.** The part gives you std's orderings, and a simulator
   shows only runs in which every thread sees every store in one order (chapter
-  [05](05-simulation.md) section 5); an ordering bug is found by Loom, a model checker or a litmus test.
+  [15](15-simulation.md) section 5); an ordering bug is found by Loom, a model checker or a litmus test.
 - **Library threads of class (a)** run outside every world, on `Host` as anywhere.
 - **The join's deadline needs the thread's pidfd.** If the process is out of descriptors when
   the thread starts, `join_by` falls back to std's `join` once the thread's Rust code has ended,
@@ -521,8 +536,8 @@ program's intent, and a drop reports only a thread that was still running.
   [`Leaked`](https://docs.rs/worldports-host/0.3.0/worldports_host/enum.Leaked.html),
   [`Leak`](https://docs.rs/worldports/0.3.0/worldports/trait.Leak.html).
 - In this guide: [02 The waiting rule](02-waiting.md); [03 Time](03-time.md) for the clock the
-  deadlines are read on; [05 Simulation](05-simulation.md) for scheduling points;
-  [11 Fork](11-fork.md); [13 Staying in the world](13-staying-in-the-world.md) for the lints.
+  deadlines are read on; [15 Simulation](15-simulation.md) for scheduling points;
+  [16 Fork](16-fork.md); [12 Staying in the world](12-staying-in-the-world.md) for the lints.
 - Linux: [`futex(2)`](https://man7.org/linux/man-pages/man2/futex.2.html) and
   [`pidfd_open(2)`](https://man7.org/linux/man-pages/man2/pidfd_open.2.html) (its
   `PIDFD_THREAD` flag); Ulrich Drepper's

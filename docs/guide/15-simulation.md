@@ -5,8 +5,10 @@ gives a simulator to do it with. worldports does not ship a simulator; it ships 
 needs: where the scheduling points are, the world types that make them, a thread-local hook for
 the code every world shares, a compile-time check that a world's parts can all be scheduled, and
 a seam (`Simulator`, `RunEnd`, `Schedule`) through which the conformance suite checks a
-simulator. It ends with what a simulator cannot see. Chapter [04](04-threads.md) introduced the
-threads, locks and atomics this chapter schedules.
+simulator. It ends with what a simulator cannot see. Chapter [13](13-threads.md) introduced the
+threads, locks and atomics this chapter schedules. Read chapter [14](14-cells.md) (cells) first:
+this chapter's table of scheduling points and its examples use the cells' vocabulary, which the
+box in section 2 summarises.
 
 -----
 
@@ -18,21 +20,21 @@ such order, the sequence in which the steps of all the threads actually happened
 two threads of three steps each already has twenty possible interleavings; a real one has more
 than anyone could list.
 
-Most interleavings are fine. A **race** is a bug that only some of them show. Here is a real
-shape, a lost wake. A network layer has a drain thread that files completions in a table, and a
-waiter that sleeps until its key is filed:
+Most interleavings are fine. A **race** is a bug that only some of them show. Here is a common
+shape, a **lost wake**. An order book has an event queue: a worker thread pushes events onto it
+and wakes any waiter, and a waiter thread sleeps until there is an event to handle:
 
 ```text
-  waiter                                   drainer
-  ------                                   -------
-  1. look in the table: key 7 absent
-                                           2. file the completion for key 7
-                                           3. any waiter parked on key 7? not yet: no wake
-  4. park until woken
-     ... sleeps to its deadline, though key 7 was filed at step 2
+  waiter                                   worker
+  ------                                   ------
+  1. look at the queue: empty
+                                           2. push "order 7 filled" onto the queue
+                                           3. any waiter asleep? not yet: no wake sent
+  4. sleep until woken
+     ... sleeps to its deadline, though the event was pushed at step 2
 ```
 
-Every step is correct on its own. The bug is the window between steps 1 and 4: if the drainer
+Every step is correct on its own. The bug is the window between steps 1 and 4: if the worker
 runs exactly there, the wake is lost. On a real machine the window is two instructions wide and
 the bug shows once in a million runs. The test passes on every developer's laptop, then fails in
 CI once a week, and nobody can make it fail again to see why.
@@ -69,14 +71,26 @@ down. A different seed is a different discussion; the written rolls replay one e
 precise statement is the one above: switches happen only at scheduling points, chosen from the
 seed, and recorded.
 
-With the lost wake above, a seeded chooser that switches at step 1's table lookup will, within a
-few dozen seeds, run the drainer at exactly the wrong moment. The report names the seed and
+With the lost wake above, a seeded chooser that switches at step 1's look at the queue will,
+within a few dozen seeds, run the worker at exactly the wrong moment. The report names the seed and
 prints the schedule, and the replay fails every time.
 
 ### The scheduling points
 
 A **scheduling point** is a world call at which a world may switch which thread runs. On `Host`
 it costs nothing; in a simulator it is where the next thread is chosen.
+
+```text
+   cells, in one paragraph (chapter 14 has the full story)
+
+   a cell is a `static WorldCell<T>`: a slot for a value made at most once per world.
+   w.cached(&CELL, init)   the first caller *claims* the cell (marks it "being made") and
+                           runs `init`; the cell is then *marked* done, and every later
+                           caller gets the same value without running anything
+   w.install(&CELL, v)     puts a value in the cell directly, without an `init`
+   Cells<PerProcess>       the process's cells, shared by every world in the process
+   Cells<PerWorld>         a world's own cells, which a simulated world keeps apart
+```
 
 | A scheduling point | Not a scheduling point |
 |---|---|
@@ -123,7 +137,7 @@ Code reaches the scheduler by one of two routes, depending on whether it knows i
 
 *Why both exist.* The world types are the cheap route: they are resolved at compile time, so on
 `Host` an `AtomicOf<W, u64>` is an `AtomicU64` and nothing is checked at run time (chapter
-[04](04-threads.md) section 3e). But some code cannot take the simulator's type as a parameter.
+[13](13-threads.md) section 3e). But some code cannot take the simulator's type as a parameter.
 `ManualClock` is one concrete type, used under real threads and under any simulator alike; the
 cells' algorithm lives in the contract crate, which knows no simulator. That code asks a hook the
 simulator installs on each thread it runs. The hook is a constant-initialised thread-local with
@@ -150,7 +164,7 @@ blocked thread**, so the closure need not be `Sync`.
 
 Who calls the hook today:
 
-- **The cells** ([06](06-cells.md)) call `point` when a look claims a cell, when a look answers
+- **The cells** ([14](14-cells.md)) call `point` when a look claims a cell, when a look answers
   `None`, when an `init` ends, and on every `install`.
 - **`ManualClock`** ([03](03-time.md)) calls `point` in `now`, blocks in `sleep_by`, and wakes
   the sleepers in `advance`, as the next section shows.
@@ -240,7 +254,7 @@ while its thread is already panicking, since a second panic during an unwind abo
 
 ### 3f. The conformance seam: `Simulator`, `RunEnd`, `Schedule`
 
-A conformance case (chapter [14](14-conformance.md)) is a function generic over `W: World`. That
+A conformance case (chapter [17](17-conformance.md)) is a function generic over `W: World`. That
 is enough to check a world's answers, but not to run a program under a seed or to read how a run
 ended. For the cases only a simulator can pass, the `conformance` module declares the little a
 simulator offers:
@@ -515,10 +529,10 @@ is outside that, and each has its own tool:
 | **weak memory**: a reordering the processor or compiler makes under `Relaxed`, `Acquire` or `Release` | one thread runs at a time, so every run it shows is **sequentially consistent**: every thread sees every store in one order. A missing `Release` on `Host` is a bug it cannot show | Loom, a TLA+ model, a litmus test |
 | **data races** on plain (non-atomic) memory | in Rust this is undefined behaviour, not an interleaving; safe code cannot write one | Miri, ThreadSanitizer |
 | a wait **outside the world**: `std::sync::Mutex`, a C library's lock, a raw `futex` | the thread blocks in the kernel holding the token; nothing else runs | the simulator stops the run and reports it (`RunEnd::Stopped`), naming the thread and its call |
-| a **raw system call**, a `static` std atomic, a vDSO time read | not a world call, so not a point and not controlled | the lint list at build time ([13](13-staying-in-the-world.md)); a simulator's run-time trap ends the run |
-| a **library's own thread** that runs none of the program's code | invisible to the contract by design ([04](04-threads.md) section 3g) | the library's own tests |
-| a **real participant**: a real child process, file or region | refused at compile time; its timing is real | tests on `Host`, or a scripted child in the simulated world |
-| **fork** | a world whose `Threads` is a simulator's scheduler refuses fork, and its children are scripted | the fork cases on a real world ([11](11-fork.md)) |
+| a **raw system call**, a `static` std atomic, a vDSO time read (a clock read the C library serves from a page the kernel maps into every process, with no system call) | not a world call, so not a point and not controlled | the lint list at build time ([12](12-staying-in-the-world.md)); a simulator's run-time trap ends the run |
+| a **library's own thread** that runs none of the program's code | invisible to the contract by design ([13](13-threads.md) section 3g) | the library's own tests |
+| a **real participant**: a real child process, file or region | refused at compile time; its timing is real | tests on `Host`, or a scripted child in the simulated world (a model of a child process whose output and exit the test writes in advance) |
+| **fork** | a world whose `Threads` is a simulator's scheduler refuses fork, and its children are scripted | the fork cases on a real world ([16](16-fork.md)) |
 | a store from a thread **outside the run** | it lands at a point no schedule records | reported as `unreplayable` in `RunEnd::Stopped` |
 
 **What a deadlock looks like.** Two threads that wait on each other with deadlines both answer
@@ -556,9 +570,9 @@ stated bound on simulated time (`Timestamp::MAX` always does) is reported as sto
   [`RunEnd`](https://docs.rs/worldports/0.3.0/worldports/conformance/enum.RunEnd.html),
   [`Schedule`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.Schedule.html),
   [`threads_sim_cached_wait`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.threads_sim_cached_wait.html).
-- In this guide: [03 Time](03-time.md) for `ManualClock`; [04 Threads](04-threads.md);
-  [06 Cells](06-cells.md) for the cells' points; [13 Staying in the world](13-staying-in-the-world.md)
-  for the lints and the run-time trap; [14 Conformance](14-conformance.md) for running the cases.
+- In this guide: [03 Time](03-time.md) for `ManualClock`; [13 Threads](13-threads.md);
+  [14 Cells](14-cells.md) for the cells' points; [12 Staying in the world](12-staying-in-the-world.md)
+  for the lints and the run-time trap; [17 Conformance](17-conformance.md) for running the cases.
 - Deterministic simulation: FoundationDB's
   [testing approach](https://apple.github.io/foundationdb/testing.html), and the
   [Loom](https://docs.rs/loom) crate for exhaustive interleavings under the C11 memory model.

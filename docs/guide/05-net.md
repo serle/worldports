@@ -4,8 +4,9 @@ This chapter covers the `Net` part: TCP, UDP and Unix sockets whose plain calls 
 metadata a datagram carries beside its bytes (its congestion mark, its size on the wire, its
 timestamps), sending and receiving many messages in one call, the socket's error queue, name
 lookups with a deadline, and the facts of a network card read at startup. Waiting on many sockets
-at once is the job of the two drivers on `Os`: the readiness poller ([02](02-waiting.md)) and the
-completion ring ([09](09-ring.md)). This chapter is about the socket itself.
+at once is the job of the two drivers on `Os`: `poll` and the readiness poller (chapter
+[02](02-waiting.md), section 4) and the completion ring ([06](06-ring.md)). This chapter is about
+the socket itself.
 
 -----
 
@@ -19,7 +20,7 @@ calls themselves.
   socket, already blocking. The handler calls `recv` on it "just to drain it", finds nothing, and
   the whole thread sleeps until the venue speaks again, while orders queue behind it.
 - **Three spellings of "nothing yet".** One backend answers `Err(WouldBlock)`, another `Ok(0)`.
-  A shell written against the first reads a quiet connection on the second as a closed one, and
+  A wrapper written against the first reads a quiet connection on the second as a closed one, and
   hangs up a healthy feed.
 - **A name lookup with no deadline.** `getaddrinfo(3)` takes no timeout. Against a DNS server that
   does not answer, it waits for as long as the system's resolver settings say, often many
@@ -59,15 +60,20 @@ until it has something or the deadline passes, and answers `Ok(None)` at the dea
          no                                  │   now >= deadline? ── yes ──► Ok(None)
          │                                   │          │ no
          ▼                                   │   poll_by(&s, READABLE, deadline)
-     Ok(None)                                │          │ readable
-   (never WouldBlock,                        └──────────┘ (or the deadline: Ok(None))
-    never Ok(0))
+     Ok(None)                                │          │ readable          │ the deadline,
+   (never WouldBlock,                        └──────────┘                   │ nothing ready
+    never Ok(0))                                                            ▼
+                                                                         Ok(None)
                      Ok(Some(0)) into a non-empty buffer: the peer closed the stream
 ```
 
 The `_by` forms are built from the plain call and `poll_by` in the trait itself, so any world that
-answers the plain calls gets them. The deadline is a `Timestamp` on the world's clock, so in a
-simulated world a test can move time past it without waiting.
+answers the plain calls gets them; `Host` uses them as they are. Every look is the plain call, so
+no pass can block. They take no extra look when `poll_by` reaches the deadline: the socket was not
+readable up to that instant, so "nothing yet" is the answer. (`Host`'s waits on its own
+descriptors do take one last look, as chapter [02](02-waiting.md), section 3b, draws.) The
+deadline is a `Timestamp` on the world's clock, so in a simulated world a test can move time past
+it without waiting.
 
 ### 2c. What travels beside a datagram
 
@@ -115,7 +121,7 @@ reads the value.
   startup (may take locks, may wait)            hot path (no system call)
   ──────────────────────────────────            ─────────────────────────
   net.rtnl_getlink("eth0")      ─┐
-  net.ethtool_ts_info("eth0")    ├──► Port { mtu, up, stamps, phc, .. } ──► read on every message
+  net.ethtool_ts_info("eth0")    ├──► LinkFacts { mtu, up, stamps, phc, .. } ──► read on every message
   net.dcb_get("eth0")            │
   net.phc_open("eth0")          ─┘
 ```
@@ -214,7 +220,7 @@ stamp with `os.clock_gettime(WallClockId::Realtime)`, another wall-clock reading
 `sendmmsg(2)` and `recvmmsg(2)`: many messages, one system call. Each answers the count of
 messages moved, and each received message's length is in its `meta.len`. A batch and GSO are
 two ways to the same saving: the batch moves several messages of any sizes, GSO moves one buffer
-cut into equal datagrams. On the ring, the batch is many operations per submit ([09](09-ring.md)).
+cut into equal datagrams. On the ring, the batch is many operations per submit ([06](06-ring.md)).
 
 ### 3d. The error queue
 
@@ -263,11 +269,13 @@ only once glibc's own status says it is done, and counts the abandoned lookups s
 One more trap remains: glibc's resolver lock has no fork handler, so a child forked while another
 thread held it would wait for ever in its first lookup. In a child forked (without `exec`) from a
 process that has started a lookup, `resolve_by` answers `Forked` at once; a child of a process
-that never resolved looks names up normally. [11](11-fork.md) covers fork.
+that never resolved looks names up normally. [16](16-fork.md) covers fork.
 
 ### 3f. Interface and device facts
 
-Each read takes the interface's name, and an interface the caller's network namespace cannot see
+Each read takes the interface's name, and an interface the caller's **network namespace** (the
+kernel's separate set of interfaces, addresses and routes that a process sees; a container usually
+has its own) cannot see
 answers `NotFound` in every world (`Host` translates the kernel's `ENODEV`). None sets anything,
 so none needs a privilege.
 
@@ -278,11 +286,13 @@ so none needs a privilege.
 | `ethtool_drvinfo`, `ethtool_channels`, `ethtool_ringparam` | `ETHTOOL_G*` | the driver and firmware; queue counts; ring sizes |
 | [`ethtool_ts_info(name)`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.ethtool_ts_info) | `ETHTOOL_GET_TS_INFO` | which stamps the card makes, and its PHC's index |
 | [`rdma_sys_get()`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.rdma_sys_get), `rdma_dev_get(dev)` | `RDMA_NLDEV_CMD_*` | the RDMA core's settings; a device and its ports, with each port's network device |
-| [`dcb_get(name)`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.dcb_get) | `RTM_GETDCB` | data-centre bridging: PFC (which priorities pause rather than drop, which lossless RoCE needs), ETS, the priority table |
+| [`dcb_get(name)`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.dcb_get) | `RTM_GETDCB` | data-centre bridging: PFC (priority flow control: which traffic priorities pause rather than drop, which lossless RoCE needs), ETS (enhanced transmission selection: each priority group's share of the link's bandwidth), the priority table |
 | [`phc_open(name)`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.phc_open), `phc_gettime`, `phc_offset` | `/dev/ptpN`, read only | the card's clock, and its offset from the wall clock (the narrowest of up to 25 samples) |
 
-A card's clock is read and never set. *Why the DCB and RDMA reads exist at all:* a layer that runs
-lossless RoCE must refuse a port without PFC, and those facts have no file in `/sys`, only
+A card's clock is read and never set. *Why the DCB and RDMA reads exist at all:* **RoCE** (RDMA
+over Converged Ethernet) carries RDMA traffic over ordinary Ethernet, and it works well only on a
+*lossless* network, where a congested switch pauses a sender rather than drop its packets. So a
+layer that runs RoCE must refuse a port without PFC, and those facts have no file in `/sys`, only
 netlink.
 
 -----
@@ -323,7 +333,10 @@ yet, `Some(0)` the peer closed.
 
 **A datagram's metadata, and its transmit stamp.** A sender marks a quote ECN-capable and asks
 for a transmit stamp; the receiver reads the sender, the destination, the mark and the kernel's
-receive stamp.
+receive stamp. Two names in it: `OPT_TSONLY` asks the error queue to carry the stamp alone, not a
+copy of the packet; and [`NetAddr`](https://docs.rs/worldports/0.3.0/worldports/enum.NetAddr.html)
+is a socket's address of any family (`Ip`, `Unix` for a path, `UnixAbstract`, `Unnamed`), which
+the closure `ip` unwraps to its IP form.
 
 ```rust
 use std::{net::{IpAddr, Ipv4Addr, SocketAddr}, time::Duration};
@@ -410,19 +423,19 @@ use std::{io, time::Duration};
 use worldports::{OperState, TimestampFlags, World, prelude::*};
 use worldports_host::Host;
 
-/// One port's facts, read once at startup.
+/// One network port's facts, read once at startup.
 #[derive(Debug)]
-struct Port {
+struct LinkFacts {
     mtu: u32,
     up: bool,
     software_stamps: bool,
     phc: Option<u32>,
 }
 
-fn read_port<W: World>(w: &W, ifname: &str) -> io::Result<Port> {
+fn read_link<W: World>(w: &W, ifname: &str) -> io::Result<LinkFacts> {
     let link = w.net().rtnl_getlink(ifname)?;
     let ts = w.net().ethtool_ts_info(ifname)?;
-    Ok(Port {
+    Ok(LinkFacts {
         mtu: link.mtu,
         up: matches!(link.oper_state, OperState::Up | OperState::Unknown), // the loopback says Unknown
         software_stamps: ts.so_timestamping.contains(TimestampFlags::RX_SOFTWARE),
@@ -435,11 +448,11 @@ let found = Host.net().resolve_by("localhost", 5912, soon)?.expect("in time");
 assert!(found.contains(&"127.0.0.1:5912".parse().expect("an address")));
 assert_eq!(Host.net().resolve_by("localhost", 5912, Host.clock().now())?, None); // already passed
 
-let lo = read_port(&Host, "lo")?;
+let lo = read_link(&Host, "lo")?;
 assert!(lo.up && lo.mtu >= 1500 && lo.software_stamps);
 assert_eq!(lo.phc, None); // the loopback has no hardware clock
 assert_eq!(Host.net().phc_open("lo").unwrap_err().kind(), io::ErrorKind::NotFound);
-assert_eq!(read_port(&Host, "no-such0").unwrap_err().kind(), io::ErrorKind::NotFound);
+assert_eq!(read_link(&Host, "no-such0").unwrap_err().kind(), io::ErrorKind::NotFound);
 # Ok::<(), io::Error>(())
 ```
 
@@ -481,7 +494,7 @@ here" rather than as a mismatch.
 
 - Every receive distinguishes `Some(n)`, `None` (nothing yet) and `Some(0)` (closed).
 - Every wait is a `_by` form with a deadline on the world's clock, or a driver's wait
-  ([02](02-waiting.md), [09](09-ring.md)).
+  ([02](02-waiting.md), [06](06-ring.md)).
 - A vendor library's socket is borrowed as a `LibraryFd` and used through `w.net()`, never
   with a raw `recv`.
 - Socket options are set at creation (`opts: &[SockOpt]`), before the bind, where buffer sizes
@@ -504,9 +517,10 @@ here" rather than as a mismatch.
   [`NetStats`](https://docs.rs/worldports/0.3.0/worldports/struct.NetStats.html),
   [`LibraryFd`](https://docs.rs/worldports/0.3.0/worldports/struct.LibraryFd.html),
   [`LibcNet`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.LibcNet.html).
-- In this guide: [02 The waiting rule](02-waiting.md) for the waiting rule and the poller;
-  [03 Time](03-time.md) for `Timestamp` against `WallTime`; [09 The ring](09-ring.md) for
-  sockets on `io_uring`; [11 Fork](11-fork.md); [12 Heterogeneous hosts](12-heterogeneous.md) for
+- In this guide: [02 The waiting rule](02-waiting.md) for the waiting rule, `poll` and the poller
+  (section 4);
+  [03 Time](03-time.md) for `Timestamp` against `WallTime`; [06 The ring](06-ring.md) for
+  sockets on `io_uring`; [16 Fork](16-fork.md); [08 Heterogeneous hosts](08-heterogeneous.md) for
   RDMA and device descriptors.
 - Man pages: [`socket(7)`](https://man7.org/linux/man-pages/man7/socket.7.html),
   [`send(2)`](https://man7.org/linux/man-pages/man2/send.2.html) (`MSG_DONTWAIT`, `MSG_NOSIGNAL`),

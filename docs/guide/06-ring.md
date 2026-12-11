@@ -6,8 +6,8 @@ operation is in flight), then builds up worldports' design one rule at a time: s
 claims and kept in books, operations pushed by value, a wait that counts only the program's
 completions, linked chains, the fixed-file table and its closing entries, and a drop that never
 frees memory the kernel may still write. It ends with NVMe passthrough, which runs on the same
-ring. The design was model-checked with TLA+, and many of the reasons below are counterexamples
-the model found.
+ring. The design was model-checked with TLA+ (the model is not published), and many of the
+reasons below are the traces on which a simpler design fails.
 
 -----
 
@@ -34,8 +34,8 @@ programmer takes for granted.
 - **A name is read late.** The kernel looks up an operation's descriptor when it *issues* the
   operation, not when the program writes the request. A server pushes a reply to client A, then
   closes A, and the next client B is accepted into the same slot of the kernel's file table
-  before the reply is issued. B receives A's order-book snapshot. This was reproduced on a real
-  ring while the design was made: the second client received the bytes meant for the first.
+  before the reply is issued. B receives A's order-book snapshot. This happens on a real ring, not
+  only on paper: the second client receives the bytes meant for the first.
 
 worldports' ring is built so that neither can happen in safe code, and so that every rule can be
 explained by what goes wrong without it.
@@ -207,7 +207,7 @@ The rules, each with what goes wrong without it:
 - **Every call checks the claim's state and its generation.** The generation moves every time the
   slot is lent. *Without the generation:* an `unsafe` copy of a claim, kept across a give-back and
   a new lend, finds the state "lent" again and is accepted, and the kernel owns a slot the program
-  also holds. The model found exactly this trace when only the state was checked.
+  also holds. A check of the state alone accepts exactly this trace.
 - **A claim of another ring is refused** with `InvalidInput`, handed back. Each ring's identity is
   a process-wide counter that is never reused.
 - **Dropping a claim is a bug.** A claim holds no pointer, so its drop cannot return what it
@@ -254,7 +254,7 @@ reason, and the operation back, slot and all.
 | `ResourceBusy` | the SQ is full, or as many operations as the CQ holds are outstanding | submit, then push again: [`ring_push_or_submit`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.ring_push_or_submit) does this once |
 | `InvalidInput` | a foreign or stale claim; an NVMe operation the ring cannot bound (section 3i) | a bug: give the slot back, report the error |
 | `Unsupported` | an operation the world does not run; NVMe on a namespace with metadata | take another path |
-| `Forked` | in a forked child | nothing on this ring will ever work ([11](11-fork.md)) |
+| `Forked` | in a forked child | nothing on this ring will ever work ([16](16-fork.md)) |
 
 There is deliberately no conversion from `HandBackError` into `io::Error`, so `?` on a push does
 not compile. *What goes wrong with it:* `?` would drop the refused operation, and with it the
@@ -288,10 +288,10 @@ world moves time past it without waiting.
 
 `ring_enter_by` counts **only the program's completions**. The ring has completions of its own
 (the cancels it pushes for a closing entry, section 3g), which `ring_next` consumes and never
-lends. *What went wrong before this rule:* in an early version a closing entry's repeated cancel
-completed at once, that completion satisfied `wait_for = 1`, the call returned, `ring_next` found
-nothing of the program's, and the loop went round again: a busy spin at full CPU in what the
-contract calls a wait. Now the wait asks the kernel for enough completions to cover the ring's
+lends. *What goes wrong without this rule:* a closing entry's repeated cancel completes at once,
+that completion satisfies `wait_for = 1`, the call returns, `ring_next` finds nothing of the
+program's, and the loop goes round again: a busy spin at full CPU in what the contract calls a
+wait. Now the wait asks the kernel for enough completions to cover the ring's
 own, and the repeated cancel is pushed again only after some other completion (or at most once
 per `ring_enter_by`).
 
@@ -385,7 +385,7 @@ pushes `N` operations linked, or none of them.
   handed half its slots to the kernel and the other half back.
 - **One slot twice is refused.** Safe code cannot build such a chain, but two `unsafe` copies of
   one claim at one generation both pass the per-slot check; without the repeat check the kernel
-  owns one slot twice (the model found it in four steps).
+  owns one slot twice, in a trace of four steps.
 - **No multishot in a chain.** A multishot never reaches a final completion on its own, so
   nothing linked after it would run, and as a link it would be issued out of the program's sight.
 - **A refused chain has no `into_error`.** `[RingOp; N]` may carry several slots, and each must
@@ -418,11 +418,11 @@ gives the entry up, but never empties it while an operation still names it:
                counted in RingStats::stuck_entries, until the ring drops)
 ```
 
-Each rule here replaced a simpler alternative that failed:
+Each rule here stands in place of a simpler alternative that fails:
 
 - *Emptying the entry at once* lets a pushed operation, or a chain's second one, read the index
   late; the kernel's `accept` puts the next client there, and the operation acts on the wrong
-  client (section 1's misdirected reply, reproduced on a real ring and found by the model).
+  client (section 1's misdirected reply).
 - *Moving the generation when the entry is refilled*, not at unregister, misses the kernel's own
   range, which it refills without asking the ring; moved at unregister, every old copy of the
   claim is stale from that call on.
@@ -447,8 +447,8 @@ file and never completes still holds the entry: the program cancels that first o
 ```
 
 - **It waits for every slot in the kernel's hands** before it unmaps, because a cancel cannot stop
-  a started operation (section 2e). *What goes wrong otherwise:* the model's trace for "unmap on
-  the cancel's completion" is section 1's corrupted book.
+  a started operation (section 2e). *What goes wrong otherwise:* unmapping on the cancel's
+  completion, while the operation it targeted still runs, gives section 1's corrupted book.
 - **It never waits for claims the program holds.** They are the program's, and inert once the
   ring is gone. *Otherwise:* a drain that waited for them could wait for ever.
 - **Its wait is bounded by `drop_within`** (default one second). Sockets, pipes and eventfds end
@@ -459,7 +459,7 @@ file and never completes still holds the entry: the program cancels that first o
   repository's test refuses the drain's waits through a kernel, drops a ring with a receive in
   flight, and sees no unmap and one `Leaked::Ring { in_flight: 1 }`.
 - **In a forked child the drop does nothing**, and every call answers `Forked`: the queues are
-  shared mappings, so a child's drop would act on the parent's ring ([11](11-fork.md)).
+  shared mappings, so a child's drop would act on the parent's ring ([16](16-fork.md)).
 
 ### 3i. NVMe passthrough
 
@@ -500,10 +500,10 @@ ring's, read from the device itself:
   reads it at open.
 
 A successful `nvme_flush` is a durability point for every write the namespace completed before
-it was pushed ([07](07-files.md) lists the others).
+it was pushed ([04](04-files.md) lists the others).
 
 The NVMe path has been tested for its books, its refusals and its command encoding, but has not
-yet run against a real drive ([12](12-heterogeneous.md) lists what has not), so this chapter shows
+yet run against a real drive ([08](08-heterogeneous.md) lists what has not), so this chapter shows
 no example of it.
 
 -----
@@ -642,8 +642,7 @@ program saw only its own completions, never the ring's cancel; and the entry emp
 - `ring_enter_by` waits for the program's completions only, and ends by its deadline on the
   world's clock.
 - These rules were model-checked with TLA+ (slots, the drop, the table, the closing entry under
-  both orders in which the kernel may issue a link), and each rejected alternative above has a
-  counterexample there.
+  both orders in which the kernel may issue a link); the model is not published.
 
 **It does not promise:**
 
@@ -655,7 +654,8 @@ program saw only its own completions, never the ring's cancel; and the entry emp
   process.
 - Anything about a namespace reformatted while a ring holds it.
 - That the ring's own memory orderings are model-checked by TLA+: the model is sequentially
-  consistent. The orderings on the queue indices are checked by loom models and by review.
+  consistent. The orderings on the queue indices are checked by the repository's
+  [loom](https://crates.io/crates/loom) tests instead.
 - A polled ring (`IORING_SETUP_IOPOLL`, `SQPOLL`): it would be a different type, and 0.3 has none.
 
 -----
@@ -694,9 +694,9 @@ program saw only its own completions, never the ring's cancel; and the entry emp
   [`RingIdentity`](https://docs.rs/worldports/0.3.0/worldports/struct.RingIdentity.html) (for a
   world that implements its own ring), and
   [`LibcRing`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.LibcRing.html).
-- In this guide: [02 The waiting rule](02-waiting.md); [07 Files](07-files.md) for durability points;
-  [08 Net](08-net.md) for the sockets a ring serves; [11 Fork](11-fork.md);
-  [14 Conformance](14-conformance.md) for the cases a world's own ring must pass.
+- In this guide: [02 The waiting rule](02-waiting.md); [04 Files](04-files.md) for durability points;
+  [05 Net](05-net.md) for the sockets a ring serves; [16 Fork](16-fork.md);
+  [17 Conformance](17-conformance.md) for the cases a world's own ring must pass.
 - Man pages: [`io_uring(7)`](https://man7.org/linux/man-pages/man7/io_uring.7.html),
   [`io_uring_setup(2)`](https://man7.org/linux/man-pages/man2/io_uring_setup.2.html),
   [`io_uring_enter(2)`](https://man7.org/linux/man-pages/man2/io_uring_enter.2.html),

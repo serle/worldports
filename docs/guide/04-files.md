@@ -28,7 +28,7 @@ Three things go wrong with it, and no unit test can show any of them.
   test reaches, because a real `fsync` almost never fails on a developer's machine.
 - **It cannot be faulted.** The test that matters is "the disk said `EIO` on the sync: does the
   service refuse to report the close as saved?" With `std::fs` called directly there is nowhere to
-  inject that answer.
+  inject that answer. (Section 2b says which tool reaches a sync.)
 - **It hides waits.** A read of a file whose pages are not in memory waits for the disk: for
   microseconds on an NVMe drive, for seconds on a disk that is failing. An event loop that serves
   an order book and reads a file "quickly" between messages stalls every client when the read
@@ -73,14 +73,33 @@ Four terms first.
 
 A name is data too. Creating, renaming and removing a file changes its **directory**, and that
 change is durable only once the directory itself is synced. So a durable publish is always three
-steps: make the new file's bytes durable, rename it into place, then sync the directory.
+steps: make the new file's bytes durable, rename it into place, then sync the directory. What a
+crash leaves behind depends on the last step that finished:
+
+```text
+   the program                                  a crash after this step leaves, after reboot
+   ───────────────────────────────────────      ──────────────────────────────────────────────────
+   write_at(tmp, "5912.25")                     spx.close: the old level. tmp: absent, empty or
+                                                partial (nothing is durable yet)
+   1. sync_data(tmp)                            spx.close: the old level. tmp's bytes are durable,
+                                                but its name may be lost (the directory is not synced)
+   2. rename_at(tmp -> spx.close)               spx.close: the old level OR the new one; the rename
+                                                is in memory until the directory is synced
+   3. sync_all(dir)                             spx.close: "5912.25". Only now may the service
+                                                report the close as saved
+```
+
+The order of steps 1 and 2 matters too. Renamed before its bytes are durable, the new name can
+reach the disk (writeback of the directory can happen at any time) while the bytes do not, and a
+crash leaves `spx.close` empty: the old level is gone and the new one never arrived.
 
 ### 2b. A door the test can hold
 
 `Fs` is a trait with one method per storage call. In production the world is `Host`, whose files
 part, `StdFs`, makes each call the `std::fs` function or the system call of the same name, at
-zero cost. A test gives the world another files part (an in-memory one, or `Host`'s own over a
-faulting kernel), and the program does not change.
+zero cost. A test gives the world another files part (an in-memory one, say), or keeps `Host`'s
+own over a faulting kernel (the `Kernel` seam of chapter [01](01-worlds.md), section 3e), and the
+program does not change.
 
 ```text
   your code:   w.fs().write_at(&log, bytes, at)
@@ -89,14 +108,29 @@ faulting kernel), and the program does not change.
         ▼             ▼                                          ▼
    Host: StdFs   Host::with_kernel(Faulty): StdFs<Faulty>    a simulated Fs
    pwrite(2)     pwrite(2), unless the kernel answers EIO    a write into a model
-                 for this one call                           that a crash can revert
+                 for this one call (not for a sync: below)   that a crash can revert
 ```
+
+**A faulting kernel does not reach the syncs.** It reaches every call that goes through
+`Kernel::enter`: the positional reads and writes, `statx`, `fallocate`, `renameat2` and the rest
+of section 5's list. On `Host`, `sync_all` and `sync_data` are not among them: they make the
+system call directly, after asking the kernel only `admits_real(RawCall::StdFile)`, the question
+that covers every `std::fs`-level call at once and whose refusal is `Unsupported`, not `EIO`. A kernel
+can refuse a sync, but only with `Unsupported`; no `Kernel` can make it answer `EIO`. So the
+headline test of section 1, "the disk said `EIO` on the sync", uses a different tool: **fault the
+sync with a wrapper files part armed at a labelled site**. The program labels its sync
+(`w.at(sites::SYNC_CLOSE).sync_data(&tmp)`); the test's world, a `parts!` mix, holds a files part that
+forwards every call to `StdFs` and answers `EIO` from the sync while armed, and the world arms it
+when the program enters that site. Chapter [11](11-calls.md), section 4, builds that test in
+full.
 
 ### 2c. Is this storage real?
 
-Some facts belong to a real device, not to a world. A library that keeps a write-back gate over
-one NVMe drive must share that gate between every world that reaches the drive, or two gates
-could each report "durable" for writes the drive has not flushed. But a simulated world's disk is
+Some facts belong to a real device, not to a world. Take a storage library with a **write-back
+gate** for each drive: the one place that tracks which writes to that drive have been flushed, and
+answers "durable" only after the flush. A gate over one NVMe drive must be shared between every
+world that reaches the drive, or two gates could each report "durable" for writes the drive has
+not flushed. But a simulated world's disk is
 its own, and sharing its gate with the machine's would couple a test to whatever else the machine
 is doing. So the library must ask: does this world's storage reach a real device?
 
@@ -208,7 +242,7 @@ leaves its bit clear rather than wrapping.
 | [`sync_all(&file_or_dir)`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html#method.sync_all) | `fsync(2)` | yes: data and all metadata; on a directory, its entries |
 | [`sync_data(&file)`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html#method.sync_data) | `fdatasync(2)` | yes: the data, and the metadata needed to read it |
 | `write_at_with(.., RwFlags::DSYNC)` | `pwritev2(2)` with `RWF_DSYNC` | yes, for the bytes of that write |
-| a ring `fsync` ([09](09-ring.md)) | `IORING_OP_FSYNC` | yes, once its completion arrives |
+| a ring `fsync` ([06](06-ring.md)) | `IORING_OP_FSYNC` | yes, once its completion arrives |
 | [`sync_file_range`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html#method.sync_file_range) | `sync_file_range(2)` | **no**: it starts or waits for writeback and sends no flush |
 
 `sync_file_range` exists for one job: writing a cold file's data back early, so that a later
@@ -220,10 +254,7 @@ Two more calls make a publish safe.
 `renameat2(2)`: with [`RenameFlags::NOREPLACE`](https://docs.rs/worldports/0.3.0/worldports/struct.RenameFlags.html)
 it refuses to replace an existing name (`AlreadyExists`), so two writers cannot silently overwrite
 each other's file. [`set_times`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html#method.set_times)
-sets a file's or a directory's times. On ext4 after a journal abort, a directory sync alone may
-answer success while the new name is lost at the next journal replay; `set_times` on the directory
-opens a journal handle, so it reports the abort as `EROFS`. A storage layer that must confirm a
-rename calls `set_times(&dir, FileTimes::NOW)` and then `sync_all(&dir)`.
+sets a file's or a directory's times (`utimensat(2)` on the open descriptor).
 
 [`fallocate`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html#method.fallocate) with
 [`FallocateFlags::WRITE_ZEROES`](https://docs.rs/worldports/0.3.0/worldports/struct.FallocateFlags.html)
@@ -308,7 +339,7 @@ compares each such call against its floor before making it, and answers `Unsuppo
 the [`KernelFeature`](https://docs.rs/worldports/0.3.0/worldports/enum.KernelFeature.html) and the
 floor. *What goes wrong without it:* the old kernel would reject the unknown flag with a bare
 error code, indistinguishable from a misaligned write, and the program could not tell "this device
-cannot" from "I asked wrongly". [12](12-heterogeneous.md) covers device floors in full.
+cannot" from "I asked wrongly". [08](08-heterogeneous.md) covers device floors in full.
 
 ```rust
 use std::io::IoSlice;
@@ -414,9 +445,10 @@ fs.remove_dir(&base)?;
 # Ok::<(), std::io::Error>(())
 ```
 
-Notice the order: a crash after step 1 leaves only the temporary file; after step 2 the new name
-may or may not survive; after step 3 it does. In a simulated world each step is a point a test
-can fail, and the code that handles the failure finally runs.
+Notice the order, which section 2a's crash timeline explains: after step 1 only the temporary
+file is safe; after step 2 the new name may or may not survive; after step 3 it does. In a
+simulated world each step is a point a test can fail, and the code that handles the failure
+finally runs.
 
 **Reading the storage facts.** A storage layer decides at open whether it can use direct I/O and
 untorn writes. The decision is a pure function of a `Statx`, so a test builds one by hand, as a
@@ -474,7 +506,12 @@ never taken as a real zero.
   answers `Ok(None)` rather than wait.
 - Every storage call on `Host` (positional I/O, `statx`, `fallocate`, `renameat2`, the `ioctl`
   reads, `set_times`, `sync_file_range`) goes through its `Kernel`, so a faulting kernel reaches
-  it under `Host`'s own logic.
+  it under `Host`'s own logic. The syncs (`sync_all`, `sync_data`), `set_len`, `fstat`,
+  `fstatfs`, the locks, extended attributes, file handles and the whole-file and path calls
+  (`read`, `write`, `rename`, `create_dir_all`, …) do not: a kernel sees them only as
+  `RawCall::StdFile`, through `admits_real` (section 2b), and can refuse them only as
+  `Unsupported`. To answer `EIO` from a sync, replace the part (chapter [11](11-calls.md),
+  section 4).
 - `reaches_real_device` answers real unless the files part itself made an `unsafe` claim of
   "simulated"; a copied claim answers real.
 - On a device floor, a call that needs a newer kernel answers `Unsupported` with `BelowFloor`
@@ -482,8 +519,10 @@ never taken as a real zero.
 
 **It does not promise:**
 
-- That a plain `read_at` never waits. It is `pread`, and a cache miss waits for the device. Use
-  `NOWAIT` where waiting is not allowed.
+- That a plain `read_at` or a sync never waits. A file read is not a wait in the sense of
+  chapter [02](02-waiting.md) (it depends on no other party), so the plain call is `pread`, and a
+  cache miss waits for the device; a sync waits for the flush. Use `NOWAIT` where waiting is not
+  allowed, and make syncs where a stall is acceptable (a worker thread, or the ring).
 - Durability from anything but the calls in section 3d's table. `write_at` and
   `sync_file_range` are not durability points.
 - That `statx` reports a fact: a filesystem may leave any field unreported. Read the mask.
@@ -498,7 +537,7 @@ never taken as a real zero.
 ## 6. Checklist
 
 - Every file call in the library goes through `w.fs()`, none through `std::fs` (the world-lint
-  list in [13](13-staying-in-the-world.md) catches the rest).
+  list in [12](12-staying-in-the-world.md) catches the rest).
 - Each "this is saved" claim rests on a durability point from section 3d, never on `write_at`
   or `sync_file_range` alone.
 - A publish is: file sync, `rename_at` (with `NOREPLACE` if overwriting is a bug), then a
@@ -523,14 +562,16 @@ never taken as a real zero.
   [`BelowFloor`](https://docs.rs/worldports/0.3.0/worldports/struct.BelowFloor.html),
   [`StdFs`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.StdFs.html),
   [`DeviceLinux`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.DeviceLinux.html).
-- In this guide: [02 The waiting rule](02-waiting.md) for the waiting rule; [03 Time](03-time.md) for
-  `WallTime`; [06 Cells](06-cells.md) for keeping a value per world; [09 The ring](09-ring.md)
+- In this guide: [02 The waiting rule](02-waiting.md) for the waiting rule;
+  [11 Labelled calls](11-calls.md), section 4, for faulting the sync of a publish; [03 Time](03-time.md) for
+  `WallTime`; [14 Cells](14-cells.md) for keeping a value per world; [06 The ring](06-ring.md)
   for a write and its `fsync` in one submit, and NVMe passthrough;
-  [12 Heterogeneous hosts](12-heterogeneous.md) for device floors.
+  [08 Heterogeneous hosts](08-heterogeneous.md) for device floors.
 - Man pages: [`open(2)`](https://man7.org/linux/man-pages/man2/open.2.html),
   [`preadv2(2)`](https://man7.org/linux/man-pages/man2/preadv2.2.html) (`RWF_NOWAIT`, `RWF_DSYNC`,
   `RWF_ATOMIC`), [`statx(2)`](https://man7.org/linux/man-pages/man2/statx.2.html),
   [`fsync(2)`](https://man7.org/linux/man-pages/man2/fsync.2.html),
   [`sync_file_range(2)`](https://man7.org/linux/man-pages/man2/sync_file_range.2.html),
   [`rename(2)`](https://man7.org/linux/man-pages/man2/rename.2.html) (`RENAME_NOREPLACE`),
+  [`utimensat(2)`](https://man7.org/linux/man-pages/man2/utimensat.2.html),
   [`fallocate(2)`](https://man7.org/linux/man-pages/man2/fallocate.2.html).

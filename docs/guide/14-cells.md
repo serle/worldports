@@ -5,7 +5,7 @@ device's gate, an order book's static layout) and reads many times, through the 
 a `static OnceLock`. It covers the three calls (`cached`, `cached_by`, `install`), the choice
 between a world's own cells and the process's, why `OnceLock` is the wrong tool in a world, and
 how the cells survive a fork and a panicking initialiser. The fork itself, and the examples that
-fork, are in chapter [11](11-fork.md).
+fork, are in chapter [16](16-fork.md).
 
 -----
 
@@ -20,12 +20,13 @@ Some terms first.
   everything outside its memory. One process can hold several: `Host`, and a test world built
   with `parts!` beside it.
 - **Forking** copies a process. The child has a copy of the parent's memory but only the thread
-  that called `fork` (chapter [11](11-fork.md)).
+  that called `fork` (chapter [16](16-fork.md)).
 
 A `static OnceLock` breaks in a world in four ways.
 
-**It leaks a value from one world into another.** A device library keeps its gate (which
-devices exist, which features they have) in a `static OnceLock<Gate>`, built by scanning the
+**It leaks a value from one world into another.** A device library keeps its **gate** (its
+record of which devices exist and which features they have, which every later call consults
+before it touches a device) in a `static OnceLock<Gate>`, built by scanning the
 machine through the world it was first called with. A test then builds a world with two
 simulated devices and calls the library. The `OnceLock` is already full, from the earlier call
 with `Host`, so the test silently gets the real machine's gate, and passes or fails for reasons
@@ -33,7 +34,7 @@ that have nothing to do with the code under test.
 
 **Its wait has no deadline, and no world can see it.** A second thread that asks while the first
 is still in `init` blocks inside std, with no deadline. Under a simulator (chapter
-[05](05-simulation.md)) that is fatal: if the blocked thread holds the token, the thread in
+[15](15-simulation.md)) that is fatal: if the blocked thread holds the token, the thread in
 `init` never gets to finish, and the run stops.
 
 **It does not survive a fork.** If another thread is inside the initialiser when the process
@@ -160,7 +161,7 @@ copy of a world is the same world: its `Cells` is a pointer to the same store.
 
 `OnceLock` is still right for a value that makes no world call and depends on nothing a world
 controls (a compiled regular expression, a lookup table). The world-lint list
-([13](13-staying-in-the-world.md)) flags it in world-bound code so the choice is deliberate.
+([12](12-staying-in-the-world.md)) flags it in world-bound code so the choice is deliberate.
 
 ### 3d. A panicking `init`, and a re-entrant look
 
@@ -184,7 +185,8 @@ A child of `fork` has a copy of every state word, including the `RUNNING` marks 
 did not come along. The mark therefore carries a **generation**: `RUNNING` is stored as
 "generation + 1". The process's generation sits on a page the kernel zeroes in every child that
 gets its own copy of memory (`madvise(MADV_WIPEONFORK)`), and a child takes a generation above
-every one its ancestors issued. In the child, a mark from the parent's generation is **stale**:
+every one its ancestors issued. That page is the cells' own: the fork guard of chapter
+[16](16-fork.md) keeps its token on a separate page of the same kind. In the child, a mark from the parent's generation is **stale**:
 whoever made it is not coming back, so a look treats the cell as empty and claims it.
 
 ```text
@@ -236,13 +238,13 @@ writes land in the parent. Such a child must only `exec` or `_exit`. In a debug 
 `enter_forked_child` aborts the process when the generation page shows it was not wiped (a
 memory-sharing child, a child the handler already ran in, or one that already looked at a cell).
 The check misses one harmless case: a memory-sharing child whose parent never looked at a cell.
-Chapter [11](11-fork.md) runs it in a real `_Fork` child.
+Chapter [16](16-fork.md) runs it in a real `_Fork` child.
 
 A value already `DONE` before the fork is simply kept: the child reads it like any other memory.
 
 ### 3f. Scheduling points
 
-Under a simulator the cells make a scheduling point (chapter [05](05-simulation.md)) when a look
+Under a simulator the cells make a scheduling point (chapter [15](15-simulation.md)) when a look
 claims a cell, when it answers `None`, when an `init` ends, and on every `install`, through the
 thread's [`Scheduler`](https://docs.rs/worldports/0.3.0/worldports/trait.Scheduler.html) hook. A look that finds the value makes none, so a hot path that reads a
 cached gate pays no hand-off. Each point is made where no claim is half-taken, so a simulator
@@ -443,9 +445,9 @@ the value's type, which points straight at the cell.
   [`shares_process_values`](https://docs.rs/worldports/0.3.0/worldports/fn.shares_process_values.html),
   [`enter_forked_child`](https://docs.rs/worldports/0.3.0/worldports/fn.enter_forked_child.html),
   [`MAX_NESTED_INITS`](https://docs.rs/worldports/0.3.0/worldports/constant.MAX_NESTED_INITS.html).
-- In this guide: [02 The waiting rule](02-waiting.md); [05 Simulation](05-simulation.md) for the
-  scheduling points; [11 Fork](11-fork.md) for the cells in a real forked child;
-  [13 Staying in the world](13-staying-in-the-world.md) for the `OnceLock` lint.
+- In this guide: [02 The waiting rule](02-waiting.md); [15 Simulation](15-simulation.md) for the
+  scheduling points; [16 Fork](16-fork.md) for the cells in a real forked child;
+  [12 Staying in the world](12-staying-in-the-world.md) for the `OnceLock` lint.
 - std: [`OnceLock`](https://doc.rust-lang.org/std/sync/struct.OnceLock.html) and
   [`LazyLock`](https://doc.rust-lang.org/std/sync/struct.LazyLock.html), for the contrast.
 - Linux: [`madvise(2)`](https://man7.org/linux/man-pages/man2/madvise.2.html)

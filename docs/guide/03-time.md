@@ -74,7 +74,8 @@ hide a mistake.
 ```
 
 - A **`Timestamp`** is an instant on the world's clock, counted from the clock's **anchor** (the
-  instant its reading started). It never steps, so a deadline computed once means the same instant
+  instant its reading started: `Timestamp::ZERO`). In this chapter "anchor" always means that
+  zero; the calendar time a `ManualClock` starts at is its **wall anchor** (section 3f). It never steps, so a deadline computed once means the same instant
   to every wait. It has no calendar form at all.
 - A **`WallTime`** is a calendar time. No wait takes one. The one route from a calendar time to a
   deadline is a duration measured at the moment of waiting.
@@ -124,11 +125,16 @@ nanoseconds since the anchor, which spans 584 years.
 - `Timestamp::ZERO` is the anchor, and `Timestamp::MAX` a deadline no wait reaches.
 - It displays as the time since the anchor, `t+12.345678s`, never as a date.
 
-**It never leaves its process.** Each process anchors its own clock (a parent and the worker it
-forks included), so a `Timestamp` sent to another process names an instant there that nobody
-meant. *What goes wrong without the rule:* a parent sends "finish by `t+40s`" to a worker that
-started 30 seconds later, and the worker reads it as 40 seconds from its own start. A deadline for
-another process travels as a `Duration`.
+**It never leaves its process.** A `Timestamp` is only meaningful in the process that read it.
+`SystemClock`'s anchor is a value kept once per process (a `static`, set at the process's first
+read of the clock). A worker started by the fork server (chapter [07](07-processes-signals.md))
+comes from a process forked before the program's own `main` ran, so it sets its own anchor at its
+own first read. A child made by a plain `fork` copies the parent's memory, anchor included, so its
+`Timestamp`s happen to agree with the parent's; but that holds only if the parent had read the
+clock before forking, and the contract does not promise it. *What goes wrong without the rule:* a
+parent sends "finish by `t+40s`" to a worker whose anchor was set 30 seconds after the parent's,
+and the worker reads it as 40 seconds from its own anchor. A deadline for another process travels
+as a `Duration`, measured at the moment of sending.
 
 ### 3c. `WallTime`: the calendar, and only the calendar
 
@@ -268,8 +274,8 @@ been compiled and checked by clippy for that target, but has not yet run on AArc
 a clock a test moves by hand, composed into a world with `parts! { clock: .. }`.
 
 - `ManualClock::at("2026-12-11T14:30:00Z")` starts at `Timestamp::ZERO`, and remembers that
-  calendar time as its anchor (`wall_anchor()`), for a test's own model of the wall clock.
-  `ManualClock::starting(t)` starts at `t`, anchored at the epoch.
+  calendar time as its **wall anchor** (`wall_anchor()`), for a test's own model of the wall
+  clock. `ManualClock::starting(t)` starts at `t`, with the Unix epoch as its wall anchor.
 - `advance(d)` moves it forward by `d`; `advance_to(t)` moves it to `t`, and does nothing when `t`
   is not ahead: **it never runs backwards**. Each wakes every `sleep_by` and `sleep_by_async`
   whose deadline has passed.
@@ -288,9 +294,10 @@ a clock a test moves by hand, composed into a world with `parts! { clock: .. }`.
 ```
 
 That is correct, but a test that needs "advance, then wait until every thread has parked" needs a
-scheduler that sees every thread, which is what a simulator provides (chapter [05](05-simulation.md)). Under a thread
-with a simulator's scheduler installed, `now` becomes a scheduling point and `sleep_by` blocks in
-the scheduler.
+scheduler that sees every thread, which is what a simulator provides (chapter [15](15-simulation.md)). Under a thread
+with a simulator's scheduler installed, `now` becomes a **scheduling point** (a call at which the
+simulator may switch to another thread; chapter [15](15-simulation.md) defines it) and
+`sleep_by` blocks in the scheduler.
 
 **With real parts beside it,** `Host`'s system-call waits read their deadlines on the manual clock
 and wait the time left in real time (chapter [02](02-waiting.md), section 3e): 100 ms ahead on the manual clock is
@@ -445,7 +452,8 @@ time it jumped to.
 - **A `Timestamp` and a `WallTime` never convert into each other**, and no wait takes a
   `WallTime`. The compiler enforces it: there is no `From` either way.
 - **A `Timestamp` is process-local.** Nothing stops you sending its nanoseconds to another
-  process; it will just mean the wrong instant there. Send a `Duration`.
+  process; it may mean the wrong instant there (a fork-server worker has its own anchor, and even
+  a forked child's agreement is not promised). Send a `Duration`.
 - **`CLOCK_MONOTONIC` stops during suspend.** A deadline means "this much running time", not "this
   much elapsed calendar time" across a suspend.
 - **The cycle counter is for measurement.** It is not entropy, and its counts are time only
@@ -486,9 +494,9 @@ time it jumped to.
 - [`SystemClock`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.SystemClock.html),
   [`ManualClock`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.ManualClock.html)
   and [`TokioClock`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.TokioClock.html).
-- [02 The waiting rule](02-waiting.md), whose deadlines this clock measures;
-  [05 Simulation](05-simulation.md) for `ManualClock` under a scheduler;
-  [08 Net](08-net.md) for the kernel's packet stamps, which are `WallTime`s.
+- In this guide: [02 The waiting rule](02-waiting.md), whose deadlines this clock measures;
+  [15 Simulation](15-simulation.md) for `ManualClock` under a scheduler;
+  [05 Net](05-net.md) for the kernel's packet stamps, which are `WallTime`s.
 - [`clock_gettime(2)`](https://man7.org/linux/man-pages/man2/clock_gettime.2.html) for
   `CLOCK_REALTIME`, `CLOCK_MONOTONIC`, `CLOCK_MONOTONIC_RAW` and `CLOCK_TAI`;
   [`prctl(2)`](https://man7.org/linux/man-pages/man2/prctl.2.html) for `PR_SET_TSC`;

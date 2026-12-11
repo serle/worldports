@@ -2,9 +2,9 @@
 
 This chapter is about `fork` in a program that has threads: why it is dangerous, which of
 worldports' handles notice that they are in a forked child and what they do there, and what a
-program must still do for itself. It builds on chapter [04](04-threads.md) (threads and locks)
-and chapter [06](06-cells.md) (the cells' fork generation). Starting child processes the safe
-way, with `spawn` and workers, is chapter [10](10-processes-signals.md).
+program must still do for itself. It builds on chapter [13](13-threads.md) (threads and locks)
+and chapter [14](14-cells.md) (the cells' fork generation). Starting child processes the safe
+way, with `spawn` and workers, is chapter [07](07-processes-signals.md).
 
 -----
 
@@ -44,7 +44,7 @@ Each row on the right is a real failure:
 
 - **A lock held by a thread that vanished.** The child's first `lock` of `M` waits for thread B
   to release it. Thread B is not there; with std's `lock`, the child waits forever.
-- **A shared ring.** An io_uring ring (chapter [09](09-ring.md)) is two queues mapped into
+- **A shared ring.** An io_uring ring (chapter [06](06-ring.md)) is two queues mapped into
   memory and shared with the kernel. The child's copy of the ring handle pushes requests into the
   parent's submission queue and reaps the parent's completions, so the parent loses results it
   is waiting for. Even dropping it does harm: a completion dropped in the child would unregister
@@ -95,6 +95,11 @@ glibc's `fork`, glibc's `_Fork` (which runs no fork handlers), and a raw `clone`
 `CLONE_VM`. A child that *shares* its parent's memory (`vfork`, `clone` with `CLONE_VM`) is not
 seen, since nothing was copied; such a child may only `exec` a new program or `_exit`.
 
+This is not the only wiped page in a process. The fork guard's token lives on its own page; the
+cells' fork generation (section 3c, chapter [14](14-cells.md)) and the signal table's guard
+(chapter [07](07-processes-signals.md)) each keep theirs on a separate page of the same kind. They
+work the same way, and they never share a word.
+
 Which handles carry a guard:
 
 ```text
@@ -120,7 +125,9 @@ Which handles carry a guard:
 [`ForkGuard`](https://docs.rs/worldports/0.3.0/worldports/trait.ForkGuard.html) is the guard's trait, with [`is_forked`](https://docs.rs/worldports/0.3.0/worldports/trait.ForkGuard.html#tymethod.is_forked), [`check`](https://docs.rs/worldports/0.3.0/worldports/trait.ForkGuard.html#method.check) (`Err(Forked)` in a child) and
 [`assert`](https://docs.rs/worldports/0.3.0/worldports/trait.ForkGuard.html#method.assert) (panics with a [`Forked`](https://docs.rs/worldports/0.3.0/worldports/struct.Forked.html) payload). A world's guard is its `Os` part's associated
 type, [`ForkGuardOf<W>`](https://docs.rs/worldports/0.3.0/worldports/type.ForkGuardOf.html), made by [`Os::fork_guard`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#tymethod.fork_guard), so every part of one world uses the same
-guard. On `Host` it is [`HostForkGuard`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.HostForkGuard.html), four bytes, over a small fork-detection library.
+guard. On `Host` it is [`HostForkGuard`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.HostForkGuard.html), four bytes, a thin wrapper over the
+guard of [`childsafe`](https://crates.io/crates/childsafe), a small fork-detection crate published
+on crates.io.
 
 *Why the world's guard, not a global function:* a simulated world without a scheduler can model
 a fork by moving a generation counter of its own, and its guard reads that counter, so a test
@@ -146,7 +153,7 @@ from any other error with `e.get_ref().is_some_and(|e| e.is::<Forked>())`.
 
 ### 3c. The cells' generation
 
-The cells (chapter [06](06-cells.md)) do not refuse in a child; they recover. A cell another
+The cells (chapter [14](14-cells.md)) do not refuse in a child; they recover. A cell another
 thread was initialising at the fork carries a mark from the parent's **fork generation**, which
 reads as stale in the child, so the child's first look runs `init` itself. A cell the *forking*
 thread was initialising is re-marked as its own by a `pthread_atfork` child handler that
@@ -159,13 +166,13 @@ example does exactly that. A value finished before the fork is kept.
 The world's mutex, condvar and barrier carry **no** guard: they are plain words in memory. A
 mutex that another thread held at the fork is still marked held in the child, and nobody will
 release it. What changes is the ending. Because every wait has a deadline (chapter
-[04](04-threads.md)), the child's `lock_by` answers `None` at its deadline instead of hanging,
+[13](13-threads.md)), the child's `lock_by` answers `None` at its deadline instead of hanging,
 and the child's code can report and `_exit`. That is a diagnosis, not a cure: a child should not
 take a lock another thread might hold.
 
 ### 3e. Workers, and simulated worlds
 
-A **worker** started with `fork_worker_by` (chapter [10](10-processes-signals.md)) is forked
+A **worker** started with `fork_worker_by` (chapter [07](07-processes-signals.md)) is forked
 from a small fork server started before `main`, while the program had one thread. It inherits
 none of the program's threads, locks, rings or subscriptions, so none of the above applies to
 it. That is the recommended way to run code in a child.
@@ -174,7 +181,7 @@ A world whose `Threads` is a simulator's scheduler **refuses** fork: its childre
 are scripted, and a raw `fork` ends the run. The conformance cases that fork
 ([`threads_fork_guarded`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.threads_fork_guarded.html), [`ring_forked`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.ring_forked.html), [`child_after_fork`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.child_after_fork.html), [`subscription_after_fork`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.subscription_after_fork.html),
 [`threads_cached_fork`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.threads_cached_fork.html)) take a [`Forker`](https://docs.rs/worldports/0.3.0/worldports/conformance/trait.Forker.html) from the caller, which runs a check in a forked copy
-and reports how it ended ([`ChildEnd`](https://docs.rs/worldports/0.3.0/worldports/conformance/enum.ChildEnd.html)); chapter [14](14-conformance.md) shows one.
+and reports how it ended ([`ChildEnd`](https://docs.rs/worldports/0.3.0/worldports/conformance/enum.ChildEnd.html)); chapter [17](17-conformance.md) shows one.
 
 ### 3f. What the program must still do
 
@@ -197,7 +204,9 @@ The guards stop worldports' own handles from harming the parent. They cannot mak
 ## 4. Usage
 
 Each example forks the running process. The child checks what it sees and leaves with `_exit`;
-the parent reads its exit status.
+the parent reads its exit status. The examples call `fork`, `waitpid` and `_exit` through the
+[`libc`](https://crates.io/crates/libc) crate directly, so a program copying them needs `libc` as a
+dependency beside `worldports` and `worldports-host`.
 
 **A value of your own behind the world's guard.** A `ChildSafe` holding an order book refuses
 access in the child; the guard and the wrapper agree.
@@ -412,9 +421,9 @@ of memory.
   [`HostForkGuard`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.HostForkGuard.html),
   [`enter_forked_child`](https://docs.rs/worldports/0.3.0/worldports/fn.enter_forked_child.html),
   [`Forker`](https://docs.rs/worldports/0.3.0/worldports/conformance/trait.Forker.html).
-- In this guide: [04 Threads](04-threads.md); [06 Cells](06-cells.md) for the fork generation;
-  [09 The ring](09-ring.md); [10 Processes and signals](10-processes-signals.md) for workers
-  and the signal table; [14 Conformance](14-conformance.md).
+- In this guide: [13 Threads](13-threads.md); [14 Cells](14-cells.md) for the fork generation;
+  [06 The ring](06-ring.md); [07 Processes and signals](07-processes-signals.md) for workers
+  and the signal table; [17 Conformance](17-conformance.md).
 - Linux and POSIX: [`fork(2)`](https://man7.org/linux/man-pages/man2/fork.2.html),
   [`madvise(2)`](https://man7.org/linux/man-pages/man2/madvise.2.html) (`MADV_WIPEONFORK`),
   [`pthread_atfork(3)`](https://man7.org/linux/man-pages/man3/pthread_atfork.3.html),

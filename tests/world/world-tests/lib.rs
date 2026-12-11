@@ -33,64 +33,79 @@ pub struct GuideWaiting;
 #[doc = include_str!("../../../docs/guide/03-time.md")]
 pub struct GuideTime;
 
-/// The guide's chapter `04-threads.md`, whose examples are compiled here.
+/// The guide's chapter `04-files.md`, whose examples are compiled here.
 #[cfg(doctest)]
-#[doc = include_str!("../../../docs/guide/04-threads.md")]
-pub struct GuideThreads;
-
-/// The guide's chapter `05-simulation.md`, whose examples are compiled here.
-#[cfg(doctest)]
-#[doc = include_str!("../../../docs/guide/05-simulation.md")]
-pub struct GuideSimulation;
-
-/// The guide's chapter `06-cells.md`, whose examples are compiled here.
-#[cfg(doctest)]
-#[doc = include_str!("../../../docs/guide/06-cells.md")]
-pub struct GuideCells;
-
-/// The guide's chapter `07-files.md`, whose examples are compiled here.
-#[cfg(doctest)]
-#[doc = include_str!("../../../docs/guide/07-files.md")]
+#[doc = include_str!("../../../docs/guide/04-files.md")]
 pub struct GuideFiles;
 
-/// The guide's chapter `08-net.md`, whose examples are compiled here.
+/// The guide's chapter `05-net.md`, whose examples are compiled here.
 #[cfg(doctest)]
-#[doc = include_str!("../../../docs/guide/08-net.md")]
+#[doc = include_str!("../../../docs/guide/05-net.md")]
 pub struct GuideNet;
 
-/// The guide's chapter `09-ring.md`, whose examples are compiled here.
+/// The guide's chapter `06-ring.md`, whose examples are compiled here.
 #[cfg(doctest)]
-#[doc = include_str!("../../../docs/guide/09-ring.md")]
+#[doc = include_str!("../../../docs/guide/06-ring.md")]
 pub struct GuideRing;
 
-/// The guide's chapter `10-processes-signals.md`, whose examples are compiled here.
+/// The guide's chapter `07-processes-signals.md`, whose examples are compiled here.
 #[cfg(doctest)]
-#[doc = include_str!("../../../docs/guide/10-processes-signals.md")]
+#[doc = include_str!("../../../docs/guide/07-processes-signals.md")]
 pub struct GuideProcessesSignals;
 
-/// The guide's chapter `11-fork.md`, whose examples are compiled here.
+/// The guide's chapter `08-heterogeneous.md`, whose examples are compiled here.
 #[cfg(doctest)]
-#[doc = include_str!("../../../docs/guide/11-fork.md")]
-pub struct GuideFork;
-
-/// The guide's chapter `12-heterogeneous.md`, whose examples are compiled here.
-#[cfg(doctest)]
-#[doc = include_str!("../../../docs/guide/12-heterogeneous.md")]
+#[doc = include_str!("../../../docs/guide/08-heterogeneous.md")]
 pub struct GuideHeterogeneous;
 
-/// The guide's chapter `13-staying-in-the-world.md`, whose examples are compiled here.
+/// The guide's chapter `09-memory-random.md`, whose examples are compiled here.
 #[cfg(doctest)]
-#[doc = include_str!("../../../docs/guide/13-staying-in-the-world.md")]
+#[doc = include_str!("../../../docs/guide/09-memory-random.md")]
+pub struct GuideMemoryRandom;
+
+/// The guide's chapter `10-other-parts.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/10-other-parts.md")]
+pub struct GuideOtherParts;
+
+/// The guide's chapter `11-calls.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/11-calls.md")]
+pub struct GuideCalls;
+
+/// The guide's chapter `12-staying-in-the-world.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/12-staying-in-the-world.md")]
 pub struct GuideStayingInTheWorld;
 
-/// The guide's chapter `14-conformance.md`, whose examples are compiled here.
+/// The guide's chapter `13-threads.md`, whose examples are compiled here.
 #[cfg(doctest)]
-#[doc = include_str!("../../../docs/guide/14-conformance.md")]
+#[doc = include_str!("../../../docs/guide/13-threads.md")]
+pub struct GuideThreads;
+
+/// The guide's chapter `14-cells.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/14-cells.md")]
+pub struct GuideCells;
+
+/// The guide's chapter `15-simulation.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/15-simulation.md")]
+pub struct GuideSimulation;
+
+/// The guide's chapter `16-fork.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/16-fork.md")]
+pub struct GuideFork;
+
+/// The guide's chapter `17-conformance.md`, whose examples are compiled here.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/guide/17-conformance.md")]
 pub struct GuideConformance;
 
-/// The guide's chapter `15-codebase.md`, whose examples are compiled here.
+/// The guide's chapter `18-codebase.md`, whose examples are compiled here.
 #[cfg(doctest)]
-#[doc = include_str!("../../../docs/guide/15-codebase.md")]
+#[doc = include_str!("../../../docs/guide/18-codebase.md")]
 pub struct GuideCodebase;
 
 use std::{io, num::NonZeroUsize, thread};

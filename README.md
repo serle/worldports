@@ -8,25 +8,19 @@ and the program does not change.
 > **Status: experimental.** worldports is under active development, and its API changes often.
 > Expect breaking changes in any 0.x release until 1.0.
 
-New to worldports? [The guide](https://github.com/serle/worldports/blob/main/docs/guide/README.md) teaches the world area by area, from the problem each part
-solves to a short, compiled example of it.
-
 ## Why
 
 Code that touches the operating system is hard to test deterministically. Time moves on its own,
-the file system and the network answer whatever the machine in front of them says, and the paths
-that matter most when things go wrong (an `fsync` that fails, a peer that resets, a signal that
-lands mid-save, a device that is missing) cannot be reached from a unit test at all. So the code
-that handles failure is the code least tested.
+the disk and the network answer whatever the machine says, and the paths that matter most when
+things go wrong (an `fsync` that fails, a peer that resets, a signal mid-save, a missing device)
+cannot be reached from a unit test. So the code that handles failure is the code least tested.
 
-worldports makes this easier, on exactly the machine where it is hardest. That machine is not just
-any Linux box: it is a **heterogeneous-compute host** with a mix of attached hardware: GPUs, RDMA
-NICs, DPUs, FPGAs and NVMe drives. Code on such a host maps and pins memory, reads interface and
-device facts, drives `io_uring` and NVMe passthrough, waits on vendor libraries' descriptors, and
-may run on a DPU's own Arm cores. Each of those is a door to the outside, and each needs a seam a
-test can hold. That is why worldports has so much surface: every door the program uses goes through
-the world, so a test, or a deterministic simulator, can stand in for all of them at once, fault any
-single call, and replay a failing run exactly.
+worldports makes this easier, on exactly the machine where it is hardest: a **heterogeneous-compute
+host**, a Linux machine with GPUs, RDMA NICs, DPUs, FPGAs and NVMe drives attached. Code there maps
+and pins memory, reads device facts, drives `io_uring` and NVMe passthrough, waits on vendor
+libraries' descriptors, and may run on a DPU's own Arm cores. Every one of those doors goes
+through the world, so a test, or a deterministic simulator, can stand in for all of them at once,
+fault any single call, and replay a failing run exactly.
 
 ## The world, in one picture
 
@@ -120,98 +114,62 @@ assert!(!watch.stale());
 `parts!` takes any part by key (`clock`, `fs`, `os`, `net`, `threads`, …) and fills the rest with
 `Host`'s. To fault one system call under `Host`'s real code paths, wrap its `Kernel`
 (`Host::with_kernel`); to fault one labelled call of a library, name it with `sites!`. A
-simulator implements `World` itself and answers every call. The
-[worldports README](https://github.com/serle/worldports/blob/main/crates/worldports/README.md)
-walks through each.
+simulator implements `World` itself and answers every call.
 
-## The parts at a glance
+## What's in the guide
 
-- **`Clock`**: a step-free `now` for deadlines, `sleep_by`, and the cycle counter (`ticks`,
-  `tick_rate`: the TSC on x86-64, `CNTVCT_EL0` on AArch64). Calendar time is a separate type,
-  `WallTime`.
-- **`Os`**: mappings, huge pages, NUMA policy, memfds and seals, `mlock`, IOMMU and DMA mappings,
-  descriptors, futex waits, `poll` and the epoll `Poller`, eventfds, process identity, limits and
-  scheduling; `cpu_features`, a set of `CpuFeature`s for x86-64 and AArch64 alike.
-- **`Ring`**, under `Os`: `io_uring` with registered slots and fixed files (send, receive, accept,
-  read, write, sync, timeouts, cancels), and **NVMe passthrough** on the same ring (`nvme_read`,
-  `nvme_write`, `nvme_flush`, `nvme_identify`).
-- **`Fs`**: whole files, handles, positional I/O with per-call flags (`DSYNC`, `NOWAIT`, atomic
-  writes), `statx` with its direct-I/O and atomic-write facts, renames without overwrite,
-  writeback ranges, file times and encryption facts.
-- **`Net`**: TCP, UDP and Unix sockets, descriptor passing, messages with ECN, GSO/GRO and
-  timestamps, batches, and name lookups with a deadline; and the **interface and device facts**:
-  links (`rtnl_getlink`), ethtool's driver, channels, rings and timestamping, **RDMA**
-  (`rdma_sys_get`, `rdma_dev_get`), **DCB** (PFC, ETS, app priorities), and a NIC's **PHC**, read
-  only (`phc_gettime`, `phc_offset`).
-- **`Threads`**: spawn, `join_by`, park, the atomics, and a mutex, condition variable and barrier
-  whose every wait has a deadline, so a simulator can schedule them.
-- **`Random`**: the kernel's randomness, and reproducible streams drawn from a seed.
-- **`Processes`**: a `Command` as plain data, `spawn` over `pidfd_spawn`, pipes, `wait_by`, and
-  workers forked from a fork server, safe from a program with many threads.
-- **`Signals`**: a signal as a descriptor one wait can hold (`subscribe`, `recv_by`), and sending
-  one to a child, a group or a thread.
-- **`Env`, `Shm`, `Loader`**: environment variables, named shared memory, and `dlopen` with the
-  symbol lookups a vendor library is loaded through.
-- **`LibraryFd`**: a vendor library's own descriptor (a device's completion channel, an
-  `AF_XDP` socket), borrowed so the poller, `poll` and the ring can wait on it beside the
-  program's sockets.
-- **Vendor libraries' blocking calls**: a library entry that blocks with no timeout of its own is
-  never called on a caller's wait path. Make its descriptor non-blocking and wait on it with a
-  deadline, or call the entry on a thread from `w.threads().spawn` and wait for that thread with
-  `join_by(deadline)`.
-- **The device floor**: `Host::checked_on(DeviceFloor::BLUEFIELD)` runs on a DPU's Arm cores,
-  whose vendor kernel is older than 7.0; each call that needs a newer kernel answers `Unsupported`
-  with `BelowFloor`, or takes its stated fallback.
+[The guide](https://github.com/serle/worldports/blob/main/docs/guide/README.md) teaches the world
+area by area: each chapter starts from the problem its area solves, draws the mechanism, and ends
+with short compiled examples, the guarantees and limits, and a checklist. It assumes Rust and
+nothing else.
+
+| Group | Chapters | What you learn |
+|---|---|---|
+| The foundations | [00 the world idea](https://github.com/serle/worldports/blob/main/docs/guide/00-overview.md), [01 worlds and parts](https://github.com/serle/worldports/blob/main/docs/guide/01-worlds.md), [02 the waiting rule](https://github.com/serle/worldports/blob/main/docs/guide/02-waiting.md), [03 time](https://github.com/serle/worldports/blob/main/docs/guide/03-time.md) | what a world is and the four ways to get one; why a plain call never blocks and every wait has a deadline; waiting on many descriptors with `poll` and the epoll poller; deadlines against calendar time, and a clock a test moves |
+| Using a world | [04 files](https://github.com/serle/worldports/blob/main/docs/guide/04-files.md), [05 net](https://github.com/serle/worldports/blob/main/docs/guide/05-net.md), [06 the ring](https://github.com/serle/worldports/blob/main/docs/guide/06-ring.md), [07 processes and signals](https://github.com/serle/worldports/blob/main/docs/guide/07-processes-signals.md), [08 heterogeneous hosts](https://github.com/serle/worldports/blob/main/docs/guide/08-heterogeneous.md), [09 memory and randomness](https://github.com/serle/worldports/blob/main/docs/guide/09-memory-random.md), [10 the other parts](https://github.com/serle/worldports/blob/main/docs/guide/10-other-parts.md), [11 labelled calls](https://github.com/serle/worldports/blob/main/docs/guide/11-calls.md), [12 staying in the world](https://github.com/serle/worldports/blob/main/docs/guide/12-staying-in-the-world.md) | durable writes and `statx`; sockets, message metadata and device facts; `io_uring` from first principles; children as pidfds and signals as events; device floors and vendor libraries; memory, NUMA and DMA maps, seeded randomness; the program's own services and stores, shared memory, loaded libraries and the environment; faulting exactly one call; the lint list that catches calls around `w` |
+| Concurrency | [13 threads](https://github.com/serle/worldports/blob/main/docs/guide/13-threads.md), [14 cells](https://github.com/serle/worldports/blob/main/docs/guide/14-cells.md), [15 simulation](https://github.com/serle/worldports/blob/main/docs/guide/15-simulation.md), [16 fork](https://github.com/serle/worldports/blob/main/docs/guide/16-fork.md) | threads, locks and atomics with deadlines at no cost on `Host`; values made once per world; how a simulator chooses and replays thread orders; what `fork` breaks and every guard against it |
+| Implementing a world | [17 conformance](https://github.com/serle/worldports/blob/main/docs/guide/17-conformance.md), [18 how the code is laid out](https://github.com/serle/worldports/blob/main/docs/guide/18-codebase.md) | writing a part or a whole world and checking it against the contract's cases; the crates, their rules, and the lanes that check them |
 
 ## Guarantees
 
-- **Plain calls never block.** A call that could wait answers at once, with `Ok(None)` for
-  "nothing yet". `Host` passes the kernel a per-call no-wait flag, or keeps the descriptor
-  non-blocking, so even a blocking socket a library handed over never stalls the caller.
-- **`_by` forms keep their deadlines.** `recv_by`, `wait_by`, `lock_by`, `poller_wait_by` and the
-  rest wait until a `Timestamp` on the world's own clock, and a deadline reached is `None`, never
-  an error. Under a `ManualClock` or a simulator, the deadline is the test's.
+- **Plain calls never block.** A call that waits on another party (a peer, a child, another
+  thread) answers at once, with `Ok(None)` for "nothing yet", even on a blocking socket a library
+  handed over. Disk reads and syncs are not waits, and may block for the device.
+- **`_by` forms keep their deadlines.** Each waits until a `Timestamp` on the world's own clock,
+  and a deadline reached is `None`, never an error. Under a `ManualClock` or a simulator, the
+  deadline is the test's.
 - **Handles are fork-safe.** The poller, the ring, signal subscriptions, children and thread
-  handles notice a fork: in a forked child each call answers `Forked`, and dropping one leaves the
-  parent's resource alone. `ChildSafe<T>` gives a program's own values the same guard.
-- **The conformance suite.** `worldports::conformance` holds one function per rule, for every
-  part, using the contract alone, so any world (a double, a simulator) checks itself against the
-  same cases `Host` passes.
-- **The world-lint list.** The `worldports` package ships `world-lint.toml`: clippy's
-  `disallowed-methods`, `disallowed-types` and `disallowed-macros` for every call that goes
-  around the world (`Instant::now`, `std::fs::read`, `libc::getpid`, …), each naming the door
-  that replaces it.
+  handles answer `Forked` in a forked child, and their drop leaves the parent's resource alone.
+- **The contract is checkable.** `worldports::conformance` holds one case per rule, so any world
+  checks itself against the cases `Host` passes.
+- **Stray calls are flagged.** The package ships `world-lint.toml`, a clippy deny-list of every
+  call that goes around the world, each entry naming the world call that replaces it.
 
 ## Platform
 
-Linux 7.0 or later, on x86-64 or AArch64; any other target is a compile error. Every mainline
-kernel feature up to 7.0 is assumed, and `Host::checked()` checks the running kernel once at
-startup. The one exception is the device floor: code on a device's own processor (a BlueField
-DPU's Arm cores, Linux 6.8) starts with `Host::checked_on`, and the calls above its floor say so.
-Without its `std` feature, `worldports` builds `Clock` and `Timestamp` on any target. The minimum
-supported Rust version is 1.100.
+Linux 7.0 or later, on x86-64 or AArch64; any other target is a compile error. `Host::checked()`
+checks the running kernel once at startup. Code on a device's own processor (a BlueField DPU's Arm
+cores, Linux 6.8) starts with `Host::checked_on`, and the calls above its floor say so. Without its
+`std` feature, `worldports` builds `Clock` and `Timestamp` on any target. The minimum supported
+Rust version is 1.100.
 
 ## A companion device layer
 
 worldports is the bottom layer of a stack for heterogeneous hosts. A device layer that builds on
 it, with discovery, lifecycles and typed handles for GPUs, NICs, DPUs and FPGAs, is coming
-separately. Every call it makes to the kernel or a vendor library goes through the world, which is
-why the world reaches as far as it does.
+separately; every call it makes to the kernel or a vendor library goes through the world.
 
 ## Roadmap
 
 Async support is coming. 0.3 is the sans-IO, caller-driven base: plain calls that never block,
 `_by` forms with deadlines, the epoll poller and the `io_uring` ring, which is what an executor
-builds on. An async face over the same worlds comes in a later release. Later releases also widen
-typed device access.
+builds on. An async face over the same worlds comes in a later release.
 
 ## Links
 
 - API documentation: [worldports](https://docs.rs/worldports) and
   [worldports-host](https://docs.rs/worldports-host) on docs.rs
-- The guide, one chapter per area of the world: [docs/guide](https://github.com/serle/worldports/blob/main/docs/guide/README.md); the
-  codemap and its invariants are its last chapter,
-  [How the code is laid out](https://github.com/serle/worldports/blob/main/docs/guide/15-codebase.md)
+- [The guide](https://github.com/serle/worldports/blob/main/docs/guide/README.md)
 - What changed: [CHANGELOG.md](https://github.com/serle/worldports/blob/main/CHANGELOG.md)
 - Contributing: run `cargo xtask ci` before a change; `cargo xtask` lists the lanes.
 

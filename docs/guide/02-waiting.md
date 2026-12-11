@@ -5,8 +5,9 @@ on someone else: a plain call never blocks and answers "nothing yet" as `Ok(None
 `_by(deadline)` form waits, but never past a deadline read on the world's clock. It explains how
 `Host` keeps that promise on real descriptors (per-call no-wait flags rather than the
 descriptor's own flag), why it refuses to make a listener or an eventfd blocking, and the
-failures that shaped those choices. Chapter [01](01-worlds.md) introduced worlds and parts; chapter [03](03-time.md) covers the
-clock the deadlines are read on.
+failures that motivate those choices, and then how one wait covers many descriptors at once: `poll`
+and the epoll poller. Chapter [01](01-worlds.md) introduced worlds and parts; chapter
+[03](03-time.md) covers the clock the deadlines are read on.
 
 -----
 
@@ -15,7 +16,8 @@ clock the deadlines are read on.
 Some calls depend on another party. A `recv` on a socket has an answer only once a peer sends; an
 `accept` only once a client connects; a read of a child's pipe only once the child writes. Call
 such a call a **wait**: a call whose answer depends on something another party does. Reading a
-file is not a wait (the data is on the disk); receiving a message is.
+file is not a wait (the data is on the disk); receiving a message is. A file read can still take
+time, because the disk is slow (section 2 says what the rule promises for it).
 
 A **blocking** call is one that, when there is nothing yet, puts the calling thread to sleep
 inside the kernel until there is. A **non-blocking** call answers at once instead, with "try
@@ -27,18 +29,18 @@ is in two ways:
 - a **per-call flag**, passed to one call only: `MSG_DONTWAIT` to `send`/`recv`, `RWF_NOWAIT` to
   `preadv2`/`pwritev2`.
 
-Waiting goes wrong in two opposite ways, and worldports' history has a real case of each.
+Waiting goes wrong in two opposite ways.
 
-**A hang past the deadline.** worldports 0.3's `_by` forms were first written as "look with the
+**A hang past the deadline.** A natural way to write a wait with a deadline is: "look with the
 plain call; if nothing, wait for the descriptor to be ready or the deadline; at the deadline, take
-one last look". On a listener whose `O_NONBLOCK` the program had cleared through the world's own
-`fcntl_setfl`, that last look was a *blocking* `accept`. With no client coming, the call that
-promised to return at its deadline never returned, until the test harness's own time limit killed
-the run. A second probe of the same kind found a plain `eventfd_read` on an eventfd made blocking
-asleep until the probe wrote to it.
+one last look". Now suppose the program has cleared `O_NONBLOCK` on a listener (the descriptor's
+flag above). The last look is then a *blocking* `accept`: with no client coming, the
+call that promised to return at its deadline never returns, and only an outside time limit ends
+the run. A plain read of an eventfd (a kernel counter, defined in section 3d) made blocking hangs
+the same way, asleep until someone writes to it.
 
-**A busy spin.** A wait for room to send asked the kernel for "writable" and, by mistake, also
-for "the peer has closed its writing side" (`EPOLLRDHUP`). That second condition is
+**A busy spin.** Suppose a wait for room to send asks the kernel for "writable" and, by mistake,
+also for "the peer has closed its writing side" (`EPOLLRDHUP`). That second condition is
 **level-triggered**: once true, it is reported on every wait until the socket closes. A server
 streaming a large response to a client that had sent its request and then shut down its writing
 side was woken at once on every wait, found no room, and waited again: a core at 100% doing
@@ -60,8 +62,12 @@ Both are bugs of the same rule, stated loosely. The rule below states it exactly
 **The waiting rule** binds every part.
 
 1. **The plain verb never waits.** `recv`, `send`, `tcp_accept`, `eventfd_read`, `poll`,
-   `Threads::lock`, `Processes::wait` answer at once. There is no exception: a call that is only a
-   wait has no plain form.
+   `Threads::lock`, `Processes::wait` answer at once. Among waits there is no exception: a call
+   that is only a wait has no plain form. The rule is about waits, calls that depend on another
+   party. **Disk I/O and the durability calls are not waits**: a plain file read (`read_at`) and a
+   sync (`sync_all`, `sync_data`) may block for as long as the device takes, seconds on a failing
+   disk. Where that matters, use `read_at_with(.., RwFlags::NOWAIT)` (chapter [04](04-files.md)),
+   or the ring (chapter [06](06-ring.md)), or call them on a thread of their own.
 2. **"Nothing yet" is `Ok(None)`**, or `None` from a call that cannot fail. Never `WouldBlock`,
    never `Ok(0)`. A full buffer is "nothing yet" as much as an empty one (`send` with no room,
    `eventfd_write` at the counter's maximum). `Ok(Some(0))` from a stream `recv` into a non-empty
@@ -85,15 +91,22 @@ time runs out.
 
    is there an answer now?                    loop:
      yes --> Ok(Some(answer))                   look = x(..)          (never blocks)
-     no  --> Ok(None)   "nothing yet"           Some(v)?        ----> Ok(Some(v))
-   an error --> Err(e)                          now() >= deadline? -> Ok(None)
-                                                wait until ready or deadline
-                                                  (poll, futex, ...)
-                                                  deadline       ----> Ok(None)
-                                                  ready          ----> loop again
+     no  --> Ok(None)   "nothing yet"           Some(v)?  ----------> Ok(Some(v))
+   an error --> Err(e)                          now() >= deadline? -+
+                                                wait until ready    |
+                                                  or deadline       |
+                                                  (poll, futex, ..) |
+                                                  ready  -> loop    |
+                                                  deadline ---------+
+                                                                    v
+                                                the last look = x(..)  (never blocks)
+                                                  Some(v) ----------> Ok(Some(v))
+                                                  None    ----------> Ok(None)
 ```
 
-Two features of the loop carry the lessons of section 1.
+The last look belongs to `Host`'s waits on its own descriptors; the `_by` forms of `Net` that the
+contract provides skip it and answer `Ok(None)` when the wait reaches the deadline (section 3b
+says why both are right). Two features of the loop carry the lessons of section 1.
 
 - **The look is the plain call**, so the loop inherits clause 1: if the plain call can never
   block, no pass of the loop can hang. The hang of section 1 was a look that could.
@@ -145,9 +158,12 @@ follow the same shape:
 - **A spin** (`spin_wait_by`, a busy wait on a word with no sleep) reads the clock once every
   1024 turns, because a clock read costs more than a turn; once the deadline has passed it takes
   one last look and answers.
-- **The last look is the plain call.** `Host` looks once more at the deadline, so an answer that
-  arrived as time ran out is not lost. That look is safe only because the plain call never blocks,
-  which section 3c makes true on real descriptors.
+- **The last look is the plain call.** `Host`'s waits on its own descriptors (an eventfd, a pipe,
+  a child, a signal subscription) look once more at the deadline, so an answer that arrived as
+  time ran out is not lost. That look is safe only because the plain call never blocks, which
+  section 3c makes true on real descriptors. The `_by` forms that the contract provides, which
+  `Host`'s `Net` uses as they are, take no last look: when `poll_by` reaches the deadline with
+  nothing ready, they answer `Ok(None)` (chapter [05](05-net.md) draws that loop).
 
 ### 3c. Why per-call flags, and not the descriptor's flag
 
@@ -184,7 +200,7 @@ that has one:
 | `Fs::read_at_with(.., RwFlags::NOWAIT)` | `RWF_NOWAIT` | a read of data not yet in the page cache answers `Ok(None)` |
 
 This is how a **blocking** socket that a vendor library handed over, borrowed as a `LibraryFd`
-(chapter [12](12-heterogeneous.md)), still never stalls a plain call.
+(chapter [08](08-heterogeneous.md)), still never stalls a plain call.
 
 ### 3d. The two refusals: listeners and eventfds stay non-blocking
 
@@ -199,11 +215,15 @@ protection, so `Host` keeps it set:
 - a handle the world did not mark (a duplicate, a borrowed view, one received over a socket) is
   asked what it names: a socket whether it listens now (`SO_ACCEPTCONN`), any other descriptor
   whether it is an eventfd (`/proc/self/fdinfo`);
-- a descriptor adopted from outside (`LibcFd::from(OwnedFd)`) is set `O_NONBLOCK` at adoption.
+- a descriptor adopted from outside is set `O_NONBLOCK` at adoption. Adopting means turning a
+  `std` `OwnedFd` into `Host`'s own handle for a descriptor of any kind,
+  [`LibcFd`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.LibcFd.html), with
+  `LibcFd::from(owned)`.
 
 *What goes wrong without it:* exactly the hang of section 1. Clearing the flag on a listener turns
-the plain `tcp_accept` into a call that sleeps until a client comes, and turns `tcp_accept_by`'s
-last look into the same sleep, past its deadline.
+the plain `tcp_accept` into a call that sleeps until a client comes, and turns any look a
+`tcp_accept_by` makes after a wake that another thread's `accept` won into the same sleep, past
+its deadline.
 
 ### 3e. The deadline is a `Timestamp`, and the wall clock is not consulted
 
@@ -224,11 +244,133 @@ A vendor's C library may offer only a blocking entry with no timeout (wait for a
 completion, say). Such an entry is never called on a caller's wait path. Either make its
 descriptor non-blocking and wait on it with a deadline through the world (`poll_by`, the poller),
 or call the entry on a thread from `w.threads().spawn` and wait for that thread with
-`join_by(deadline)` (chapter [04](04-threads.md)).
+`join_by(deadline)` (chapter [13](13-threads.md)).
 
 -----
 
-## 4. Usage
+## 4. Waiting on many things at once: readiness, `poll` and the poller
+
+A `_by` call waits on one thing. A real program waits on several: a quote handler waits for the
+next quote on its feed socket, for a helper process to end, and for the operator's request to stop,
+and must wake for whichever comes first. Waiting on each in turn, one `recv_by` after another,
+sleeps on the first while the second is already ready. What is needed is one wait over many
+descriptors, which tells the program *which* are ready; the program then makes the plain calls on
+those.
+
+### 4a. Readiness and interest
+
+**Readiness** is the kernel's answer to "would a call on this descriptor do something now?". A
+socket is *readable* when a `recv` would find data (or the peer's close), *writable* when a `send`
+would find room. An **interest** is what a wait asks about. worldports has one type for each, both
+small sets of flags combined with `|`:
+
+| Type | Flags | Used as |
+|---|---|---|
+| [`Interest`](https://docs.rs/worldports/0.3.0/worldports/struct.Interest.html) | `READABLE`, `WRITABLE`, `PRIORITY` (urgent data or a state change); the poller's modifiers `EDGE` and `ONESHOT` | what a wait asks for |
+| [`Readiness`](https://docs.rs/worldports/0.3.0/worldports/struct.Readiness.html) | `READABLE`, `WRITABLE`, `PRIORITY`, `ERROR` (an error is pending), `HANGUP` (both directions closed), `READ_CLOSED` (the peer closed its writing side) | what was found ready |
+
+`ERROR` and `HANGUP` are reported whatever the interest: a wait for "readable" on a socket that
+failed wakes, so the program's next plain call can collect the error.
+
+What is readable depends on the descriptor: a socket with data, a listener with a connection
+waiting, a pipe with bytes, an eventfd above zero, a child's handle once the child has ended
+(chapter [07](07-processes-signals.md)), a signal subscription once its signal arrived. All of them
+are descriptors of the `Os` part, so one wait can hold any mix of them. A regular file is always
+"ready" in the kernel's eyes and cannot be put in a poller (`EPERM`): file reads are not waits.
+
+### 4b. Two tools: `poll` for a list, the poller for a loop
+
+```text
+   poll: the list travels on every call        the poller: the kernel keeps the list
+
+   entries = [ quotes: READABLE,                poller_create()          once
+               helper: READABLE ]               poller_add(quotes, READABLE, Token(1))
+   poll_by(&mut entries, deadline)              poller_add(helper, READABLE, Token(2))
+     each entry's .readiness is set             loop:
+     answers how many are ready                   poller_wait_by(&p, &mut events, deadline)
+                                                    answers the ready ones, as
+                                                    (token, readiness) events
+
+   cost per wait: every entry, every call       cost per wait: only the ready ones
+   good for: a few descriptors, one wait        good for: many descriptors, a loop
+```
+
+- **`poll`.** [`Os::poll(&mut entries)`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.poll)
+  takes a list of [`PollEntry`](https://docs.rs/worldports/0.3.0/worldports/struct.PollEntry.html)
+  values, each made with `PollEntry::new(&descriptor, interest)`. It sets each entry's public
+  `readiness` field and answers how many are ready, or `Ok(None)` when none is: it never waits
+  (`ppoll(2)` with a zero timeout). `poll_by(&mut entries, deadline)` waits until one is ready or
+  the deadline. On `Host` it is one `ppoll(2)`. For a single socket,
+  [`Net::poll(&s, interest)`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.poll)
+  and `Net::poll_by` answer the socket's `Readiness` directly; they are what the `_by` forms of
+  `Net` are built from.
+- **The poller.** An **epoll instance** is a kernel object that keeps an *interest list*: each
+  descriptor added to it, with what to watch for. [`Os::poller_create`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.poller_create)
+  makes one (`epoll_create1(2)`), as the part's `Poller` type. `poller_add(&p, &fd, interest, token)`
+  adds a descriptor with a [`Token`](https://docs.rs/worldports/0.3.0/worldports/struct.Token.html),
+  a `u64` of the caller's choosing that comes back with every event for that descriptor;
+  `poller_modify` changes the interest or token, and `poller_delete` removes the descriptor.
+  `poller_wait(&p, &mut events)` fills the front of the caller's array of
+  [`Event`](https://docs.rs/worldports/0.3.0/worldports/struct.Event.html)s (each a token and a
+  `Readiness`) and answers that filled part, or `Ok(None)` when nothing is ready; it never waits.
+  `poller_wait_by` waits until something is ready or the deadline. The array is the caller's, made
+  once as `[Event::EMPTY; 64]`, so a wait allocates nothing.
+
+*What goes wrong without them:* the program waits on one descriptor at a time, and a quote that
+arrives while it sleeps on the helper waits for the helper.
+
+### 4c. Level-triggered and edge-triggered
+
+A poller reports a descriptor in one of two ways, chosen per descriptor with `Interest::EDGE`.
+
+- **Level-triggered** (the default): a descriptor is reported on *every* wait while it is ready.
+  Like a doorbell that keeps ringing while someone stands at the door.
+- **Edge-triggered** (`EDGE`): a descriptor is reported *once per change*, when it becomes ready
+  or more data arrives, and not again until the next change. Like a doorbell that rings once per
+  visitor.
+
+```text
+   time ──────────────────────────────────────────────────────────────────────────►
+   the socket:      data arrives            (not drained)    drained        more data
+   waits:                       wait        wait                     wait           wait
+   level-triggered:             ready       ready again              nothing        ready
+   edge-triggered:              ready       nothing                  nothing        ready
+```
+
+Level-triggered is forgiving: a program that reads only part of what is waiting is told again on
+the next wait. Edge-triggered is cheaper when many descriptors stay ready, but the program **must
+drain** each reported descriptor with plain calls until `Ok(None)`, or the rest waits, unreported,
+until the next arrival. `ONESHOT` reports a descriptor once and then disarms it until
+`poller_modify` re-arms it, which suits handing one descriptor to one thread at a time. `poll` has
+no list kept between calls, so it refuses `EDGE` and `ONESHOT` with `InvalidInput`.
+
+The busy spin of section 1 is the level-triggered rule at work: a condition that stays true (the
+peer has closed its writing side) is reported on every wait, so a loop that asks for it and does
+not act on it wakes for ever. Ask only for what the next plain call will consume.
+
+### 4d. The shape of a caller-driven loop
+
+```text
+   once:  p = poller_create();  poller_add(p, each descriptor, interest, its token)
+
+   loop:
+     ready = poller_wait_by(&p, &mut events, deadline)
+       None ──────────────────► the deadline: do the timed work, set the next deadline
+       Some(events) ──► for each event, match its token:
+                          plain calls on that descriptor until Ok(None)   (never blocks)
+                          a descriptor that is finished: poller_delete it
+```
+
+Readiness is a hint, not a promise: another thread may take the data first, so a plain call after
+an event can still answer `Ok(None)`. The loop handles that for free, because it treats `Ok(None)`
+as "go back to waiting". The `_by` forms of section 3b are this loop with one descriptor in it.
+
+In a process made by `fork` from this one, the poller is the parent's epoll instance too, so every
+call on it answers `Forked` (chapter [16](16-fork.md)).
+
+-----
+
+## 5. Usage
 
 **Nothing yet, an answer, a deadline, and a close.** A Unix stream pair (two connected sockets in
 one process) shows every answer a `recv` can give.
@@ -340,11 +482,131 @@ assert!(started.elapsed() >= Duration::from_millis(30), "the time left, in real 
 
 Notice that the manual clock never moved: the 30 ms were measured on it when the wait began and
 then waited for real. A test that wants no real waiting at all needs a simulator, which models
-the socket too (chapter [05](05-simulation.md)).
+the socket too (chapter [15](15-simulation.md)).
+
+**One loop over a socket, a child and a signal.** The quote handler of section 4: a poller holds
+the feed socket, a helper process and a subscription to `SIGUSR2` (standing in for the operator's
+stop request), each with its own token, and one `poller_wait_by` wakes for whichever is ready.
+
+```rust
+use std::{io, time::Duration};
+
+use worldports::{Command, Event, Interest, Processes, Signal, Signals, Token, prelude::*};
+use worldports_host::Host;
+
+const QUOTES: Token = Token(1);
+const HELPER: Token = Token(2);
+const STOP: Token = Token(3);
+
+let w = Host;
+let (os, net, processes, signals) = (w.os(), w.net(), w.processes(), w.signals());
+let (quotes, feed) = net.unix_stream_pair()?;
+let (helper, _) = processes.spawn(&Command { args: vec!["0.1".into()], ..Command::new("sleep") }, &[])?;
+let stop = signals.subscribe(Signal::USR2)?;
+
+let poller = os.poller_create()?;
+os.poller_add(&poller, &quotes, Interest::READABLE, QUOTES)?;
+os.poller_add(&poller, &helper, Interest::READABLE, HELPER)?;
+os.poller_add(&poller, &stop, Interest::READABLE, STOP)?;
+
+net.send(&feed, b"SPX 6050.25 6050.50")?;
+signals.raise(Signal::USR2)?;
+
+let deadline = w.clock().now() + Duration::from_secs(10);
+let (mut events, mut buf) = ([Event::EMPTY; 8], [0u8; 64]);
+let (mut quoted, mut ended, mut stopped) = (0, false, false);
+while !(quoted > 0 && ended && stopped) {
+    let Some(ready) = os.poller_wait_by(&poller, &mut events, deadline)? else {
+        break; // the deadline: in a real loop, the timed work goes here
+    };
+    for event in ready {
+        match event.token() {
+            QUOTES => {
+                while let Some(n) = net.recv(&quotes, &mut buf)?.filter(|&n| n > 0) {
+                    quoted += n; // drain until "nothing yet"
+                }
+            }
+            HELPER => {
+                ended = processes.wait(&helper)?.is_some();
+                os.poller_delete(&poller, &helper)?; // an ended child stays readable: stop watching it
+            }
+            STOP => stopped = signals.recv(&stop)?.is_some(),
+            other => unreachable!("no descriptor has token {other:?}"),
+        }
+    }
+}
+assert_eq!((quoted, ended, stopped), (19, true, true));
+# Ok::<(), io::Error>(())
+```
+
+Notice that the tokens, not the descriptors, tell the loop what woke it, and that the helper is
+deleted from the poller once reaped: its handle stays readable, and a level-triggered poller would
+report it on every later wait.
+
+**Level against edge, on two eventfds.** The same arrival on two descriptors, one added
+level-triggered and one edge-triggered.
+
+```rust
+use worldports::{Event, EventfdFlags, Interest, Token, prelude::*};
+use worldports_host::Host;
+
+/// The tokens of the events a wait answered, in order; `None` for "nothing ready".
+fn tokens(ready: Option<&[Event]>) -> Option<Vec<u64>> {
+    ready.map(|events| {
+        let mut t: Vec<u64> = events.iter().map(|e| e.token().0).collect();
+        t.sort_unstable();
+        t
+    })
+}
+
+let os = Host.os();
+let p = os.poller_create()?;
+let (level, edge) = (os.eventfd(0, EventfdFlags::empty())?, os.eventfd(0, EventfdFlags::empty())?);
+os.poller_add(&p, &level, Interest::READABLE, Token(1))?;
+os.poller_add(&p, &edge, Interest::READABLE | Interest::EDGE, Token(2))?;
+let mut events = [Event::EMPTY; 4];
+
+os.eventfd_write(&level, 1)?;
+os.eventfd_write(&edge, 1)?;
+assert_eq!(tokens(os.poller_wait(&p, &mut events)?), Some(vec![1, 2])); // both became ready
+assert_eq!(tokens(os.poller_wait(&p, &mut events)?), Some(vec![1])); // neither drained: only level
+
+os.eventfd_read(&level)?; // drain the level one
+assert_eq!(tokens(os.poller_wait(&p, &mut events)?), None); // nothing new
+
+os.eventfd_write(&edge, 1)?; // a new arrival is a new edge
+assert_eq!(tokens(os.poller_wait(&p, &mut events)?), Some(vec![2]));
+# Ok::<(), std::io::Error>(())
+```
+
+Notice the second wait: the edge-triggered eventfd still holds its count, but no new change
+happened, so it is not reported. A program using `EDGE` that forgot to drain would never hear of
+that count again until the next write.
+
+**A single socket's readiness.** `Net::poll` answers what one socket is ready for, at once.
+
+```rust
+use worldports::{Interest, Readiness, prelude::*};
+use worldports_host::Host;
+
+let net = Host.net();
+let (quotes, feed) = net.unix_stream_pair()?;
+assert_eq!(net.poll(&quotes, Interest::READABLE)?, None); // nothing to read yet
+let room = net.poll(&feed, Interest::WRITABLE)?.expect("an empty buffer has room");
+assert!(room.contains(Readiness::WRITABLE));
+
+drop(feed);
+let closed = net.poll(&quotes, Interest::READABLE)?.expect("the close is readable");
+assert!(closed.contains(Readiness::READABLE)); // a recv would answer Some(0)
+# Ok::<(), std::io::Error>(())
+```
+
+Notice that the peer's close shows as readable: the next `recv` has something to answer, the
+`Some(0)` of the first example.
 
 -----
 
-## 5. Guarantees and limits
+## 6. Guarantees and limits
 
 - **No plain call of `Host` waits** on a descriptor it made or adopted: every call passes a
   per-call no-wait flag or runs on a description the world keeps non-blocking.
@@ -362,12 +624,18 @@ the socket too (chapter [05](05-simulation.md)).
 - **The kind check needs `/proc`** for a handle the world did not mark. Without it (not mounted,
   or refused by a seccomp filter), clearing `O_NONBLOCK` on an unmarked non-socket answers the
   `/proc` open's error and changes nothing.
+- **`poll` and `poller_wait` never wait**, and their `_by` forms keep their deadlines like every
+  other `_by` form. A poller made in this process answers `Forked` in a child made by `fork`.
+- **Readiness is a hint.** After an event, the plain call may still answer `Ok(None)`; nothing
+  promises that the data is still there when the program looks.
+- **Disk I/O and syncs are not waits.** A plain file read or a sync on `Host` may block for the
+  device; the rule above covers calls that depend on another party.
 - **A wait on a real descriptor is real time.** Under a `ManualClock`, `Host`'s waits wait the time
   left on that clock in real time, and do not watch the clock while they wait.
 
 -----
 
-## 6. Checklist
+## 7. Checklist
 
 - Does every loop over a plain call stop at `Ok(None)` and hand control back to its caller?
 - Does every wait in your code take a `Timestamp` deadline from `w.clock().now()`, never a
@@ -380,23 +648,34 @@ the socket too (chapter [05](05-simulation.md)).
 - Does any vendor library's blocking entry run on a caller's wait path? Move it to a world thread
   joined with `join_by`.
 - In a hand-written wait loop, is the clock read on every pass, not only after a timeout?
+- Does a program waiting on several descriptors use one `poll_by` or one poller, not a `_by` call
+  on each in turn? Does each event's handler make plain calls until `Ok(None)`?
+- Is every `EDGE` descriptor drained completely after each event, and every finished descriptor
+  (an ended child) deleted from a level-triggered poller?
 
 -----
 
-## 7. Further reading
+## 8. Further reading
 
 - [`Net`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html) and
   [`Os`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html): every plain call and its
-  `_by` form; [`Timestamp`](https://docs.rs/worldports/0.3.0/worldports/struct.Timestamp.html).
-- [03 Time](03-time.md): the clock every deadline is read on.
-- [04 Threads](04-threads.md): `join_by`, `lock_by` and the other thread waits;
-  [08 Net](08-net.md) and [10 Processes and signals](10-processes-signals.md) for the waits of
-  those parts; [12 Heterogeneous hosts](12-heterogeneous.md) for `LibraryFd`.
+  `_by` form; [`Timestamp`](https://docs.rs/worldports/0.3.0/worldports/struct.Timestamp.html);
+  [`Interest`](https://docs.rs/worldports/0.3.0/worldports/struct.Interest.html),
+  [`Readiness`](https://docs.rs/worldports/0.3.0/worldports/struct.Readiness.html),
+  [`PollEntry`](https://docs.rs/worldports/0.3.0/worldports/struct.PollEntry.html),
+  [`Token`](https://docs.rs/worldports/0.3.0/worldports/struct.Token.html) and
+  [`Event`](https://docs.rs/worldports/0.3.0/worldports/struct.Event.html).
+- In this guide: [03 Time](03-time.md) for the clock every deadline is read on;
+  [13 Threads](13-threads.md) for `join_by`, `lock_by` and the other thread waits;
+  [05 Net](05-net.md) and [07 Processes and signals](07-processes-signals.md) for the waits of
+  those parts; [08 Heterogeneous hosts](08-heterogeneous.md) for `LibraryFd`.
 - Linux man pages: [`open(2)`](https://man7.org/linux/man-pages/man2/open.2.html) (open file
   descriptions and `O_NONBLOCK`), [`fcntl(2)`](https://man7.org/linux/man-pages/man2/fcntl.2.html),
   [`recv(2)`](https://man7.org/linux/man-pages/man2/recv.2.html) (`MSG_DONTWAIT`),
   [`preadv2(2)`](https://man7.org/linux/man-pages/man2/preadv2.2.html) (`RWF_NOWAIT`),
   [`accept4(2)`](https://man7.org/linux/man-pages/man2/accept4.2.html),
   [`eventfd(2)`](https://man7.org/linux/man-pages/man2/eventfd.2.html),
-  [`poll(2)`](https://man7.org/linux/man-pages/man2/poll.2.html) and
-  [`epoll(7)`](https://man7.org/linux/man-pages/man7/epoll.7.html) (level- and edge-triggered).
+  [`poll(2)`](https://man7.org/linux/man-pages/man2/poll.2.html),
+  [`epoll(7)`](https://man7.org/linux/man-pages/man7/epoll.7.html) (level- and edge-triggered),
+  [`epoll_ctl(2)`](https://man7.org/linux/man-pages/man2/epoll_ctl.2.html) and
+  [`epoll_wait(2)`](https://man7.org/linux/man-pages/man2/epoll_wait.2.html).

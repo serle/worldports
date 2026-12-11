@@ -125,7 +125,9 @@ Rules, each with what goes wrong without it:
 ### 3b. Spawning, and learning how it ended
 
 [`Processes::spawn`](https://docs.rs/worldports/0.3.0/worldports/trait.Processes.html#tymethod.spawn)
-starts the command and answers the child and the parent's pipe ends. On `Host`
+starts the command and answers the child and the parent's pipe ends. Its second argument, `pass`,
+is the list of extra descriptors to hand the child, each a `ChildFd` naming the number it gets
+there; `&[]` passes none. On `Host`
 ([`LibcProcesses`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.LibcProcesses.html))
 it is one `pidfd_spawn(3)`, glibc's `posix_spawn` that answers a pidfd.
 
@@ -167,11 +169,17 @@ to keep one running on purpose, the program leaks the handle (`Leak`), and nobod
 
 A *worker* runs a function of this program in a child, rather than another program.
 `fork_worker_by::<M>(&req, deadline)` starts one: `M` is a type implementing
-[`WorkerMain`](https://docs.rs/worldports/0.3.0/worldports/trait.WorkerMain.html), whose `main` is
+[`WorkerMain<P>`](https://docs.rs/worldports/0.3.0/worldports/trait.WorkerMain.html), whose `main` is
 the worker's entry, and the [`WorkerRequest`](https://docs.rs/worldports/0.3.0/worldports/struct.WorkerRequest.html)
 carries bytes and descriptors. The answer is a child like any other, with one output pipe.
 
-Forking a program that has many threads is dangerous (chapter [11](11-fork.md)): the child gets a
+- `P` is the processes part the worker is started through (`LibcProcesses` on `Host`): it fixes the
+  types the request's descriptors arrive as in the worker.
+- `WorkerMain` names the world the worker runs in (`type World`), and its `main` receives that
+  world and a [`WorkerStart<P>`](https://docs.rs/worldports/0.3.0/worldports/struct.WorkerStart.html):
+  the request's bytes (`data()`) and the worker's own copies of its descriptors.
+
+Forking a program that has many threads is dangerous (chapter [16](16-fork.md)): the child gets a
 copy of memory in which other threads may have held locks that nobody will ever release. So
 `Host`'s workers come from a **fork server**, a process forked *before `main`*, while the program
 still had one thread. The program places its constructor once, with
@@ -192,8 +200,15 @@ What follows from that picture:
 - **Nothing crosses but the request.** No value of `M` is made; a closure is refused at compile
   time, because it is not a type a program can name. The worker sees the program's statics as they
   were at start-up, so a `OnceLock` set later is unset there.
-- **Never send a `Timestamp`.** Each process anchors its step-free clock at its own first read, so
-  the same count names another instant in the worker. Send a `Duration` or a `WallTime`.
+- **Never send a `Timestamp`.** It is only meaningful in the process that read it: the fork server
+  was forked before `main`, so the worker sets its own clock's anchor at its own first read, and
+  the same count names another instant there (chapter [03](03-time.md), section 3b). Send a
+  deadline as a `Duration`; name a calendar moment with a `WallTime`, which means the same
+  instant in every process.
+- **A worker's status is always read back from its pidfd.** A worker is the fork server's child,
+  not this program's, so this program can never reap it with `waitid`: `wait` reads its status
+  from the pidfd (`PIDFD_GET_INFO`, Linux 6.15 or later), as the diagram of section 3b does for a
+  child someone else reaped.
 - **`WorkerError` says whether a worker may have run.** `Unavailable` (no fork server here),
   `Forked`, `Refused` (none ran) and `Unanswered` (one may have run: do not repeat the request);
   `may_have_run()` answers for each. On `Host` the deadline is checked before the request is sent;
@@ -298,7 +313,7 @@ The orders are chosen so that no delivery is lost or misdelivered:
 Because a handler, not `signalfd`, does the work, a subscription works whatever any thread's mask
 is, including threads a library started. In a process forked from this one, the handler first
 checks a guard word on a page the kernel wipes in every forked child, and touches nothing until the
-child's first `subscribe` resets the table (chapter [11](11-fork.md)).
+child's first `subscribe` resets the table (chapter [16](16-fork.md)).
 
 ### 4b. What `Signals` refuses, and why
 
@@ -479,12 +494,13 @@ bytes.
 - A subscription sees every delivery of its signal (as a count), whatever any thread's signal
   mask; one signal's delivery never wakes another signal's subscription.
 - In a process forked from this one, a child handle and a subscription answer `Forked`, and their
-  drop leaves the parent's process and table alone (chapter [11](11-fork.md)).
+  drop leaves the parent's process and table alone (chapter [16](16-fork.md)).
 
 **It does not:**
 
 - Wait for "any child" or a whole process group. `waitid(P_PGID)` and `waitpid(-1)` would reap a
-  child behind its handle's back; put the children in one poller instead.
+  child behind its handle's back; put the children in one poller instead (chapter
+  [02](02-waiting.md), section 4).
 - Give one delivery per send. Standard signals coalesce in the kernel.
 - Restore a signal's default action after its last subscription drops: it stays caught, and is
   dropped.
@@ -492,7 +508,7 @@ bytes.
 - Bound the exchange with the fork server after the request is sent (on `Host`), or let a worker
   see statics set after start-up.
 - Read a worker's status on a device kernel older than 6.15 (`PIDFD_GET_INFO`): there `wait`
-  answers `Unsupported` carrying `BelowFloor` (chapter [12](12-heterogeneous.md)).
+  answers `Unsupported` carrying `BelowFloor` (chapter [08](08-heterogeneous.md)).
 
 -----
 
@@ -508,7 +524,9 @@ bytes.
   among the bytes.
 - Shutdown is a subscription in the main wait, not a handler; a received count is read as "at
   least once".
-- A program that honours `nohup` reads `disposition(Signal::HUP)` before subscribing.
+- A program that honours `nohup` reads `disposition(Signal::HUP)` (what the process does with the
+  signal now: its default, ignored, or a handler) before subscribing, and leaves an ignored
+  `SIGHUP` ignored.
 
 -----
 
@@ -522,8 +540,9 @@ bytes.
   [`LibcProcesses`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.LibcProcesses.html),
   [`LibcSignals`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.LibcSignals.html),
   [`enable_workers!`](https://docs.rs/worldports-host/0.3.0/worldports_host/macro.enable_workers.html).
-- In this guide: [02 The waiting rule](02-waiting.md) for the waiting rule; [11 Fork](11-fork.md) for
-  what a forked child must not touch; [14 Conformance](14-conformance.md) for the processes and
+- In this guide: [02 The waiting rule](02-waiting.md) for the waiting rule, `poll_by` and the
+  poller; [16 Fork](16-fork.md) for
+  what a forked child must not touch; [17 Conformance](17-conformance.md) for the processes and
   signals cases a world must pass.
 - Man pages: [`pidfd_open(2)`](https://man7.org/linux/man-pages/man2/pidfd_open.2.html),
   [`waitid(2)`](https://man7.org/linux/man-pages/man2/waitid.2.html),

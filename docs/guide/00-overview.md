@@ -46,10 +46,10 @@ worldports puts every door behind one value. A program holds one `w: W`, where `
 calls through it: `w.clock().now()` instead of `Instant::now()`, `w.fs().read(p)` instead of
 `std::fs::read(p)`, `w.env().var(k)` instead of `std::env::var(k)`.
 
-A **world** is a value that implements the trait `World`. It hands out **parts**, one per kind of
-door: the clock, the files, the environment, the system calls, the network, threads, randomness,
-child processes, signals, shared memory and the dynamic loader. Which world the program is given
-decides what each door leads to.
+A **world** is a value that implements the trait [`World`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html). It hands out
+**parts**, one per kind of door: the clock, the files, the environment, the system calls, the
+network, threads, randomness, child processes, signals, shared memory and the dynamic loader.
+Which world the program is given decides what each door leads to.
 
 ```text
    without a world                           with a world
@@ -70,7 +70,7 @@ decides what each door leads to.
 An analogy: a flight simulator gives the pilot the same controls as the aircraft, and what is
 behind them decides whether the plane is real. The precise statement is the one above: the
 program's code is generic over `W: World`, so it compiles once against the contract and runs on
-whichever world it is handed. Production hands it `Host`, the real machine; a test hands it a
+whichever world it is handed. Production hands it [`Host`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.Host.html), the real machine; a test hands it a
 world whose clock moves only when the test says, whose files live in memory, or whose `fsync`
 fails on the second call.
 
@@ -102,6 +102,7 @@ Three things follow from making the world a value.
   |                 (io_uring)       Processes         Signals               |
   |                                                                          |
   |   and Env, Shm, Loader; the program's own Endpoint and Store             |
+  |   (the program's clients for its own services and data stores)           |
   +------------------^-----------------------^-----------------------^-------+
                      |                       |                       |
          +-----------+---------+   +---------+---------+   +---------+---------+
@@ -126,7 +127,7 @@ Read it top to bottom.
 | `World` and the parts' traits | the **contract**: what a world must answer, and nothing about how | `worldports` |
 | `Host` | the production world: the real clock, files and system calls | `worldports-host` |
 | `parts!` | a world built from `Host` with some parts replaced | `worldports-host` |
-| `Kernel` | the layer under `Host`'s system calls, one method per call, which a test can wrap to fault one call | `worldports-host` |
+| [`Kernel`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.Kernel.html) | the layer under `Host`'s system calls, one method per call, which a test can wrap to fault one call | `worldports-host` |
 | a simulated world | any crate's own `World` | anyone's |
 
 The contract crate, `worldports`, makes no system call and links no C library. The reference
@@ -139,15 +140,15 @@ a Linux machine with attached GPUs, network cards with RDMA (remote direct memor
 one machine's card reads or writes another's memory without its processor), data-processing
 units (DPUs), FPGAs and NVMe drives. Code on such a machine maps and pins memory, drives
 `io_uring`, reads device facts and waits on vendor libraries' descriptors. Each of those is a door
-too, which is why the world reaches as far as it does. Chapter [12](12-heterogeneous.md) covers that side.
+too, which is why the world reaches as far as it does. Chapter [08](08-heterogeneous.md) covers that side.
 
 -----
 
 ## 4. A first example
 
-A watchdog for an SPX (S&P 500 index) quote feed: the feed is stale once no quote has arrived for
-a minute. The code is written once, generic over the world, with `Host` as the default so
-production never names it.
+**A watchdog for a quote feed.** The feed is SPX (S&P 500 index) quotes, and it is stale once no
+quote has arrived for a minute. The code is written once, generic over the world, with `Host` as
+the default so production never names it.
 
 ```rust
 use std::time::Duration;
@@ -193,9 +194,13 @@ assert!(!watch.stale());
 ```
 
 Notice what changed between production and the test: one argument. `FeedWatch` has no clock
-trait of its own and no test-only constructor. `parts! { clock: .. }` builds `Host` with its clock
-replaced by a `ManualClock`, which moves only when `advance` is called, so a minute passes in a
-microsecond and the stale path is checked exactly at its edge. `Timestamp` is a reading of the
+trait of its own and no test-only constructor.
+[`parts! { clock: .. }`](https://docs.rs/worldports-host/0.3.0/worldports_host/macro.parts.html)
+builds `Host` with its clock replaced by a
+[`ManualClock`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.ManualClock.html),
+which moves only when `advance` is called, so a minute passes in a microsecond and the stale path
+is checked exactly at its edge.
+[`Timestamp`](https://docs.rs/worldports/0.3.0/worldports/struct.Timestamp.html) is a reading of the
 world's deadline clock; chapter [03](03-time.md) explains why it is not a calendar time.
 
 -----
@@ -208,18 +213,21 @@ world's deadline clock; chapter [03](03-time.md) explains why it is not a calend
 | [01 Worlds and their parts](01-worlds.md) | `World`, `Host`, `parts!`, stand-ins, a simulated world, the `Kernel` seam beneath `Host` |
 | [02 The waiting rule](02-waiting.md) | plain calls never block and answer "nothing yet"; `_by(deadline)` forms; why per-call no-wait flags |
 | [03 Time](03-time.md) | `Clock`, `Timestamp` against `WallTime`, the cycle counter, `ManualClock` |
-| [04 Threads](04-threads.md) | the `Threads` part, joins and locks with deadlines, the world's atomics, leaked threads |
-| [05 Simulation](05-simulation.md) | interleavings, scheduling points, seeds and replay, the `Scheduler` hook |
-| [06 Cells](06-cells.md) | values cached per world, and why not `OnceLock` |
-| [07 Files](07-files.md) | the `Fs` part, `Reach`, no-wait reads, `statx`, durability |
-| [08 Net](08-net.md) | sockets, message metadata, batches, the error queue, name lookups with a deadline, device facts |
-| [09 The ring](09-ring.md) | `io_uring` from first principles, slot loans, chains, NVMe passthrough |
-| [10 Processes and signals](10-processes-signals.md) | spawning over pidfds, pipes, workers, signals as readable events |
-| [11 Fork](11-fork.md) | why `fork` is dangerous in a threaded program, and every guard worldports uses |
-| [12 Heterogeneous hosts](12-heterogeneous.md) | the device floor, CPU features on two architectures, vendor libraries' descriptors |
-| [13 Staying in the world](13-staying-in-the-world.md) | the world-lint list, and keeping raw calls out of simulated code |
-| [14 Conformance](14-conformance.md) | writing your own world and checking it against the contract's cases |
-| [15 How the code is laid out](15-codebase.md) | the crates and their modules, the dependency rules, the invariants and the lanes that check them |
+| [04 Files](04-files.md) | the `Fs` part, `Reach`, no-wait reads, `statx`, durability |
+| [05 Net](05-net.md) | sockets, message metadata, batches, the error queue, name lookups with a deadline, device facts |
+| [06 The ring](06-ring.md) | `io_uring` from first principles, slot claims and the books, chains, NVMe passthrough |
+| [07 Processes and signals](07-processes-signals.md) | spawning over pidfds, pipes, workers, signals as readable events |
+| [08 Heterogeneous hosts](08-heterogeneous.md) | the device floor, CPU features on two architectures, vendor libraries' descriptors |
+| [09 Memory and randomness](09-memory-random.md) | memory on `Os` (mappings, huge pages, NUMA, pinning, memfd seals, device DMA maps), and `Random` with seeded streams |
+| [10 The other parts](10-other-parts.md) | the program's own `Endpoint` and `Store`, `Shm`, `Loader` and `Env` |
+| [11 Labelled calls and faults](11-calls.md) | labelling a call with `sites!` and `w.at`, observing it, and faulting exactly one call of a program |
+| [12 Staying in the world](12-staying-in-the-world.md) | the world-lint list, and keeping raw calls out of simulated code |
+| [13 Threads](13-threads.md) | the `Threads` part, joins and locks with deadlines, the world's atomics, leaked threads |
+| [14 Cells](14-cells.md) | values cached per world, and why not `OnceLock` |
+| [15 Simulation](15-simulation.md) | interleavings, scheduling points, seeds and replay, the `Scheduler` hook |
+| [16 Fork](16-fork.md) | why `fork` is dangerous in a threaded program, and every guard worldports uses |
+| [17 Conformance](17-conformance.md) | writing your own world and checking it against the contract's cases |
+| [18 How the code is laid out](18-codebase.md) | the crates and their modules, the dependency rules, the invariants and the lanes that check them |
 
 -----
 
@@ -227,7 +235,9 @@ world's deadline clock; chapter [03](03-time.md) explains why it is not a calend
 
 **Read 00 to 03 in order.** They build the vocabulary every other chapter uses: a world and its
 parts (01), the waiting rule every part follows (02), and the clock every deadline is read on
-(03). After that, read the chapter for the area your code touches; each stands on 00 to 03.
+(03). After that, the chapters fall into three groups, numbered in reading order. Each stands on
+00 to 03, so read the one for the area your code touches; within the concurrency group, read 14
+(cells) before 15 (simulation), which uses the cells' vocabulary.
 
 ```text
                  00 overview
@@ -239,18 +249,22 @@ parts (01), the waiting rule every part follows (02), and the clock every deadli
      +----------------+----------------------+
      |                |                      |
   using a world    concurrency           implementing a world
-  07 files         04 threads            13 staying in the world
-  08 net           05 simulation         14 conformance
-  09 ring          06 cells              15 the code's layout
-  10 processes     11 fork
-  12 heterogeneous
+  04 files         13 threads            17 conformance
+  05 net           14 cells              18 the code's layout
+  06 ring          15 simulation
+  07 processes     16 fork
+  08 heterogeneous
+  09 memory, Random
+  10 other parts
+  11 labelled calls
+  12 staying in the world
 ```
 
 Every chapter after this one has the same shape: the problem (what goes wrong without this,
-with every term defined where it first appears), the idea (with a diagram for each mechanism), how worldports
-does it (the types, linked to docs.rs), a short usage section, the guarantees and limits, a
-checklist, and further reading. [The index](README.md) suggests where to start for what you are
-doing.
+with every term defined where it first appears), the idea (with a diagram for each mechanism),
+how worldports does it (the types, linked to docs.rs), a short usage section, the guarantees and
+limits, a checklist, and further reading. [The index](README.md) suggests where to start for what
+you are doing.
 
 **The code is real.** Every `rust` block in the guide is compiled and run as a test of the
 worldports repository, so it matches the release it documents. A block marked `no_run` compiles
@@ -263,14 +277,16 @@ number shown (a cost, a rate) comes from a run that the text names.
 
 What worldports promises, in one place; each later chapter states its own area's share.
 
-- **Plain calls never block.** A call that could wait answers at once, with `Ok(None)` for
-  "nothing yet"; its `_by(deadline)` form waits until a deadline on the world's clock (chapter [02](02-waiting.md)).
+- **Plain calls never block.** A call that waits on another party (a peer, a child, another
+  thread) answers at once, with `Ok(None)` for "nothing yet"; its `_by(deadline)` form waits until
+  a deadline on the world's clock (chapter [02](02-waiting.md)). Disk I/O and syncs are not waits
+  in that sense: a plain file read or a sync may block for the device (chapter [04](04-files.md)).
 - **Production costs nothing extra.** `Host` and its parts are zero-sized, and the calls that
   mirror `std` are `std`'s, inlined (chapter [01](01-worlds.md)).
 - **Handles are fork-safe.** The long-lived handles notice a fork and refuse to act in the child
-  (chapter [11](11-fork.md)).
+  (chapter [16](16-fork.md)).
 - **The contract is checkable.** `worldports::conformance` holds one case per rule, so any world
-  can check itself against the cases `Host` passes (chapter [14](14-conformance.md)).
+  can check itself against the cases `Host` passes (chapter [17](17-conformance.md)).
 
 What it does not do:
 
@@ -278,10 +294,12 @@ What it does not do:
   itself is a separate piece of software.
 - **It does not keep code inside the world by force.** A call that goes around `w`
   (`Instant::now()`, `std::fs::read`) still compiles and still works, but no test controls it. The
-  shipped lint list flags such calls (chapter [13](13-staying-in-the-world.md)).
+  shipped lint list flags such calls (chapter [12](12-staying-in-the-world.md)).
 - **It runs on Linux 7.0 or later, on x86-64 or AArch64.** Any other target is a compile error.
-- **It is synchronous today.** 0.3 is the caller-driven base (plain calls, deadlines, the poller
-  and the ring); an async face over the same worlds is coming in a later release.
+- **It is synchronous today,** apart from `Clock::sleep_by_async` and the program's own `Endpoint`
+  and `Store`, whose calls return the program's client's futures, which worldports does not poll
+  ([10](10-other-parts.md), section 3d). 0.3 is the caller-driven base (plain calls, deadlines, the
+  poller and the ring); an async face over the same worlds is coming in a later release.
 - **It is experimental.** The API changes in any 0.x release.
 
 -----
@@ -305,7 +323,7 @@ What it does not do:
 - The reference implementation: [worldports-host](https://docs.rs/worldports-host/0.3.0/worldports_host/),
   starting at [`Host`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.Host.html)
   and [`parts!`](https://docs.rs/worldports-host/0.3.0/worldports_host/macro.parts.html).
-- [15 How the code is laid out](15-codebase.md): the codemap and its invariants.
-- Next: [01 Worlds and their parts](01-worlds.md).
+- In this guide: [01 Worlds and their parts](01-worlds.md) next; [the index](README.md) for where
+  to start; [18 How the code is laid out](18-codebase.md) for the codemap and its invariants.
 - [`syscalls(2)`](https://man7.org/linux/man-pages/man2/syscalls.2.html): what a system call is,
   and the list of Linux's.

@@ -55,8 +55,21 @@ hands the part out through an accessor.
    |  signals()    -> &Self::Signals     Signals      signals as events         |
    |  shm()        -> &Self::Shm         Shm          named shared memory       |
    |  loader()     -> &Self::Loader      Loader       dlopen and symbols        |
+   |                                                                          |
+   |  and the world's own calls, beside the parts:                            |
+   |  cached, cached_by, install    values made once per world   (chapter 14) |
+   |  endpoint, store               the program's own services                |
+   |                                and data stores       (10-other-parts.md)|
+   |  at, enter_site, leave_site,   labelled calls a test can                 |
+   |  reach_point                   fault or count             (11-calls.md) |
+   |  check_kernel                  "is the kernel 7.0 or later?"             |
    +--------------------------------------------------------------------------+
 ```
+
+The parts are what a program calls; the world's own calls are what a library or a test uses to
+keep values per world, reach the program's own services, and label calls. `at`, the three hooks
+after it and `check_kernel` have default bodies, so a world writes them only to change them. The
+others a world must write; section 3d shows the shortest way.
 
 Three properties make the bundle work.
 
@@ -72,7 +85,7 @@ Three properties make the bundle work.
 - **Every part is scheduled by the world's threads.** Each associated type carries the bound
   `Scheduled<Self::Threads>`. It says the part can run beside that threads part. A part that
   blocks a thread inside the kernel cannot sit beside a simulator's threads, which must see every
-  wait, and the compiler refuses that world. Chapters 04 and 05 explain why.
+  wait, and the compiler refuses that world. Chapters 13 and 15 explain why.
 
 A world's resource types have aliases, so a struct names what it holds without spelling out the
 part: [`FileOf<W>`](https://docs.rs/worldports/0.3.0/worldports/type.FileOf.html),
@@ -103,14 +116,28 @@ the few calls that differ (a non-UTF-8 environment value reads as `None`, the lo
 every wait has a deadline).
 
 `Host` has two type parameters with defaults, `Host<C = SystemClock, K = Linux>`: `C` is the
-process clock it reads (chapter [03](03-time.md)), and `K` is the `Kernel` its system calls are made on
+clock it reads, a **process clock** (a clock with one instance for the whole process, which
+`Host` reaches without storing it: the `ProcessClock` trait; chapter [03](03-time.md)), and `K` is the `Kernel` its system calls are made on
 (section 3e).
 
 A program's `main` calls [`Host::checked()`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.Host.html#method.checked)
 once. It refuses a kernel older than Linux 7.0 and a random generator not yet seeded, with a
-typed `StartupError`. *What goes wrong without it:* the program runs its calls anyway, and the
-first call that needs a newer kernel fails as that kernel fails it, far from startup; in debug
-builds the first use of a part panics, naming the skipped check.
+typed `StartupError`. *What goes wrong without it:* on a kernel older than 7.0 the program runs
+its calls anyway, and the first call that needs a newer kernel fails as that kernel fails it, far
+from startup. In debug builds there is a backstop: on a kernel older than 7.0, the first use of
+any part but the clock and the environment panics, naming the skipped check. On a 7.0 kernel
+nothing panics, which is why the examples in this guide can use the bare `Host` constant.
+
+The first lines of a program's `main`:
+
+```rust
+use worldports::prelude::*;
+use worldports_host::{Host, StartupError};
+
+let w = Host::checked()?; // refuses an old kernel or an unseeded generator, with a typed error
+let _pid = w.os().getpid();
+# Ok::<(), StartupError>(())
+```
 
 ### 3b. `parts!`: the real machine with some parts replaced
 
@@ -128,14 +155,14 @@ value, a struct with one public field per part.
 | `net` | a `Net` | `LibcNet`, reading the world's clock |
 | `threads` | a `Threads` | `LibcThreads`, reading the world's clock |
 | `processes`, `signals`, `shm`, `loader`, `random` | that part | `Host`'s |
-| `sites` | a `SiteObserver`, told each labelled call | `()`, which observes nothing |
+| `sites` | a `SiteObserver`, told each labelled call ([11](11-calls.md)) | `()`, which observes nothing |
 | `cells` | a `Cells`, where per-world cached values live | the world's own |
 
 Two details matter. First, the real parts left to `Host` read their deadlines on the clock you
 named: `parts! { clock: ManualClock::at(t) }` builds an `os` part whose waits compare against the
 manual clock (chapter [02](02-waiting.md) shows what that means for a real wait). Second, a `parts!` world keeps
 its own cache of per-world values, so a value computed through a replaced part never leaks into
-`Host`'s (chapter [06](06-cells.md)).
+`Host`'s (chapter [14](14-cells.md)).
 
 *What goes wrong without it:* the alternative is writing the `Parts` literal by hand, naming every
 part. It compiles today and breaks the day a release adds a part. A value that is not the part it
@@ -166,7 +193,11 @@ body answering `Unsupported`, so a test double implements only the calls its tes
 `World` is an open trait. A **test double** replaces one part; a **simulator** implements every
 part and answers every call from a model. A world names its eleven parts as associated types,
 hands them out, and forwards its per-world cache to a [`Cells`](https://docs.rs/worldports/0.3.0/worldports/struct.Cells.html)
-(chapter [06](06-cells.md)). The smallest complete world is built from stand-ins and a manual clock:
+(chapter [14](14-cells.md)). It also names two families of the program's own clients: an
+`Endpoint<P>` for each request/response service `P: Port` the program calls, and a `Store<T>` for
+each keyed data store `T: Table` it keeps; their calls are futures. A world that has no model of
+its own for them forwards both to `Host`'s, as below; [10](10-other-parts.md)
+teaches them. The smallest complete world is built from stand-ins and a manual clock:
 
 ```rust
 use std::net::SocketAddr;
@@ -238,7 +269,7 @@ Notice that the world itself is plain data: the clock is a field, and the access
 every clone of the world shares one timeline. A simulator is the same shape with real models in
 place of the stand-ins. The repository's own tests include one: a whole world built from the
 contract alone, with files, memfds and shared memory in memory and a simulated completion ring.
-Chapter [14](14-conformance.md) shows how to check a world you write against the contract's conformance cases.
+Chapter [17](17-conformance.md) shows how to check a world you write against the contract's conformance cases.
 
 ### 3e. The `Kernel` seam beneath `Host`
 
@@ -271,9 +302,14 @@ builds `Host` over it. The seam exists for three jobs.
 - **Fault injection with the real code paths.** "The second `munmap` fails with `ENOMEM`" is a
   few lines: `enter` refuses the call. `Host`'s own logic above it still runs, so the test checks
   the code the program will really execute. A refused `munmap` gives the mapping back, still
-  mapped, through its `HandBackError`.
-- **Accounting.** Each typed call tells its kernel it starts, `enter`, with its **catalogue
-  entry** (`os.munmap`, the stable name of the typed call), and how it ended, `leave`. A kernel
+  mapped, through its [`HandBackError`](https://docs.rs/worldports/0.3.0/worldports/struct.HandBackError.html):
+  an error that carries the value the refused call was given, so the caller keeps it rather than
+  lose it. [11](11-calls.md) shows faulting in full, including the calls `enter` does
+  not reach.
+- **Accounting.** Each typed call tells its kernel it starts, `enter`, with a
+  [`TypedCall`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.TypedCall.html) that
+  holds its **catalogue entry** (`os.munmap`, the stable name of the typed call) and can describe
+  its arguments, and how it ended, `leave`. A kernel
   that records them is a journal of every system call the program made, in order.
 - **Refusing the real machine.** `admits_real(call: RawCall) -> bool` is the one method with no
   default. [`RawCall`](https://docs.rs/worldports-host/0.3.0/worldports_host/enum.RawCall.html)
@@ -296,7 +332,15 @@ trusted; the trait's `# Safety` section lists each promise. Two rules cover near
   and its drop would unmap the range again, perhaps someone else's by then. It answers `Ok` and
   records the fault, or ends the process as a crash would.
 
-**What the seam does not cover.** The waits (`futex_wait_by`, `poll_by`, the spins) are not kernel
+**Why every `Kernel` is also a `SiteObserver`.** A [`SiteObserver`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.SiteObserver.html)
+is told when the program enters a labelled call (a call it named with `w.at(site)`) and when it
+reaches a labelled point. `Kernel` requires it so that one value can both observe a site and fault
+the calls made there; every method has a default that does nothing, which is why the examples
+below write an empty `impl SiteObserver for X {}`. [11](11-calls.md) teaches labelled
+calls.
+
+**What the seam does not cover.** The waits (`futex_wait_by`, `poll_by`, and the spins, loops that
+re-read a word without sleeping until it changes or a deadline passes) are not kernel
 methods: each asks `admits_real` first and then waits for real, and a simulator models them in its
 own `Os`. Facts read once per process (the page size, the CPU features), `futex_wake`, the fork
 guard and the workers go to the system directly. And `StdFs`'s whole-file and path calls are
@@ -309,7 +353,7 @@ guard and the workers go to the system directly. And `StdFs`'s whole-file and pa
 whether the calls made through its files part reach a real device: `Reach::REAL`, or a claim of
 "simulated" bound to the type that makes it. The claim is made in `unsafe` code
 (`Reach::simulated_by::<P>()`), because a library that trusts it keeps a real device's state apart
-from a simulated one's. A `Kernel` states its own as the associated constant `REACH`. Chapter [07](07-files.md)
+from a simulated one's. A `Kernel` states its own as the associated constant `REACH`. Chapter [04](04-files.md)
 explains why the claim is tied to a type and cannot be forged by forwarding another part's.
 
 -----
@@ -413,8 +457,12 @@ assert_eq!(*journal.0.lock().expect("never poisoned"), ["os.memfd_create", "os.m
 # Ok::<(), io::Error>(())
 ```
 
-Notice what the journal does not hold: `fs.set_len`. `StdFs` makes its descriptor calls directly,
-so only the system calls part's typed calls (and `StdFs`'s storage calls) announce themselves.
+Notice what the journal does not hold: `fs.set_len`. `StdFs` makes its `std::fs`-level calls
+(`set_len`, the whole-file and path calls, the syncs) without `enter`: each asks the kernel only
+`admits_real(RawCall::StdFile)` and then makes the call. So only the system calls part's typed
+calls, and `StdFs`'s storage calls (positional I/O, `statx`, `fallocate`, `renameat2`,
+`set_times`, `sync_file_range` and the `ioctl` reads; chapter [04](04-files.md), section 5), announce
+themselves through `enter`.
 
 **A kernel that admits nothing.** The first move of a simulator's kernel: any call it has not
 modelled is refused and named, rather than made.
@@ -455,7 +503,8 @@ Notice that the error names the raw call, so a simulator's author learns which c
   `Linux` are zero-sized (checked by `const` assertions), and over `Linux` the kernel's hooks are
   empty, inlined, and compile to nothing.
 - **Every trait is open.** Any crate may implement `World` or any part; the one sealed trait,
-  `Discard`, marks the contract's own resource types.
+  `Discard`, marks the values a program may give up when a call is refused (a ring's claim, or a
+  value carrying one; chapter [06](06-ring.md)).
 - **The contract never names an implementation.** `worldports` has no item or doc that names
   `worldports-host`, so a simulator depends on the contract alone.
 - **A forgotten override is the real call.** A wrapper kernel that answers `admits_real` with
@@ -464,8 +513,9 @@ Notice that the error names the raw call, so a simulator's author learns which c
 - **Not every call goes through `Kernel`.** The waits, `futex_wake`, the fork guard, the workers
   and the once-per-process facts go to the system directly, and `StdFs`'s whole-file calls are
   `std::fs`'s. A test that must control those replaces the part, not the kernel.
-- **A stand-in refuses; it does not model.** `NoOs`'s waits answer at once from the word, which is
-  right only with one thread, so it is scheduled by `NoThreads` alone.
+- **A stand-in refuses; it does not model.** `NoOs`'s waits on a word (`futex_wait_by`, the spins)
+  answer at once from the word's current value, without sleeping: with one thread nobody else
+  could change it. That is right only with one thread, so `NoOs` is scheduled by `NoThreads` alone.
 
 -----
 
@@ -493,10 +543,10 @@ Notice that the error names the raw call, so a simulator's author learns which c
   full `# Safety` list, [`RawCall`](https://docs.rs/worldports-host/0.3.0/worldports_host/enum.RawCall.html)
   and [`RAW_CALLS`](https://docs.rs/worldports-host/0.3.0/worldports_host/constant.RAW_CALLS.html).
 - [`Reach`](https://docs.rs/worldports/0.3.0/worldports/struct.Reach.html); the full story is in
-  [07 Files](07-files.md).
-- [02 The waiting rule](02-waiting.md), which every part's calls follow;
-  [04 Threads](04-threads.md) and [05 Simulation](05-simulation.md) for `Scheduled`;
-  [06 Cells](06-cells.md) for `cached` and `Cells`; [14 Conformance](14-conformance.md) for
+  [04 Files](04-files.md).
+- In this guide: [02 The waiting rule](02-waiting.md), which every part's calls follow;
+  [13 Threads](13-threads.md) and [15 Simulation](15-simulation.md) for `Scheduled`;
+  [14 Cells](14-cells.md) for `cached` and `Cells`; [17 Conformance](17-conformance.md) for
   checking a world you write.
 - [`mmap(2)`](https://man7.org/linux/man-pages/man2/mmap.2.html) and
   [`memfd_create(2)`](https://man7.org/linux/man-pages/man2/memfd_create.2.html), the calls the

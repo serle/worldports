@@ -24,7 +24,7 @@ Some terms first.
 | **part** | one trait of a world: `Clock`, `Fs`, `Random`, `Processes`, ... |
 | **double** | a stand-in for a part in a test: an in-memory file system, a randomness from a fixed seed |
 | **stand-in** | a part worldports ships that refuses every call that can fail (`NoFs`, `NoProcesses`, ...) |
-| **simulator** | a world that runs the program's threads one at a time, choosing the order from a seed, and answers every call from a model (chapter [05](05-simulation.md)) |
+| **simulator** | a world that runs the program's threads one at a time, choosing the order from a seed, and answers every call from a model (chapter [15](15-simulation.md)) |
 | **conformance case** | one function that drives a world through the contract and checks one rule: `random_fills`, `wait_deadline`, `child_status` |
 | **breach** | the first rule a case saw broken: the case, the call, and what the world answered |
 
@@ -153,7 +153,7 @@ Each case is a plain function, so a test calls it. The usual shape is one `#[tes
 running it on each world the crate provides, made by a small macro. Two groups need care:
 
 - **The signal cases change the process's signal dispositions,** for the rest of the process
-  (chapter [10](10-processes-signals.md)), and the **fork cases fork it.** Run them in a process of
+  (chapter [07](07-processes-signals.md)), and the **fork cases fork it.** Run them in a process of
   their own. Under [nextest](https://nexte.st), which runs each test in its own process, that is
   every test; under `cargo test`, which runs tests as threads of one process, keep them apart.
 - **The cases need what they test.** `child_status` runs `sh`; the network cases use the loopback
@@ -180,7 +180,7 @@ check in a child:
 ```
 
 The child ends with `_exit`, never by returning: a forked child that ran the parent's destructors
-would close the parent's resources from the wrong process (chapter [11](11-fork.md)). A world whose
+would close the parent's resources from the wrong process (chapter [16](16-fork.md)). A world whose
 `Threads` is a simulator's scheduler refuses `fork` and runs none of these cases.
 
 ### 3f. The cases only a simulator can run: the seam
@@ -231,7 +231,10 @@ conformance::fs_round_trip(&parts! {}).expect("and its files");
 Notice that a case takes the world by reference and needs nothing else: no fixtures, no setup.
 
 **A randomness part of your own, checked.** The first is a seeded double, which passes; the second
-fills with zeros, and the case names the rule it broke.
+fills with zeros, and the case names the rule it broke. A
+[`RandomStream`](https://docs.rs/worldports/0.3.0/worldports/struct.RandomStream.html) is a
+reproducible stream of random draws, a pure function of its 32-byte seed; the `Random` part and its streams
+are taught in [09](09-memory-random.md).
 
 ```rust
 use std::{io, sync::{Arc, Mutex}};
@@ -300,7 +303,9 @@ processes cases rather than failing them.
 
 **A `Forker` over a real `fork`.** It is compiled here but not run, because a fork case must run in
 a process of its own (a test harness runs tests as threads of one process, and forking it copies
-whatever the other threads were holding):
+whatever the other threads were holding). It calls `fork`, `waitpid` and `_exit` through the
+[`libc`](https://crates.io/crates/libc) crate directly, so a program copying it needs `libc` as a
+dependency beside `worldports` and `worldports-host`:
 
 ```rust,no_run
 use std::{io::{self, Write as _}, panic::{AssertUnwindSafe, catch_unwind}};
@@ -437,7 +442,7 @@ check one it has never seen.
   `tests/world/world-tests/world/conformance.rs`, and the `outside` world itself in
   `tests/world/fixtures/outside`.
 - In this guide: [01 Worlds and their parts](01-worlds.md) for `parts!` and the stand-ins;
-  [05 Simulation](05-simulation.md) for schedules, seeds and replay; [11 Fork](11-fork.md) for
-  what the fork cases check; [13 Staying in the world](13-staying-in-the-world.md) for the trap
+  [15 Simulation](15-simulation.md) for schedules, seeds and replay; [16 Fork](16-fork.md) for
+  what the fork cases check; [12 Staying in the world](12-staying-in-the-world.md) for the trap
   that ends a run `Stopped`.
 - [nextest](https://nexte.st), the test runner that gives each test a process of its own.
