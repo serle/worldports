@@ -6,15 +6,15 @@ error[E0277]: `{integer}` is not an environment part: it does not implement `Env
   |
   = help: the trait `Env` is not implemented for `{integer}`
 help: the following other types implement trait `Env`
- --> $WORKSPACE/crates/worldports/src/world/stand_in.rs
-  |
-  | impl Env for NoEnv {
-  | ^^^^^^^^^^^^^^^^^^ `NoEnv`
-  |
- ::: $WORKSPACE/crates/worldports-host/src/env.rs
+ --> $WORKSPACE/crates/worldports-host/src/env.rs
   |
   | impl Env for StdEnv {
   | ^^^^^^^^^^^^^^^^^^^ `StdEnv`
+  |
+ ::: $WORKSPACE/crates/worldports/src/world/stand_in.rs
+  |
+  | impl Env for NoEnv {
+  | ^^^^^^^^^^^^^^^^^^ `NoEnv`
 note: required by a bound in `Parts`
  --> $WORKSPACE/crates/worldports-host/src/parts.rs
   |
@@ -22,3 +22,13 @@ note: required by a bound in `Parts`
 ...
   |     E: Env = StdEnv,
   |        ^^^ required by this bound in `Parts`
+
+error[E0599]: the method `__children_from_env` exists for struct `Parts<SystemClock, StdFs, {integer}, LibcOs, LibcNet, LibcProcesses>`, but its trait bounds were not satisfied
+ --> ui/parts_value_not_a_part.rs:4:14
+  |
+4 |     let _w = parts! { env: 42 };
+  |              ^^^^^^^^^^^^^^^^^^ method cannot be called due to unsatisfied trait bounds
+  |
+  = note: the following trait bounds were not satisfied:
+          `{integer}: Env`
+  = note: this error originates in the macro `$crate::parts` which comes from the expansion of the macro `parts` (in Nightly builds, run with -Z macro-backtrace for more info)

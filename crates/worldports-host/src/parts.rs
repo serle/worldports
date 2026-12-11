@@ -165,6 +165,49 @@ impl<C: Clock, F: Fs, E: Env, O: Os, N: Net, Ps: Processes, Sg: Signals, S: Shm,
     }
 }
 
+impl<C: Clock, F: Fs, E: Env + 'static, O: Os, N: Net, Sg: Signals, S: Shm, L: Loader, R: Random, Th: Threads, X: SiteObserver, Cs: CellScope>
+    Parts<C, F, E, O, N, LibcProcesses<C>, Sg, S, L, R, Th, X, Cs>
+{
+    /// Returns this world with its processes part starting children from the world's
+    /// environment: what `parts!` does to the processes part it fills.
+    #[doc(hidden)]
+    #[inline]
+    #[must_use]
+    #[expect(clippy::type_complexity, reason = "the same `Parts`, its processes part's environment changed")]
+    pub fn __children_from_env(self) -> Parts<C, F, E, O, N, LibcProcesses<C, Linux, E>, Sg, S, L, R, Th, X, Cs> {
+        let Self {
+            clock,
+            fs,
+            env,
+            os,
+            net,
+            processes,
+            signals,
+            shm,
+            loader,
+            random,
+            threads,
+            sites,
+            cells,
+        } = self;
+        Parts {
+            processes: processes.with_env(env.clone()),
+            clock,
+            fs,
+            env,
+            os,
+            net,
+            signals,
+            shm,
+            loader,
+            random,
+            threads,
+            sites,
+            cells,
+        }
+    }
+}
+
 impl<C, F, E, O, N, Ps, Sg, S, L, R, Th, X, Cs> World for Parts<C, F, E, O, N, Ps, Sg, S, L, R, Th, X, Cs>
 where
     C: Clock + Scheduled<Th>,
@@ -365,10 +408,10 @@ where
 /// assert!(w.os().getpid().as_raw() > 0);
 /// ```
 ///
-/// It writes the [`Parts`] literal with every field filled, the clock and the environment
-/// evaluated first; the system calls, network and threads left to `Host` read their deadlines on
-/// that clock (`LibcOs::reading(clock.clone())`), and the processes part left to `Host` starts
-/// its children from a clone of that environment (`.with_env(env.clone())`).
+/// It writes the [`Parts`] literal with every field filled, the clock evaluated first; the system
+/// calls, network and threads left to `Host` read their deadlines on that clock
+/// (`LibcOs::reading(clock.clone())`), and the processes part left to `Host` starts its children
+/// from a clone of the world's environment (`.with_env(env.clone())`).
 /// `parts! {}` is [`Parts::host()`] with [`Cells`] of its own. The cost is that of the literal: a
 /// field read per accessor.
 ///
@@ -426,16 +469,15 @@ macro_rules! parts {
     // Done: every slot that is still empty takes `Host`'s part.
     (@slots [$($clock:expr)?] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cells:expr)?] ;) => {{
         let clock = $crate::parts!(@or [$($clock)?] $crate::SystemClock);
-        let env = $crate::parts!(@or [$($env)?] $crate::StdEnv);
         let os = $crate::parts!(@or [$($os)?] $crate::LibcOs::reading(::core::clone::Clone::clone(&clock)));
         let net = $crate::parts!(@or [$($net)?] $crate::LibcNet::reading(::core::clone::Clone::clone(&clock)));
-        let processes = $crate::parts!(@or [$($processes)?] $crate::LibcProcesses::reading(::core::clone::Clone::clone(&clock)).with_env(::core::clone::Clone::clone(&env)));
+        let processes = $crate::parts!(@or [$($processes)?] $crate::LibcProcesses::reading(::core::clone::Clone::clone(&clock)));
         let signals = $crate::parts!(@or [$($signals)?] $crate::LibcSignals::reading(::core::clone::Clone::clone(&clock)));
         let threads = $crate::parts!(@or [$($threads)?] $crate::LibcThreads::reading(::core::clone::Clone::clone(&clock)));
-        $crate::Parts {
+        let parts = $crate::Parts {
             clock,
             fs: $crate::parts!(@or [$($fs)?] $crate::StdFs),
-            env,
+            env: $crate::parts!(@or [$($env)?] $crate::StdEnv),
             os,
             net,
             processes,
@@ -446,7 +488,8 @@ macro_rules! parts {
             threads,
             sites: $crate::parts!(@or [$($sites)?] ()),
             cells: $crate::parts!(@or [$($cells)?] $crate::__worldports::Cells::new()),
-        }
+        };
+        $crate::parts!(@children [$($processes)?] parts)
     }};
 
     (@slots [] [$($fs:expr)?] [$($env:expr)?] [$($os:expr)?] [$($net:expr)?] [$($processes:expr)?] [$($signals:expr)?] [$($shm:expr)?] [$($loader:expr)?] [$($random:expr)?] [$($threads:expr)?] [$($sites:expr)?] [$($cells:expr)?] ; clock : $value:expr $(, $($rest:tt)*)?) => {
@@ -516,6 +559,10 @@ macro_rules! parts {
 
     (@or [$value:expr] $default:expr) => { $value };
     (@or [] $default:expr) => { $default };
+
+    // The processes part left to `Host` starts its children from the world's environment.
+    (@children [$processes:expr] $parts:ident) => { $parts };
+    (@children [] $parts:ident) => { $parts.__children_from_env() };
 
     ($($body:tt)*) => { $crate::parts!(@slots [] [] [] [] [] [] [] [] [] [] [] [] [] ; $($body)*) };
 }

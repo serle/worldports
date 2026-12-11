@@ -116,7 +116,7 @@ impl<C: Clock, K: Kernel> LibcProcesses<C, K> {
     pub(crate) const fn lend(os: &LibcOs<C, K>) -> &Self {
         const { assert!(size_of::<Self>() == size_of::<LibcOs<C, K>>() && align_of::<Self>() == align_of::<LibcOs<C, K>>()) };
         // SAFETY: `LibcProcesses<C, K, StdEnv>` is `#[repr(C)]` with its `LibcOs<C, K>` first, at
-        // offset 0, and then a `StdEnv`, zero-sized with alignment 1 (asserted below the type),
+        // offset 0, and then a `StdEnv`, zero-sized with alignment 1 (asserted after this `impl`),
         // so it has the system calls part's size and alignment (asserted above) and a valid,
         // aligned reference to one is a reference to the other, for the same lifetime; the
         // zero-sized field reads no memory.
@@ -141,7 +141,6 @@ impl<C: Clock, K: Kernel, E: Env + 'static> LibcProcesses<C, K, E> {
     pub const fn env(&self) -> &E {
         &self.env
     }
-
     /// Returns the kernel this part calls.
     #[inline]
     #[must_use]
