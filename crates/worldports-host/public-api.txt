@@ -112,8 +112,10 @@ pub worldports_host::RawCall::Eventfd2
 pub worldports_host::RawCall::Exit
 pub worldports_host::RawCall::Fallocate
 pub worldports_host::RawCall::Fcntl
+pub worldports_host::RawCall::Fdatasync
 pub worldports_host::RawCall::Fstat
 pub worldports_host::RawCall::Fstatfs
+pub worldports_host::RawCall::Fsync
 pub worldports_host::RawCall::Ftruncate
 pub worldports_host::RawCall::FutexWait
 pub worldports_host::RawCall::GaiCancel
@@ -363,10 +365,12 @@ pub fn worldports_host::DeviceLinux::eventfd2(&self, u32, worldports::world::os:
 pub fn worldports_host::DeviceLinux::exit(&self, u8) -> never
 pub fn worldports_host::DeviceLinux::fallocate(&self, std::os::fd::owned::BorrowedFd<'_>, worldports::world::flags::FallocateFlags, u64, u64) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::fcntl(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::Fcntl) -> core::io::error::Result<i32>
+pub fn worldports_host::DeviceLinux::fdatasync(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::floor(&self) -> worldports::kernel::KernelVersion
 pub fn worldports_host::DeviceLinux::for_worker() -> core::option::Option<Self>
 pub fn worldports_host::DeviceLinux::fstat(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::Metadata>
 pub fn worldports_host::DeviceLinux::fstatfs(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::StatFs>
+pub fn worldports_host::DeviceLinux::fsync(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::ftruncate(&self, std::os::fd::owned::BorrowedFd<'_>, u64) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::gai_cancel(&self, &worldports_host::NameLookup) -> core::io::error::Result<bool>
 pub fn worldports_host::DeviceLinux::gai_suspend(&self, &worldports_host::NameLookup, core::time::Duration) -> core::io::error::Result<()>
@@ -1793,12 +1797,10 @@ pub fn worldports_host::LibcUnixStreamListener<R>::as_descriptor(&self)
 pub struct worldports_host::Linux
 impl worldports_host::Linux
 pub fn worldports_host::Linux::fcntl_ofd(self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::OfdCommand, &worldports::world::flags::OfdLock) -> core::io::error::Result<worldports::world::flags::OfdLock>
-pub fn worldports_host::Linux::fdatasync(self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::fgetxattr(self, std::os::fd::owned::BorrowedFd<'_>, &core::ffi::c_str::CStr, &mut [u8]) -> core::io::error::Result<usize>
 pub fn worldports_host::Linux::flock(self, std::os::fd::owned::BorrowedFd<'_>, worldports::world::flags::FlockOp) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::fsetxattr(self, std::os::fd::owned::BorrowedFd<'_>, &core::ffi::c_str::CStr, &[u8], worldports::world::flags::XattrFlags) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::fstatat(self, std::os::fd::owned::BorrowedFd<'_>, &std::path::Path, worldports::world::flags::StatFlags) -> core::io::error::Result<worldports::world::fs::Metadata>
-pub fn worldports_host::Linux::fsync(self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::linkat(self, std::os::fd::owned::BorrowedFd<'_>, std::os::fd::owned::BorrowedFd<'_>, &std::path::Path) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::name_to_handle_at(self, core::option::Option<std::os::fd::owned::BorrowedFd<'_>>, &std::path::Path, core::ffi::primitives::c_int) -> core::io::error::Result<(worldports::world::flags::FileHandle, i32)>
 pub fn worldports_host::Linux::open_by_handle_at(self, std::os::fd::owned::BorrowedFd<'_>, &worldports::world::flags::FileHandle, core::ffi::primitives::c_int) -> core::io::error::Result<std::os::fd::owned::OwnedFd>
@@ -1844,10 +1846,12 @@ pub fn worldports_host::Linux::eventfd2(&self, u32, worldports::world::os::statu
 pub fn worldports_host::Linux::exit(&self, u8) -> never
 pub fn worldports_host::Linux::fallocate(&self, std::os::fd::owned::BorrowedFd<'_>, worldports::world::flags::FallocateFlags, u64, u64) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::fcntl(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::Fcntl) -> core::io::error::Result<i32>
+pub fn worldports_host::Linux::fdatasync(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::floor(&self) -> worldports::kernel::KernelVersion
 pub fn worldports_host::Linux::for_worker() -> core::option::Option<Self>
 pub fn worldports_host::Linux::fstat(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::Metadata>
 pub fn worldports_host::Linux::fstatfs(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::StatFs>
+pub fn worldports_host::Linux::fsync(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::ftruncate(&self, std::os::fd::owned::BorrowedFd<'_>, u64) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::gai_cancel(&self, &worldports_host::NameLookup) -> core::io::error::Result<bool>
 pub fn worldports_host::Linux::gai_suspend(&self, &worldports_host::NameLookup, core::time::Duration) -> core::io::error::Result<()>
@@ -2531,10 +2535,12 @@ pub fn worldports_host::Kernel::eventfd2(&self, u32, worldports::world::os::stat
 pub fn worldports_host::Kernel::exit(&self, u8) -> never
 pub fn worldports_host::Kernel::fallocate(&self, std::os::fd::owned::BorrowedFd<'_>, worldports::world::flags::FallocateFlags, u64, u64) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::fcntl(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::Fcntl) -> core::io::error::Result<i32>
+pub fn worldports_host::Kernel::fdatasync(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::floor(&self) -> worldports::kernel::KernelVersion
 pub fn worldports_host::Kernel::for_worker() -> core::option::Option<Self>
 pub fn worldports_host::Kernel::fstat(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::Metadata>
 pub fn worldports_host::Kernel::fstatfs(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::StatFs>
+pub fn worldports_host::Kernel::fsync(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::ftruncate(&self, std::os::fd::owned::BorrowedFd<'_>, u64) -> core::io::error::Result<()>
 pub fn worldports_host::Kernel::gai_cancel(&self, &worldports_host::NameLookup) -> core::io::error::Result<bool>
 pub fn worldports_host::Kernel::gai_suspend(&self, &worldports_host::NameLookup, core::time::Duration) -> core::io::error::Result<()>
@@ -2677,10 +2683,12 @@ pub fn worldports_host::DeviceLinux::eventfd2(&self, u32, worldports::world::os:
 pub fn worldports_host::DeviceLinux::exit(&self, u8) -> never
 pub fn worldports_host::DeviceLinux::fallocate(&self, std::os::fd::owned::BorrowedFd<'_>, worldports::world::flags::FallocateFlags, u64, u64) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::fcntl(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::Fcntl) -> core::io::error::Result<i32>
+pub fn worldports_host::DeviceLinux::fdatasync(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::floor(&self) -> worldports::kernel::KernelVersion
 pub fn worldports_host::DeviceLinux::for_worker() -> core::option::Option<Self>
 pub fn worldports_host::DeviceLinux::fstat(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::Metadata>
 pub fn worldports_host::DeviceLinux::fstatfs(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::StatFs>
+pub fn worldports_host::DeviceLinux::fsync(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::ftruncate(&self, std::os::fd::owned::BorrowedFd<'_>, u64) -> core::io::error::Result<()>
 pub fn worldports_host::DeviceLinux::gai_cancel(&self, &worldports_host::NameLookup) -> core::io::error::Result<bool>
 pub fn worldports_host::DeviceLinux::gai_suspend(&self, &worldports_host::NameLookup, core::time::Duration) -> core::io::error::Result<()>
@@ -2823,10 +2831,12 @@ pub fn worldports_host::Linux::eventfd2(&self, u32, worldports::world::os::statu
 pub fn worldports_host::Linux::exit(&self, u8) -> never
 pub fn worldports_host::Linux::fallocate(&self, std::os::fd::owned::BorrowedFd<'_>, worldports::world::flags::FallocateFlags, u64, u64) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::fcntl(&self, std::os::fd::owned::BorrowedFd<'_>, worldports_host::Fcntl) -> core::io::error::Result<i32>
+pub fn worldports_host::Linux::fdatasync(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::floor(&self) -> worldports::kernel::KernelVersion
 pub fn worldports_host::Linux::for_worker() -> core::option::Option<Self>
 pub fn worldports_host::Linux::fstat(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::Metadata>
 pub fn worldports_host::Linux::fstatfs(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<worldports::world::fs::StatFs>
+pub fn worldports_host::Linux::fsync(&self, std::os::fd::owned::BorrowedFd<'_>) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::ftruncate(&self, std::os::fd::owned::BorrowedFd<'_>, u64) -> core::io::error::Result<()>
 pub fn worldports_host::Linux::gai_cancel(&self, &worldports_host::NameLookup) -> core::io::error::Result<bool>
 pub fn worldports_host::Linux::gai_suspend(&self, &worldports_host::NameLookup, core::time::Duration) -> core::io::error::Result<()>

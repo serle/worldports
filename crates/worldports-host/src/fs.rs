@@ -27,9 +27,11 @@ use worldports::{
 /// [`Host`]'s files: `std::fs`, and the storage calls through a [`Kernel`].
 ///
 /// The whole-file and path calls are `std::fs`'s, each made only when the kernel admits
-/// [`RawCall::StdFile`]. The storage calls (positional I/O, `statx`,
-/// `fallocate`, `renameat2`, the `ioctl` reads, `futimens`, `sync_file_range`) go through its
-/// kernel, each between the kernel's `enter` and `leave`. Zero-sized over [`Linux`].
+/// [`RawCall::StdFile`]. The storage calls (positional I/O, `statx`, `fstat`, `fstatfs`,
+/// `fallocate`, `ftruncate`, `renameat2`, the `ioctl` reads, `futimens`, `fsync`, `fdatasync`,
+/// `sync_file_range`) go through its kernel, each between the kernel's `enter` and `leave`, so a
+/// kernel that faults a typed call (`fs.sync_data`) makes it answer the kernel's error.
+/// Zero-sized over [`Linux`].
 ///
 /// [`Host`]: struct@crate::Host
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -260,14 +262,16 @@ impl<K: Kernel> Fs for StdFs<K> {
         statfs_of(path.as_ref())
     }
     #[inline]
+    #[track_caller]
     fn sync_all(&self, file: &impl AsDescriptor<Self>) -> io::Result<()> {
-        self.std_file()?;
-        sys::sync(file.as_descriptor().fd()?, false)
+        let fd = file.as_descriptor().fd()?;
+        self.typed::<fs_calls::SyncAll, _>(&|f| f.write_str("data and metadata"), |k| k.fsync(fd))
     }
     #[inline]
+    #[track_caller]
     fn sync_data(&self, file: &impl AsDescriptor<Self>) -> io::Result<()> {
-        self.std_file()?;
-        sys::sync(file.as_descriptor().fd()?, true)
+        let fd = file.as_descriptor().fd()?;
+        self.typed::<fs_calls::SyncData, _>(&|f| f.write_str("data"), |k| k.fdatasync(fd))
     }
     #[inline]
     fn create_dir_all(&self, path: impl AsRef<Path>) -> io::Result<()> {
@@ -334,14 +338,16 @@ impl<K: Kernel> Fs for StdFs<K> {
         sys::stat_at(dir.as_fd(), name.as_ref(), flags.bits())
     }
     #[inline]
+    #[track_caller]
     fn fstat(&self, fd: &impl AsDescriptor<Self>) -> io::Result<Metadata> {
-        self.std_file()?;
-        sys::fstat(fd.as_descriptor().fd()?)
+        let fd = fd.as_descriptor().fd()?;
+        self.typed::<fs_calls::Fstat, _>(&|f| f.write_str("the descriptor"), |k| k.fstat(fd))
     }
     #[inline]
+    #[track_caller]
     fn fstatfs(&self, fd: &impl AsDescriptor<Self>) -> io::Result<StatFs> {
-        self.std_file()?;
-        sys::fstatfs(fd.as_descriptor().fd()?)
+        let fd = fd.as_descriptor().fd()?;
+        self.typed::<fs_calls::Fstatfs, _>(&|f| f.write_str("the descriptor's filesystem"), |k| k.fstatfs(fd))
     }
     #[inline]
     #[track_caller]
@@ -360,9 +366,10 @@ impl<K: Kernel> Fs for StdFs<K> {
         })
     }
     #[inline]
+    #[track_caller]
     fn set_len(&self, fd: &impl AsDescriptor<Self>, len: u64) -> io::Result<()> {
-        self.std_file()?;
-        sys::set_len(fd.as_descriptor().fd()?, len)
+        let fd = fd.as_descriptor().fd()?;
+        self.typed::<fs_calls::SetLen, _>(&|f| write!(f, "{len} bytes"), |k| k.ftruncate(fd, len))
     }
     #[inline]
     #[track_caller]

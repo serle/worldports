@@ -1,8 +1,8 @@
 //! `Kernel`'s rows for the files part's storage calls.
 
 /// Expands to `Kernel`'s rows for the files part's storage calls: positional I/O, `statx`,
-/// `fallocate`, `renameat2`, the inode and encryption `ioctl` reads, `futimens` and
-/// `sync_file_range`.
+/// `fallocate`, `renameat2`, the inode and encryption `ioctl` reads, `futimens`,
+/// `sync_file_range`, `fsync` and `fdatasync`.
 macro_rules! file_rows {
     () => {
         /// `pread(2)`: the bytes read.
@@ -90,6 +90,20 @@ macro_rules! file_rows {
         fn sync_file_range(&self, fd: BorrowedFd<'_>, at: u64, len: u64, flags: SyncRangeFlags) -> io::Result<()> {
             admit!(self, SyncFileRange);
             raw_storage::sync_file_range(fd, at, len, flags.bits())
+        }
+        /// `fsync(2)`.
+        #[inline]
+        #[track_caller]
+        fn fsync(&self, fd: BorrowedFd<'_>) -> io::Result<()> {
+            admit!(self, Fsync);
+            raw_fs::sync(fd, false)
+        }
+        /// `fdatasync(2)`.
+        #[inline]
+        #[track_caller]
+        fn fdatasync(&self, fd: BorrowedFd<'_>) -> io::Result<()> {
+            admit!(self, Fdatasync);
+            raw_fs::sync(fd, true)
         }
     };
 }

@@ -11,7 +11,7 @@ use self::tracing::{RELEASE, Stopped, Tracing};
 use crate::{alone, kernel::every_call, net::not_a_kernel_call};
 
 /// The call methods that answer an `io::Result`, which [`Tracing`] can refuse.
-const FAILABLE: [RawCall; 126] = [
+const FAILABLE: [RawCall; 128] = [
     RawCall::Sigaction,
     RawCall::Sigaltstack,
     RawCall::PthreadSigmask,
@@ -35,6 +35,8 @@ const FAILABLE: [RawCall; 126] = [
     RawCall::IoctlGetEncryptionKeyStatus,
     RawCall::Utimensat,
     RawCall::SyncFileRange,
+    RawCall::Fsync,
+    RawCall::Fdatasync,
     RawCall::Mmap,
     RawCall::Munmap,
     RawCall::Mprotect,
@@ -338,9 +340,9 @@ pub(crate) fn catalogue() -> Vec<&'static str> {
         .collect()
 }
 
-/// The files part's calls that reach its kernel: its storage calls. Its whole-file and path calls
-/// are `std::fs`'s, outside any kernel.
-const FS_KERNEL_CALLS: [&str; 12] = [
+/// The files part's calls that reach its kernel: its storage calls, the descriptor facts, the
+/// length and the syncs. Its whole-file and path calls are `std::fs`'s, outside any kernel.
+const FS_KERNEL_CALLS: [&str; 17] = [
     "fs.read_at",
     "fs.write_at",
     "fs.read_at_with",
@@ -353,4 +355,9 @@ const FS_KERNEL_CALLS: [&str; 12] = [
     "fs.sync_file_range",
     "fs.statx",
     "fs.fallocate",
+    "fs.fstat",
+    "fs.fstatfs",
+    "fs.set_len",
+    "fs.sync_all",
+    "fs.sync_data",
 ];

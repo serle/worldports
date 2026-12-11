@@ -266,6 +266,10 @@ raw_call! {
     Utimensat = "utimensat",
     #[doc = "`Kernel::sync_file_range`."]
     SyncFileRange = "sync_file_range",
+    #[doc = "`Kernel::fsync`."]
+    Fsync = "fsync",
+    #[doc = "`Kernel::fdatasync`."]
+    Fdatasync = "fdatasync",
     #[doc = "`Kernel::pidfd_spawn`."]
     PidfdSpawn = "pidfd_spawn",
     #[doc = "`Kernel::pidfd_getpid`."]
@@ -316,7 +320,7 @@ raw_call! {
     Spin = "spin",
     #[doc = "A thread's start: `threads.spawn`, whose thread std starts (`clone3` inside `std::thread`)."]
     Clone3 = "clone3",
-    #[doc = "A call of `StdFs` over `std::fs`: the whole-file and path calls, `open`, `sync_all` and `sync_data`."]
+    #[doc = "A call of `StdFs` over `std::fs`: the whole-file and path calls and `open`."]
     StdFile = "std_file",
 }
 

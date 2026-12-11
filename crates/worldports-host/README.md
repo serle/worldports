@@ -309,8 +309,8 @@ assert_eq!(value.len(), 4096); // the page is given back, still mapped
   promise. A fault that happens after the effect (a crash model's lost answer) answers `Ok` and
   records the fault, or ends the process; it never answers `Err` after acting.
 - **`Linux` is a typed system-call library** of its own: `Linux.memfd_create(..)`,
-  `Linux.statx(..)`; its file calls (`statx`, `fstatat`, `fsync`, …) are its own, as no typed part
-  makes them. Over `Linux`, the hooks are empty and inlined, and compile to nothing.
+  `Linux.statx(..)`; the file calls no typed part makes (`fstatat`, `linkat`, `unlinkat`, …) are
+  its own inherent methods. Over `Linux`, the hooks are empty and inlined, and compile to nothing.
 
 ## Moving time
 

@@ -674,4 +674,12 @@ unsafe impl Kernel for Tracing {
         self.call(RawCall::SyncFileRange)?;
         Linux.sync_file_range(fd, at, len, flags)
     }
+    fn fsync(&self, fd: BorrowedFd<'_>) -> io::Result<()> {
+        self.call(RawCall::Fsync)?;
+        Linux.fsync(fd)
+    }
+    fn fdatasync(&self, fd: BorrowedFd<'_>) -> io::Result<()> {
+        self.call(RawCall::Fdatasync)?;
+        Linux.fdatasync(fd)
+    }
 }

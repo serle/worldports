@@ -167,13 +167,6 @@ pub(crate) fn statx(fd: BorrowedFd<'_>, mask: StatxMask) -> io::Result<Statx> {
     })
 }
 
-/// `ftruncate(fd, len)`.
-pub(crate) fn set_len(fd: BorrowedFd<'_>, len: u64) -> io::Result<()> {
-    let len = libc::off_t::try_from(len).map_err(|_| io::Error::from_raw_os_error(libc::EFBIG))?;
-    // SAFETY: `fd` is open.
-    check(unsafe { libc::ftruncate(fd.as_raw_fd(), len) }).map(drop)
-}
-
 /// `fallocate(fd, mode, at, len)`.
 pub(crate) fn fallocate(fd: BorrowedFd<'_>, mode: i32, at: u64, len: u64) -> io::Result<()> {
     let off = |v: u64| libc::off_t::try_from(v).map_err(|_| io::Error::from_raw_os_error(libc::EFBIG));

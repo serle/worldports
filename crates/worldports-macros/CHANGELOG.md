@@ -137,6 +137,11 @@ one conformance suite, and the release ships a clippy list that keeps code insid
   refuses an unseeded random generator.
 - `Kernel` gains a row for every new system call, `admits_real(RawCall)`, which says which real
   calls and waits a kernel lets through, and `REACH`.
+- `StdFs`'s `sync_all`, `sync_data`, `set_len`, `fstat` and `fstatfs` go through its kernel,
+  between `enter` and `leave`, like its other storage calls: a kernel that faults
+  `fs.sync_data` makes it answer the kernel's error (`EIO`), with no wrapper files part.
+  `Kernel` gains the `fsync` and `fdatasync` rows (`RawCall::Fsync`, `RawCall::Fdatasync`), and
+  `RAW_CALLS` rows for the five calls.
 - A `LibcFd` marks its descriptor's kind once (when made, when adopted through
   `From<OwnedFd>`, or at the first call that checks it), so an eventfd write through it is one
   `write`. The check of an unmarked handle (an `as_fd()` view) reads `/proc/self/fdinfo`; without
@@ -195,7 +200,10 @@ one conformance suite, and the release ships a clippy list that keeps code insid
   `waitpid_wall` are replaced by the socket rows (`socket`, `bind`, `connect`, `accept4`, …) and
   `wait4`; `Linux`'s own `futex_wait`, `futex_wake` and `poll` are gone (the waits are the
   parts'); `Kernel::openat` replaces `Linux::openat`; `statx` and `fallocate` are `Kernel`
-  methods; `Linux::linkat` takes the directory and the name.
+  methods; `Linux::linkat` takes the directory and the name. `Linux`'s own `fsync` and
+  `fdatasync` are `Kernel` methods, and `RawCall::StdFile` no longer admits `StdFs`'s syncs,
+  `set_len`, `fstat` or `fstatfs`: a kernel admits or overrides `Fsync`, `Fdatasync`,
+  `Ftruncate`, `Fstat` and `Fstatfs`.
 
 ## [0.2.0] - 2026-12-10
 

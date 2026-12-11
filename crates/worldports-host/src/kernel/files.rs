@@ -77,16 +77,4 @@ impl Linux {
     pub fn open_by_handle_at(self, mount: BorrowedFd<'_>, handle: &FileHandle, flags: c_int) -> io::Result<OwnedFd> {
         raw_fs::open_by_handle_with(mount, handle, flags)
     }
-    /// `fsync(2)`.
-    #[inline]
-    #[track_caller]
-    pub fn fsync(self, fd: BorrowedFd<'_>) -> io::Result<()> {
-        raw_fs::sync(fd, false)
-    }
-    /// `fdatasync(2)`.
-    #[inline]
-    #[track_caller]
-    pub fn fdatasync(self, fd: BorrowedFd<'_>) -> io::Result<()> {
-        raw_fs::sync(fd, true)
-    }
 }

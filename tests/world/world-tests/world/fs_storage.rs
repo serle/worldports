@@ -3,7 +3,8 @@
 //!
 //! Doors: `fs.read_at`, `fs.write_at`, `fs.read_at_with`, `fs.write_at_with`, `fs.rename_at`,
 //! `fs.file_flags`, `fs.encryption_policy`, `fs.encryption_key_status`, `fs.set_times`,
-//! `fs.sync_file_range`, `fs.statx`, `fs.fallocate`, `fs.reader`.
+//! `fs.sync_file_range`, `fs.statx`, `fs.fallocate`, `fs.fstat`, `fs.fstatfs`, `fs.set_len`,
+//! `fs.sync_all`, `fs.sync_data`, `fs.reader`.
 
 use core::mem;
 use std::{
@@ -18,7 +19,7 @@ use std::{
     process,
     sync::{
         Arc, Mutex, PoisonError,
-        atomic::{AtomicU32, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
     },
     thread,
     time::Duration,
@@ -67,6 +68,11 @@ pub(crate) fn storage<W: World>(w: &W) {
     fs.fallocate(&f, FallocateFlags::KEEP_SIZE, 0, 4096).expect("fallocate");
     fs.sync_file_range(&f, 0, 0, SyncRangeFlags::WRITE | SyncRangeFlags::WAIT_AFTER).expect("sync_file_range");
     fs.set_times(&d, FileTimes::NOW).expect("set_times");
+    fs.set_len(&f, 4096).expect("set_len");
+    fs.fstat(&f).expect("fstat");
+    fs.fstatfs(&f).expect("fstatfs");
+    fs.sync_data(&f).expect("sync_data");
+    fs.sync_all(&d).expect("sync_all");
     fs.rename_at(&d, "spx.log", &d, "spx.log.1", RenameFlags::NOREPLACE).expect("rename_at");
     let _ = fs.file_flags(&f);
     let _ = fs.encryption_policy(&d);
@@ -323,4 +329,52 @@ fn sync_file_range_completes_and_is_one_call() {
     fs.write_at(&f, &[1; 8192], 0).expect("write_at");
     fs.sync_file_range(&f, 0, 8192, SyncRangeFlags::WRITE | SyncRangeFlags::WAIT_AFTER).expect("sync_file_range");
     fs.sync_file_range(&f, 0, 0, SyncRangeFlags::WAIT_BEFORE).expect("to the end of the file");
+}
+
+worldports::sites! {
+    journal.commit: fs.sync_data,
+}
+
+/// Faults `fs.sync_data` with `EIO`, only inside the site `journal.commit`; every call is the
+/// real one.
+#[derive(Clone, Default)]
+struct FailingSync {
+    inside: Arc<AtomicBool>,
+}
+
+impl SiteObserver for FailingSync {
+    fn enter_site(&self, site: &'static str, _: &'static str) {
+        self.inside.store(site == "journal.commit", Ordering::Relaxed);
+    }
+    fn leave_site(&self) {
+        self.inside.store(false, Ordering::Relaxed);
+    }
+}
+
+// SAFETY: every call is `Linux`'s; this kernel only refuses, in `enter`.
+unsafe impl Kernel for FailingSync {
+    const REACH: Reach = Reach::REAL;
+    fn admits_real(&self, _: RawCall) -> bool {
+        true
+    }
+    fn enter(&self, call: &TypedCall<'_>) -> std::io::Result<()> {
+        if call.entry() == "fs.sync_data" && self.inside.load(Ordering::Relaxed) {
+            return Err(std::io::Error::from_raw_os_error(libc::EIO));
+        }
+        Ok(())
+    }
+}
+
+/// A kernel that faults the typed call makes `Host`'s `fdatasync` answer `EIO` at the site, and
+/// only there.
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn a_faulting_kernel_makes_a_sync_at_a_site_answer_eio() {
+    let w: Host<SystemClock, FailingSync> = Host::with_kernel(FailingSync::default());
+    let dir = OnDisk::new("eio");
+    let f = w.fs().open(dir.0.join("journal"), &rw()).expect("open");
+    w.fs().write_at(&f, b"SPX 6050.25", 0).expect("write_at");
+    let e = w.at(sites::COMMIT).sync_data(&f).expect_err("the kernel's fault");
+    assert_eq!(e.raw_os_error(), Some(libc::EIO));
+    w.fs().sync_data(&f).expect("outside the site, the real fdatasync");
 }
