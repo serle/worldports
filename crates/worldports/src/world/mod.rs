@@ -352,7 +352,9 @@ pub trait World: Clone + Send + Sync + 'static {
     fn cached<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, init: impl FnOnce() -> T) -> Option<&'static T>;
 
     /// Returns `cell`'s value in this world as [`World::cached`] does, waiting while another
-    /// thread runs `init`: `None` only once `deadline` passes on the world's clock.
+    /// thread runs `init`: `None` only once `deadline` passes on the world's clock. Like every
+    /// `_by` form it takes a last look at the deadline: a value published as the wait timed out
+    /// is answered.
     ///
     /// The wait is the world's own [`Os::futex_wait_by`], so a simulated world's scheduler sees
     /// it.

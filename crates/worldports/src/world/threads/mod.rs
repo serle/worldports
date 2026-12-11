@@ -28,6 +28,12 @@ use crate::Timestamp;
 /// waits, a `_by` form waits until a [`Timestamp`] on the world's clock, and reaching it is
 /// `None`, never an error. `park_by`, `condvar_wait_by` and `barrier_wait_by` are only waits.
 ///
+/// Every `_by` form takes a last look at its deadline: what lands as its wait times out (the
+/// thread's end, the lock's release, the permit, the generation's last arrival) is answered, not
+/// `None`. A notify is a hint, not a value, so [`condvar_wait_by`](Self::condvar_wait_by)
+/// answers `None` at its deadline even if a notify landed then; the notify is passed on to
+/// another waiter, never lost, and the caller rechecks its condition as with any condvar.
+///
 /// In a simulated world every call of this part, every operation on its atomics and a guard's
 /// drop are scheduling points, where the simulator chooses which thread runs.
 ///
@@ -96,14 +102,15 @@ pub trait Threads: Clone + Send + Sync + 'static {
     /// `InvalidInput` for a handle already joined; `Forked` (as `Other`) in a forked child.
     fn join<R: Send + 'static>(&self, h: &mut Self::JoinHandle<R>) -> io::Result<Option<thread::Result<R>>>;
 
-    /// Joins `h`, waiting until its thread ends or `deadline` (`Ok(None)` then).
+    /// Joins `h`, waiting until its thread ends or `deadline` (`Ok(None)` then). A thread that
+    /// ended as the wait timed out is joined.
     ///
     /// # Errors
     /// As [`join`](Self::join); `Unsupported` under a kernel that refuses the waits.
     fn join_by<R: Send + 'static>(&self, h: &mut Self::JoinHandle<R>, deadline: Timestamp) -> io::Result<Option<thread::Result<R>>>;
 
     /// Waits for the calling thread's permit until `deadline`: `Some` once an `unpark` gave it,
-    /// `None` at the deadline. The permit is spent.
+    /// `None` at the deadline. The permit is spent, even one given as the wait timed out.
     fn park_by(&self, deadline: Timestamp) -> Option<()>;
 
     /// Gives `t` its permit, waking it if it parks.
@@ -121,7 +128,8 @@ pub trait Threads: Clone + Send + Sync + 'static {
     /// Takes `m` if it is free: `None` at once if it is held.
     fn lock<'a, T: Send + 'a>(&self, m: &'a Self::Mutex<T>) -> Option<Self::MutexGuard<'a, T>>;
 
-    /// Takes `m`, waiting until it is free or `deadline` (`None` then).
+    /// Takes `m`, waiting until it is free or `deadline` (`None` then). A lock freed as the wait
+    /// timed out is taken.
     fn lock_by<'a, T: Send + 'a>(&self, m: &'a Self::Mutex<T>, deadline: Timestamp) -> Option<Self::MutexGuard<'a, T>>;
 
     /// Returns a condition variable.
@@ -130,6 +138,9 @@ pub trait Threads: Clone + Send + Sync + 'static {
     /// Unlocks `guard`'s mutex and waits on `cv` until a notify or `deadline`, then takes the
     /// mutex again by the deadline: `Some(guard)` with it held (after a notify, or woken
     /// spuriously), `None` with it not held. The caller re-checks its condition in a loop.
+    ///
+    /// It answers `None` at its deadline even if a notify landed then; the notify is passed on to
+    /// another waiter, never lost, and the caller rechecks its condition as with any condvar.
     fn condvar_wait_by<'a, T: Send + 'a>(&self, cv: &Self::Condvar, guard: Self::MutexGuard<'a, T>, deadline: Timestamp) -> Option<Self::MutexGuard<'a, T>>;
 
     /// Wakes one thread waiting on `cv`.
@@ -149,7 +160,8 @@ pub trait Threads: Clone + Send + Sync + 'static {
 
     /// Arrives at `b` and waits for the rest of its generation until `deadline`: `Some(true)` to
     /// the thread that completed it, `Some(false)` to the others, `None` at the deadline, when the
-    /// caller has left the count.
+    /// caller has left the count. A generation completed as the wait timed out answers
+    /// `Some(false)`.
     fn barrier_wait_by(&self, b: &Self::Barrier, deadline: Timestamp) -> Option<bool>;
 }
 

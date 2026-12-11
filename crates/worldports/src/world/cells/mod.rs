@@ -222,7 +222,8 @@ impl<S: CellScope> Cells<S> {
 
     /// Returns `cell`'s value in world `w` as [`Cells::cached`] does, waiting on the world's
     /// futex while another thread runs `init`: `None` only once `deadline` passes on the world's
-    /// clock.
+    /// clock. Like every `_by` form it takes a last look at the deadline: a value published as
+    /// the wait timed out is answered.
     ///
     /// # Panics
     ///

@@ -26,6 +26,13 @@ one conformance suite, and the release ships a clippy list that keeps code insid
   call the kernel gives no per-call no-wait flag: on an eventfd a library made and left blocking
   (a `LibraryFd`), it can wait while the count is within `n` of its maximum, as `LibraryFd` and
   `Os::eventfd_write` document. An accept never takes a library's descriptor.
+- Every `_by` form takes a last look at its deadline: what landed as its wait timed out is
+  answered, not "nothing yet". That holds for the descriptor and `Net` waits, for `Host`'s
+  `Threads` waits (`join_by`, `park_by`, `lock_by`, `barrier_wait_by`), which read their futex
+  word once more after a wait that timed out, and for `cached_by`, which reads the cell's value
+  once more. A condvar notify is a hint, not a value: `condvar_wait_by` answers `None` at its
+  deadline even if a notify landed then; the notify is passed on to another waiter, never lost,
+  and the caller rechecks its condition as with any condvar.
 - A call that consumes a resource and fails gives it back in a `HandBackError<T>` (`munmap`,
   `mmap_fixed`, a ring push).
 - Handles that cannot survive a fork (the poller, the ring, a signal subscription, a child, a

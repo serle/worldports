@@ -4,6 +4,8 @@
 mod join;
 #[cfg(test)]
 mod join_tests;
+#[cfg(test)]
+mod last_look_tests;
 mod lock;
 #[cfg(all(test, worldports_loom))]
 pub(crate) mod loom_models;

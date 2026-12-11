@@ -114,10 +114,12 @@ building was copied (the fork) means nobody is coming back to fill it.
 | Call | Answers | Waits |
 |---|---|---|
 | [`World::cached`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#tymethod.cached)`(&cell, init)` | the value, running `init` if the cell is empty; `None` only while another thread of the process is in `init` for this cell in this world | never |
-| [`World::cached_by`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#tymethod.cached_by)`(&cell, deadline, init)` | the same, but waits for the other thread's `init`; `None` only once `deadline` has passed on the world's clock | on the world's futex, to the deadline |
+| [`World::cached_by`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#tymethod.cached_by)`(&cell, deadline, init)` | the same, but waits for the other thread's `init`; `None` only once `deadline` has passed on the world's clock and a last look still finds no value | on the world's futex, to the deadline |
 | [`World::install`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#tymethod.install)`(&cell, value)` | the stored value: `value`, unless one was already published | never, and always answers |
 
 `cached` follows the waiting rule of chapter [02](02-waiting.md): the plain verb never waits.
+`cached_by` takes the rule's last look: after a futex wait that timed out it reads the value
+pointer once more, so a value published as the wait ended is answered, not `None`.
 `install` exists for a library that builds its value first (a gate made from a device scan, then
 handed to the cell): it must not see "nothing yet" from a cell it is filling. An `init` running
 in another thread at that moment **loses**: its value is dropped, and its look answers the

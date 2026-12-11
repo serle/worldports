@@ -76,7 +76,8 @@ Both are bugs of the same rule, stated loosely. The rule below states it exactly
    `eventfd_write` at the counter's maximum). `Ok(Some(0))` from a stream `recv` into a non-empty
    buffer means the peer closed the connection in order, and only that.
 3. **`x_by(.., deadline)` answers exactly what `x` answers**, after waiting until `x` would not
-   answer "nothing yet", or until the deadline. At the deadline it answers "nothing yet".
+   answer "nothing yet", or until the deadline. At the deadline it takes one last look, and
+   answers "nothing yet" only if that look finds nothing.
 4. **`TimedOut` is never an error** of a world call. A deadline passing is an answer, not a
    failure. `TimedOut` appears only where a peer or the kernel reports one (an unanswered TCP
    handshake).
@@ -110,11 +111,15 @@ time runs out.
                                                   None    ----------> Ok(None)
 ```
 
-Every `_by` form takes the last look: `Host`'s waits on its own descriptors, and the `_by` forms
-of `Net` that the contract provides for every network part. A call that is only a wait looks at
-what it waits for: `tcp_connect_by` makes a zero-wait `poll` for writable, and `Host`'s
-`resolve_by` reads the lookup's status (it answers `Ok(None)` at once for a deadline already
-passed when it is called). Two features of the loop carry the lessons of section 1.
+Every `_by` form takes the last look: `Host`'s waits on its own descriptors, the `_by` forms of
+`Net` that the contract provides for every network part, the `Threads` waits and `cached_by`. A
+call that is only a wait looks at what it waits for: `tcp_connect_by` makes a zero-wait `poll`
+for writable, `Host`'s `resolve_by` reads the lookup's status (it answers `Ok(None)` at once for
+a deadline already passed when it is called), `park_by` reads its permit and `barrier_wait_by`
+its generation. For a condition variable the look is the one a notify needs: `condvar_wait_by`
+answers `None` at its deadline even if a notify landed then; the notify is passed on to another
+waiter, never lost, and the caller rechecks its condition as with any condvar. Two features of
+the loop carry the lessons of section 1.
 
 - **The look is the plain call**, so the loop inherits clause 1: if the plain call can never
   block, no pass of the loop can hang. The hang of section 1 was a look that could.
@@ -177,6 +182,14 @@ follow the same shape:
   wrong without it:* a datagram that lands in the instant between the wait's timeout and its
   return is left in the socket, and the caller is told "nothing yet" about a message that had
   arrived before its deadline.
+- **A futex wait looks again too.** The `Threads` waits on `Host` (`join_by`, `park_by`,
+  `lock_by`, `barrier_wait_by`) and `cached_by` sleep on a futex word, and a wake can lose the
+  race to the timeout: the thread ended, the lock was freed or the cell's value was published,
+  but the kernel reports the timeout. Each reads its word once more after a wait that timed out,
+  and answers what it finds. A condvar notify is a hint, not a value, so for `condvar_wait_by`
+  the rule means this: it answers `None` at its deadline even if a notify landed then; the notify
+  is passed on to another waiter, never lost, and the caller rechecks its condition as with any
+  condvar (std's `wait_timeout` and `pthread_cond_timedwait` make the same promise).
 
 ### 3c. Why per-call flags, and not the descriptor's flag
 

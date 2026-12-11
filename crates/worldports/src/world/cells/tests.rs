@@ -413,6 +413,41 @@ fn a_waiter_takes_over_from_an_init_that_panicked() {
     assert_eq!(b.map(|p| unsafe { *p }), Some(2));
 }
 
+/// A futex whose wait the deadline ends just as another thread's `init` publishes `value`: the
+/// publication lands, its wake is lost to the timeout, and the wait answers "deadline".
+struct PublishedAsItTimesOut(*mut ());
+
+impl Waiter<Slot> for PublishedAsItTimesOut {
+    fn wait(&self, slot: &Slot, _seen: u32) -> bool {
+        slot.value.store(self.0, SeqCst);
+        false
+    }
+    fn wake(&self, _slot: &Slot) {}
+    fn point(&self) {}
+    fn init_began(&self, _slot: &Slot, _value_type: &'static str) {}
+    fn init_ended(&self, _slot: &Slot, _value_type: &'static str) {}
+}
+
+#[test]
+fn a_waiter_whose_deadline_passes_as_the_value_lands_answers_the_value() {
+    let _g = shared();
+    let slot: &'static Slot = kept(Box::leak(Box::new(Slot::new())));
+    slot.state.store(running(ProcessGeneration.current()), SeqCst);
+    let value: *mut () = ptr::from_ref(kept(Box::leak(Box::new(5912_u32)))).cast_mut().cast();
+    let got = CLAIMS.with(|claims| {
+        slot::look(
+            slot,
+            claims,
+            &ProcessGeneration,
+            &PublishedAsItTimesOut(value),
+            "u32",
+            || unreachable!("another thread runs init"),
+            drop,
+        )
+    });
+    assert_eq!(got, Some(value), "the value published by the deadline, not `None`");
+}
+
 #[test]
 fn cells_describe_and_compare_by_world() {
     let hash = |c: Cells<PerWorld>| {

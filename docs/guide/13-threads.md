@@ -70,7 +70,12 @@ world's types. The world decides what each one is:
 Each wait follows the waiting rule of chapter [02](02-waiting.md): the plain verb (`join`,
 `lock`) never waits and answers "nothing yet" at once, and the `_by` form (`join_by`, `lock_by`,
 `park_by`, `condvar_wait_by`, `barrier_wait_by`) waits until a [`Timestamp`](https://docs.rs/worldports/0.3.0/worldports/struct.Timestamp.html) on the world's clock
-and then answers `None`. Reaching a deadline is an answer, not an error.
+and then answers `None`. Reaching a deadline is an answer, not an error. Each `_by` form takes a
+last look at its deadline: a thread that ended, a lock freed, a permit given or a generation
+completed as the futex wait timed out is answered, not `None`. A notify is a hint, not a value,
+so `condvar_wait_by` answers `None` at its deadline even if a notify landed then; the notify is
+passed on to another waiter, never lost, and the caller rechecks its condition as with any
+condvar.
 
 ```text
   lock_by(&m, deadline), m held by another thread
@@ -483,6 +488,9 @@ program's intent, and a drop reports only a thread that was still running.
 
 - Every wait of the part has a deadline on the world's clock and answers `None` when it passes;
   `join` and `lock` never wait.
+- Every `_by` form looks once more after its futex wait times out, so what landed as the wait
+  ended is answered. `condvar_wait_by` passes a notify that landed then on to another waiter and
+  answers `None`; the caller rechecks its condition.
 - On `Host`, `AtomicOf<Host, V>` is std's atomic type, and the part's mutex has std's
   uncontended path; `spin_hint` is a bare `pause`.
 - The mutex does not poison; a thread's panic is read from `join_by`.
