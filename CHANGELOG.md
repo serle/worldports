@@ -149,6 +149,9 @@ one conformance suite, and the release ships a clippy list that keeps code insid
 - `LibcProcesses<C, K, E: Env = StdEnv>` starts a child's variables from its environment `E`, and
   `parts!` hands it a clone of the world's `env`, so a world whose environment is replaced spawns
   children that see the replaced variables, not the process's (`with_env`, `env`).
+- A `LibcMapping` whose drop cannot unmap it (a run `mseal` sealed answers `EPERM`) tells its
+  kernel, as the other drops that cannot release their resource do: `Leaked::Unmappable`
+  carries the run and the `munmap`'s error.
 
 ### worldports-macros
 

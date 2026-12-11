@@ -3,7 +3,7 @@
 //! (`SiteObserver`).
 
 use core::{any::Any, fmt, num::NonZeroUsize, ptr::NonNull};
-use std::os::fd::BorrowedFd;
+use std::{io, os::fd::BorrowedFd};
 use worldports::{Pid, Signal};
 
 /// The typed call a part is making, as [`Kernel::enter`](super::Kernel::enter) and
@@ -58,6 +58,17 @@ pub enum Leaked<'a> {
         /// Its length.
         len: NonZeroUsize,
     },
+    /// A mapped run whose drop could not unmap it (`LibcMapping`): a run `mseal` sealed, whose
+    /// `munmap` answers `EPERM`, or one whose `munmap` the kernel refused. It stays mapped for
+    /// the rest of the process. Told of a drop rather than a `leak`, so a world reports it.
+    Unmappable {
+        /// The run's address.
+        addr: NonNull<u8>,
+        /// Its length.
+        len: NonZeroUsize,
+        /// The `munmap`'s answer.
+        error: &'a io::Error,
+    },
     /// A descriptor (`LibcFd`).
     Fd(BorrowedFd<'a>),
     /// A socket (`LibcTcpStream`, `LibcUnixSeqpacket`, and the other sockets of `LibcNet`).
@@ -100,8 +111,8 @@ pub enum Leaked<'a> {
         /// The thread's name.
         name: &'a str,
     },
-    /// A thread whose handle was dropped unjoined while it still ran: it runs on, detached. The
-    /// one variant told of a drop rather than a `leak`, so a world reports it.
+    /// A thread whose handle was dropped unjoined while it still ran: it runs on, detached. Told
+    /// of a drop rather than a `leak`, so a world reports it.
     Detached {
         /// The thread's name.
         name: &'a str,

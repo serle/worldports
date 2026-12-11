@@ -94,6 +94,7 @@ unsafe impl Kernel for Counting {
             Leaked::Fd(_) => "fd",
             Leaked::Socket(_) => "socket",
             Leaked::Region { .. } => "region",
+            Leaked::Unmappable { error, .. } if error.raw_os_error() == Some(libc::EPERM) => "unmappable, EPERM",
             _ => "other",
         };
         self.tally(|t| t.leaks.push(kind));
@@ -531,6 +532,19 @@ fn a_kept_or_handed_out_resource_is_told_to_its_kernel() {
     w.shm().create(&name, PAGE, PageSize::Base).expect("shm create").leak();
     let _ = w.shm().unlink(&name);
     assert_eq!(k.tally(|t| (t.leaks.clone(), t.handed)), (vec!["mapping", "fd", "socket", "region"], 1));
+}
+
+/// Dropping a sealed mapping, whose `munmap` the kernel refuses, tells its kernel the run stays
+/// mapped, with the refusal.
+#[test]
+#[cfg_attr(miri, ignore = "real mappings")]
+fn a_sealed_mappings_drop_is_told_to_its_kernel() {
+    let k = Counting::default();
+    let w = Host::with_kernel(k.clone());
+    let m = w.os().mmap_anon(PAGE, Prot::READ_WRITE, MapFlags::PRIVATE).expect("mmap_anon");
+    w.os().mseal(&m, 0..PAGE).expect("mseal");
+    drop(m);
+    assert_eq!(k.tally(|t| (t.leaks.clone(), t.released.clone())), (vec!["unmappable, EPERM"], vec!["munmap"]));
 }
 
 /// Exits at once.

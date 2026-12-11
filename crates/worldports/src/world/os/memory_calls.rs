@@ -93,6 +93,7 @@ macro_rules! memory_calls {
             /// As `msync(2)`.
             fn msync(&self, map: &Self::Mapping, range: Range<usize>, flags: MsyncFlags) -> io::Result<()>;
             /// Seals `range` of the run (`mseal(2)`): no later unmap, remap or protection change.
+            /// A sealed run stays mapped for the rest of the process, its mapping's drop included.
             ///
             /// # Errors
             /// As `mseal(2)`.

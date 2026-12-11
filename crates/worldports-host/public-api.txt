@@ -53,6 +53,10 @@ pub worldports_host::Leaked::Subscription::eventfd: std::os::fd::owned::Borrowed
 pub worldports_host::Leaked::Subscription::signal: worldports::world::os::signal::Signal
 pub worldports_host::Leaked::Thread
 pub worldports_host::Leaked::Thread::name: &'a str
+pub worldports_host::Leaked::Unmappable
+pub worldports_host::Leaked::Unmappable::addr: core::ptr::non_null::NonNull<u8>
+pub worldports_host::Leaked::Unmappable::error: &'a core::io::error::Error
+pub worldports_host::Leaked::Unmappable::len: core::num::nonzero::NonZeroUsize
 impl<'a> core::clone::Clone for worldports_host::Leaked<'a>
 pub fn worldports_host::Leaked<'a>::clone(&self) -> Self
 impl<'a> core::fmt::Debug for worldports_host::Leaked<'a>

@@ -22,6 +22,10 @@ use worldports::{Fd, Leak, Mapping};
 
 /// A run [`LibcOs`](super::LibcOs) mapped: one `munmap` of the run, through its kernel, when
 /// dropped.
+///
+/// A drop whose `munmap` is refused (a run sealed by `Os::mseal` answers `EPERM`) leaves the run
+/// mapped and tells the kernel ([`Leaked::Unmappable`]), as the other drops that cannot release
+/// their resource do.
 pub struct LibcMapping<K: Kernel = Linux> {
     ptr: NonNull<u8>,
     len: NonZeroUsize,
@@ -83,9 +87,15 @@ impl<K: Kernel> Mapping for LibcMapping<K> {
 impl<K: Kernel> Drop for LibcMapping<K> {
     fn drop(&mut self) {
         // SAFETY: the run this value owns (`Kernel`'s *Mapped*, or a part a `munmap` left, *In
-        // range*), unmapped once here. Its `Err` can only name a bad range, which construction
-        // rules out, and `drop` has no caller to report to.
-        let _ = unsafe { self.kernel.munmap(self.ptr, self.len) };
+        // range*), unmapped once here. An `Err` unmapped nothing (*No effect on `Err`*), so the
+        // run stays mapped, and nothing reads it after this value.
+        if let Err(error) = unsafe { self.kernel.munmap(self.ptr, self.len) } {
+            self.kernel.leak(Leaked::Unmappable {
+                addr: self.ptr,
+                len: self.len,
+                error: &error,
+            });
+        }
     }
 }
 
