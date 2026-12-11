@@ -63,7 +63,7 @@ world's types. The world decides what each one is:
    futex locks with deadlines  spawn refused;        runs at a time; each call
    (same machine code as std)  locks work (one       is a scheduling point: a
                                thread): a free lock  place it may switch
-                               is taken, a held one  threads (05)
+                               is taken, a held one  threads (15)
                                answers None
 ```
 
@@ -183,7 +183,9 @@ rest, with std's `Ordering`. An **ordering** says what other memory a thread is 
 see along with the atomic's value: `Release` on a store publishes every write the thread made
 before it, and an `Acquire` load that reads that store sees them all; `SeqCst` adds one global
 order of all `SeqCst` operations. Two methods are extra: `as_std` lends the word as std's atomic,
-to hand to a futex call, and the `unsafe` `from_ptr` views a word another party laid out (a
+to hand to a kernel call (`futex_wait_by`, the spins); a load or store through it is no world
+call, so it makes no scheduling point and no simulator sees it, and a program stores to a world
+word through the world atomic. The `unsafe` `from_ptr` views a word another party laid out (a
 ring's head in shared memory) as the world's atomic.
 
 *A `static` atomic is outside the world.* An associated type cannot be the type of a `static` in
@@ -210,7 +212,8 @@ the stored value was a constant, 1):
 The mutex is the same three-state futex word std uses on Linux: an uncontended `lock_by` is one
 `lock cmpxchg`, the guard's drop one `xchg`, and the deadline is read only on the contended path.
 
-**Measured against std.** A small benchmark program, built in release (fat LTO, one codegen
+**Measured against std.** A small benchmark program (not in the repository; the method below is
+all of it), built in release (fat LTO, one codegen
 unit, rustc 1.100.1) and pinned to one otherwise idle core with `taskset -c 6`, times each
 operation 10 million times after a million of warm-up, on `Host`:
 

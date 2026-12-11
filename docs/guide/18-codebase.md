@@ -109,7 +109,7 @@ the modules below.
 | `clock` | `Clock`; `Timestamp` (the deadline clock, never a date), `WallTime` and `WallClockId` (the calendar), `Ticks` and `TickRate` (the cycle counter) | [03](03-time.md) |
 | `world` | `World` and its aliases, and one module per part: `descriptor`, `fs`, `env`, `os`, `shm`, `loader`, `random`, `threads` (with `Scheduled`, the atomic traits, `NoThreads` and the `Scheduler` hook), `net`, `processes`, `signals`; `stand_in` (the `No*` parts and `Never`); `fork`; `cells`; `site` and `tables` (the labelled calls and `sites!`); `flags`; `hand_back` (`HandBackError`, `Discard`); `fs_io` (`FileReader`, `FileWriter`) | [01](01-worlds.md) to [08](08-heterogeneous.md) |
 | `kernel` | `KernelVersion`, `KernelTooOld`, the kernel release parser | [08](08-heterogeneous.md) |
-| `conformance` | one function per rule, one module per part, using only the contract: `Breach`; `Forker` and `ChildEnd` for the cases that fork; `seam` (`Simulator`, `RunEnd`, `Schedule`); `case`, the timing checks on the world's clock; `loader_coherence` and `fds_truncation`, the checks with their own errors | [17](17-conformance.md) |
+| `conformance` | one function per rule, one module per part, using only the contract: `Breach`; `Forker` and `ChildEnd` for the cases that fork; `seam` (`Simulator`, `Program`, the run's program; `RunEnd`, `StoppedThread`, `Schedule`; `panic_text`); `sim` and `sim_trap`, the simulator-only cases; `case`, the timing checks on the world's clock; `loader_coherence` and `fds_truncation`, the checks with their own errors | [17](17-conformance.md) |
 | `__private` | what the macros' expansions name: the proc macro, `linkme` and the link section; hidden | |
 
 ### 3c. Inside `crates/worldports-host`
@@ -191,10 +191,11 @@ Grouped by what they protect. Each names the lane or test that checks it, where 
   reads `fcntl_getfd_number` and `kcmp_file_number` (on `Linux` only).
 - `LibcProcesses` reaches it for every call but its waits (each asks `admits_real` first), its
   search of `PATH` (`std::fs`, admitted as `StdFile`) and the fork server's request.
-- `StdFs` reaches its `Kernel` for the storage calls (positional I/O, `statx`, `fallocate`,
-  `renameat2`, the `ioctl` reads, `futimens`, `sync_file_range`); its whole-file and path calls
-  are `std::fs`'s, and its descriptor calls (`fsync`, locks, extended attributes, handles) the raw
-  calls directly.
+- `StdFs` reaches its `Kernel` for the storage calls (positional I/O, `statx`, `fstat`,
+  `fstatfs`, `fallocate`, `ftruncate`, `renameat2`, the `ioctl` reads, `futimens`, `fsync`,
+  `fdatasync`, `sync_file_range`); its whole-file and path calls are `std::fs`'s, and its other
+  descriptor calls (locks, extended attributes, `open_by_handle_at`) the raw calls directly, each
+  admitted as `StdFile`.
 - `LibcSignals` reaches the kernel through its `Kernel` for every call but `recv_by`'s wait (which
   asks `admits_real` first) and the table's guard page, mapped once per process.
 
@@ -235,11 +236,10 @@ Grouped by what they protect. Each names the lane or test that checks it, where 
   files and, for the contract, `world-lint.toml`; the crates' `CHANGELOG.md` and licences are
   copies of the root's (the `package` lane). This guide, under `docs/`, is in no package: it is
   read on GitHub, and its examples run as doctests of world-tests.
-- The `names` lane scans what a push publishes (the shipped files, the commits of `main`, of the
-  current branch and of every tag, and those refs' names, tag messages and taggers) for names the
-  maintainer lists as not to be published, for local paths, and for commit addresses that are
-  not GitHub no-reply ones. A contributor has nothing to configure for it; it is the
-  maintainer's check before a push.
+- The `names` lane is a pre-push scan of what a push publishes (the shipped files, the commits
+  of `main`, of the current branch and of every tag, and those refs' names, tag messages and
+  taggers) for local paths and for commit addresses that are not GitHub no-reply ones. A
+  contributor has nothing to configure for it.
 - No Rust source file in `crates/`, `tests/` or `xtask/` passes 750 lines (the `lines` lane).
 
 -----
@@ -297,7 +297,7 @@ default) in `crates/worldports/src/world/<part>`, its call marker in `site`, its
 
 - check the invariants no lane names (the `Kernel` coverage rules, the signal handler's
   restrictions, the ring's mapping rule) by machine as a whole; those are held by unit tests,
-  loom tests and a TLA+ model of the ring (not published);
+  loom tests and a model check of the ring's protocol;
 - run the hardware tests (`hw`) or the nightly lanes (`miri`, `docsrs`, `public-api`) inside
   `ci`: run those by hand when a change touches what they check;
 - check a dependency's own code beyond its licence and advisories.

@@ -15,12 +15,12 @@ the disk and the network answer whatever the machine says, and the paths that ma
 things go wrong (an `fsync` that fails, a peer that resets, a signal mid-save, a missing device)
 cannot be reached from a unit test. So the code that handles failure is the code least tested.
 
-worldports makes this easier, on exactly the machine where it is hardest: a **heterogeneous-compute
-host**, a Linux machine with GPUs, RDMA NICs, DPUs, FPGAs and NVMe drives attached. Code there maps
-and pins memory, reads device facts, drives `io_uring` and NVMe passthrough, waits on vendor
-libraries' descriptors, and may run on a DPU's own Arm cores. Every one of those doors goes
-through the world, so a test, or a deterministic simulator, can stand in for all of them at once,
-fault any single call, and replay a failing run exactly.
+worldports puts every one of those doors behind one value, the world, so a test can stand in for
+any of them, fault a single call, and, with a deterministic simulator, replay a failing run
+exactly. That holds for an ordinary service that reads files, talks to peers and runs threads.
+It also reaches as far as a heterogeneous-compute host needs (memory maps and pinning,
+`io_uring`, device facts, vendor libraries' descriptors), which is the machine it was built
+for.
 
 ## The world, in one picture
 
@@ -46,8 +46,8 @@ fault any single call, and replay a failing run exactly.
          +---------------------+   | names replaced:   |   | model; seeded,    |
          | Kernel              |   | a ManualClock,    |   | faultable,        |
          | one method per      |   | an in-memory Fs   |   | replayable        |
-         | system call: the    |   +-------------------+   +-------------------+
-         | seam a test faults  |
+         | system call: where  |   +-------------------+   +-------------------+
+         | a test faults most  |
          +----------+----------+
                     |
          Linux 7.0+ and its devices: GPUs, RDMA NICs, DPUs, FPGAs, NVMe
@@ -111,10 +111,12 @@ watch.quote_arrived();
 assert!(!watch.stale());
 ```
 
-`parts!` takes any part by key (`clock`, `fs`, `os`, `net`, `threads`, …) and fills the rest with
-`Host`'s. To fault one system call under `Host`'s real code paths, wrap its `Kernel`
-(`Host::with_kernel`); to fault one labelled call of a library, name it with `sites!`. A
-simulator implements `World` itself and answers every call.
+`parts!` takes a part by key (`clock`, `fs`, `os`, `net`, `threads`, …) and fills the rest with
+`Host`'s. To fault one call under `Host`'s real code paths, wrap its `Kernel`
+(`Host::with_kernel`): that reaches the calls `RAW_CALLS` lists, the system calls and the
+storage calls with the syncs among them; for the rest, such as the whole-file reads, replace the
+part. Either way, `sites!` names the one call of a library to fault. A simulator implements
+`World` itself and answers every call.
 
 ## What's in the guide
 
@@ -123,12 +125,33 @@ area by area: each chapter starts from the problem its area solves, draws the me
 with short compiled examples, the guarantees and limits, and a checklist. It assumes Rust and
 nothing else.
 
-| Group | Chapters | What you learn |
-|---|---|---|
-| The foundations | [00 the world idea](https://github.com/serle/worldports/blob/main/docs/guide/00-overview.md), [01 worlds and parts](https://github.com/serle/worldports/blob/main/docs/guide/01-worlds.md), [02 the waiting rule](https://github.com/serle/worldports/blob/main/docs/guide/02-waiting.md), [03 time](https://github.com/serle/worldports/blob/main/docs/guide/03-time.md) | what a world is and the four ways to get one; why a plain call never blocks and every wait has a deadline; waiting on many descriptors with `poll` and the epoll poller; deadlines against calendar time, and a clock a test moves |
-| Using a world | [04 files](https://github.com/serle/worldports/blob/main/docs/guide/04-files.md), [05 net](https://github.com/serle/worldports/blob/main/docs/guide/05-net.md), [06 the ring](https://github.com/serle/worldports/blob/main/docs/guide/06-ring.md), [07 processes and signals](https://github.com/serle/worldports/blob/main/docs/guide/07-processes-signals.md), [08 heterogeneous hosts](https://github.com/serle/worldports/blob/main/docs/guide/08-heterogeneous.md), [09 memory and randomness](https://github.com/serle/worldports/blob/main/docs/guide/09-memory-random.md), [10 the other parts](https://github.com/serle/worldports/blob/main/docs/guide/10-other-parts.md), [11 labelled calls](https://github.com/serle/worldports/blob/main/docs/guide/11-calls.md), [12 staying in the world](https://github.com/serle/worldports/blob/main/docs/guide/12-staying-in-the-world.md) | durable writes and `statx`; sockets, message metadata and device facts; `io_uring` from first principles; children as pidfds and signals as events; device floors and vendor libraries; memory, NUMA and DMA maps, seeded randomness; the program's own services and stores, shared memory, loaded libraries and the environment; faulting exactly one call; the lint list that catches calls around `w` |
-| Concurrency | [13 threads](https://github.com/serle/worldports/blob/main/docs/guide/13-threads.md), [14 cells](https://github.com/serle/worldports/blob/main/docs/guide/14-cells.md), [15 simulation](https://github.com/serle/worldports/blob/main/docs/guide/15-simulation.md), [16 fork](https://github.com/serle/worldports/blob/main/docs/guide/16-fork.md) | threads, locks and atomics with deadlines at no cost on `Host`; values made once per world; how a simulator chooses and replays thread orders; what `fork` breaks and every guard against it |
-| Implementing a world | [17 conformance](https://github.com/serle/worldports/blob/main/docs/guide/17-conformance.md), [18 how the code is laid out](https://github.com/serle/worldports/blob/main/docs/guide/18-codebase.md) | writing a part or a whole world and checking it against the contract's cases; the crates, their rules, and the lanes that check them |
+**Start here:**
+
+- **Evaluating worldports:** [00](https://github.com/serle/worldports/blob/main/docs/guide/00-overview.md), [01](https://github.com/serle/worldports/blob/main/docs/guide/01-worlds.md) and [02](https://github.com/serle/worldports/blob/main/docs/guide/02-waiting.md), then the guarantees and limits of the chapter for your area.
+- **Writing code against `World`:** 00 to 03 in order, then the chapter for each part your code touches, and [11](https://github.com/serle/worldports/blob/main/docs/guide/11-calls.md) to fault one call in a test.
+- **Writing a world or a simulator:** 01 to 03, then [13](https://github.com/serle/worldports/blob/main/docs/guide/13-threads.md) to [17](https://github.com/serle/worldports/blob/main/docs/guide/17-conformance.md).
+
+| Chapter | What you learn |
+|---|---|
+| [00 The world idea](https://github.com/serle/worldports/blob/main/docs/guide/00-overview.md) | why code that touches the operating system is hard to test, and the one idea worldports is built on |
+| [01 Worlds and their parts](https://github.com/serle/worldports/blob/main/docs/guide/01-worlds.md) | `World` and its parts; `Host`, `parts!`, the stand-ins, a world of your own, and the `Kernel` seam |
+| [02 The waiting rule](https://github.com/serle/worldports/blob/main/docs/guide/02-waiting.md) | a plain call never blocks; every wait has a deadline; one wait over many descriptors |
+| [03 Time](https://github.com/serle/worldports/blob/main/docs/guide/03-time.md) | deadlines against calendar time, the cycle counter, and a clock a test moves |
+| [04 Files](https://github.com/serle/worldports/blob/main/docs/guide/04-files.md) | durable writes, no-wait reads, `statx`, and whether storage is real |
+| [05 Net](https://github.com/serle/worldports/blob/main/docs/guide/05-net.md) | sockets, a datagram's metadata, batches, name lookups with a deadline, device facts |
+| [06 The ring](https://github.com/serle/worldports/blob/main/docs/guide/06-ring.md) | `io_uring` from first principles, and a drop that never frees what the kernel may write |
+| [07 Processes and signals](https://github.com/serle/worldports/blob/main/docs/guide/07-processes-signals.md) | children as pidfds, pipes, workers, and signals as readable events |
+| [08 Heterogeneous hosts](https://github.com/serle/worldports/blob/main/docs/guide/08-heterogeneous.md) | device floors, CPU features, vendor libraries' descriptors and blocking calls |
+| [09 Memory and randomness](https://github.com/serle/worldports/blob/main/docs/guide/09-memory-random.md) | mappings, huge pages, NUMA, DMA maps, and seeded random streams |
+| [10 The other parts](https://github.com/serle/worldports/blob/main/docs/guide/10-other-parts.md) | the program's own services and stores, shared memory, loaded libraries, the environment |
+| [11 Labelled calls and faults](https://github.com/serle/worldports/blob/main/docs/guide/11-calls.md) | naming one call with `sites!` and making exactly that call fail |
+| [12 Staying in the world](https://github.com/serle/worldports/blob/main/docs/guide/12-staying-in-the-world.md) | the lint list that catches calls around `w` |
+| [13 Threads](https://github.com/serle/worldports/blob/main/docs/guide/13-threads.md) | threads, locks and atomics with deadlines, at no cost on `Host` |
+| [14 Cells](https://github.com/serle/worldports/blob/main/docs/guide/14-cells.md) | values made once per world, and why not `OnceLock` |
+| [15 Simulation](https://github.com/serle/worldports/blob/main/docs/guide/15-simulation.md) | how a simulator chooses and replays thread orders, and what it cannot see |
+| [16 Fork](https://github.com/serle/worldports/blob/main/docs/guide/16-fork.md) | what `fork` breaks in a threaded program, and every guard against it |
+| [17 Conformance](https://github.com/serle/worldports/blob/main/docs/guide/17-conformance.md) | writing a part or a whole world, and checking it against the contract's cases |
+| [18 How the code is laid out](https://github.com/serle/worldports/blob/main/docs/guide/18-codebase.md) | the crates, their rules, and the lanes that check them |
 
 ## Guarantees
 

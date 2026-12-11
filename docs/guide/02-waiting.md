@@ -42,11 +42,14 @@ the same way, asleep until someone writes to it.
 **A busy spin.** Suppose a wait for room to send asks the kernel for "writable" and, by mistake,
 also for "the peer has closed its writing side" (`EPOLLRDHUP`). That second condition is
 **level-triggered**: once true, it is reported on every wait until the socket closes. A server
-streaming a large response to a client that had sent its request and then shut down its writing
-side was woken at once on every wait, found no room, and waited again: a core at 100% doing
+streaming a large response to a client that has sent its request and then shut down its writing
+side is woken at once on every wait, finds no room, and waits again: a core at 100% doing
 nothing. The effect is easy to reproduce with raw `epoll` on a Unix stream pair whose send buffer
-is full and whose peer has shut its writing side. Counting the wakes in 100 ms, in a small program
-pinned to one idle core of an AMD Ryzen Threadripper PRO 9975WX under Linux 7.0, two runs gave:
+is full and whose peer has shut its writing side. The method: fill the buffer with non-blocking
+sends, `shutdown(SHUT_WR)` the peer, register the sender with `epoll_ctl` for the interest shown,
+then call `epoll_wait` with a zero timeout in a loop for 100 ms and count the calls that report
+the socket. Run as a small program (not in the repository) pinned to one idle core of an AMD
+Ryzen Threadripper PRO 9975WX under Linux 7.0, two runs gave:
 
 ```text
 asked EPOLLOUT: 0 wakes in 100 ms
@@ -62,8 +65,8 @@ Both are bugs of the same rule, stated loosely. The rule below states it exactly
 **The waiting rule** binds every part.
 
 1. **The plain verb never waits.** `recv`, `send`, `tcp_accept`, `eventfd_read`, `poll`,
-   `Threads::lock`, `Processes::wait` answer at once. Among waits there is no exception: a call
-   that is only a wait has no plain form. The rule is about waits, calls that depend on another
+   `Threads::lock`, `Processes::wait` answer at once. The rule has no exceptions. A call that can
+   only wait (`sleep_by`, `futex_wait_by`) simply has no plain form. The rule is about waits, calls that depend on another
    party. **Disk I/O and the durability calls are not waits**: a plain file read (`read_at`) and a
    sync (`sync_all`, `sync_data`) may block for as long as the device takes, seconds on a failing
    disk. Where that matters, use `read_at_with(.., RwFlags::NOWAIT)` (chapter [04](04-files.md)),
@@ -80,8 +83,11 @@ Both are bugs of the same rule, stated loosely. The rule below states it exactly
 5. **A deadline is a [`Timestamp`](https://docs.rs/worldports/0.3.0/worldports/struct.Timestamp.html)**
    on the world's clock: never an `Option`, never a `Duration`, and the last argument before any
    closure.
-6. **That clock never steps.** Every wait compares its deadline with `w.clock().now()` and nothing
-   else, so a deadline computed once means the same instant to every call it is passed to.
+6. **That clock is monotonic.** It never goes backwards, and it moves only by its own source:
+   real time on `Host`, the test's `advance` on a manual clock (chapter [03](03-time.md)). It is
+   never set to a new value by an outside party, as the calendar clock is. Every wait compares its
+   deadline with `w.clock().now()` and nothing else, so a deadline computed once means the same
+   instant to every call it is passed to.
 
 A plain call is a question; a `_by` call is the same question asked until it has an answer or
 time runs out.
@@ -104,9 +110,9 @@ time runs out.
                                                   None    ----------> Ok(None)
 ```
 
-The last look belongs to `Host`'s waits on its own descriptors; the `_by` forms of `Net` that the
-contract provides skip it and answer `Ok(None)` when the wait reaches the deadline (section 3b
-says why both are right). Two features of the loop carry the lessons of section 1.
+Every `_by` form takes the last look: `Host`'s waits on its own descriptors, and the `_by` forms
+of `Net` that the contract provides for every network part. Two features of the loop carry the
+lessons of section 1.
 
 - **The look is the plain call**, so the loop inherits clause 1: if the plain call can never
   block, no pass of the loop can hang. The hang of section 1 was a look that could.
@@ -161,9 +167,12 @@ follow the same shape:
 - **The last look is the plain call.** `Host`'s waits on its own descriptors (an eventfd, a pipe,
   a child, a signal subscription) look once more at the deadline, so an answer that arrived as
   time ran out is not lost. That look is safe only because the plain call never blocks, which
-  section 3c makes true on real descriptors. The `_by` forms that the contract provides, which
-  `Host`'s `Net` uses as they are, take no last look: when `poll_by` reaches the deadline with
-  nothing ready, they answer `Ok(None)` (chapter [05](05-net.md) draws that loop).
+  section 3c makes true on real descriptors. The `_by` forms of `Net` that the contract provides,
+  which `Host`'s `Net` uses as they are, do the same: when `poll_by` reaches the deadline with
+  nothing ready, they make one last plain call and answer what it finds (chapter [05](05-net.md)
+  draws that loop). *What goes wrong without it:* a datagram that lands in the instant between
+  the wait's timeout and its return is left in the socket, and the caller is told "nothing yet"
+  about a message that had arrived before its deadline.
 
 ### 3c. Why per-call flags, and not the descriptor's flag
 
@@ -228,7 +237,8 @@ its deadline.
 ### 3e. The deadline is a `Timestamp`, and the wall clock is not consulted
 
 Every deadline is a `Timestamp` read from `w.clock().now()`. On `Host` that clock is
-`CLOCK_MONOTONIC` from the process's first read: it never steps. The calendar time (`WallTime`)
+`CLOCK_MONOTONIC` from the process's first read: it is monotonic, and no outside party can step
+it. The calendar time (`WallTime`)
 is a different type that no wait accepts. *What goes wrong without it:* a deadline computed from
 the wall clock turns a 3-second timeout into an hour and 3 seconds when an operator or NTP (the
 network time protocol daemon) steps the clock back an hour. Chapter [03](03-time.md) tells the full story.
@@ -501,7 +511,7 @@ const STOP: Token = Token(3);
 let w = Host;
 let (os, net, processes, signals) = (w.os(), w.net(), w.processes(), w.signals());
 let (quotes, feed) = net.unix_stream_pair()?;
-let (helper, _) = processes.spawn(&Command { args: vec!["0.1".into()], ..Command::new("sleep") }, &[])?;
+let (helper, _) = processes.spawn(&Command { args: vec!["0.1".into()], ..Command::new("sleep") }, &[])?; // &[]: no extra descriptors passed to the child
 let stop = signals.subscribe(Signal::USR2)?;
 
 let poller = os.poller_create()?;

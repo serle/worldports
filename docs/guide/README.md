@@ -22,14 +22,27 @@ errno constant such as `libc::EIO`.
 ## Reading order
 
 Read chapters 00 to 03 in order: they build the vocabulary the rest use. After that the chapters
-fall into three groups, numbered in reading order. Each chapter stands on 00 to 03, so a group can
-be read in any order and a chapter on its own, with one exception: read 14 (cells) before 15
-(simulation), which uses the cells' vocabulary.
+fall into three groups, numbered in reading order. The arrows below are the real dependencies:
+
+- **Using a world:** any order, except that 11 continues chapter 04's durable save and leans on
+  01 §3e's `Kernel` seam, so read 04 first.
+- **Concurrency:** read 13 before the rest of its group. 14 (cells) comes before 15
+  (simulation), which uses the cells' vocabulary and schedules 13's threads; 16 (fork) builds on
+  13 and 14.
+- **Implementing a world:** 17's fork and simulator sections assume 16 and 15; the rest of 17,
+  and 18, can be read at any time.
 
 ```text
-   00 ─► 01 ─► 02 ─► 03 ─┬─► using a world:        04  05  06  07  08  09  10  11  12
-                         ├─► concurrency:          13  14 ─► 15  16
-                         └─► implementing a world: 17  18
+   00 ─► 01 ─► 02 ─► 03 ─┬─► using a world:        04  05  06  07  08  09  10  12
+                         │                          │
+                         │                          └─► 11 (continues 04's save; uses 01 §3e)
+                         │
+                         ├─► concurrency:          13 ─► 14 ─► 15
+                         │                          │     │
+                         │                          └─────┴─► 16
+                         │
+                         └─► implementing a world: 17 (its fork and simulator parts: after 15, 16)
+                                                   18 (any time)
 ```
 
 ## The chapters

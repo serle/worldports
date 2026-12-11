@@ -95,11 +95,13 @@ rather than being pulled out of their chair mid-sentence.
 ### 3a. `Command`: what a child runs, as plain data
 
 A [`Command`](https://docs.rs/worldports/0.3.0/worldports/struct.Command.html) is a value with
-public fields: the program, its arguments, its environment (the world's, with `set` and `remove`),
+public fields: the program, its arguments, its environment (the world's `Env` part's variables,
+with `set` and `remove`; on `Host` the process's own, in a `parts!` world with a replaced `env` the
+replaced one; chapter [10](10-other-parts.md), section 3g),
 its directory, its three standard streams, its process group, a parent-death signal, and
 `drop_within`, how long dropping its handle waits for it. A program writes the fields it cares
-about and takes the rest from `Command::new`. With the `serde` feature it reads from YAML, key for
-key.
+about and takes the rest from `Command::new`. With the `serde` feature it deserialises key for
+key (from YAML, say, with a serde format crate).
 
 Rules, each with what goes wrong without it:
 
@@ -163,7 +165,10 @@ learns the status:
 
 Without the state word, the supervisor and shutdown threads of section 1 would race for the
 kernel's one copy of the status. Without the kill on drop, a forgotten helper outlives its handle;
-to keep one running on purpose, the program leaks the handle (`Leak`), and nobody reaps it.
+to keep one running on purpose, the program calls `.leak()` on the handle (the
+[`Leak`](https://docs.rs/worldports/0.3.0/worldports/trait.Leak.html) trait every resource
+implements: keep this open for the rest of the process, on purpose, where a world that counts its
+resources can see it), and nobody reaps it.
 
 ### 3c. Workers: a copy of this program, started safely
 
@@ -329,7 +334,11 @@ child's first `subscribe` resets the table (chapter [16](16-fork.md)).
 To signal a child, use `pidfd_send_signal(&child, sig)`, which cannot reach a process that took
 the child's number later; `kill`, `killpg` and `tgkill` take a `Pid`, a `Pgid` and a `Tid` for the
 other cases. A program that needs a handler of its own uses the `unsafe` `sigaction`, whose
-`# Safety` section states what its handler may do.
+`# Safety` section states what its handler may do. To ask before subscribing what the process
+does with a signal now, call
+[`disposition(sig)`](https://docs.rs/worldports/0.3.0/worldports/trait.Signals.html#tymethod.disposition):
+its default action, ignored, or a handler. A program started under `nohup` finds `SIGHUP`
+ignored, and should leave it so rather than subscribe.
 
 -----
 

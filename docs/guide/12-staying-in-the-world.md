@@ -402,7 +402,7 @@ static is ever rewritten to use the world's type, the `expect` warns and is remo
   list prescribes.
 - No program-local alias or macro hides a std atomic, map, clock or thread call from the lint.
 - A map that must be a `HashMap` takes a hasher seeded from `w.random()`, not
-  `RandomState` ([09](09-memory-random.md) shows how).
+  `RandomState`, and carries the `#[expect]` of the exception table in section 3c.
 - Any deny-list you write yourself is checked by a probe that must be flagged line by line,
   with one line per name a thing is reachable by.
 

@@ -4,8 +4,8 @@ This chapter explains what a simulated world does with a program's threads, and 
 gives a simulator to do it with. worldports does not ship a simulator; it ships the contract one
 needs: where the scheduling points are, the world types that make them, a thread-local hook for
 the code every world shares, a compile-time check that a world's parts can all be scheduled, and
-a seam (`Simulator`, `RunEnd`, `Schedule`) through which the conformance suite checks a
-simulator. It ends with what a simulator cannot see. Chapter [13](13-threads.md) introduced the
+a seam (`Simulator`, `Program`, `RunEnd`, `Schedule`) through which the conformance suite checks
+a simulator. It ends with what a simulator cannot see. Chapter [13](13-threads.md) introduced the
 threads, locks and atomics this chapter schedules. Read chapter [14](14-cells.md) (cells) first:
 this chapter's table of scheduling points and its examples use the cells' vocabulary, which the
 box in section 2 summarises.
@@ -146,13 +146,28 @@ thread-local's destructor.
 
 ### 3b. The hook: `Scheduler`
 
-[`Scheduler`](https://docs.rs/worldports/0.3.0/worldports/trait.Scheduler.html) is a simulator's scheduler as one thread sees it. It has three methods:
+[`Scheduler`](https://docs.rs/worldports/0.3.0/worldports/trait.Scheduler.html) is a simulator's scheduler as one thread sees it. It has five methods; the last two
+have default bodies that do nothing.
 
 | Method | Called when | What the scheduler does |
 |---|---|---|
 | `point(&self)` | the code reaches a scheduling point | may run other threads before it returns |
 | `block(&self, ready: &dyn Fn() -> bool)` | the thread must wait for a condition another thread will make true | blocks this thread, runs others, and returns once `ready()` holds |
 | `wake_all(&self)` | a hand-moved clock moved | each thread blocked in `block` evaluates its `ready` again |
+| `init_began(&self, cell: CellId)` | this thread has just claimed a cell and is about to run its `init` | records "this thread is making `cell`" |
+| `init_ended(&self, cell: CellId)` | that `init` ended: the cell is done, or empty again because `init` panicked | forgets the record |
+
+The last two serve a simulator that keeps a **wait-for graph**: a graph with one node per thread
+and an edge from A to B when A waits for something only B can do. A cycle in it is a deadlock,
+which the simulator can then report by naming the threads. A thread blocked in `cached_by` waits
+on the cell's state word through the world's `futex_wait_by`, and the word alone does not say who
+is making the value. `init_began` says it: until `init_ended`, a wait on that cell is an edge to
+this thread. So two `init`s that each wait for the other's cell form a cycle the simulator can
+name. The cell is named by a
+[`CellId`](https://docs.rs/worldports/0.3.0/worldports/struct.CellId.html): the address of its
+state word (`word_addr()`, the same address the futex wait receives) and the type of its value
+(`value_type()`, for a report). Two ids are equal when they name one word. Neither call makes a
+scheduling point, and `init_ended` runs on the unwinding path too, so it must not panic.
 
 [`set_scheduler`](https://docs.rs/worldports/0.3.0/worldports/fn.set_scheduler.html) installs a hook on the calling thread and returns the one it replaced, which a
 simulator restores at a run's end; [`scheduler`](https://docs.rs/worldports/0.3.0/worldports/fn.scheduler.html) reads it, `None` on every `Host` thread.
@@ -165,7 +180,8 @@ blocked thread**, so the closure need not be `Sync`.
 Who calls the hook today:
 
 - **The cells** ([14](14-cells.md)) call `point` when a look claims a cell, when a look answers
-  `None`, when an `init` ends, and on every `install`.
+  `None`, when an `init` ends, and on every `install`; and `init_began` right after a claim,
+  `init_ended` right after the cell's word moves and before its waiters are woken.
 - **`ManualClock`** ([03](03-time.md)) calls `point` in `now`, blocks in `sleep_by`, and wakes
   the sleepers in `advance`, as the next section shows.
 
@@ -214,11 +230,19 @@ each of `World`'s part types carries the bound `Scheduled<Self::Threads>` ([`Sch
 | Part | `Scheduled` by |
 |---|---|
 | every `Host` part (`StdFs`, `LibcNet`, `SystemClock`, ...) | real threads (`LibcThreads`) and `NoThreads` |
-| the stand-ins that never wait (`NoFs`, `NoOs`, `NoNet`, ...) | every `Threads` |
+| the stand-ins that never wait (`NoFs`, `NoNet`, `NoEnv`, ...) | every `Threads` |
+| `NoOs` | `NoThreads` only |
 | `ManualClock` | real threads, `NoThreads`, and a simulator that opts it in |
 | the process's cells, `Cells<PerProcess>` | real threads and `NoThreads` only |
 | a world's own cells, `Cells<PerWorld>` | every `Threads` |
 | a simulator's parts | its own `Threads` |
+
+*Why `NoOs` is `NoThreads`' alone.* Its futex waits and spins answer at once from the word's
+current value, without sleeping. With one thread that is right: nobody else could store the word.
+Beside a simulated `Threads` it is wrong even though only one thread runs at a time, because
+another thread runs between two turns and stores the word; a `cached_by` waiting for another
+thread's `init` would answer `None` before its deadline. A simulator gives its world an `Os`
+whose waits block in its scheduler.
 
 A real environment part beside a simulated `Threads` is refused where the world is used. The
 fourth usage example is this mistake, and here is the compiler's answer to it, from a real build
@@ -252,40 +276,82 @@ an unwind there leaves no mark and no claim behind; the end of an `init` makes i
 the cell is marked done. And the guard that empties a cell when its `init` panics makes no point
 while its thread is already panicking, since a second panic during an unwind aborts the process.
 
-### 3f. The conformance seam: `Simulator`, `RunEnd`, `Schedule`
+### 3f. The conformance seam: `Simulator`, `Program`, `RunEnd`, `Schedule`
 
 A conformance case (chapter [17](17-conformance.md)) is a function generic over `W: World`. That
 is enough to check a world's answers, but not to run a program under a seed or to read how a run
 ended. For the cases only a simulator can pass, the `conformance` module declares the little a
-simulator offers:
+simulator offers.
+
+**The program is a plain function, and its input is text.** A simulator may run each run in a
+process of its own, a fresh start of the test binary, so that nothing left over from one run
+leaks into the next. A closure cannot cross into another process, because it carries captured
+values the other process does not have. So the seam's program is a
+[`Program<W>`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.Program.html), a
+wrapper over a function pointer `fn(W, &str) -> Result<String, Breach>` that captures nothing: a
+simulator that starts a new process can name the same function there. What the caller wants the
+program to know travels as the run's **input**, a string the simulator hands over unchanged (at
+least 64 KiB of it, `longest_input()`). What the program observed comes back as text, its
+**output**, or as the `Breach` it saw. `Program::new(f)` wraps a function or a closure that
+captures nothing; a capturing closure does not compile.
 
 ```text
   trait Simulator
-    type World: World                         a fresh world per run
-    run(seed, program)        -> RunEnd       run the program under the seed
-    replay(&schedule, program)-> RunEnd       run it again under a recorded schedule
-    report_within()           -> Duration     real time within which a stuck run is reported
-    simulated_time_within()   -> Duration     simulated time past which a wait never ends
+    type World: World                               a fresh world per run
+    run(seed, program, input)       -> RunEnd       run the program under the seed
+    replay(&schedule, program, input)-> RunEnd      run it again under a recorded schedule
+    report_within()                 -> Duration     real time within which a stuck run is reported
+    simulated_time_within()         -> Duration     simulated time past which a wait never ends
+    longest_input()                 -> usize        the longest input a run carries (>= 64 KiB)
 
-  enum RunEnd
-    Finished                                  the program returned; every thread ended
-    Panicked { seed, schedule, payload }      a world thread panicked
-    Stopped  { seed, schedule, threads, unreplayable }
-                                              the run could not progress, or made a call the
-                                              simulator traps; each thread and its call
+  enum RunEnd                        every variant carries { seed, schedule, .. }
+    Finished { output }              the program answered Ok(output); every thread it started ended
+    Failed   { message }             the program answered Err(breach), printed
+    Panicked { payload }             a panic escaped the program, or the run aborted
+    Stopped  { threads, unreplayable }
+                                     the run could not progress, or made a call the simulator
+                                     traps; each thread and its call
+    Crashed  { signal, threads }     a signal the run did not handle killed it (a fault)
 ```
 
-[`Schedule`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.Schedule.html) is the simulator's own record of its choices, opaque to the contract. It prints as
-lowercase hex, the form a report carries, and reads back from it, so a failure in CI can be
-pasted into a replay on a laptop. [`RunEnd::Stopped`](https://docs.rs/worldports/0.3.0/worldports/conformance/enum.RunEnd.html#variant.Stopped) lists each thread with the call it was in
-([`StoppedThread`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.StoppedThread.html)), and `unreplayable` says when a store from a thread outside the run (a test
-harness's thread writing a world atomic) landed at a point no schedule records.
+Every end carries its seed and schedule, read with `seed()` and `schedule()`, so a case can
+check that a run that *passed* also replays: `sim.replay(end.schedule(), program, input) == end`.
+A panic in a world thread other than the program's own is that thread's `join` answer, as on
+`Host`; `Panicked` means the panic escaped the program itself.
+[`panic_text`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.panic_text.html) renders
+a payload as std's panic hook prints it, so every simulator words `Panicked` alike.
 
-The contract ships one simulator-only case today, [`threads_sim_cached_wait`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.threads_sim_cached_wait.html): through the seam,
-a second thread asking for a cell another thread is still making waits for it through the world
-and gets its value, and a waiter whose deadline comes first answers `None`. It runs seeds 0 to 7,
-and each must end `Finished`. A run that has not returned `report_within()` plus 5 seconds after
-it began aborts the process with a report, since a hung run cannot be stopped from outside and a
+[`Schedule`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.Schedule.html) is the
+simulator's own record of its choices, opaque to the contract. It prints as lowercase hex, the
+form a report carries, and reads back from it, so a failure in CI can be pasted into a replay on
+a laptop; its `Debug` is one short line (its length and a digest), so `{end:?}` in a failed
+assertion never prints megabytes.
+[`RunEnd::Stopped`](https://docs.rs/worldports/0.3.0/worldports/conformance/enum.RunEnd.html#variant.Stopped)
+lists each thread with where it was, as a
+[`StoppedThread`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.StoppedThread.html)
+(built with `StoppedThread::new(name, call)`), in the order the threads started, the program's
+own thread first as `main`. The call is `part.call` for a world call (`threads.join_by`),
+`trap.<name>` for a call the simulator's run-time trap stopped (`trap.clone3`), or `outside` for
+a thread in its own code or blocked outside the world. `unreplayable` says when a store from a
+thread outside the run (a test harness's thread writing a world atomic) landed at a point no
+schedule records.
+
+The contract ships eight simulator-only cases. Between them they exercise every `RunEnd` variant,
+the input, both bounds, replay, and the trap's call names:
+
+| Case | What it checks |
+|---|---|
+| [`threads_sim_cached_wait`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.threads_sim_cached_wait.html) | a thread asking for a cell another is still making waits for it and gets its value; a waiter whose deadline comes first answers `None` |
+| [`threads_sim_deadlock`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.threads_sim_deadlock.html) | a cycle of joins with no deadline ends `Stopped`, naming each thread and its join; the same cycle with one deadline finishes |
+| [`sim_replay`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.sim_replay.html) | a schedule replays to the same end, for a run that stopped and one that finished |
+| [`sim_bounded_report`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.sim_bounded_report.html) | a run stuck where no world call shows it is reported within `report_within`, and the report replays |
+| [`sim_trap_answers`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.sim_trap_answers.html) | a panic escaping the program ends `Panicked` with its text; a world thread's panic is its `join` answer |
+| [`sim_trap`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.sim_trap.html) | a call around the world (a `std::thread::spawn`, `Instant::now`) ends `Stopped` in a `trap.` call; a spawn through the world passes |
+| [`sim_inputs_replay`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.sim_inputs_replay.html) | a 64 KiB input arrives whole, and the inputs a simulator controls are a function of the seed and the input |
+| [`sim_trap_fault`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.sim_trap_fault.html) | a null dereference ends `Crashed` by `SIGSEGV`, with its seed and a schedule that reads back |
+
+Each runs several seeds. A run that has not returned `report_within()` plus 5 seconds after it
+began aborts the process with a report, since a hung run cannot be stopped from outside and a
 suite that hangs reports nothing.
 
 -----
@@ -411,7 +477,8 @@ Notice that the thread that advances has no hook: the clock kept the sleeper's, 
 `wake_all`.
 
 **The seam, with a simulator that schedules nothing.** A `Simulator` whose runs are a plain
-thread each still offers the seam: how a run ended, its printed schedule, and a replay.
+thread each still offers the seam: a program and its input, how a run ended, its printed
+schedule, and a replay.
 
 ```rust
 use std::{
@@ -420,7 +487,10 @@ use std::{
     time::Duration,
 };
 
-use worldports::conformance::{RunEnd, Schedule, Simulator};
+use worldports::{
+    World,
+    conformance::{Breach, Program, RunEnd, Schedule, Simulator, panic_text},
+};
 use worldports_host::{Parts, parts};
 
 /// Runs each program on a thread of its own in a fresh world; its "schedule" is the seed.
@@ -429,23 +499,22 @@ struct Unscheduled;
 impl Simulator for Unscheduled {
     type World = Parts;
 
-    fn run(&self, seed: u64, program: impl FnOnce(Parts) + Send + 'static) -> RunEnd {
-        let ran = thread::spawn(move || catch_unwind(AssertUnwindSafe(|| program(parts! {}))))
+    fn run(&self, seed: u64, program: Program<Parts>, input: &str) -> RunEnd {
+        let schedule = Schedule::new(seed.to_be_bytes().to_vec());
+        let input = input.to_owned();
+        let ran = thread::spawn(move || catch_unwind(AssertUnwindSafe(|| program.call(parts! {}, &input))))
             .join()
             .expect("the run's thread catches its panic");
         match ran {
-            Ok(()) => RunEnd::Finished,
-            Err(payload) => RunEnd::Panicked {
-                seed,
-                schedule: Schedule::new(seed.to_be_bytes().to_vec()),
-                payload: payload.downcast_ref::<&str>().map(|s| (*s).to_owned()).unwrap_or_default(),
-            },
+            Ok(Ok(output)) => RunEnd::Finished { seed, schedule, output },
+            Ok(Err(breach)) => RunEnd::Failed { seed, schedule, message: breach.to_string() },
+            Err(payload) => RunEnd::Panicked { seed, schedule, payload: panic_text(&*payload) },
         }
     }
 
-    fn replay(&self, schedule: &Schedule, program: impl FnOnce(Parts) + Send + 'static) -> RunEnd {
+    fn replay(&self, schedule: &Schedule, program: Program<Parts>, input: &str) -> RunEnd {
         let seed = schedule.as_bytes().try_into().map_or(0, u64::from_be_bytes);
-        self.run(seed, program)
+        self.run(seed, program, input)
     }
 
     fn report_within(&self) -> Duration {
@@ -457,8 +526,19 @@ impl Simulator for Unscheduled {
     }
 }
 
-let program = |_: Parts| panic!("SPX book crossed");
-let end = Unscheduled.run(42, program);
+/// Reads an SPX level from its input, and refuses a crossed book.
+fn check_level<W: World>(_w: W, input: &str) -> Result<String, Breach> {
+    let level: f64 = input.parse().expect("the caller sends a level");
+    assert!(level > 0.0, "SPX book crossed");
+    Ok(format!("level {level}"))
+}
+
+let program = Program::new(check_level::<Parts>);
+let end = Unscheduled.run(42, program, "5912.25");
+assert!(matches!(&end, RunEnd::Finished { output, .. } if output == "level 5912.25"));
+assert_eq!(Unscheduled.replay(end.schedule(), program, "5912.25"), end); // a passing run replays too
+
+let end = Unscheduled.run(42, program, "-1");
 let RunEnd::Panicked { seed: 42, schedule, payload } = &end else {
     panic!("{end:?}");
 };
@@ -467,16 +547,20 @@ assert_eq!(payload, "SPX book crossed");
 let printed = schedule.to_string(); // what a report carries
 assert_eq!(printed, "000000000000002a");
 let read: Schedule = printed.parse().expect("a printed schedule reads back");
-assert_eq!(Unscheduled.replay(&read, program), end);
+assert_eq!(Unscheduled.replay(&read, program, "-1"), end);
 ```
 
-Notice that the seam promises nothing about scheduling by itself: this simulator meets the
-seam's shape but none of a simulator's duties, which is why the conformance case runs real
-programs through it and checks how they end.
+Notice that the program is a named function, and that what it needs (the level) arrives as its
+input rather than as a captured variable: a simulator that runs it in another process can still
+name it. Notice too that the seam promises nothing about scheduling by itself: this simulator
+meets the seam's shape but none of a simulator's duties, which is why the conformance cases run
+real programs through it and check how they end.
 
-**A real part beside a simulated `Threads` does not compile.** `SimThreads` here is a simulated
-`Threads` of the guide's test crate, standing for a simulator's own type; the real environment
-part `StdEnv` is not scheduled by it.
+**A real part beside a simulated `Threads` does not compile.** `SimThreads` comes from
+`world_tests`, this repository's own test crate (`tests/world/world-tests`), which a program of
+yours cannot depend on: it is a `Threads` of its own type that forwards every call to
+`NoThreads`, standing for a simulator's own `Threads`. Any simulator's `Threads` behaves the same.
+The real environment part `StdEnv` is not scheduled by it.
 
 ```rust,compile_fail,E0277
 use world_tests::SimThreads; // a simulator's own `Threads`
@@ -528,7 +612,7 @@ is outside that, and each has its own tool:
 |---|---|---|
 | **weak memory**: a reordering the processor or compiler makes under `Relaxed`, `Acquire` or `Release` | one thread runs at a time, so every run it shows is **sequentially consistent**: every thread sees every store in one order. A missing `Release` on `Host` is a bug it cannot show | Loom, a TLA+ model, a litmus test |
 | **data races** on plain (non-atomic) memory | in Rust this is undefined behaviour, not an interleaving; safe code cannot write one | Miri, ThreadSanitizer |
-| a wait **outside the world**: `std::sync::Mutex`, a C library's lock, a raw `futex` | the thread blocks in the kernel holding the token; nothing else runs | the simulator stops the run and reports it (`RunEnd::Stopped`), naming the thread and its call |
+| a wait **outside the world**: `std::sync::Mutex`, a C library's lock, a raw `futex` | the thread blocks in the kernel holding the token; nothing else runs | the simulator stops the run and reports it (`RunEnd::Stopped`), naming the thread, its call `outside` |
 | a **raw system call**, a `static` std atomic, a vDSO time read (a clock read the C library serves from a page the kernel maps into every process, with no system call) | not a world call, so not a point and not controlled | the lint list at build time ([12](12-staying-in-the-world.md)); a simulator's run-time trap ends the run |
 | a **library's own thread** that runs none of the program's code | invisible to the contract by design ([13](13-threads.md) section 3g) | the library's own tests |
 | a **real participant**: a real child process, file or region | refused at compile time; its timing is real | tests on `Host`, or a scripted child in the simulated world (a model of a child process whose output and exit the test writes in advance) |
@@ -569,7 +653,13 @@ stated bound on simulated time (`Timestamp::MAX` always does) is reported as sto
   [`Simulator`](https://docs.rs/worldports/0.3.0/worldports/conformance/trait.Simulator.html),
   [`RunEnd`](https://docs.rs/worldports/0.3.0/worldports/conformance/enum.RunEnd.html),
   [`Schedule`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.Schedule.html),
-  [`threads_sim_cached_wait`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.threads_sim_cached_wait.html).
+  [`Program`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.Program.html),
+  [`StoppedThread`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.StoppedThread.html),
+  [`panic_text`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.panic_text.html),
+  [`CellId`](https://docs.rs/worldports/0.3.0/worldports/struct.CellId.html), and the eight
+  simulator-only cases in the [`conformance`](https://docs.rs/worldports/0.3.0/worldports/conformance/index.html)
+  module, from [`threads_sim_cached_wait`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.threads_sim_cached_wait.html)
+  to [`sim_trap_fault`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.sim_trap_fault.html).
 - In this guide: [03 Time](03-time.md) for `ManualClock`; [13 Threads](13-threads.md);
   [14 Cells](14-cells.md) for the cells' points; [12 Staying in the world](12-staying-in-the-world.md)
   for the lints and the run-time trap; [17 Conformance](17-conformance.md) for running the cases.

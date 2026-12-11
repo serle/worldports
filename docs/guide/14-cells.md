@@ -34,7 +34,8 @@ that have nothing to do with the code under test.
 
 **Its wait has no deadline, and no world can see it.** A second thread that asks while the first
 is still in `init` blocks inside std, with no deadline. Under a simulator (chapter
-[15](15-simulation.md)) that is fatal: if the blocked thread holds the token, the thread in
+[15](15-simulation.md)) that is fatal. A simulator lets one thread run at a time, and the right
+to run is called the **token**; if the blocked thread holds the token, the thread in
 `init` never gets to finish, and the run stops.
 
 **It does not survive a fork.** If another thread is inside the initialiser when the process
@@ -249,6 +250,17 @@ claims a cell, when it answers `None`, when an `init` ends, and on every `instal
 thread's [`Scheduler`](https://docs.rs/worldports/0.3.0/worldports/trait.Scheduler.html) hook. A look that finds the value makes none, so a hot path that reads a
 cached gate pays no hand-off. Each point is made where no claim is half-taken, so a simulator
 that ends a run by unwinding from a point leaves no mark behind.
+
+The cells also tell the hook which thread is making which value: `init_began(cell)` right after
+a look claims a cell, and `init_ended(cell)` right after the cell's word moves (to done, or back
+to empty when `init` panicked) and before its waiters are woken, with no scheduling point between
+and on the unwinding path too. The cell is named by a
+[`CellId`](https://docs.rs/worldports/0.3.0/worldports/struct.CellId.html), the address of its
+state word. A simulator uses the pair to draw a wait on a cell as an edge to the thread in
+`init`, so two `init`s waiting on each other's cells show as a deadlock it can name (chapter
+[15](15-simulation.md), section 3b). The cells build the guard that empties a cell before they
+call `init_began`, so a hook that unwinds leaves the cell empty, not marked with nobody to end
+it. On `Host`, with no hook, each call is one thread-local load.
 
 -----
 

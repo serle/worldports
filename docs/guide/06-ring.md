@@ -6,8 +6,7 @@ operation is in flight), then builds up worldports' design one rule at a time: s
 claims and kept in books, operations pushed by value, a wait that counts only the program's
 completions, linked chains, the fixed-file table and its closing entries, and a drop that never
 frees memory the kernel may still write. It ends with NVMe passthrough, which runs on the same
-ring. The design was model-checked with TLA+ (the model is not published), and many of the
-reasons below are the traces on which a simpler design fails.
+ring. Many of the reasons below are the traces on which a simpler design fails.
 
 -----
 
@@ -291,9 +290,9 @@ world moves time past it without waiting.
 lends. *What goes wrong without this rule:* a closing entry's repeated cancel completes at once,
 that completion satisfies `wait_for = 1`, the call returns, `ring_next` finds nothing of the
 program's, and the loop goes round again: a busy spin at full CPU in what the contract calls a
-wait. Now the wait asks the kernel for enough completions to cover the ring's
-own, and the repeated cancel is pushed again only after some other completion (or at most once
-per `ring_enter_by`).
+wait. So the wait asks the kernel for enough completions to cover the ring's own, and the
+repeated cancel is pushed again only after some other completion (or at most once per
+`ring_enter_by`).
 
 The numbers in section 1 come from this program, built in release (fat LTO, one codegen unit,
 rustc 1.100.1) and pinned to one idle core with `taskset -c 6`, on an AMD Ryzen Threadripper PRO
@@ -356,7 +355,8 @@ the program copies it.
 - `no_buffers()`: a receive ended because its pool was empty. That is back-pressure, not failure:
   re-arm once completions have returned their slots. A noisy socket can be given a pool of its own
   with [`ring_new_recv_group`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.ring_new_recv_group),
-  so its burst cannot empty the others'.
+  so its burst cannot empty the others'; [`ring_recv_group`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.ring_recv_group)
+  answers the pool the ring was made with (its `recv_slots`), for a receive that needs no pool of its own.
 - `take_slot()`: keep the completion's slot as a claim, its bytes intact, to fill a reply into.
   Answers once. *Why the top-up rule in section 3b:* the common reply path takes a received slot
   and sends it. If a sent slot went back to the send pool, each reply would move one slot out of
@@ -454,8 +454,11 @@ file and never completes still holds the entry: the program cancels that first o
 - **Its wait is bounded by `drop_within`** (default one second). Sockets, pipes and eventfds end
   at once when cancelled, but a file operation on storage that has stopped answering may not. Past
   the bound the ring is **kept whole**: its descriptor stays open and its slots mapped, so nothing
-  the stuck operation depends on changes, and the leak is reported to the `Kernel`'s `leak` hook as
-  [`Leaked::Ring`](https://docs.rs/worldports-host/0.3.0/worldports_host/enum.Leaked.html). The
+  the stuck operation depends on changes, and the leak is reported to the `Kernel`'s `leak` hook
+  (the method through which `Host`'s parts tell their kernel of a resource kept for the rest of
+  the process; chapter [01](01-worlds.md), section 3e, introduces the `Kernel`) as
+  [`Leaked::Ring`](https://docs.rs/worldports-host/0.3.0/worldports_host/enum.Leaked.html), one
+  variant of the enum that names each kind of kept resource. The
   repository's test refuses the drain's waits through a kernel, drops a ring with a receive in
   flight, and sees no unmap and one `Leaked::Ring { in_flight: 1 }`.
 - **In a forked child the drop does nothing**, and every call answers `Forked`: the queues are
@@ -550,7 +553,7 @@ assert_eq!(done, [(WROTE, 9), (SYNCED, 0)]);
 let slot = os.ring_take_slot(&mut ring)?.expect("a send slot");
 os.ring_push_or_submit(&mut ring, RingOp::read(&wal, Some(0), slot, RwFlags::empty(), READ))
     .map_err(|refused| refused.error)
-    .expect("room for one read"); // a refusal here would panic on the dropped slot in a debug build
+    .expect("room for one read"); // a shortcut for the example: real code gives the slot back, as the chain example does
 os.ring_enter_by(&mut ring, 1, soon())?;
 let c = os.ring_next(&mut ring)?.expect("the read");
 assert_eq!(c.bytes(), b"SPX 4500P"); // read in place, from the slot
@@ -641,8 +644,8 @@ program saw only its own completions, never the ring's cancel; and the entry emp
 - A refused push, chain, give-back or unregister hands its value back whole.
 - `ring_enter_by` waits for the program's completions only, and ends by its deadline on the
   world's clock.
-- These rules were model-checked with TLA+ (slots, the drop, the table, the closing entry under
-  both orders in which the kernel may issue a link); the model is not published.
+- The ring's protocol was model-checked with TLA+: the slots, the drop, the table, and the
+  closing entry under both orders in which the kernel may issue a link.
 
 **It does not promise:**
 

@@ -112,8 +112,8 @@ Three things follow from making the world a value.
          +---------------------+   | names replaced:   |   | model; seeded,    |
          | Kernel              |   | a ManualClock,    |   | faultable,        |
          | one method per      |   | an in-memory Fs   |   | replayable        |
-         | system call: the    |   +-------------------+   +-------------------+
-         | seam a test faults  |
+         | system call: where  |   +-------------------+   +-------------------+
+         | a test faults most  |
          +----------+----------+
                     |
          Linux 7.0+ and its devices: GPUs, RDMA NICs, DPUs, FPGAs, NVMe
@@ -127,7 +127,7 @@ Read it top to bottom.
 | `World` and the parts' traits | the **contract**: what a world must answer, and nothing about how | `worldports` |
 | `Host` | the production world: the real clock, files and system calls | `worldports-host` |
 | `parts!` | a world built from `Host` with some parts replaced | `worldports-host` |
-| [`Kernel`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.Kernel.html) | the layer under `Host`'s system calls, one method per call, which a test can wrap to fault one call | `worldports-host` |
+| [`Kernel`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.Kernel.html) | the layer under `Host`'s system calls, one method per call, which a test can wrap to fault one call: the system-call part's calls and the files part's storage calls, syncs included; for the rest (the waits, the whole-file calls) a test replaces the part ([11](11-calls.md)) | `worldports-host` |
 | a simulated world | any crate's own `World` | anyone's |
 
 The contract crate, `worldports`, makes no system call and links no C library. The reference
@@ -198,8 +198,9 @@ trait of its own and no test-only constructor.
 [`parts! { clock: .. }`](https://docs.rs/worldports-host/0.3.0/worldports_host/macro.parts.html)
 builds `Host` with its clock replaced by a
 [`ManualClock`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.ManualClock.html),
-which moves only when `advance` is called, so a minute passes in a microsecond and the stale path
-is checked exactly at its edge.
+which moves only when `advance` is called, so the test reaches the stale path without waiting a
+minute, and checks it exactly at its edge. Clock reads are instant; a wait on a real socket still
+takes real time, even beside a manual clock (chapter [02](02-waiting.md), section 3e).
 [`Timestamp`](https://docs.rs/worldports/0.3.0/worldports/struct.Timestamp.html) is a reading of the
 world's deadline clock; chapter [03](03-time.md) explains why it is not a calendar time.
 
@@ -235,29 +236,22 @@ world's deadline clock; chapter [03](03-time.md) explains why it is not a calend
 
 **Read 00 to 03 in order.** They build the vocabulary every other chapter uses: a world and its
 parts (01), the waiting rule every part follows (02), and the clock every deadline is read on
-(03). After that, the chapters fall into three groups, numbered in reading order. Each stands on
-00 to 03, so read the one for the area your code touches; within the concurrency group, read 14
-(cells) before 15 (simulation), which uses the cells' vocabulary.
+(03). After that, the chapters fall into three groups, numbered in reading order. Most
+chapters of the first group stand on 00 to 03 alone, but not all: 11 continues 04's durable save,
+the concurrency group is read from 13 down, and 17's last sections assume 15 and 16. The arrows
+are the real dependencies:
 
 ```text
-                 00 overview
-                      |
-                 01 worlds
-                      |
-           02 waiting -- 03 time
-                      |
-     +----------------+----------------------+
-     |                |                      |
-  using a world    concurrency           implementing a world
-  04 files         13 threads            17 conformance
-  05 net           14 cells              18 the code's layout
-  06 ring          15 simulation
-  07 processes     16 fork
-  08 heterogeneous
-  09 memory, Random
-  10 other parts
-  11 labelled calls
-  12 staying in the world
+   00 ─► 01 ─► 02 ─► 03 ─┬─► using a world:        04  05  06  07  08  09  10  12
+                         │                          │
+                         │                          └─► 11 (continues 04's save; uses 01 §3e)
+                         │
+                         ├─► concurrency:          13 ─► 14 ─► 15
+                         │                          │     │
+                         │                          └─────┴─► 16
+                         │
+                         └─► implementing a world: 17 (its fork and simulator parts: after 15, 16)
+                                                   18 (any time)
 ```
 
 Every chapter after this one has the same shape: the problem (what goes wrong without this,

@@ -109,7 +109,7 @@ volatility surface. Linux offers it two ways, and both depend on how the host is
 ```
 
 What varies from host to host is the default hugetlb size, each pool's size, and the THP mode.
-On the machine this chapter was written on, read with `cat` on 2026-12-11:
+On an AMD Ryzen Threadripper PRO 9975WX under Linux 7.0, read with `cat` on 2026-12-11:
 
 ```text
    $ grep Hugepagesize /proc/meminfo
@@ -247,9 +247,12 @@ which faults the range in now. `munmap` takes the mapping by value and gives bac
 mapped either side of the range in an [`Unmapped`](https://docs.rs/worldports/0.3.0/worldports/struct.Unmapped.html);
 a refused `munmap` hands the whole mapping back in a `HandBackError`, so nothing is lost.
 
-A mapping you `mseal` can never be unmapped, so its drop would fail quietly: call
-[`leak()`](https://docs.rs/worldports/0.3.0/worldports/trait.Leak.html#method.leak) on it to
-say that you keep it for the rest of the process.
+A mapping you `mseal` can never be unmapped: its drop's `munmap` answers `EPERM`, and the run stays
+mapped for the rest of the process. On `Host` the drop says so, telling its kernel
+`Leaked::Unmappable` with the address, the length and the error, so a world that counts its
+resources reports it. If keeping it is your intent, call
+[`leak()`](https://docs.rs/worldports/0.3.0/worldports/trait.Leak.html#method.leak) on it
+instead of dropping it: the keeping is then on purpose, and nothing is reported as a failure.
 
 ### 3b. Huge pages and what the host decides
 
@@ -342,8 +345,8 @@ at any moment, so no Rust reference may point into it until the unmap returns. *
 without it:* a `&[u8]` the compiler assumes is unchanging, read while a NIC writes, is undefined
 behaviour, and the optimiser may hoist or merge the reads.
 
-These calls have not run here: this machine has no `/dev/iommu` and no DFL port, so there is no
-compiled example of them in this chapter.
+These calls have not run on hardware: the Threadripper machine the guide's numbers come from has
+no `/dev/iommu` and no DFL port, so there is no compiled example of them in this chapter.
 
 ### 3g. The device-page rule
 
@@ -597,7 +600,8 @@ assert_eq!(x, y); // one seed, one order
 
 Notice the stray `next_u64` on `b`: it moved `b`'s shared stream, but `reprice_order` asked for a
 keyed stream, so the two orders still agree. A simulated world derives its streams the same way
-from its run's seed, which is what lets a printed seed replay a failing run.
+from its run's seed, plus the calling thread's own program order (section 2f), which is what lets
+a printed seed replay a failing run.
 
 -----
 
@@ -614,7 +618,7 @@ from its run's seed, which is what lets a printed seed replay a failing run.
   online nodes and the lock limit are the host's; read them through the world at startup.
 - **The IOMMU and DFL calls are untested on hardware here.** They are typed `ioctl`s whose
   argument layouts are checked at compile time against the kernel's sizes; they have not run
-  against a real IOMMUFD or FPGA port on this project's machines.
+  against a real IOMMUFD or FPGA port yet.
 - **`RandomStream` is reproducible, not secret-keeping.** It is ChaCha8 and its `Debug` hides its
   key, but worldports makes no claim of cryptographic strength for it: for keys and nonces, use
   `fill`, which is the kernel's generator on `Host`.

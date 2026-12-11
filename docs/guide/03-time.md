@@ -75,8 +75,10 @@ hide a mistake.
 
 - A **`Timestamp`** is an instant on the world's clock, counted from the clock's **anchor** (the
   instant its reading started: `Timestamp::ZERO`). In this chapter "anchor" always means that
-  zero; the calendar time a `ManualClock` starts at is its **wall anchor** (section 3f). It never steps, so a deadline computed once means the same instant
-  to every wait. It has no calendar form at all.
+  zero; the calendar time a `ManualClock` starts at is its **wall anchor** (section 3f). The
+  world's clock is **monotonic**: it never goes backwards, and it moves only by its own source
+  (real time, or a test's `advance`), never by an outside party's step. So a deadline computed
+  once means the same instant to every wait. A `Timestamp` has no calendar form at all.
 - A **`WallTime`** is a calendar time. No wait takes one. The one route from a calendar time to a
   deadline is a duration measured at the moment of waiting.
 - **`Ticks`** are a bare count from the processor. A count becomes a `Duration` only through the
@@ -245,7 +247,8 @@ nanosecond. So under a manual clock the counter moves only when the clock does.
 
 ### 3e. Numbers from one machine
 
-These come from a small benchmark program over `Host`, built in release (fat LTO, one codegen
+These come from a small benchmark program over `Host` (not in the repository; its method is all
+here, so it is easy to rebuild), built in release (fat LTO, one codegen
 unit, rustc 1.100.1) and pinned to one idle core with `taskset -c 6`, on an AMD Ryzen
 Threadripper PRO 9975WX under Linux 7.0, in three processes. Each cost is the average over 10
 million reads in a tight loop after a million of warm-up, measured with `ticks_ordered` at the
@@ -263,7 +266,7 @@ edges, so it includes the loop's own few instructions.
 
 Three things to read from it. The ordered read costs about 5 ns more than the plain one: that is
 the fence. A clock read costs more than either. And the rate differs between runs by about one
-part per million: this machine refuses perf events to unprivileged processes
+part per million: the Threadripper refuses perf events to unprivileged processes
 (`kernel.perf_event_paranoid` is 4), so the rate came from the 10 ms paired reads, which carry that
 much noise; the perf page, where allowed, states the kernel's own conversion. The AArch64 path has
 been compiled and checked by clippy for that target, but has not yet run on AArch64 hardware.
@@ -301,7 +304,8 @@ simulator may switch to another thread; chapter [15](15-simulation.md) defines i
 
 **With real parts beside it,** `Host`'s system-call waits read their deadlines on the manual clock
 and wait the time left in real time (chapter [02](02-waiting.md), section 3e): 100 ms ahead on the manual clock is
-100 ms of real waiting. The program of section 3e measured a `futex_wait_by` 100 ms ahead on a
+100 ms of real waiting. The program of section 3e measured a `futex_wait_by` (a wait for a
+word in memory to change, chapter [13](13-threads.md)) 100 ms ahead on a
 manual clock at 100.05 to 100.07 ms of real time, in four runs.
 
 [`TokioClock`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.TokioClock.html)
@@ -397,7 +401,7 @@ match clock.tick_rate() {
         let mid = (1..=1_000_u64).map(std::hint::black_box).sum::<u64>(); // the work
         let end = clock.ticks_ordered();
         assert_eq!(mid, 500_500);
-        let took = rate.to_duration(end.wrapping_since(start));
+        let took = rate.to_duration(end.wrapping_since(start)); // the count between them, even if the counter wrapped
         assert!(took < Duration::from_secs(1));
 
         let budget = rate.to_ticks(Duration::from_micros(10)); // a timeout as a count, once
@@ -447,8 +451,8 @@ time it jumped to.
 
 ## 5. Guarantees and limits
 
-- **The world's clock never steps.** `SystemClock` is `CLOCK_MONOTONIC` from the process's anchor;
-  `ManualClock` never runs backwards.
+- **The world's clock is monotonic.** `SystemClock` is `CLOCK_MONOTONIC` from the process's
+  anchor; `ManualClock` never goes backwards and moves only when the test advances it.
 - **A `Timestamp` and a `WallTime` never convert into each other**, and no wait takes a
   `WallTime`. The compiler enforces it: there is no `From` either way.
 - **A `Timestamp` is process-local.** Nothing stops you sending its nanoseconds to another

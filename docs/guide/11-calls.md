@@ -3,10 +3,10 @@
 This chapter teaches how a test makes one particular call of a program fail, or watches it
 happen. It covers labelled calls (`sites!` and `w.at(site)`), the observer that a world tells of
 each labelled call and each point, and the `Kernel` seam under `Host` seen from the side of a
-test that injects faults: `Kernel::enter`, `TypedCall`, `admits_real` and `RawCall`. It is honest
-about the calls that seam cannot reach, a sync among them, and shows the tool that can. It ends
-with the worked example chapter [04](04-files.md) asks for: a durable save whose sync fails with
-`EIO`, and a service that refuses to report it as saved. Chapter [01](01-worlds.md) introduced
+test that injects faults: `Kernel::enter`, `TypedCall`, `admits_real` and `RawCall`. It builds
+the worked example chapter [04](04-files.md) asks for, a durable save whose sync fails with `EIO`
+and a service that refuses to report it as saved. It is honest about the calls that seam cannot
+reach, and shows the tool for those: a wrapper part, built piece by piece. Chapter [01](01-worlds.md) introduced
 worlds, `parts!` and the `Kernel` seam; this one is about using them to fault a call.
 
 -----
@@ -116,8 +116,8 @@ There are two places a fault can come from, and they reach different calls.
          (RAW_CALLS has a row for its catalogue entry)
               |                                  |
              yes                                 no
-   (positional I/O, statx, renameat2,   (sync_all, sync_data, set_len,
-    set_times, most Os calls)            the whole-file and path calls, locks)
+   (positional I/O, statx, the syncs,   (the whole-file and path calls,
+    set_len, renameat2, most Os calls)   locks, extended attributes)
               |                                  |
    a Kernel: enter answers the        the kernel can only refuse the real call
    chosen errno (EIO, ENOMEM),        through admits_real(RawCall::StdFile):
@@ -159,7 +159,8 @@ breaks the rule:
 
 - the part must be one of `fs`, `shm`, `env`, `os` and `loader`, and the call one of its methods
   (an unknown call lists the valid ones: ``error: `fsync` is not a call of fs; its calls: open,
-  read, …``). The network, threads, processes and signals parts have no labelled calls in 0.3.0;
+  read, …``). Only these five parts have labelled calls in 0.3.0; the clock, random, network,
+  threads, processes and signals parts have none;
 - the library's name is never a part's name (`fs.save` is refused), so a name always says
   whether it is a part's call or a library's site;
 - two sites ending in the same segment are refused, because they would name one constant.
@@ -228,7 +229,9 @@ a call fail. A fault needs two halves, one that knows *where* the program is (th
 one that can answer an error (the kernel's `enter`, or a part's method). Making the kernel its
 own observer puts both halves in one value with shared state, so a site's fault reaches the
 kernel once and at the right call. A world composed with `parts!` and a kernel-backed part names
-the same kernel twice: `os: LibcOs::with_kernel(clock, k.clone()), sites: k`.
+the same kernel twice: `os: LibcOs::with_kernel(clock, k.clone()), sites: k`, where
+`LibcOs::with_kernel` builds `Host`'s system-calls part over the clock its deadlines are read on
+and the kernel `k`.
 
 ### 3d. The `Kernel` seam, from a fault's point of view
 
@@ -274,9 +277,9 @@ Not every call on `Host` passes through `Kernel::enter`. For the files part, `St
 
 | Calls | Through `enter`? | What a kernel can do |
 |---|---|---|
-| storage calls: `read_at`, `write_at`, their `_with` forms, `statx`, `fallocate`, `rename_at`, `set_times`, `sync_file_range`, the `ioctl` reads | yes | answer any error from `enter` |
-| `sync_all`, `sync_data`, `set_len`, `fstat`, `fstatfs`, locks, extended attributes, file handles | no: `admits_real(StdFile)`, then the raw call directly | refuse, as `Unsupported` |
-| whole-file and path calls (`read`, `write`, `open_dir`, `open_at`, `unlink_at`, …) | no: `admits_real(StdFile)`, then `std::fs` | refuse, as `Unsupported` |
+| storage calls: `read_at`, `write_at`, their `_with` forms, `statx`, `fstat`, `fstatfs`, `fallocate`, `set_len`, `rename_at`, `set_times`, `sync_file_range`, `sync_all`, `sync_data`, the `ioctl` reads | yes | answer any error from `enter` |
+| locks, extended attributes, `open_by_handle_at` | no: `admits_real(StdFile)`, then the raw call directly | refuse, as `Unsupported` |
+| whole-file and path calls (`read`, `read_to_string`, `write`, `open_dir`, `open_at`, `unlink_at`, …) | no: `admits_real(StdFile)`, then `std::fs` | refuse, as `Unsupported` |
 
 Chapter [18](18-codebase.md), section 3d, lists the same boundary for every part: the waits, `futex_wake`,
 the once-per-process facts, the fork guard and the workers skip `enter` too, and each wait asks
@@ -284,13 +287,14 @@ the once-per-process facts, the fork guard and the workers skip `enter` too, and
 [`RAW_CALLS`](https://docs.rs/worldports-host/0.3.0/worldports_host/constant.RAW_CALLS.html) has
 one row per catalogue entry that reaches a kernel, so an entry with no row skips `enter`.
 
-So on `Host`, **no kernel can make `sync_all` or `sync_data` answer `EIO`.** The nearest it comes
-is a refusal through `admits_real(RawCall::StdFile)`, scoped to a site, which fails the sync with
-`Unsupported`. That does run the caller's error branch, but it is not the disk's answer, and code
-that treats `Unsupported` specially (a fallback for a filesystem without a feature) takes the wrong
-branch.
+So on `Host` a kernel can make a sync answer `EIO`: `fs.sync_data` and `fs.sync_all` have rows,
+and section 4a does exactly that. For a call with no row, such as the whole-file
+`read_to_string`, the nearest a kernel comes is a refusal through `admits_real(RawCall::StdFile)`,
+scoped to a site, which fails the call with `Unsupported`. That does run the caller's error
+branch, but it is not the disk's answer, and code that treats `Unsupported` specially (a fallback
+for a filesystem without a feature) takes the wrong branch.
 
-### 3f. The tool that answers `EIO` on a sync: a wrapper files part
+### 3f. For the calls a kernel cannot reach: a wrapper part
 
 To choose the errno of a call that skips `enter`, replace the part, not the kernel. A **wrapper
 part** is a part of the test's own that forwards each call to `Host`'s part, `StdFs`, and answers
@@ -299,33 +303,115 @@ also the world's observer (`sites: ..`), so it knows which site the program is i
 
 ```text
    parts! { fs: wrapper.clone(), sites: wrapper }
-     w.at(sites::SYNC_CLOSE).sync_data(&tmp)
+     w.at(sites::LOAD).read_to_string(&path)
         |-- enter_site  -> wrapper arms           (it is the observer)
-        |-- wrapper.sync_data(&tmp)
-        |      armed? -> Err(EIO), no sync made
-        |      else   -> StdFs.sync_data: the real fdatasync
+        |-- wrapper.read_to_string(&path)
+        |      armed? -> Err(EIO), nothing read
+        |      else   -> StdFs.read_to_string: the real read
         '-- leave_site  -> wrapper disarms
      every other call: wrapper -> StdFs, the real one
 ```
 
-One piece of plumbing is needed. A world states which resources cross between its parts (a file
-can be mapped by `os()`, a memfd sized by `fs()`), so a new files part must say how `Host`'s other
-parts see its files and how it sees theirs.
+Reach for a kernel first: it keeps all of `Host`'s own code under the fault, and it is a dozen
+lines. A wrapper is for the calls in the last two rows of the table above, and it costs more
+plumbing, which section 3g takes apart.
+
+### 3g. Anatomy of a wrapper part
+
+A world is not a bag of independent parts. A file the files part opened can be mapped by the
+system-calls part (`os().mmap_file(&file, ..)`); a memfd the system-calls part made can be sized
+by the files part. So `World` states, as bounds on its associated types, which part's resources
+each other part must accept. For the files part the bound reads:
+
+```text
+   type Fs: Fs<File: AsDescriptor<Self::Os> + AsDescriptor<Self::Net> + AsDescriptor<Self::Processes>,
+               Dir:  AsDescriptor<Self::Os>>
+            + Scheduled<Self::Threads>;
+```
+
+A wrapper files part therefore has to answer four questions, and each is one trait.
+
+**1. What does my part read from a resource named in a call?**
+[`Descriptors`](https://docs.rs/worldports/0.3.0/worldports/trait.Descriptors.html) is the trait
+every part implements to say so, through its generic associated type `Descriptor<'a>`. A part
+over the kernel reads a borrowed file descriptor; an in-memory part might read an index into a
+table of its own. The wrapper reads `Option<BorrowedFd<'a>>`: `Some(fd)` for one of its own
+resources, `None` for anyone else's. `None` is `Option`'s `Default`, which matters in step 3. Its
+one method, `library_descriptor`, says what the part reads from a
+[`LibraryFd`](https://docs.rs/worldports/0.3.0/worldports/struct.LibraryFd.html), a descriptor a
+C library handed out (chapter [08](08-heterogeneous.md)); the wrapper reads its number, as
+`Host`'s parts do.
+
+**2. Which resources can my part name?**
+[`AsDescriptor<P>`](https://docs.rs/worldports/0.3.0/worldports/trait.AsDescriptor.html) is "a
+resource part `P` can name in a call", with one method, `as_descriptor`, returning `P`'s
+`Descriptor`. The `Fs` trait requires `File: AsDescriptor<Self>` and `Dir: AsDescriptor<Self>`:
+a part can always name its own resources. The wrapper's files are a newtype over
+`std::fs::File` (`WrappedFile`), not `std::fs::File` itself, because `Host`'s parts already treat
+`std::fs::File` as *their* file; the wrapper's files must be a type the world can tell apart.
+
+**3. How do my resources look to the other parts, and theirs to mine?** This is the cross
+product the `World` bound asks for: every wrapper resource named to every `Host` part, and every
+`Host` resource named to the wrapper.
 [`foreign_part!`](https://docs.rs/worldports-host/0.3.0/worldports_host/macro.foreign_part.html)
-writes those impls in one line: the wrapper's resources look foreign to `Host`'s parts (a call
-with one answers `EBADF`), and `Host`'s resources look like "none of mine" to the wrapper.
+writes all of it from one line. For one resource, `foreign_part! { part: LoadFails, resources:
+[WrappedFile, WrappedDir] }` expands to impls of this shape:
+
+```text
+   // the wrapper's file, named to each of Host's parts: a foreign descriptor
+   impl<C: Clock, K: Kernel> AsDescriptor<LibcOs<C, K>> for WrappedFile {
+       fn as_descriptor(&self) -> HostDescriptor<'_> { HostDescriptor::FOREIGN }   // EBADF
+   }
+   ... the same for StdFs, LibcNet, LibcProcesses, LibcSignals and PosixShm
+
+   // each of Host's resources, named to the wrapper: "none of mine"
+   impl AsDescriptor<LoadFails> for std::fs::File {
+       fn as_descriptor(&self) -> Option<BorrowedFd<'_>> { Default::default() }   // None
+   }
+   ... the same for StdDir, LibcFd, every socket, pipe, child, pidfd, region and subscription
+```
+
+*What goes wrong without it:* `parts! { fs: wrapper }` fails to compile with a missing
+`AsDescriptor` bound, and writing the dozens of impls by hand is where a test author gives up.
+The macro names the part and resources as types with no parameters of their own; a generic part
+writes the impls by hand.
+
+**4. Which threads may my part sit beside?**
+[`Scheduled<T>`](https://docs.rs/worldports/0.3.0/worldports/trait.Scheduled.html) marks a part
+as fit to sit in one world beside the `Threads` part `T`; `World` requires it of every part. A
+simulated world (chapter [15](15-simulation.md)) runs one thread at a time, so a thread that
+blocks inside a real system call would stop every other thread with it. The wrapper's calls are
+real reads and syncs, so it is `Scheduled` only by `Host`'s threads, `LibcThreads`, and a world
+that put it beside a simulated `Threads` would not compile. A stand-in part that never waits is
+`Scheduled` by every `Threads`.
+
+The last requirement is not a question but a marker: `Fs::File` and `Fs::Dir` must implement
+[`Leak`](https://docs.rs/worldports/0.3.0/worldports/trait.Leak.html), the trait behind
+`resource.leak()` (keep this resource open for the rest of the process, on purpose). Its default
+forgets the resource; a world that counts open resources overrides it. A wrapper takes the
+default with an empty `impl Leak for WrappedFile {}`.
+
+```text
+                          WrappedFile / WrappedDir           std::fs::File, StdDir, LibcFd, ...
+                          (the wrapper's resources)          (Host's resources)
+                          ---------------------------        ----------------------------------
+   named to the wrapper   your AsDescriptor impl: Some(fd)   foreign_part!: None ("not mine")
+   named to Host's parts  foreign_part!: FOREIGN (EBADF)     Host's own impls
+```
 
 -----
 
-## 4. Worked example: the save whose sync fails with `EIO`
+## 4. Worked examples
+
+### 4a. The save whose sync fails with `EIO`
 
 The service from section 1, generic over the world, with its two syncs labelled. The test faults
-each sync in turn and checks what the desk is told; the same code then runs on `Host`.
+each sync in turn through a kernel and checks what the desk is told; the same code then runs on
+plain `Host`.
 
 ```rust
 use std::{
     io,
-    os::fd::{AsFd, BorrowedFd},
     path::Path,
     sync::{
         Arc,
@@ -333,8 +419,8 @@ use std::{
     },
 };
 
-use worldports::{AsDescriptor, Clock, Descriptors, Leak, LibraryFd, OpenOptions, Reach, RenameFlags, Scheduled, prelude::*};
-use worldports_host::{Host, Kernel, LibcThreads, SiteObserver, StdDir, StdFs, foreign_part, parts};
+use worldports::{OpenOptions, Reach, RenameFlags, prelude::*};
+use worldports_host::{Host, Kernel, RawCall, SiteObserver, TypedCall};
 
 worldports::sites! {
     closes.sync_close: fs.sync_data,
@@ -360,52 +446,17 @@ fn report<W: World>(w: &W, dir: &Path, level: &str) -> String {
     }
 }
 
-/// `Host`'s files, except that a sync inside the site `fault_at` answers `EIO`.
+/// A kernel that answers `EIO` to the typed call made inside the site `fault_at`; every other
+/// call is the real one.
 #[derive(Clone)]
 struct SyncFails {
     fault_at: &'static str,
     armed: Arc<AtomicBool>,
 }
 
-/// Its files and directories: `Host`'s, wrapped so the world can tell them apart.
-struct SaveFile(std::fs::File);
-struct SaveDir(StdDir);
-impl Leak for SaveFile {}
-impl Leak for SaveDir {}
-
-/// It reads a borrowed descriptor from its own resources, and none from anyone else's.
-impl Descriptors for SyncFails {
-    type Descriptor<'a> = Option<BorrowedFd<'a>>;
-    fn library_descriptor<'a>(fd: &'a LibraryFd<'_>) -> Option<BorrowedFd<'a>> {
-        Some(fd.as_fd())
-    }
-}
-impl AsDescriptor<SyncFails> for SaveFile {
-    fn as_descriptor(&self) -> Option<BorrowedFd<'_>> {
-        Some(self.0.as_fd())
-    }
-}
-impl AsDescriptor<SyncFails> for SaveDir {
-    fn as_descriptor(&self) -> Option<BorrowedFd<'_>> {
-        Some(self.0.as_fd())
-    }
-}
-// How `Host`'s other parts see these resources, and how this part sees theirs.
-foreign_part! { part: SyncFails, resources: [SaveFile, SaveDir] }
-// Its calls block in the kernel, as `StdFs`'s do: it runs beside `Host`'s threads only.
-impl<C: Clock, K: Kernel> Scheduled<LibcThreads<C, K>> for SyncFails {}
-
 impl SyncFails {
     fn at(site: &'static str) -> Self {
         Self { fault_at: site, armed: Arc::default() }
-    }
-    /// The sync's answer: `EIO` when armed, else the real call on the descriptor.
-    fn sync(&self, d: Option<BorrowedFd<'_>>, data_only: bool) -> io::Result<()> {
-        if self.armed.load(Ordering::Relaxed) {
-            return Err(io::Error::from_raw_os_error(libc::EIO));
-        }
-        let fd = d.ok_or_else(|| io::Error::from_raw_os_error(libc::EBADF))?;
-        if data_only { StdFs.sync_data(&fd) } else { StdFs.sync_all(&fd) }
     }
 }
 
@@ -418,29 +469,17 @@ impl SiteObserver for SyncFails {
     }
 }
 
-impl Fs for SyncFails {
-    type File = SaveFile;
-    type Dir = SaveDir;
-    fn reach(&self) -> Reach {
-        Reach::REAL // every call that is made is the real one
+// SAFETY: every call is the real one; `enter` only refuses, before any effect.
+unsafe impl Kernel for SyncFails {
+    const REACH: Reach = Reach::REAL;
+    fn admits_real(&self, _: RawCall) -> bool {
+        true
     }
-    fn open_dir(&self, path: impl AsRef<Path>) -> io::Result<SaveDir> {
-        StdFs.open_dir(path).map(SaveDir)
-    }
-    fn open_at(&self, dir: &SaveDir, name: impl AsRef<Path>, opts: &OpenOptions) -> io::Result<SaveFile> {
-        StdFs.open_at(&dir.0, name, opts).map(SaveFile)
-    }
-    fn write_at(&self, file: &SaveFile, buf: &[u8], at: u64) -> io::Result<usize> {
-        StdFs.write_at(&file.0, buf, at)
-    }
-    fn rename_at(&self, from_dir: &SaveDir, from: impl AsRef<Path>, to_dir: &SaveDir, to: impl AsRef<Path>, flags: RenameFlags) -> io::Result<()> {
-        StdFs.rename_at(&from_dir.0, from, &to_dir.0, to, flags)
-    }
-    fn sync_data(&self, file: &impl AsDescriptor<Self>) -> io::Result<()> {
-        self.sync(file.as_descriptor(), true)
-    }
-    fn sync_all(&self, file: &impl AsDescriptor<Self>) -> io::Result<()> {
-        self.sync(file.as_descriptor(), false)
+    fn enter(&self, _call: &TypedCall<'_>) -> io::Result<()> {
+        if self.armed.load(Ordering::Relaxed) {
+            return Err(io::Error::from_raw_os_error(libc::EIO));
+        }
+        Ok(())
     }
 }
 
@@ -450,14 +489,12 @@ fn main() -> io::Result<()> {
     let close = dir.join("spx.close");
 
     // 1. The file's sync fails: nothing was renamed, and the desk is not told "saved".
-    let fs = SyncFails::at("closes.sync_close");
-    let w = parts! { fs: fs.clone(), sites: fs };
+    let w = Host::with_kernel(SyncFails::at("closes.sync_close"));
     assert_eq!(report(&w, &dir, "5912.25"), "NOT saved: Input/output error (os error 5)");
     assert_eq!(Host.fs().read(&close).unwrap_err().kind(), io::ErrorKind::NotFound);
 
     // 2. The directory's sync fails: the name is in place but not durable, so still not "saved".
-    let fs = SyncFails::at("closes.sync_dir");
-    let w = parts! { fs: fs.clone(), sites: fs };
+    let w = Host::with_kernel(SyncFails::at("closes.sync_dir"));
     assert_eq!(report(&w, &dir, "5912.25"), "NOT saved: Input/output error (os error 5)");
     assert_eq!(Host.fs().read_to_string(&close)?, "5912.25");
 
@@ -474,10 +511,125 @@ Notice four things. The service never learns it is under test: `save_close` and 
 production code, and on `Host` the labels compile to the plain calls. The site, not the catalogue
 entry, chose the sync: case 1 faults the `fs.sync_data` and case 2 the `fs.sync_all`, and an
 unlabelled sync elsewhere would pass untouched. Case 2 finds a subtle state, a file that is in
-place but whose name is not durable, which only a fault at exactly that step reaches. And the
-wrapper implements only the six calls the service makes; any other call on it answers
-`Unsupported`, the `Fs` trait's default, so a test learns at once if the code under test grew a
-call the wrapper does not forward.
+place but whose name is not durable, which only a fault at exactly that step reaches. And every
+call of `Host`'s files part ran its own code under the fault: the kernel answered only at the
+`enter` of the one labelled sync.
+
+### 4b. A call no kernel reaches: the load whose read fails with `EIO`
+
+At start-up the service reads the last saved close. A missing file means "no close yet"; any
+other error must stop the start, never be taken as "no close". The read is the whole-file
+`read_to_string`, which has no row in `RAW_CALLS`, so the test replaces the files part with the
+wrapper of sections 3f and 3g.
+
+```rust
+use std::{
+    io,
+    os::fd::{AsFd, BorrowedFd},
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+use worldports::{AsDescriptor, Clock, Descriptors, Leak, LibraryFd, Reach, Scheduled, prelude::*};
+use worldports_host::{Host, Kernel, LibcThreads, SiteObserver, StdDir, StdFs, foreign_part, parts};
+
+worldports::sites! {
+    closes.load: fs.read_to_string,
+}
+
+/// The last saved level, or `None` when none was ever saved. A disk error is an error.
+fn last_close<W: World>(w: &W, path: &Path) -> io::Result<Option<String>> {
+    match w.at(sites::LOAD).read_to_string(path) {
+        Ok(level) => Ok(Some(level)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// `Host`'s files, except that a read inside `closes.load` answers `EIO`.
+#[derive(Clone, Default)]
+struct LoadFails {
+    armed: Arc<AtomicBool>,
+}
+
+// Step 2: its own resources, newtypes the world can tell from `Host`'s.
+struct WrappedFile(std::fs::File);
+struct WrappedDir(StdDir);
+// The marker `Fs` asks of a file and a directory: `.leak()` forgets, the default.
+impl Leak for WrappedFile {}
+impl Leak for WrappedDir {}
+
+// Step 1: what it reads from a resource: a borrowed descriptor of its own, or `None`.
+impl Descriptors for LoadFails {
+    type Descriptor<'a> = Option<BorrowedFd<'a>>;
+    fn library_descriptor<'a>(fd: &'a LibraryFd<'_>) -> Option<BorrowedFd<'a>> {
+        Some(fd.as_fd())
+    }
+}
+impl AsDescriptor<LoadFails> for WrappedFile {
+    fn as_descriptor(&self) -> Option<BorrowedFd<'_>> {
+        Some(self.0.as_fd())
+    }
+}
+impl AsDescriptor<LoadFails> for WrappedDir {
+    fn as_descriptor(&self) -> Option<BorrowedFd<'_>> {
+        Some(self.0.as_fd())
+    }
+}
+// Step 3: how `Host`'s other parts see these resources, and how this part sees theirs.
+foreign_part! { part: LoadFails, resources: [WrappedFile, WrappedDir] }
+// Step 4: its calls block in the kernel, as `StdFs`'s do: it sits beside `Host`'s threads only.
+impl<C: Clock, K: Kernel> Scheduled<LibcThreads<C, K>> for LoadFails {}
+
+impl SiteObserver for LoadFails {
+    fn enter_site(&self, site: &'static str, _call: &'static str) {
+        self.armed.store(site == "closes.load", Ordering::Relaxed);
+    }
+    fn leave_site(&self) {
+        self.armed.store(false, Ordering::Relaxed);
+    }
+}
+
+impl Fs for LoadFails {
+    type File = WrappedFile;
+    type Dir = WrappedDir;
+    fn reach(&self) -> Reach {
+        Reach::REAL // every call that is made is the real one
+    }
+    fn read_to_string(&self, path: impl AsRef<Path>) -> io::Result<String> {
+        if self.armed.load(Ordering::Relaxed) {
+            return Err(io::Error::from_raw_os_error(libc::EIO));
+        }
+        StdFs.read_to_string(path)
+    }
+}
+
+fn main() -> io::Result<()> {
+    let path = std::env::temp_dir().join(format!("guide-calls-load-{}", std::process::id()));
+
+    // Nothing saved yet: "no close", on the real machine.
+    assert_eq!(last_close(&Host, &path)?, None);
+
+    // The disk fails the read: an error, not "no close".
+    let fs = LoadFails::default();
+    let w = parts! { fs: fs.clone(), sites: fs };
+    assert_eq!(last_close(&w, &path).unwrap_err().raw_os_error(), Some(libc::EIO));
+
+    // A saved close is read back.
+    Host.fs().write(&path, "5912.25")?;
+    assert_eq!(last_close(&Host, &path)?.as_deref(), Some("5912.25"));
+    Host.fs().remove_file(&path)
+}
+```
+
+Notice that the wrapper implements only the one call the service makes; any other call on it
+answers `Unsupported`, the `Fs` trait's default, so a test learns at once if the code under test
+grew a call the wrapper does not forward. And notice the price against 4a: a kernel is a dozen
+lines and keeps all of `Host`'s code under the fault, while a wrapper needs its own resource
+types and the four traits of section 3g. Use a wrapper only where `RAW_CALLS` has no row.
 
 -----
 
@@ -608,31 +760,31 @@ the first question; for a call it has no row for, the kernel's only lever is `ad
 ```rust
 use std::{io, sync::{Arc, atomic::{AtomicBool, Ordering}}};
 
-use worldports::{OpenOptions, Reach, prelude::*};
+use worldports::{Reach, prelude::*};
 use worldports_host::{Host, Kernel, RAW_CALLS, RawCall, RefusedCall, SiteObserver};
 
 worldports::sites! {
-    closes.sync_close: fs.sync_data,
+    closes.load: fs.read_to_string,
 }
 
 fn through_enter(entry: &str) -> bool {
     RAW_CALLS.iter().any(|row| row.entry == entry)
 }
 
-/// Refuses every `std::fs` call made inside `closes.sync_close`.
+/// Refuses every `std::fs` call made inside `closes.load`.
 #[derive(Clone, Default)]
-struct NoSyncHere(Arc<AtomicBool>);
+struct NoLoadHere(Arc<AtomicBool>);
 
-impl SiteObserver for NoSyncHere {
+impl SiteObserver for NoLoadHere {
     fn enter_site(&self, site: &'static str, _: &'static str) {
-        self.0.store(site == "closes.sync_close", Ordering::Relaxed);
+        self.0.store(site == "closes.load", Ordering::Relaxed);
     }
     fn leave_site(&self) {
         self.0.store(false, Ordering::Relaxed);
     }
 }
 // SAFETY: every admitted call is the real one; a refused one is never made.
-unsafe impl Kernel for NoSyncHere {
+unsafe impl Kernel for NoLoadHere {
     const REACH: Reach = Reach::REAL;
     fn admits_real(&self, call: RawCall) -> bool {
         !(call == RawCall::StdFile && self.0.load(Ordering::Relaxed))
@@ -640,24 +792,24 @@ unsafe impl Kernel for NoSyncHere {
 }
 
 fn main() -> io::Result<()> {
-    assert!(through_enter("fs.write_at_with") && through_enter("fs.rename_at"));
-    assert!(!through_enter("fs.sync_data") && !through_enter("fs.sync_all") && !through_enter("fs.set_len"));
+    assert!(through_enter("fs.sync_data") && through_enter("fs.sync_all") && through_enter("fs.set_len"));
+    assert!(!through_enter("fs.read_to_string") && !through_enter("fs.write"));
 
-    let w = Host::with_kernel(NoSyncHere::default());
+    let w = Host::with_kernel(NoLoadHere::default());
     let path = std::env::temp_dir().join(format!("guide-calls-refuse-{}", std::process::id()));
-    let f = w.fs().open(&path, OpenOptions::new().write(true).create(true))?; // outside the site: made
-    let e = w.at(sites::SYNC_CLOSE).sync_data(&f).unwrap_err();
+    w.fs().write(&path, "5912.25")?; // outside the site: made
+    let e = w.at(sites::LOAD).read_to_string(&path).unwrap_err();
     assert_eq!(e.kind(), io::ErrorKind::Unsupported); // a refusal, not the disk's EIO
     let refused = e.get_ref().and_then(|e| e.downcast_ref::<RefusedCall>()).map(|r| r.0);
     assert_eq!(refused, Some(RawCall::StdFile));
     assert_eq!(e.to_string(), "the kernel does not admit the real `std_file`");
-    w.fs().sync_data(&f)?; // the same call, unlabelled, is made
+    assert_eq!(w.fs().read_to_string(&path)?, "5912.25"); // the same call, unlabelled, is made
     w.fs().remove_file(&path)
 }
 ```
 
 Notice the limit in the error itself: `Unsupported`, naming `std_file`. This is the most a
-kernel can do to a sync on `Host`; for `EIO`, use the wrapper part of section 4.
+kernel can do to a whole-file call on `Host`; for `EIO`, use the wrapper part of section 4b.
 
 **Changing a library's data at a payload point.** A point with a payload hands the observer a
 `&mut dyn Any`; the test downcasts it and drives the library into a state its feed rarely
@@ -721,11 +873,11 @@ point of every library.
 
 **It does not promise:**
 
-- That every call can be faulted by a kernel. `sync_all`, `sync_data`, `set_len`, the locks,
-  extended attributes, file handles, the whole-file and path calls, the waits and the
-  once-per-process facts skip `Kernel::enter`. `RAW_CALLS` says which reach it.
+- That every call can be faulted by a kernel. The locks, extended attributes,
+  `open_by_handle_at`, the whole-file and path calls, the waits and the once-per-process facts
+  skip `Kernel::enter`. `RAW_CALLS` says which reach it.
 - A chosen errno for a call that skips `enter`. A kernel can only refuse it, as `Unsupported`;
-  for `EIO` replace the part (section 4).
+  for `EIO` replace the part (sections 3f, 3g and 4b).
 - That an observer's state is per thread. `enter_site` and `leave_site` are called on the calling
   thread, but a flag shared behind an `Arc` is seen by every thread: a call another thread makes
   while the site is open is faulted too. A test with several threads keys the flag by thread
@@ -743,7 +895,7 @@ point of every library.
 - Is each place a test may need to stop or alter the program, with no call there, a `point` or
   `point(T)`?
 - To fault a call, did you check `RAW_CALLS` for its catalogue entry first? A row means a kernel
-  can answer any errno; no row means replace the part.
+  can answer any errno; no row means a wrapper part.
 - Does your faulting kernel or wrapper arm in `enter_site` and disarm in `leave_site`, so it fires
   at the labelled call and nowhere else?
 - In a `parts!` world with a kernel-backed part, is the same kernel also the `sites` observer?
@@ -761,7 +913,11 @@ point of every library.
   [`Point`](https://docs.rs/worldports/0.3.0/worldports/struct.Point.html),
   [`Sites`](https://docs.rs/worldports/0.3.0/worldports/struct.Sites.html),
   [`World::at`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#method.at) and the
-  hooks beside it.
+  hooks beside it; for a wrapper part,
+  [`Descriptors`](https://docs.rs/worldports/0.3.0/worldports/trait.Descriptors.html),
+  [`AsDescriptor`](https://docs.rs/worldports/0.3.0/worldports/trait.AsDescriptor.html),
+  [`Leak`](https://docs.rs/worldports/0.3.0/worldports/trait.Leak.html) and
+  [`Scheduled`](https://docs.rs/worldports/0.3.0/worldports/trait.Scheduled.html).
 - docs.rs, the host:
   [`SiteObserver`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.SiteObserver.html),
   [`Kernel`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.Kernel.html) and its
@@ -770,6 +926,7 @@ point of every library.
   [`RAW_CALLS`](https://docs.rs/worldports-host/0.3.0/worldports_host/constant.RAW_CALLS.html),
   [`RefusedCall`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.RefusedCall.html),
   [`foreign_part!`](https://docs.rs/worldports-host/0.3.0/worldports_host/macro.foreign_part.html),
+  [`HostDescriptor`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.HostDescriptor.html),
   [`parts!`](https://docs.rs/worldports-host/0.3.0/worldports_host/macro.parts.html).
 - In this guide: [01 Worlds and their parts](01-worlds.md) for `parts!` and the `Kernel` seam;
   [04 Files](04-files.md) for durability and the publish this chapter faults;

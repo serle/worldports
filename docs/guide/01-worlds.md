@@ -4,8 +4,8 @@ This chapter teaches what a world is made of and the four ways to get one: `Host
 machine; `parts!`, the real machine with some parts replaced; the stand-ins, parts that refuse
 every call; and a world you write yourself. It then goes one layer down, to the `Kernel` seam
 under `Host`'s system calls, which lets a test fault a single call while every real code path
-above it still runs. It ends with `Reach`, a world's claim about whether its storage is real.
-Chapter [00](00-overview.md) introduced the idea; this one is the mechanics.
+above it still runs, and says which calls that seam reaches. Chapter [00](00-overview.md)
+introduced the idea; this one is the mechanics.
 
 -----
 
@@ -191,13 +191,23 @@ body answering `Unsupported`, so a test double implements only the calls its tes
 ### 3d. Your own world
 
 `World` is an open trait. A **test double** replaces one part; a **simulator** implements every
-part and answers every call from a model. A world names its eleven parts as associated types,
-hands them out, and forwards its per-world cache to a [`Cells`](https://docs.rs/worldports/0.3.0/worldports/struct.Cells.html)
-(chapter [14](14-cells.md)). It also names two families of the program's own clients: an
-`Endpoint<P>` for each request/response service `P: Port` the program calls, and a `Store<T>` for
-each keyed data store `T: Table` it keeps; their calls are futures. A world that has no model of
-its own for them forwards both to `Host`'s, as below; [10](10-other-parts.md)
-teaches them. The smallest complete world is built from stand-ins and a manual clock:
+part and answers every call from a model. A world names its eleven parts as associated types and
+hands them out. Beyond the parts, `World` asks for five items that a first world only forwards;
+read them as boilerplate now, and their chapters later:
+
+- `cached`, `cached_by` and `install` keep values made once per world (a parsed configuration,
+  say), each in a static `WorldCell`. A world forwards them to a
+  [`Cells`](https://docs.rs/worldports/0.3.0/worldports/struct.Cells.html), the table those
+  values live in, which it owns: `Cells::new()` gives a world values of its own (chapter
+  [14](14-cells.md)).
+- `Endpoint<P>` and `Store<T>` name the program's own clients: an endpoint for each
+  request/response service the program calls (a `Port` describes one), and a store for each keyed
+  data store it keeps (a `Table` describes one); their calls are futures. A world with no model
+  of its own forwards both to `Host`'s, as below; a world written on the contract alone, without
+  `worldports-host`, names its own (chapter [10](10-other-parts.md), section 3c, shows the
+  ten-line shape).
+
+The smallest complete world is built from stand-ins and a manual clock:
 
 ```rust
 use std::net::SocketAddr;
@@ -212,6 +222,7 @@ use worldports_host::{Host, ManualClock};
 #[derive(Clone)]
 struct OnlyTime {
     clock: ManualClock,
+    cells: Cells, // its own values, never `Host`'s
 }
 
 impl World for OnlyTime {
@@ -247,17 +258,17 @@ impl World for OnlyTime {
         Host.store(table, url)
     }
     fn cached<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, init: impl FnOnce() -> T) -> Option<&'static T> {
-        Cells::PROCESS.cached(self, cell, init)
+        self.cells.cached(self, cell, init)
     }
     fn cached_by<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, deadline: Timestamp, init: impl FnOnce() -> T) -> Option<&'static T> {
-        Cells::PROCESS.cached_by(self, cell, deadline, init)
+        self.cells.cached_by(self, cell, deadline, init)
     }
     fn install<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, value: T) -> &'static T {
-        Cells::PROCESS.install(self, cell, value)
+        self.cells.install(self, cell, value)
     }
 }
 
-let w = OnlyTime { clock: ManualClock::at("2026-12-11T14:30:00Z") };
+let w = OnlyTime { clock: ManualClock::at("2026-12-11T14:30:00Z"), cells: Cells::new() };
 assert_eq!(w.fs().read("/srv/spx.last").unwrap_err().kind(), std::io::ErrorKind::Unsupported);
 assert_eq!(w.env().var("SPX_FEED_DIR"), None);
 assert_eq!(w.os().getpid().as_raw(), 1); // one process, and nothing else
@@ -266,7 +277,9 @@ assert_eq!(w.clock().now().to_string(), "t+5s");
 ```
 
 Notice that the world itself is plain data: the clock is a field, and the accessor clones it, so
-every clone of the world shares one timeline. A simulator is the same shape with real models in
+every clone of the world shares one timeline. Notice too that its cells are its own. Had it
+forwarded to `Cells::PROCESS`, the process's table that `Host` uses, a value computed under the
+manual clock would be the value every other world sees (chapter [14](14-cells.md), section 1). A simulator is the same shape with real models in
 place of the stand-ins. The repository's own tests include one: a whole world built from the
 contract alone, with files, memfds and shared memory in memory and a simulated completion ring.
 Chapter [17](17-conformance.md) shows how to check a world you write against the contract's conformance cases.
@@ -304,8 +317,10 @@ builds `Host` over it. The seam exists for three jobs.
   the code the program will really execute. A refused `munmap` gives the mapping back, still
   mapped, through its [`HandBackError`](https://docs.rs/worldports/0.3.0/worldports/struct.HandBackError.html):
   an error that carries the value the refused call was given, so the caller keeps it rather than
-  lose it. [11](11-calls.md) shows faulting in full, including the calls `enter` does
-  not reach.
+  lose it. `enter` reaches the system-call part's typed calls and the files part's storage calls,
+  the syncs among them; it does not reach the waits or the whole-file and path calls (the end of
+  this section lists them). `RAW_CALLS`, below, names every call it reaches. [11](11-calls.md)
+  shows faulting in full, and the tool for the calls `enter` does not reach.
 - **Accounting.** Each typed call tells its kernel it starts, `enter`, with a
   [`TypedCall`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.TypedCall.html) that
   holds its **catalogue entry** (`os.munmap`, the stable name of the typed call) and can describe
@@ -339,22 +354,19 @@ the calls made there; every method has a default that does nothing, which is why
 below write an empty `impl SiteObserver for X {}`. [11](11-calls.md) teaches labelled
 calls.
 
-**What the seam does not cover.** The waits (`futex_wait_by`, `poll_by`, and the spins, loops that
-re-read a word without sleeping until it changes or a deadline passes) are not kernel
-methods: each asks `admits_real` first and then waits for real, and a simulator models them in its
+**What the seam does not cover.** The waits are not kernel methods: `poll_by` (wait for a
+descriptor to be ready), `futex_wait_by` (sleep until a **word**, a 32-bit value in memory that
+threads share, changes from the value the caller saw; a futex is the kernel's call for that,
+chapter [13](13-threads.md)) and the spins (loops that re-read a word without sleeping until it
+changes or a deadline passes). Each asks `admits_real` first and then waits for real, and a
+simulator models them in its
 own `Os`. Facts read once per process (the page size, the CPU features), `futex_wake`, the fork
-guard and the workers go to the system directly. And `StdFs`'s whole-file and path calls are
-`std::fs`'s: a kernel sees them only as `RawCall::StdFile` through `admits_real`, not through
-`enter`.
+guard and the workers go to the system directly. And `StdFs`'s whole-file and path calls, locks
+and extended attributes are `std::fs`'s or direct: a kernel sees them only as `RawCall::StdFile`
+through `admits_real`, not through `enter`.
 
-### 3f. `Reach`, briefly
-
-[`Reach`](https://docs.rs/worldports/0.3.0/worldports/struct.Reach.html) is a world's statement of
-whether the calls made through its files part reach a real device: `Reach::REAL`, or a claim of
-"simulated" bound to the type that makes it. The claim is made in `unsafe` code
-(`Reach::simulated_by::<P>()`), because a library that trusts it keeps a real device's state apart
-from a simulated one's. A `Kernel` states its own as the associated constant `REACH`. Chapter [04](04-files.md)
-explains why the claim is tied to a type and cannot be forged by forwarding another part's.
+Every `Kernel` also states `REACH`, its claim of whether the calls it makes reach a real device;
+the examples below claim real. Chapter [04](04-files.md), section 3e, teaches that claim.
 
 -----
 
@@ -453,19 +465,20 @@ fn book<W: World>(w: &W) -> io::Result<usize> {
 
 let journal = Journal::default();
 assert_eq!(book(&Host::with_kernel(journal.clone()))?, 4096);
-assert_eq!(*journal.0.lock().expect("never poisoned"), ["os.memfd_create", "os.mmap_file"]);
+assert_eq!(*journal.0.lock().expect("never poisoned"), ["os.memfd_create", "fs.set_len", "os.mmap_file"]);
 # Ok::<(), io::Error>(())
 ```
 
-Notice what the journal does not hold: `fs.set_len`. `StdFs` makes its `std::fs`-level calls
-(`set_len`, the whole-file and path calls, the syncs) without `enter`: each asks the kernel only
-`admits_real(RawCall::StdFile)` and then makes the call. So only the system calls part's typed
-calls, and `StdFs`'s storage calls (positional I/O, `statx`, `fallocate`, `renameat2`,
-`set_times`, `sync_file_range` and the `ioctl` reads; chapter [04](04-files.md), section 5), announce
-themselves through `enter`.
+Notice that the journal holds the files part's `fs.set_len` between the two system calls: the
+system-call part's typed calls and `StdFs`'s storage calls (positional I/O, `statx`, `fstat`,
+`set_len`, the syncs and the rest of chapter [04](04-files.md), section 5) all announce themselves
+through `enter`. What it would never hold is a whole-file or path call such as `w.fs().read(p)`:
+those ask the kernel only `admits_real(RawCall::StdFile)` and then make the call.
 
-**A kernel that admits nothing.** The first move of a simulator's kernel: any call it has not
-modelled is refused and named, rather than made.
+**A kernel that refuses every real call.** Any call the kernel does not make itself is refused
+and named, rather than made. A simulator's kernel starts the same way, and would also claim
+"simulated" in `REACH` (chapter [04](04-files.md), section 3e); this one makes no call, so its
+claim does not matter here.
 
 ```rust
 use std::io;

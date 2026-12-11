@@ -4,9 +4,8 @@ This chapter covers the `Fs` part: the door through which a program reads and wr
 a file for its storage facts, and makes what it wrote survive a crash. It builds up from what
 happens to a byte between `write` and the disk, then shows the calls worldports gives for each
 step: positional reads and writes with per-call flags, `statx` and its direct-I/O and
-untorn-write facts, the durability calls, and `Reach`, the answer to "does this world touch a
-real device?". It ends with what a device's older kernel refuses, and why it says so in a typed
-error.
+untorn-write facts, the durability calls, `Reach`, the answer to "does this world touch a
+real device?", and what a device's older kernel refuses, and why it says so in a typed error.
 
 -----
 
@@ -28,7 +27,7 @@ Three things go wrong with it, and no unit test can show any of them.
   test reaches, because a real `fsync` almost never fails on a developer's machine.
 - **It cannot be faulted.** The test that matters is "the disk said `EIO` on the sync: does the
   service refuse to report the close as saved?" With `std::fs` called directly there is nowhere to
-  inject that answer. (Section 2b says which tool reaches a sync.)
+  inject that answer. (Section 2b shows the kernel that answers it.)
 - **It hides waits.** A read of a file whose pages are not in memory waits for the disk: for
   microseconds on an NVMe drive, for seconds on a disk that is failing. An event loop that serves
   an order book and reads a file "quickly" between messages stalls every client when the read
@@ -108,21 +107,19 @@ program does not change.
         ▼             ▼                                          ▼
    Host: StdFs   Host::with_kernel(Faulty): StdFs<Faulty>    a simulated Fs
    pwrite(2)     pwrite(2), unless the kernel answers EIO    a write into a model
-                 for this one call (not for a sync: below)   that a crash can revert
+                 for this one call (a sync too: below)       that a crash can revert
 ```
 
-**A faulting kernel does not reach the syncs.** It reaches every call that goes through
-`Kernel::enter`: the positional reads and writes, `statx`, `fallocate`, `renameat2` and the rest
-of section 5's list. On `Host`, `sync_all` and `sync_data` are not among them: they make the
-system call directly, after asking the kernel only `admits_real(RawCall::StdFile)`, the question
-that covers every `std::fs`-level call at once and whose refusal is `Unsupported`, not `EIO`. A kernel
-can refuse a sync, but only with `Unsupported`; no `Kernel` can make it answer `EIO`. So the
-headline test of section 1, "the disk said `EIO` on the sync", uses a different tool: **fault the
-sync with a wrapper files part armed at a labelled site**. The program labels its sync
-(`w.at(sites::SYNC_CLOSE).sync_data(&tmp)`); the test's world, a `parts!` mix, holds a files part that
-forwards every call to `StdFs` and answers `EIO` from the sync while armed, and the world arms it
-when the program enters that site. Chapter [11](11-calls.md), section 4, builds that test in
-full.
+**A faulting kernel reaches the syncs.** It reaches every call that goes through
+`Kernel::enter`: the positional reads and writes, `statx`, `fstat` and `fstatfs` (a file's
+metadata and its filesystem's, asked through an open descriptor), `fallocate`,
+`set_len`, `renameat2`, the syncs (`sync_all`, `sync_data`) and the rest of section 5's list. So
+the headline test of section 1, "the disk said `EIO` on the sync", is a kernel that answers `EIO`
+from `enter` when the call is `fs.sync_data`. To fault one sync and not every sync, the program
+labels it with a site (`w.at(sites::SYNC_CLOSE).sync_data(&tmp)`) and the kernel faults only
+inside that site. Chapter [11](11-calls.md), section 4a, builds that test in full. What a kernel
+does not reach (the whole-file and path calls, the locks, extended attributes) is listed in
+section 5; for those, chapter 11 (sections 3f and 4b) replaces the part instead.
 
 ### 2c. Is this storage real?
 
@@ -504,14 +501,14 @@ never taken as a real zero.
   `StdFs` is zero-sized over the real kernel.
 - A positional call refuses the flags it does not take (`InvalidInput`), and a `NOWAIT` read
   answers `Ok(None)` rather than wait.
-- Every storage call on `Host` (positional I/O, `statx`, `fallocate`, `renameat2`, the `ioctl`
-  reads, `set_times`, `sync_file_range`) goes through its `Kernel`, so a faulting kernel reaches
-  it under `Host`'s own logic. The syncs (`sync_all`, `sync_data`), `set_len`, `fstat`,
-  `fstatfs`, the locks, extended attributes, file handles and the whole-file and path calls
-  (`read`, `write`, `rename`, `create_dir_all`, …) do not: a kernel sees them only as
-  `RawCall::StdFile`, through `admits_real` (section 2b), and can refuse them only as
-  `Unsupported`. To answer `EIO` from a sync, replace the part (chapter [11](11-calls.md),
-  section 4).
+- Every storage call on `Host` (positional I/O, `statx`, `fstat`, `fstatfs`, `fallocate`,
+  `set_len`, `renameat2`, the `ioctl` reads, `set_times`, `sync_file_range`, `sync_all`,
+  `sync_data`) goes through its `Kernel`, so a faulting kernel reaches it under `Host`'s own
+  logic and can make it answer any errno. The locks, extended attributes, `open_by_handle_at`
+  (which opens a file by an opaque key its filesystem handed out) and the whole-file and path calls (`read`, `write`, `rename`,
+  `create_dir_all`, …) do not: a kernel sees them only as `RawCall::StdFile`, through
+  `admits_real`, and can refuse them only as `Unsupported`. To make one of those answer `EIO`,
+  replace the part (chapter [11](11-calls.md), section 4b).
 - `reaches_real_device` answers real unless the files part itself made an `unsafe` claim of
   "simulated"; a copied claim answers real.
 - On a device floor, a call that needs a newer kernel answers `Unsupported` with `BelowFloor`
@@ -563,7 +560,7 @@ never taken as a real zero.
   [`StdFs`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.StdFs.html),
   [`DeviceLinux`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.DeviceLinux.html).
 - In this guide: [02 The waiting rule](02-waiting.md) for the waiting rule;
-  [11 Labelled calls](11-calls.md), section 4, for faulting the sync of a publish; [03 Time](03-time.md) for
+  [11 Labelled calls](11-calls.md), section 4a, for faulting the sync of a publish; [03 Time](03-time.md) for
   `WallTime`; [14 Cells](14-cells.md) for keeping a value per world; [06 The ring](06-ring.md)
   for a write and its `fsync` in one submit, and NVMe passthrough;
   [08 Heterogeneous hosts](08-heterogeneous.md) for device floors.

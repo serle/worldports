@@ -99,7 +99,10 @@ For each part the world does not have, it names a stand-in: `NoFs`, `NoEnv`, `No
 
 The repository's `outside` fixture (`tests/world/fixtures/outside`) is a whole world built from
 the contract alone: a hand-moved clock, one thread, seeded randomness, files and shared memory in
-memory, no network. It is the worked example to read before writing one.
+memory, no network. It is the worked example to read before writing one. Its endpoints and stores
+are its own `Offline` type, which answers every call `Unavailable`, the shape chapter
+[10](10-other-parts.md), section 3c, shows: a world on the contract alone cannot forward them to
+`Host`'s.
 
 ### 3c. The cases, and what a breach says
 
@@ -117,7 +120,7 @@ The cases are grouped by part, and named for the rule they check:
 | signals | `subscribe_and_raise`, `signals_coalesce`, `no_cross_delivery`, `refused_signals`, `signal_child` |
 | ring | `push_hands_back`, `ring_enter_deadline`, `ring_cancel`, `ring_foreign_claim` |
 | fork (with a `Forker`) | `threads_fork_guarded`, `child_after_fork`, `subscription_after_fork`, `ring_forked`, `threads_cached_fork` |
-| simulator only | `threads_sim_cached_wait` |
+| simulator only | `threads_sim_cached_wait`, `threads_sim_deadlock`, `sim_replay`, `sim_bounded_report`, `sim_trap_answers`, `sim_trap`, `sim_inputs_replay`, `sim_trap_fault` |
 
 The timing cases read every time on **the world's own clock**, so they hold under a `ManualClock`
 or a simulator's time as well as real time. A `_by` call must answer "nothing yet" no sooner than
@@ -191,21 +194,31 @@ simulator itself, through the `Simulator` trait:
 
 | Method | What the simulator does |
 |---|---|
-| `run(seed, program)` | runs `program` in a fresh world of its own under `seed`, and answers how it ended |
-| `replay(&schedule, program)` | runs it again under a recorded schedule, and answers the end the recorded run had |
+| `run(seed, program, input)` | runs `program` in a fresh world of its own under `seed`, handing it `input`, and answers how it ended |
+| `replay(&schedule, program, input)` | runs it again under a recorded schedule, and answers the end the recorded run had |
 | `report_within()` | the real time within which a run that cannot progress ends with a report |
 | `simulated_time_within()` | the simulated time past which a wait counts as never ending |
+| `longest_input()` | the longest input a run carries; at least 64 KiB, the default |
 
-A run ends as a [`RunEnd`](https://docs.rs/worldports/0.3.0/worldports/conformance/enum.RunEnd.html):
-`Finished`; `Panicked` with the seed, the
-[`Schedule`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.Schedule.html) and
-the message; or `Stopped` with the seed, the schedule and each thread's call, for a run that
-could not progress or made a call the simulator traps. A schedule prints as hex and reads back
-from it, so a report carries everything needed to replay a failure.
+A case's program is a
+[`Program`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.Program.html): a plain
+function `fn(W, &str) -> Result<String, Breach>` that captures nothing, so a simulator that runs
+each run in a fresh process can name it there. What it needs travels as the text input, and what
+it saw comes back as text output or a `Breach` (chapter [15](15-simulation.md), section 3f).
 
-`threads_sim_cached_wait` is the 0.3 case: it runs seeds 0 to 7 and checks that two threads
-asking for one cached value both get it, and that the second waits through the world while the
-first initialises it. A simulator implements `Simulator` and passes itself to the case.
+A run ends as a [`RunEnd`](https://docs.rs/worldports/0.3.0/worldports/conformance/enum.RunEnd.html),
+and every end carries the run's seed and its
+[`Schedule`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.Schedule.html):
+`Finished` with the program's output; `Failed` with its breach, printed; `Panicked` with the
+payload of a panic that escaped the program; `Stopped` with each thread's call, for a run that
+could not progress or made a call the simulator traps; or `Crashed` with the signal that killed
+it. A schedule prints as hex and reads back from it, so a report carries everything needed to
+replay a failure.
+
+0.3 ships eight simulator-only cases (the last row of the table in section 3c; chapter
+[15](15-simulation.md), section 3f, says what each checks). Between them they reach every
+`RunEnd` variant, the input, both bounds, replay, and the names a trap gives a stopped call. A
+simulator implements `Simulator` and passes itself to each.
 
 -----
 
@@ -362,19 +375,31 @@ case's.
 simulator-only case and checks that a failing run replays from its printed schedule.
 
 ```rust
-use worldports::conformance::{self, Breach, RunEnd, Schedule, Simulator};
+use worldports::{
+    World,
+    conformance::{self, Breach, Program, Schedule, Simulator},
+};
 
-/// Checks a simulator: the contract's simulator-only case, and replay from a printed schedule.
-fn check_simulator<S: Simulator>(sim: &S, program: fn(S::World)) -> Result<(), Breach> {
+/// Checks a simulator: two of the contract's simulator-only cases, and that a run of `program`
+/// replays from its printed schedule, whether it passed or failed.
+fn check_simulator<S: Simulator>(sim: &S, program: Program<S::World>, input: &str) -> Result<(), Breach> {
     conformance::threads_sim_cached_wait(sim)?;
-    let end = sim.run(7, program);
-    if let RunEnd::Panicked { schedule, .. } | RunEnd::Stopped { schedule, .. } = &end {
-        let printed = schedule.to_string(); // what a failure report carries
-        let read: Schedule = printed.parse().expect("a printed schedule reads back");
-        assert_eq!(sim.replay(&read, program), end, "a replay ends as the run did");
-    }
+    conformance::sim_replay(sim)?;
+    let end = sim.run(7, program, input);
+    let printed = end.schedule().to_string(); // what a report carries
+    let read: Schedule = printed.parse().expect("a printed schedule reads back");
+    assert_eq!(sim.replay(&read, program, input), end, "a replay ends as the run did");
     Ok(())
 }
+
+/// A program to hand it: answers the SPX level it was given, as text.
+fn echo_level<W: World>(_w: W, input: &str) -> Result<String, Breach> {
+    Ok(format!("SPX {input}"))
+}
+
+// A simulator's test then calls `check_simulator(&my_sim, Program::new(echo_level), "5912.25")`.
+let program: Program<worldports_host::Parts> = Program::new(echo_level);
+assert_eq!(program.call(worldports_host::parts! {}, "5912.25").ok().as_deref(), Some("SPX 5912.25"));
 
 let schedule = Schedule::new(vec![0x5f, 0x00, 0xa1]);
 assert_eq!(schedule.to_string(), "5f00a1");
@@ -406,8 +431,8 @@ check one it has never seen.
   case and still answer wrongly elsewhere.
 - Run a case for a part the world does not serve: that is a `Setup` breach, which the caller skips.
 - Fork for you, or isolate the signal and fork cases from the rest of a test process.
-- Check a simulator's own scheduling beyond its seam: `threads_sim_cached_wait` is the one
-  simulator-only case in 0.3.
+- Check a simulator's own scheduling beyond its seam and its eight simulator-only cases; more
+  simulator-only cases are planned for a later release.
 
 -----
 
@@ -420,8 +445,8 @@ check one it has never seen.
 - A part that never blocks says so with `impl<T: Threads> Scheduled<T> for ..`, and one that
   blocks in the kernel is scheduled only by real threads.
 - A forker's child ends with `_exit`, and reports its breach on its own standard error.
-- A simulator implements `Simulator`, passes `threads_sim_cached_wait`, and replays a failing
-  run from the schedule its report prints.
+- A simulator implements `Simulator`, passes the eight simulator-only cases, and replays a
+  failing run from the schedule its report prints.
 - When worldports is upgraded, the new cases are added to the suite: the cases grow with the
   contract.
 

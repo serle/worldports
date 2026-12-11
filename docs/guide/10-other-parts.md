@@ -137,12 +137,11 @@ purpose: the live client's own error type is the program's, which the contract c
 around the program's client, built in `Host`; a `parts!` world's is the same, built in that
 world. Each call is forwarded as it is.
 
-**Which `Port` is which.** The word is used for four unrelated things in this guide and its API:
+**Which `Port` is which.** The word is used for three unrelated things in this guide and its API:
 
 | Name | What it is |
 |---|---|
 | the trait `worldports::Port` | this section: one service the program depends on |
-| `Port { mtu, up, .. }` in chapter [05](05-net.md)'s startup example | a struct local to that example, holding one network interface's link facts; not a worldports type, and nothing to do with the trait |
 | [`RdmaPort`](https://docs.rs/worldports/0.3.0/worldports/struct.RdmaPort.html) | one port of an RDMA device, as `Net`'s device facts report it |
 | a TCP or UDP port | the 16-bit number in a `SocketAddr` |
 
@@ -182,8 +181,56 @@ The smallest world in chapter [01](01-worlds.md), section 3d, forwards both to `
 
 That is the right default for a world that does not model the network, with one consequence to
 know: the client is then built in `Host`, not in the test's world, so its sockets and timers are
-the real ones. A world that must control the service builds the client in itself instead,
-`Live<P::Live<Self>>` as `parts!` does, so its own network and clock are the client's.
+the real ones. There are two other choices.
+
+- **Build the client in the world itself**, `Live<P::Live<Self>>` as `parts!` does, so the
+  world's own network and clock are the client's. `Live` is `worldports-host`'s.
+- **Write your own endpoint and store**, for a world written on the contract alone (a simulator
+  in its own workspace, which does not depend on `worldports-host`). The smallest is a type that
+  reaches nothing: every call answers `Unavailable`.
+
+```rust
+use std::marker::PhantomData;
+
+use worldports::{CallError, Endpoint, Port, Store, StoreError, Table};
+
+/// A service or store this world does not reach: every call answers `Unavailable`.
+pub struct Offline<T>(PhantomData<fn() -> T>);
+
+impl<P: Port> Endpoint<P> for Offline<P> {
+    async fn call(&self, req: P::Req) -> Result<P::Resp, CallError> {
+        Err(CallError::Unavailable(format!("this world reaches no service ({req:?})")))
+    }
+}
+
+impl<T: Table> Store<T> for Offline<T> {
+    async fn get(&self, key: &T::Key) -> Result<Option<T::Row>, StoreError> {
+        Err(StoreError::Unavailable(format!("this world keeps no store ({key:?})")))
+    }
+    async fn put(&self, key: T::Key, _row: T::Row) -> Result<(), StoreError> {
+        Err(StoreError::Unavailable(format!("this world keeps no store ({key:?})")))
+    }
+    async fn delete(&self, key: &T::Key) -> Result<(), StoreError> {
+        Err(StoreError::Unavailable(format!("this world keeps no store ({key:?})")))
+    }
+    async fn scan(&self, from: &T::Key, _to: &T::Key) -> Result<Vec<(T::Key, T::Row)>, StoreError> {
+        Err(StoreError::Unavailable(format!("this world keeps no store ({from:?})")))
+    }
+}
+```
+
+The world then names it for both families:
+
+```text
+   type Endpoint<P: Port> = Offline<P>;    fn endpoint<P: Port>(&self, _: P, _: SocketAddr) -> Offline<P> { Offline(PhantomData) }
+   type Store<T: Table>   = Offline<T>;    fn store<T: Table>(&self, _: T, _: &str) -> Offline<T>        { Offline(PhantomData) }
+```
+
+`PhantomData<fn() -> T>` makes `Offline<T>` `Send` and `Sync` whatever `T` is, which the traits
+require, without storing a `T`. A simulator that models a service replaces the bodies with its
+model: an in-memory table for a store, or a scripted answer per request for an endpoint. The
+repository's own contract-only test world (chapter [17](17-conformance.md)) uses exactly this
+shape.
 
 ### 3d. Why their calls return futures
 
@@ -294,16 +341,18 @@ There is no `set_var`. A variable a child needs is given to the child when it is
 [`Command`](https://docs.rs/worldports/0.3.0/worldports/struct.Command.html)'s
 [`CommandEnv`](https://docs.rs/worldports/0.3.0/worldports/struct.CommandEnv.html) says whether
 to start from the parent's variables or from none (`clear`), which to `set` and which to
-`remove`, and reads from YAML with the `serde` feature:
+`remove`, and with the `serde` feature it deserialises (from YAML, say, with a serde format
+crate):
 
 ```yaml
 env: { clear: true, set: { TZ: America/Chicago, SPX_FEED_DIR: /srv/spx } }
 ```
 
-On `Host`, the starting variables are the process's own (`std::env`). That holds in a `parts!`
-world whose `env` was replaced too: the replaced part answers the program's reads, but a child
-`Host`'s processes part spawns starts from the real environment. A test that needs a child's
-exact variables sets `clear: true` and names every one.
+The starting variables are the world's: what its `Env` part answers to `vars()`. On `Host` that is
+the process's own environment (`std::env`). In a `parts!` world whose `env` was replaced, `Host`'s
+processes part starts a child from the replaced part's variables, because `parts!` hands that part
+a clone of the world's `env`. So a test that replaces the environment controls what a child sees
+as well as what the program reads; `clear: true` still gives a child exactly the variables named.
 
 -----
 
@@ -332,7 +381,7 @@ struct QuoteRequest {
     strike: u32,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 struct Quote {
     bid: u32,
     ask: u32,
@@ -373,7 +422,7 @@ struct FixedQuote(Quote);
 
 impl Endpoint<Pricing> for FixedQuote {
     fn call(&self, _: QuoteRequest) -> impl Future<Output = Result<Quote, CallError>> + Send {
-        std::future::ready(Ok(Quote { ..self.0 }))
+        std::future::ready(Ok(self.0.clone()))
     }
 }
 
@@ -620,9 +669,9 @@ fails with ``Incoherence { rule: 8, what: "`object_of` answered a token of anoth
   region is shared by descriptor.
 - **Loading is never undone.** A `Library` is never closed, and the library's termination code
   runs at the process's exit.
-- **A child's environment starts from the real one on `Host`.** Replacing `env` in `parts!`
-  changes what the program reads, not what `Host`'s processes part gives a child; use
-  `CommandEnv { clear: true, .. }` for an exact child environment.
+- **A child's environment starts from the world's `Env`.** On `Host` that is the process's own;
+  in a `parts!` world with a replaced `env`, the replaced one. A `Processes` part you write
+  yourself decides its own starting variables; the contract's `CommandEnv` says "the world's".
 
 -----
 

@@ -163,11 +163,25 @@ only through `unsafe { LibraryFd::borrow_raw(fd) }`, whose promise is that the l
 open while the borrow lives.
 
 The library may have made the descriptor blocking, and worldports never changes another owner's
-flags. It does not need to: on `Host` every plain socket, pipe and eventfd call on a descriptor
-passes the kernel a per-call no-wait flag (`MSG_DONTWAIT`, `RWF_NOWAIT`), so a plain `recv` on a
-blocking channel still answers `Ok(None)` at once, and `recv_by` waits only until its deadline
-(chapter [02](02-waiting.md)). File reads and syncs are not waits, and may block for the device
-(chapter [04](04-files.md)).
+flags. It mostly does not need to: on `Host` every plain socket and pipe call, and an eventfd
+read, passes the kernel a per-call no-wait flag (`MSG_DONTWAIT`, `RWF_NOWAIT`), so a plain `recv`
+on a blocking channel still answers `Ok(None)` at once, and `recv_by` waits only until its
+deadline (chapter [02](02-waiting.md)). File reads and syncs are not waits, and may block for the
+device (chapter [04](04-files.md)).
+
+**The one plain call that can wait: an eventfd write.** The kernel has no no-wait flag for a write
+to an eventfd: `pwritev2` with `RWF_NOWAIT` on one answers `EOPNOTSUPP`. So
+`Os::eventfd_write(&fd, n)` on an eventfd the library left blocking is a plain `write(2)`, and it
+sleeps while the count is within `n` of its maximum (2^64 − 2) until a reader drains it. That
+count is unreachable in practice, but the rule does not rest on "in practice": either take
+ownership of the descriptor (a world that adopts it as its own makes it non-blocking, chapter
+[02](02-waiting.md), section 3d), or `poll_by` it for room first.
+
+**An accept never takes a `LibraryFd`.** The accepts (`tcp_accept`, `unix_stream_accept`) take
+the network part's own listener type, which the world keeps non-blocking, and a `LibraryFd` is
+not one: passing it is a compile error. A library's listening socket is therefore never accepted
+on through the world, and `accept4(2)`, which has no per-call no-wait flag, never meets a blocking
+description it did not make.
 
 ### 3d. A vendor library's blocking call
 
@@ -296,8 +310,10 @@ program a deadline, not its main loop.
 - `cpu_features` answers what the processor has and the kernel enabled, by std's rules on both
   architectures, read once per process; a declared set answers the CPUID leaves and `AT_HWCAP`
   words a probe would read.
-- A `LibraryFd` is a descriptor and a socket of every part, and a plain socket, pipe or eventfd
-  call on it never blocks, whatever flags the library set.
+- A `LibraryFd` is a descriptor and a socket of every part, and a plain socket or pipe call or an
+  eventfd read on it never blocks, whatever flags the library set. The exception is an eventfd
+  write on an eventfd the library left blocking, which waits near the count's maximum
+  (section 3c). An accept never takes a `LibraryFd`.
 
 **It does not:**
 

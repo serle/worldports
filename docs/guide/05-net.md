@@ -19,7 +19,7 @@ calls themselves.
 - **A blocking call on a socket the program did not make.** A vendor library hands over its
   socket, already blocking. The handler calls `recv` on it "just to drain it", finds nothing, and
   the whole thread sleeps until the venue speaks again, while orders queue behind it.
-- **Three spellings of "nothing yet".** One backend answers `Err(WouldBlock)`, another `Ok(0)`.
+- **Two spellings of "nothing yet".** One backend answers `Err(WouldBlock)`, another `Ok(0)`.
   A wrapper written against the first reads a quiet connection on the second as a closed one, and
   hangs up a healthy feed.
 - **A name lookup with no deadline.** `getaddrinfo(3)` takes no timeout. Against a DNS server that
@@ -63,16 +63,18 @@ until it has something or the deadline passes, and answers `Ok(None)` at the dea
      Ok(None)                                │          │ readable          │ the deadline,
    (never WouldBlock,                        └──────────┘                   │ nothing ready
     never Ok(0))                                                            ▼
-                                                                         Ok(None)
+                                                          the last look: net.recv(&s, buf)
+                                                            Some ──► Ok(Some(n))
+                                                            None ──► Ok(None)
                      Ok(Some(0)) into a non-empty buffer: the peer closed the stream
 ```
 
 The `_by` forms are built from the plain call and `poll_by` in the trait itself, so any world that
 answers the plain calls gets them; `Host` uses them as they are. Every look is the plain call, so
-no pass can block. They take no extra look when `poll_by` reaches the deadline: the socket was not
-readable up to that instant, so "nothing yet" is the answer. (`Host`'s waits on its own
-descriptors do take one last look, as chapter [02](02-waiting.md), section 3b, draws.) The
-deadline is a `Timestamp` on the world's clock, so in a simulated world a test can move time past
+no pass can block. When `poll_by` reaches the deadline with nothing ready, they take one last
+look, the plain call, so a datagram that arrived as the wait timed out is answered rather than
+left behind; `Host`'s waits on its own descriptors do the same (chapter [02](02-waiting.md),
+section 3b). The deadline is a `Timestamp` on the world's clock, so in a simulated world a test can move time past
 it without waiting.
 
 ### 2c. What travels beside a datagram
@@ -105,9 +107,12 @@ messages** (`cmsg`, see [`cmsg(3)`](https://man7.org/linux/man-pages/man3/cmsg.3
   │ meta.ecn: Ect0               │                    │ meta.ecn:  Ect0      (RecvTos)        │
   │ meta.segment: Some(1000)     │                    │ meta.stride: Some(1000) (UdpGro)      │
   └──────────────────────────────┘                    │ meta.software_stamp: WallTime         │
-        │                                             │ meta.hardware_stamp: PhcTime          │
+        │                                             │ meta.hardware_stamp: PhcTime (*)      │
         └── later, on the sender's error queue:       │ meta.truncated: the buffer was short  │
             recv_errqueue(&s) ─► TxStamp { id, software, hardware }   └─────────────────────┘
+
+   (*) PhcTime: a reading of the card's own clock, seconds and nanoseconds. It is neither a
+       WallTime nor a Timestamp: the card's clock is a third clock (`phc_offset`, section 3f).
 ```
 
 ### 2d. Facts at startup, values on the hot path
@@ -200,7 +205,11 @@ the two receive stamps.
 The receiver asks for what it wants when it makes the socket, with
 [`SockOpt`](https://docs.rs/worldports/0.3.0/worldports/enum.SockOpt.html) values applied before
 the bind: `PktInfo(true)` for the destination address, `RecvTos(true)` for the ECN mark,
-`UdpGro(true)` for coalescing, and `Timestamping(flags)` for the stamps.
+`UdpGro(true)` for coalescing, and `Timestamping(flags)` for the stamps. The same enum carries
+the options a stream needs: `ReusePort(true)` lets several sockets bind one port, the kernel
+spreading connections between them; `KeepAlive(Some(idle))` probes a quiet TCP connection after
+`idle`; and `TcpUserTimeout(d)` drops a connection whose sent data has gone unacknowledged for
+`d`, so a dead peer is noticed within a bound.
 [`TimestampFlags`](https://docs.rs/worldports/0.3.0/worldports/struct.TimestampFlags.html) says
 which: `RX_SOFTWARE | SOFTWARE` for the kernel's receive stamp, `TX_SOFTWARE` for a transmit stamp,
 `RX_HARDWARE | RAW_HARDWARE` for the card's, and `OPT_ID` to number each send so a stamp names the
@@ -310,7 +319,7 @@ use worldports_host::Host;
 
 let net = Host.net();
 let deadline = Host.clock().now() + Duration::from_secs(5);
-let listener = net.tcp_listen("127.0.0.1:0".parse().expect("an address"), 16, &[])?;
+let listener = net.tcp_listen("127.0.0.1:0".parse().expect("an address"), 16, &[])?; // 16: the backlog of unaccepted connections
 let NetAddr::Ip(addr) = net.local_addr(&listener)? else { unreachable!("a TCP listener has an IP address") };
 
 assert!(net.tcp_accept(&listener)?.is_none()); // nobody yet: None, at once

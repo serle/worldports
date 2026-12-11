@@ -147,6 +147,8 @@ instead of dropping it, since the child's copy stands for the parent's resources
 | `LibcChild` | its pidfd names the parent's process | `wait` and the other calls answer `Forked`; its drop neither kills nor reaps |
 | `LibcSubscription`, and the signal table | the eventfds are shared, and the handler stays installed | the subscription answers `Forked`; its drop leaves the slot (the parent's); the handler ignores the inherited slots until the child first uses `Signals`, which clears them without closing the inherited numbers |
 | `LibcJoinHandle` | the thread is not in the child | `join` and `join_by` answer `Forked`; its drop makes no leak report |
+| `LibcNet::resolve_by` | glibc's resolver lock has no fork handler, and may be held by a lookup thread that is not in the child | in a child of a process that has started a lookup, it answers `Forked` at once rather than wait for ever ([05](05-net.md), section 3e) |
+| `DlLoader`'s link-map calls (not guarded) | they take glibc's loader lock, which a fork does not reset | a child of a threaded parent must not call them; binding symbols through its own records is safe ([10](10-other-parts.md), section 3f) |
 
 `Forked` arrives as an `io::Error` whose payload is the [`Forked`](https://docs.rs/worldports/0.3.0/worldports/struct.Forked.html) value, so a caller tells it
 from any other error with `e.get_ref().is_some_and(|e| e.is::<Forked>())`.
@@ -371,7 +373,8 @@ of memory.
 
 - In a child forked from a process that made it, every call on a `Host` ring, poller, child,
   signal subscription or thread join handle answers `Forked`, and dropping one leaves the
-  parent's kernel objects as they were.
+  parent's kernel objects as they were. `resolve_by` answers `Forked` in a child of a process
+  that has started a lookup.
 - The guard sees every fork that copies memory, with or without fork handlers: `fork`, `_Fork`,
   `clone` without `CLONE_VM`.
 - The signal handler writes nothing for the inherited subscriptions until the child first uses
@@ -389,6 +392,8 @@ of memory.
   it; what the child does through it, the parent sees.
 - **Locks are not repaired.** No world lock, std lock or C library lock is released for the
   child.
+- **The loader's link map is not guarded.** `DlLoader`'s calls that walk the link map take
+  glibc's lock; a child of a threaded parent must not call them.
 - **Your own types are yours to guard.** Only the handles above, and what you wrap in a
   `ChildSafe`, know they were copied.
 - **A simulated world with a scheduler has no fork.** It refuses, and scripts its children.
