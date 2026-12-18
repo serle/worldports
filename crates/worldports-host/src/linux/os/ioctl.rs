@@ -6,7 +6,7 @@ use core::{mem::size_of, ops::Range};
 use std::{
     fs::File,
     io,
-    os::fd::{AsRawFd, BorrowedFd},
+    os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
     vec,
     vec::Vec,
 };
@@ -32,6 +32,12 @@ const OPTION_OP_GET: u16 = 1;
 const DFL_FPGA_PORT_DMA_MAP: libc::Ioctl = 0xB643;
 /// `DFL_FPGA_PORT_DMA_UNMAP`: `_IO(0xB6, 0x40 + 4)`.
 const DFL_FPGA_PORT_DMA_UNMAP: libc::Ioctl = 0xB644;
+/// `UDMABUF_CREATE`: `_IOW('u', 0x42, struct udmabuf_create)`.
+const UDMABUF_CREATE: libc::Ioctl = 0x4018_7542;
+/// `UDMABUF_CREATE_LIST`: `_IOW('u', 0x43, struct udmabuf_create_list)`, an 8-byte header.
+const UDMABUF_CREATE_LIST: libc::Ioctl = 0x4008_7543;
+/// `UDMABUF_FLAGS_CLOEXEC`.
+const UDMABUF_FLAGS_CLOEXEC: u32 = 0x01;
 
 /// `struct pm_scan_arg`.
 #[repr(C)]
@@ -142,7 +148,7 @@ const _: () = {
 
 /// A structure's size as its `size` or `argsz` field holds it; every structure here is under
 /// 256 bytes (asserted above), so the conversion never fails.
-const fn size32<T>() -> u32 {
+pub(super) const fn size32<T>() -> u32 {
     let n = size_of::<T>();
     assert!(n < 256);
     #[expect(clippy::cast_possible_truncation, reason = "asserted under 256 on the line above")]
@@ -335,4 +341,65 @@ pub(crate) unsafe fn dfl_port_dma_unmap(fd: BorrowedFd<'_>, iova: u64) -> io::Re
     // SAFETY: `fd` is a DFL port descriptor, whose `DFL_FPGA_PORT_DMA_UNMAP` reads `arg`, its
     // `argsz` set.
     check(unsafe { libc::ioctl(fd.as_raw_fd(), DFL_FPGA_PORT_DMA_UNMAP, &raw mut arg) }).map(drop)
+}
+
+/// `struct udmabuf_create`.
+#[repr(C)]
+struct UdmabufCreate {
+    memfd: u32,
+    flags: u32,
+    offset: u64,
+    size: u64,
+}
+
+const _: () = assert!(size_of::<UdmabufCreate>() == 24, "`_IOW`'s size field in `UDMABUF_CREATE`");
+
+/// `UDMABUF_CREATE` of `[offset, offset + size)` of `memfd`, close-on-exec: the dma-buf.
+///
+/// # Safety
+///
+/// `dev` is a descriptor of `/dev/udmabuf`: another driver may read the request number as its
+/// own and write past the argument.
+pub(crate) unsafe fn udmabuf_create(dev: BorrowedFd<'_>, memfd: BorrowedFd<'_>, offset: u64, size: u64) -> io::Result<OwnedFd> {
+    let arg = UdmabufCreate {
+        memfd: u32::try_from(memfd.as_raw_fd()).map_err(|_| io::Error::from_raw_os_error(libc::EBADF))?,
+        flags: UDMABUF_FLAGS_CLOEXEC,
+        offset,
+        size,
+    };
+    // SAFETY: `dev` is a `/dev/udmabuf` descriptor (this fn's `# Safety`), whose `UDMABUF_CREATE`
+    // reads `arg` and nothing else; `memfd` is open for the call.
+    let fd = check(unsafe { libc::ioctl(dev.as_raw_fd(), UDMABUF_CREATE, &raw const arg) })?;
+    // SAFETY: a successful `UDMABUF_CREATE` answers a new descriptor this call alone owns.
+    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+}
+
+/// Two 32-bit fields as the 64-bit word they share in memory, first at the lower address.
+pub(super) fn pair(first: u32, second: u32) -> u64 {
+    let (a, b) = (first.to_ne_bytes(), second.to_ne_bytes());
+    u64::from_ne_bytes([a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3]])
+}
+
+/// `UDMABUF_CREATE_LIST` of `items`, each a memfd and the offset and size of its range, in order,
+/// close-on-exec.
+///
+/// # Safety
+///
+/// As [`udmabuf_create`]: `dev` is a descriptor of `/dev/udmabuf`.
+pub(crate) unsafe fn udmabuf_create_list(dev: BorrowedFd<'_>, items: &[(BorrowedFd<'_>, u64, u64)]) -> io::Result<OwnedFd> {
+    // `struct udmabuf_create_list` (flags, count), then each `struct udmabuf_create_item`
+    // (memfd, a pad, offset, size): 8 bytes, then 24 per item.
+    let count = u32::try_from(items.len()).map_err(|_| io::Error::from_raw_os_error(libc::EINVAL))?;
+    let mut words = Vec::with_capacity(1 + 3 * items.len());
+    words.push(pair(UDMABUF_FLAGS_CLOEXEC, count));
+    for (memfd, offset, size) in items {
+        let fd = u32::try_from(memfd.as_raw_fd()).map_err(|_| io::Error::from_raw_os_error(libc::EBADF))?;
+        words.extend([pair(fd, 0), *offset, *size]);
+    }
+    // SAFETY: `dev` is a `/dev/udmabuf` descriptor (this fn's `# Safety`), whose
+    // `UDMABUF_CREATE_LIST` reads the header and `count` items, which `words` holds; each memfd
+    // is open for the call.
+    let fd = check(unsafe { libc::ioctl(dev.as_raw_fd(), UDMABUF_CREATE_LIST, words.as_ptr()) })?;
+    // SAFETY: a successful `UDMABUF_CREATE_LIST` answers a new descriptor this call alone owns.
+    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
 }

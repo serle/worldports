@@ -7,10 +7,11 @@ use core::{
 
 use std::net::SocketAddr;
 
-use worldports::{Cells, DeviceFloor, KernelTooOld, Port, Scheduled, Table, Timestamp, World, WorldCell};
+use worldports::{CallEnd, Cells, DeviceFloor, KernelTooOld, Port, Scheduled, Table, Timestamp, TypedCall, Verdict, World, WorldCell};
 
 use crate::{
-    DeviceLinux, DlLoader, Kernel, LibcNet, LibcOs, LibcProcesses, LibcRandom, LibcSignals, LibcThreads, Linux, Live, PosixShm, ProcessClock, StartupError, StdEnv, StdFs, SystemClock, kernel,
+    DeviceLinux, DlLoader, Kernel, LibcNet, LibcOs, LibcProcesses, LibcRandom, LibcSignals, LibcThreads, Linux, Live, PosixShm, ProcessClock, StartupError, StdEnv, StdFs, SystemClock, ToldClock,
+    kernel,
 };
 
 /// The production world: the real clock, files and environment. Zero-sized.
@@ -228,23 +229,23 @@ pub(crate) fn without_paths(name: &str) -> String {
 }
 
 impl<C: ProcessClock + Scheduled<LibcThreads<C, K>>, K: Kernel> World for Host<C, K> {
-    type Clock = C;
+    type Clock = ToldClock<C, K>;
     type Fs = StdFs<K>;
-    type Env = StdEnv;
+    type Env = StdEnv<K>;
     type Os = LibcOs<C, K>;
     type Net = LibcNet<C, K>;
     type Processes = LibcProcesses<C, K>;
     type Signals = LibcSignals<C, K>;
     type Shm = PosixShm<K>;
-    type Loader = DlLoader;
+    type Loader = DlLoader<K>;
     type Random = LibcRandom<K>;
     type Threads = LibcThreads<C, K>;
     type Endpoint<P: Port> = Live<P::Live<Self>>;
     type Store<T: Table> = Live<T::Live<Self>>;
 
-    #[inline]
-    fn clock(&self) -> C {
-        C::process().clone()
+    #[inline(always)]
+    fn clock(&self) -> ToldClock<C, K> {
+        ToldClock::new(C::process().clone(), self.os.kernel().clone())
     }
 
     #[inline]
@@ -255,8 +256,8 @@ impl<C: ProcessClock + Scheduled<LibcThreads<C, K>>, K: Kernel> World for Host<C
     }
 
     #[inline]
-    fn env(&self) -> &StdEnv {
-        &StdEnv
+    fn env(&self) -> &StdEnv<K> {
+        StdEnv::lend(self.os.kernel())
     }
 
     #[inline]
@@ -310,9 +311,9 @@ impl<C: ProcessClock + Scheduled<LibcThreads<C, K>>, K: Kernel> World for Host<C
 
     #[inline]
     #[track_caller]
-    fn loader(&self) -> &DlLoader {
+    fn loader(&self) -> &DlLoader<K> {
         kernel::backstop();
-        &DlLoader
+        DlLoader::lend(self.os.kernel())
     }
 
     #[inline]
@@ -341,6 +342,17 @@ impl<C: ProcessClock + Scheduled<LibcThreads<C, K>>, K: Kernel> World for Host<C
     #[inline]
     fn install<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, value: T) -> &'static T {
         Cells::PROCESS.install(self, cell, value)
+    }
+
+    #[inline(always)]
+    #[track_caller]
+    fn enter_call(&self, call: &TypedCall<'_>) -> Verdict {
+        self.os.kernel().enter_call(call)
+    }
+    #[inline(always)]
+    #[track_caller]
+    fn leave_call(&self, call: &TypedCall<'_>, end: CallEnd<'_>) {
+        self.os.kernel().leave_call(call, end)
     }
 
     /// Tells the kernel ([`SiteObserver::enter_site`](crate::SiteObserver::enter_site)); [`Linux`]: nothing.

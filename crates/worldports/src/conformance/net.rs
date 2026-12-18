@@ -52,13 +52,18 @@ pub fn connect_refused<W: World>(w: &W) -> Result<(), Breach> {
     let at = ip_of(net, &case, &l)?;
     drop(l);
     let started = case.at_once("net.tcp_connect_start", || net.tcp_connect_start(at, &[]))?;
-    let started = started.map_err(|e| case.breach("net.tcp_connect_start", format!("answered {e} for a closed port, where the start succeeds and the refusal comes later")))?;
-    let ready = net.poll_by(&started, Interest::WRITABLE, case.after(SOON));
+    let started = case
+        .served("net.tcp_connect_start", started)?
+        .map_err(|e| case.breach("net.tcp_connect_start", format!("answered {e} for a closed port, where the start succeeds and the refusal comes later")))?;
+    let ready = case.served("net.poll_by", net.poll_by(&started, Interest::WRITABLE, case.after(SOON)))?;
     case.ensure(matches!(ready, Ok(Some(_))), "net.poll_by", || format!("answered {ready:?}, where a refused connect becomes writable"))?;
-    let error = net.take_error(&started);
+    let error = case.served("net.take_error", net.take_error(&started))?;
     let refused = matches!(&error, Ok(Some(e)) if e.kind() == io::ErrorKind::ConnectionRefused);
     case.ensure(refused, "net.take_error", || format!("answered {error:?}, not `ConnectionRefused`"))?;
-    let direct = net.tcp_connect_by(at, &[], case.after(SOON)).map(|s| s.is_some()).map_err(|e| e.kind());
+    let direct = case
+        .served("net.tcp_connect_by", net.tcp_connect_by(at, &[], case.after(SOON)))?
+        .map(|s| s.is_some())
+        .map_err(|e| e.kind());
     case.ensure(direct == Err(io::ErrorKind::ConnectionRefused), "net.tcp_connect_by", || {
         format!("answered {direct:?}, not `Err(ConnectionRefused)`")
     })
@@ -116,9 +121,9 @@ pub fn orderly_close<W: World>(w: &W) -> Result<(), Breach> {
     case.setup("net.send", net.send(&a, b"SPX"))?;
     case.setup("net.shutdown", net.shutdown(&a, Shutdown::Write))?;
     let mut buf = [0u8; 8];
-    let first = net.recv_by(&b, &mut buf, case.after(SOON));
+    let first = case.served("net.recv_by", net.recv_by(&b, &mut buf, case.after(SOON)))?;
     case.ensure(matches!(first, Ok(Some(3))), "net.recv_by", || format!("answered {first:?} for the 3 bytes sent before the shutdown"))?;
-    let end = net.recv_by(&b, &mut buf, case.after(SOON));
+    let end = case.served("net.recv_by", net.recv_by(&b, &mut buf, case.after(SOON)))?;
     case.ensure(matches!(end, Ok(Some(0))), "net.recv_by", || format!("answered {end:?} after the peer's shutdown, not `Ok(Some(0))`"))
 }
 
@@ -136,7 +141,7 @@ pub fn empty_recv_is_made<W: World>(w: &W) -> Result<(), Breach> {
     case.nothing_yet("net.recv", || net.recv(&b, &mut []))?;
     case.setup("net.send_to", net.send_to(&a, b"quote", to))?;
     case.setup("net.poll_by", net.poll_by(&b, Interest::READABLE, case.after(SOON)))?;
-    let made = net.recv(&b, &mut []);
+    let made = case.served("net.recv", net.recv(&b, &mut []))?;
     case.ensure(matches!(made, Ok(Some(0))), "net.recv", || {
         format!("answered {made:?} into an empty buffer with a datagram queued, not `Ok(Some(0))`")
     })?;
@@ -166,7 +171,7 @@ pub fn loopback_stream<W: World>(w: &W) -> Result<(), Breach> {
     let mut got = Vec::new();
     let mut buf = [0u8; 64];
     while got.len() < 11 {
-        match net.recv_by(&rx, &mut buf, case.after(SOON)) {
+        match case.served("net.recv_by", net.recv_by(&rx, &mut buf, case.after(SOON)))? {
             Ok(Some(n)) if n > 0 => got.extend_from_slice(&buf[..n]),
             other => return Err(case.breach("net.recv_by", format!("answered {other:?} with bytes in flight"))),
         }
@@ -176,14 +181,14 @@ pub fn loopback_stream<W: World>(w: &W) -> Result<(), Breach> {
     let chunk = vec![7u8; 1 << 20];
     let mut queued = 0usize;
     loop {
-        match case.at_once("net.send", || net.send(&tx, &chunk))? {
+        match case.served("net.send", case.at_once("net.send", || net.send(&tx, &chunk))?)? {
             Ok(Some(n)) if n > 0 && queued < 1 << 30 => queued += n,
             Ok(None) => break,
             other => return Err(case.breach("net.send", format!("answered {other:?} with {queued} bytes queued and nobody reading, not `Ok(None)` once full"))),
         }
     }
     let deadline = case.after(WAIT);
-    match net.send_by(&tx, &chunk, deadline) {
+    match case.served("net.send_by", net.send_by(&tx, &chunk, deadline))? {
         Ok(more) => queued += more.unwrap_or(0),
         Err(e) => return Err(case.breach("net.send_by", format!("answered {e} on a full stream, where it answers a short count or `Ok(None)` at its deadline"))),
     }
@@ -206,13 +211,13 @@ pub fn loopback_stream<W: World>(w: &W) -> Result<(), Breach> {
         }),
     )?;
     while sent < big.len() {
-        match net.send_by(&tx, &big[sent..], case.after(SOON)) {
+        match case.served("net.send_by", net.send_by(&tx, &big[sent..], case.after(SOON)))? {
             Ok(Some(n)) if n > 0 => sent += n,
             other => return Err(case.breach("net.send_by", format!("answered {other:?} while the peer reads"))),
         }
     }
     case.setup("net.shutdown", net.shutdown(&tx, Shutdown::Write))?;
-    let joined = w.threads().join_by(&mut drain, case.after(SOON));
+    let joined = case.served("threads.join_by", w.threads().join_by(&mut drain, case.after(SOON)))?;
     let total = matches!(joined, Ok(Some(Ok(n))) if n == queued + big.len());
     case.ensure(total, "net.recv_by", || format!("the reader ended {joined:?}, not with the {} bytes sent", queued + big.len()))
 }
@@ -229,7 +234,17 @@ pub fn unix_backlog_full<W: World>(w: &W) -> Result<(), Breach> {
     let l = case.setup("net.unix_stream_listen", net.unix_stream_listen(&path, 0, &[]))?;
     let mut held = Vec::new();
     loop {
-        match case.at_once("net.unix_stream_connect", || net.unix_stream_connect(&path, &[]))? {
+        let connected = match case
+            .at_once("net.unix_stream_connect", || net.unix_stream_connect(&path, &[]))
+            .and_then(|c| case.served("net.unix_stream_connect", c))
+        {
+            Ok(connected) => connected,
+            Err(breach) => {
+                let _ = w.fs().remove_file(&path);
+                return Err(breach);
+            }
+        };
+        match connected {
             Ok(Some(c)) if held.len() < 64 => held.push(c),
             Ok(None) => break,
             other => {
@@ -248,15 +263,20 @@ pub fn unix_backlog_full<W: World>(w: &W) -> Result<(), Breach> {
             while n <= 64 && accepter.now() < end {
                 match accepter.unix_stream_accept_by(&l, accepter.now() + Duration::from_millis(200)) {
                     Ok(Some(_)) => n += 1,
-                    _ => break,
+                    Ok(None) => break,
+                    Err(e) => return Err(e.kind()),
                 }
             }
-            n
+            Ok(n)
         }),
     )?;
     let connected = net.unix_stream_connect_by(&path, &[], case.after(SOON)).map(|c| c.map(drop));
-    let _ = w.threads().join_by(&mut accepting, case.after(SOON));
+    let accepted = w.threads().join_by(&mut accepting, case.after(SOON));
     let _ = w.fs().remove_file(&path);
+    if matches!(accepted, Ok(Some(Ok(Err(io::ErrorKind::Unsupported))))) {
+        return Err(case.unserved("net.unix_stream_accept_by"));
+    }
+    let connected = case.served("net.unix_stream_connect_by", connected)?;
     case.ensure(matches!(connected, Ok(Some(_))), "net.unix_stream_connect_by", || {
         format!("answered {connected:?}, where it connects once the listener accepts")
     })
@@ -275,7 +295,7 @@ pub fn datagram_truncation<W: World>(w: &W) -> Result<(), Breach> {
     case.setup("net.send_to", net.send_to(&a, &[5u8; 2000], to))?;
     let mut buf = [0u8; 1500];
     let mut m = RecvMsg::new(&mut buf);
-    let got = net.recv_msg_by(&b, &mut m, case.after(SOON));
+    let got = case.served("net.recv_msg_by", net.recv_msg_by(&b, &mut m, case.after(SOON)))?;
     case.ensure(matches!(got, Ok(Some(1500))), "net.recv_msg_by", || format!("answered {got:?} for 2,000 bytes into 1,500"))?;
     case.ensure(m.meta.truncated, "net.recv_msg_by", || "left `truncated` unset on a cut datagram".into())
 }
@@ -326,24 +346,47 @@ pub enum CutIncoherence {
 ///
 /// What `recv_fds` answered other than the contract says, as a [`CutIncoherence`].
 pub fn fds_truncation<W: World>(w: &W) -> Result<(), CutIncoherence> {
+    cut_recv_fds(w).map_err(|(_, incoherence)| incoherence)
+}
+
+/// [`fds_truncation`] as the list runs it: a set-up call that failed is the breach of that
+/// call, so that a world that does not serve it is read as unserved, and any other answer is a
+/// breach of `net.recv_fds_by`.
+pub(super) fn fds_truncation_listed<W: World>(w: &W) -> Result<(), Breach> {
+    let case = "fds_truncation";
+    cut_recv_fds(w).map_err(|(call, incoherence)| match incoherence {
+        CutIncoherence::Setup(source) => Breach::Setup { case, call, source },
+        other => Breach::Answer {
+            case,
+            call,
+            what: format!("answered a cut message otherwise than the contract says: {other}"),
+        },
+    })
+}
+
+/// Runs [`fds_truncation`]'s check, answering with what it found the call it was found at.
+fn cut_recv_fds<W: World>(w: &W) -> Result<(), (&'static str, CutIncoherence)> {
+    let setup = |call| move |e| (call, CutIncoherence::Setup(e));
     let (net, deadline) = (w.net(), w.clock().now() + Duration::from_secs(1));
-    let (a, b) = net.unix_seqpacket_pair().map_err(CutIncoherence::Setup)?;
-    let fd = w.os().memfd_create(c"fds-truncation", MemfdFlags::CLOEXEC).map_err(CutIncoherence::Setup)?;
-    let sent = net.send_fds_by(&a, &[&fd, &fd], b"two", deadline).map_err(CutIncoherence::Setup)?;
+    let (a, b) = net.unix_seqpacket_pair().map_err(setup("net.unix_seqpacket_pair"))?;
+    let fd = w.os().memfd_create(c"fds-truncation", MemfdFlags::CLOEXEC).map_err(setup("os.memfd_create"))?;
+    let sent = net.send_fds_by(&a, &[&fd, &fd], b"two", deadline).map_err(setup("net.send_fds_by"))?;
     if sent.is_none() {
-        return Err(CutIncoherence::Setup(io::ErrorKind::TimedOut.into()));
+        return Err(setup("net.send_fds_by")(io::ErrorKind::TimedOut.into()));
     }
+    let received = |incoherence| ("net.recv_fds_by", incoherence);
     let mut buf = [0u8; 8];
     let e = match net.recv_fds_by(&b, &mut buf, 1, deadline) {
-        Ok(Some((bytes, fds))) => return Err(CutIncoherence::NotCut { bytes, fds: fds.len() }),
-        Ok(None) => return Err(CutIncoherence::NotCut { bytes: 0, fds: 0 }),
+        Ok(Some((bytes, fds))) => return Err(received(CutIncoherence::NotCut { bytes, fds: fds.len() })),
+        Ok(None) => return Err(received(CutIncoherence::NotCut { bytes: 0, fds: 0 })),
+        Err(e) if e.kind() == io::ErrorKind::Unsupported => return Err(received(CutIncoherence::Setup(e))),
         Err(e) => e,
     };
     let Some(cut) = e.get_ref().and_then(|e| e.downcast_ref::<FdsTruncated<ReceivedFdOf<W>>>()) else {
-        return Err(CutIncoherence::NotOwn(e));
+        return Err(received(CutIncoherence::NotOwn(e)));
     };
     if cut.bytes != 3 || cut.fds.len() != 1 {
-        return Err(CutIncoherence::Miscounted { bytes: cut.bytes, fds: cut.fds.len() });
+        return Err(received(CutIncoherence::Miscounted { bytes: cut.bytes, fds: cut.fds.len() }));
     }
     Ok(())
 }

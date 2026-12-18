@@ -3,7 +3,7 @@
 //!
 //! Doors: `World::at` on every view kind.
 
-use worldports::{LoadFailure, LoadFlags, Sites, World};
+use worldports::{LoadFailure, LoadFlags, Sites, World, WorldExt};
 use worldports_host::Host;
 
 use crate::Bench;

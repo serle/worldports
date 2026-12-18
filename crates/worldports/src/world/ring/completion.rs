@@ -2,10 +2,11 @@
 
 use std::io;
 
-use super::{FixedFile, NvmeCompletion, Slot};
+use super::{AnyThread, FixedFile, FixedSlice, NvmeCompletion, RingIssuer, Slot, ZcrxBuf};
 use crate::world::{Readiness, RecvMeta, Token};
 
-/// One completion of a ring operation, lent by `Os::ring_next` until it is dropped.
+/// One completion of a ring operation, lent by `Os::ring_next` until it is dropped. `I` is its
+/// ring's issuer.
 ///
 /// It borrows the ring, so no other ring call compiles while it lives, and its drop moves the
 /// completion queue past it and returns its slot to a pool, unless the program took the slot with
@@ -22,7 +23,7 @@ use crate::world::{Readiness, RecvMeta, Token};
 ///     Ok(())
 /// }
 /// ```
-pub trait Completion {
+pub trait Completion<I: RingIssuer = AnyThread> {
     /// Returns the token the operation was pushed with.
     fn token(&self) -> Token;
     /// Returns the bytes moved (or a fixed-file index, or a count, as the operation answers), or
@@ -47,8 +48,19 @@ pub trait Completion {
     fn no_buffers(&self) -> bool;
     /// Takes the completion's slot as a claim, its bytes kept, to fill a reply into; `None` the
     /// second time, or when the operation held no slot.
-    fn take_slot(&mut self) -> Option<Slot>;
+    fn take_slot(&mut self) -> Option<Slot<I>>;
     /// Takes an accepted socket's fixed file; `None` the second time. A fixed file not taken is
     /// unregistered when the completion drops.
-    fn take_fixed_file(&mut self) -> Option<FixedFile>;
+    fn take_fixed_file(&mut self) -> Option<FixedFile<I>>;
+    /// Takes a fixed read's or write's slice back; `None` the second time, or for any other
+    /// operation. The operation counts out of its entry's ledger at its final completion either
+    /// way: a slice not taken is dropped with the completion, which is harmless.
+    fn take_fixed_slice(&mut self) -> Option<FixedSlice> {
+        None
+    }
+    /// Takes a zero-copy receive's buffer; `None` the second time, or for any other operation.
+    /// A buffer not taken is given back to its queue when the completion drops.
+    fn take_zcrx(&mut self) -> Option<ZcrxBuf> {
+        None
+    }
 }

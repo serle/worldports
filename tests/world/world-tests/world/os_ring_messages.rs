@@ -9,7 +9,7 @@ use std::{
     time::Duration,
 };
 
-use worldports::{AsDescriptor, Completion, Ecn, MemfdFlags, Net, RecvMeta, RecvMsg, RingOp, SendMeta, SendMsg, SockOpt, Token, World, prelude::*};
+use worldports::{AsDescriptor, Completion, Ecn, MemfdFlags, Net, RecvMeta, RecvMsg, RingOp, SendFlags, SendMeta, SendMsg, SockOpt, Token, World, prelude::*};
 use worldports_host::{Host, parts};
 
 use crate::{
@@ -66,6 +66,7 @@ where
             src: Some(LOOPBACK),
             ecn: Ecn::Ect0,
             segment: None,
+            ..SendMeta::default()
         },
     };
     net.send_msg(&peer, &quote).expect("send_msg");
@@ -104,7 +105,14 @@ where
         src: Some(LOOPBACK),
         ecn: Ecn::Ect1,
         segment: None,
+        ..SendMeta::default()
     };
+    let zero_copy = SendMeta { flags: SendFlags::ZEROCOPY, ..meta };
+    let refused = os
+        .ring_push(&mut ring, RingOp::send_msg(&file, s, zero_copy, Token(4)))
+        .expect_err("a zero-copy send is the ring's own operation");
+    out.push(format!("zero-copy send_msg {:?}", refused.error.kind()));
+    let s = refused.value.into_slot().expect("the operation's slot");
     os.ring_push(&mut ring, RingOp::send_msg(&file, s, meta, Token(4))).map_err(|e| e.error).expect("ring_push");
     os.ring_enter_by(&mut ring, 1, by()).expect("ring_enter_by");
     out.push(format!("send_msg {:?}", os.ring_next(&mut ring).expect("ring_next").map(|c| shown(&c))));
@@ -171,6 +179,7 @@ fn ring_messages_answer_alike() {
             "long Some(4096) len 4096 from the sender true to Some(127.0.0.1) NotEct cut true",
             "send_to Some(\"3:10 \\\"\\\"\")",
             "the peer got Some(10) \"SPXW 6000C\" len 10 from the sender true to Some(127.0.0.1) NotEct cut false",
+            "zero-copy send_msg Unsupported",
             "send_msg Some(\"4:9 \\\"\\\"\")",
             "the peer got Some(9) len 9 from the sender true to Some(127.0.0.1) Ect1 cut false",
             "send_msg over IPv6 Some(\"5:6 \\\"\\\"\")",

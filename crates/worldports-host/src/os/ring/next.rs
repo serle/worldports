@@ -1,14 +1,16 @@
 //! The ring's completions lent to the program: [`LibcCompletion`], and `ring_next`, which reads
 //! past the ring's own completions to the next of the program's.
 
-use core::fmt;
+use core::{fmt, marker::PhantomData};
 use std::{io, os::fd::AsFd};
 
 use super::{
-    LibcRing,
+    RingCore,
+    buffers::FixedOut,
     ledger::{Owner, Tag, Unregistered},
     reap::Reaped,
     sqe::CQE_F_MORE,
+    zcrx::AREA_MASK,
 };
 use crate::{
     Kernel,
@@ -16,15 +18,17 @@ use crate::{
     linux::os as raw,
     os::{LibcOs, waits::readiness_of},
 };
-use worldports::{Clock, Completion, FixedFile, ForkGuard, NvmeCompletion, Readiness, RecvMeta, Slot, Token};
+use worldports::{AnyThread, Clock, Completion, FixedFile, FixedSlice, ForkGuard, NvmeCompletion, Readiness, RecvMeta, RingIssuer, Slot, Token, ZcrxBuf};
 
-/// One completion of a [`LibcRing`], lent by `os.ring_next`: it borrows the ring until dropped.
+/// One completion of a [`LibcRing`](super::LibcRing), lent by `os.ring_next`: it borrows the ring until dropped.
 ///
 /// Its drop returns the slot it holds to a pool, unless the program took it
 /// ([`Completion::take_slot`]), and unregisters an accepted socket's fixed file the program did
 /// not take.
-pub struct LibcCompletion<'r, K: Kernel> {
-    ring: &'r mut LibcRing<K>,
+pub struct LibcCompletion<'r, K: Kernel, I: RingIssuer = AnyThread> {
+    /// The ring's issuer, which keeps a single-issuer ring's completion on its thread.
+    issuer: PhantomData<I>,
+    ring: &'r mut RingCore<K>,
     token: Token,
     res: i32,
     flags: u32,
@@ -34,9 +38,13 @@ pub struct LibcCompletion<'r, K: Kernel> {
     /// The entry an accept filled, and its generation, until taken or dropped.
     accepted: Option<(u32, u32)>,
     extra: u64,
+    /// A fixed read's or write's slice, until taken.
+    fixed: Option<FixedOut>,
+    /// A zero-copy receive's piece (its queue's index, offset and length), until taken.
+    zcrx: Option<(u32, u64, u32)>,
 }
 
-impl<K: Kernel> fmt::Debug for LibcCompletion<'_, K> {
+impl<K: Kernel, I: RingIssuer> fmt::Debug for LibcCompletion<'_, K, I> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("LibcCompletion")
             .field("token", &self.token)
@@ -47,7 +55,7 @@ impl<K: Kernel> fmt::Debug for LibcCompletion<'_, K> {
     }
 }
 
-impl<K: Kernel> Completion for LibcCompletion<'_, K> {
+impl<K: Kernel, I: RingIssuer> Completion<I> for LibcCompletion<'_, K, I> {
     #[inline]
     fn token(&self) -> Token {
         self.token
@@ -70,6 +78,12 @@ impl<K: Kernel> Completion for LibcCompletion<'_, K> {
                 // SAFETY: as below; the command moved the slot's length, at most the slot.
                 unsafe { self.ring.slot_ref(i, len) }
             }
+            (Tag::RecvZc, _, _) => match self.zcrx {
+                // SAFETY: the piece is lent to this completion, which borrows the ring: no refill
+                // gives it back while the bytes are borrowed, so the card does not write them.
+                Some((q, offset, len)) => unsafe { self.ring.zcrx_slice(q as usize, offset, len) }.unwrap_or(&[]),
+                None => &[],
+            },
             (Tag::Recv | Tag::RecvMsg | Tag::Read, Some(i), Ok(n)) => {
                 let len = n.min(self.ring.slot_len as usize);
                 // SAFETY: slot `i` is done, lent to this completion (the books' one place per
@@ -112,19 +126,30 @@ impl<K: Kernel> Completion for LibcCompletion<'_, K> {
         matches!(self.tag, Tag::Recv | Tag::RecvMsg) && self.res == -libc::ENOBUFS
     }
 
-    fn take_slot(&mut self) -> Option<Slot> {
+    fn take_slot(&mut self) -> Option<Slot<I>> {
         let i = self.slot.take()?;
         let generation = self.ring.ledger.take(i);
         Some(self.ring.identity.slot(i, generation))
     }
 
-    fn take_fixed_file(&mut self) -> Option<FixedFile> {
+    fn take_fixed_file(&mut self) -> Option<FixedFile<I>> {
         let (i, generation) = self.accepted.take()?;
         Some(self.ring.identity.fixed_file(i, generation, None))
     }
+
+    fn take_zcrx(&mut self) -> Option<ZcrxBuf> {
+        let (q, offset, len) = self.zcrx.take()?;
+        Some(self.ring.identity.zcrx_buf(q, offset, len))
+    }
+
+    #[inline]
+    fn take_fixed_slice(&mut self) -> Option<FixedSlice> {
+        let f = self.fixed.take()?;
+        Some(self.ring.identity.fixed_slice(f.index, f.generation, f.offset, f.len, f.offset_align))
+    }
 }
 
-impl<K: Kernel> Drop for LibcCompletion<'_, K> {
+impl<K: Kernel, I: RingIssuer> Drop for LibcCompletion<'_, K, I> {
     fn drop(&mut self) {
         if self.ring.guard.is_forked() {
             return;
@@ -138,15 +163,20 @@ impl<K: Kernel> Drop for LibcCompletion<'_, K> {
         {
             self.ring.entry_empty(i);
         }
+        // A piece not taken goes back to its queue; with the refill ring full it is lost to the
+        // queue, which then has one buffer fewer.
+        if let Some((q, offset, len)) = self.zcrx.take() {
+            let _ = self.ring.zcrx_push(q as usize, offset, len);
+        }
     }
 }
 
-impl<K: Kernel> LibcRing<K> {
+impl<K: Kernel> RingCore<K> {
     /// Returns `len` bytes of slot `i`.
     ///
     /// # Safety
     ///
-    /// As [`LibcRing::slot_mut`]: slot `i` is lent or done, and `len` is at most the slot's
+    /// As [`RingCore::slot_mut`]: slot `i` is lent or done, and `len` is at most the slot's
     /// length.
     #[inline]
     unsafe fn slot_ref(&self, i: u32, len: usize) -> &[u8] {
@@ -156,11 +186,13 @@ impl<K: Kernel> LibcRing<K> {
         unsafe { core::slice::from_raw_parts(at.as_ptr(), len) }
     }
 
-    /// Moves completions the kernel kept for want of room into the queue: an enter that waits for
-    /// none. A kernel that refuses the wait leaves them, to be moved at the next enter.
+    /// Moves completions the kernel kept for want of room into the queue; on a single-issuer ring
+    /// runs the completion work the kernel deferred to its issuer, and on a polled ring with
+    /// something in flight looks at the device: an enter that waits for none. A kernel that
+    /// refuses the wait leaves them, to be moved at the next enter.
     fn flush_overflow(&self, admitted: bool) {
-        if admitted && self.cq_overflowed() {
-            let _ = raw::io_uring_enter(self.as_fd(), 0, 0, None);
+        if admitted && (self.cq_overflowed() || self.issuer.is_some() || (self.polls_itself() && self.ledger.in_flight() > 0)) {
+            let _ = raw::io_uring_enter(self.as_fd(), 0, 0, None, raw::SqThread::woken(self.sq_asleep()));
         }
     }
 
@@ -181,7 +213,7 @@ impl<K: Kernel> LibcRing<K> {
 
 impl<C: Clock, K: Kernel> LibcOs<C, K> {
     /// `ring_next`: the next of the program's completions, lent.
-    pub(in crate::os) fn ring_reaped<'r>(&self, ring: &'r mut LibcRing<K>) -> io::Result<Option<LibcCompletion<'r, K>>> {
+    pub(in crate::os) fn ring_reaped<'r, I: RingIssuer>(&self, ring: &'r mut RingCore<K>) -> io::Result<Option<LibcCompletion<'r, K, I>>> {
         ring.live()?;
         let admitted = self.kernel.admits_real(RawCall::IoUringEnter);
         let Some(r) = ring.next_reaped(admitted) else {
@@ -208,7 +240,14 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         } else {
             None
         };
+        // A zero-copy receive's piece: its offset in the area is in the completion's second half,
+        // past the area's id.
+        let zcrx = (op.tag == Tag::RecvZc)
+            .then(|| u32::try_from(r.res).ok().filter(|&len| len > 0))
+            .flatten()
+            .map(|len| (u32::from(op.group.unwrap_or(u16::MAX)), r.extra & !AREA_MASK, len));
         Ok(Some(LibcCompletion {
+            issuer: PhantomData,
             ring,
             token: Token(token),
             res: r.res,
@@ -217,6 +256,8 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
             slot,
             accepted,
             extra: r.extra,
+            fixed: r.fixed,
+            zcrx,
         }))
     }
 }

@@ -140,7 +140,7 @@ mod hooked {
     use crate::ManualClock;
 
     /// A scheduler that counts its points and wakes, and blocks a thread on its own condition
-    /// variable, which only `wake_all` signals.
+    /// variable, which only `advanced` signals.
     struct Counting {
         points: AtomicUsize,
         wakes: AtomicUsize,
@@ -165,7 +165,7 @@ mod hooked {
         fn point(&self) {
             self.points.fetch_add(1, SeqCst);
         }
-        fn block(&self, ready: &dyn Fn() -> bool) {
+        fn block(&self, _: worldports::Timestamp, ready: &dyn Fn() -> bool) {
             let give_up = Instant::now() + Duration::from_secs(10);
             let mut held = self.moved.lock().unwrap_or_else(PoisonError::into_inner);
             self.blocked.store(true, SeqCst);
@@ -174,7 +174,7 @@ mod hooked {
                 held = self.woken.wait_timeout(held, Duration::from_millis(50)).unwrap_or_else(PoisonError::into_inner).0;
             }
         }
-        fn wake_all(&self) {
+        fn advanced(&self, _: worldports::Timestamp) {
             self.wakes.fetch_add(1, SeqCst);
             let _held = self.moved.lock().unwrap_or_else(PoisonError::into_inner);
             self.woken.notify_all();
@@ -232,7 +232,7 @@ mod hooked {
 
     impl<const N: usize> Scheduler for Empty<N> {
         fn point(&self) {}
-        fn block(&self, ready: &dyn Fn() -> bool) {
+        fn block(&self, _: worldports::Timestamp, ready: &dyn Fn() -> bool) {
             BLOCKED.fetch_add(1, SeqCst);
             let give_up = Instant::now() + Duration::from_secs(10);
             while !ready() {
@@ -240,7 +240,7 @@ mod hooked {
                 thread::yield_now();
             }
         }
-        fn wake_all(&self) {
+        fn advanced(&self, _: worldports::Timestamp) {
             WAKES[N].fetch_add(1, SeqCst);
         }
     }

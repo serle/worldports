@@ -1,5 +1,6 @@
-//! The written-out start of a command with a parent-death signal: `clone(2)` with
-//! `CLONE_PIDFD | CLONE_VM | CLONE_VFORK`, the child setting the signal itself before `execve`.
+//! The written-out start of a command: `clone(2)` with `CLONE_PIDFD | CLONE_VM | CLONE_VFORK`,
+//! the child setting its parent-death signal, if it has one, itself before `execve`. `clone`
+//! answers the child's PID, which a pidfd no longer does once the child is reaped.
 //!
 //! The child shares the parent's memory until `execve`, so it makes system calls only, through
 //! glibc's `syscall(3)`, on a stack of its own, and allocates nothing. Those calls write `errno`
@@ -24,7 +25,7 @@ use crate::linux::{
     os::{check, owned, page_size},
     signal::Blocked,
 };
-use worldports::Signal;
+use worldports::{Pid, Signal};
 
 /// The child's stack: raw system calls in a few frames need far less.
 const STACK: usize = 64 * 1024;
@@ -41,6 +42,7 @@ struct ChildPlan {
     gaps_len: usize,
     close_from: c_int,
     group: Option<libc::pid_t>,
+    /// The parent-death signal, 0 for none.
     signal: c_int,
     parent: libc::pid_t,
     /// The error that ended the child before `execve` ran the program, 0 if none.
@@ -53,7 +55,7 @@ fn sys(r: c_long) -> Result<c_long, c_int> {
 }
 
 /// Runs in the child, on its own stack, sharing the parent's memory: resets every disposition,
-/// sets the parent-death signal (raising it if the parent has already gone), places the
+/// sets the parent-death signal if there is one (raising it if the parent has already gone), places the
 /// descriptors, the directory and the group, empties the mask, and runs the program. A failure
 /// is stored in the plan and the child ends with 127.
 extern "C" fn child(arg: *mut c_void) -> c_int {
@@ -81,28 +83,30 @@ fn setup(plan: &ChildPlan) -> Result<(), c_int> {
         // live and as long as the largest layout reads; no old action is asked for.
         sys(unsafe { libc::syscall(libc::SYS_rt_sigaction, c_long::from(n), default.as_ptr(), ptr::null::<u8>(), 8usize) })?;
     }
-    // SAFETY: `prctl(PR_SET_PDEATHSIG)` reads no memory.
-    sys(unsafe {
-        libc::syscall(
-            libc::SYS_prctl,
-            c_long::from(libc::PR_SET_PDEATHSIG),
-            c_long::from(plan.signal),
-            c_long::from(0),
-            c_long::from(0),
-            c_long::from(0),
-        )
-    })?;
-    // SAFETY: `getppid` reads no memory.
-    let parent = sys(unsafe { libc::syscall(libc::SYS_getppid) })?;
-    if parent != c_long::from(plan.parent) {
-        // The parent died before the signal was set, so the kernel will never send it: raise
-        // it here, where it waits, blocked, until the mask empties just before `execve`.
-        // SAFETY: `getpid` reads no memory; libc's cached ID would be the parent's.
-        let pid = unsafe { libc::syscall(libc::SYS_getpid) };
-        // SAFETY: `gettid` reads no memory.
-        let tid = unsafe { libc::syscall(libc::SYS_gettid) };
-        // SAFETY: `tgkill` reads no memory.
-        sys(unsafe { libc::syscall(libc::SYS_tgkill, pid, tid, c_long::from(plan.signal)) })?;
+    if plan.signal != 0 {
+        // SAFETY: `prctl(PR_SET_PDEATHSIG)` reads no memory.
+        sys(unsafe {
+            libc::syscall(
+                libc::SYS_prctl,
+                c_long::from(libc::PR_SET_PDEATHSIG),
+                c_long::from(plan.signal),
+                c_long::from(0),
+                c_long::from(0),
+                c_long::from(0),
+            )
+        })?;
+        // SAFETY: `getppid` reads no memory.
+        let parent = sys(unsafe { libc::syscall(libc::SYS_getppid) })?;
+        if parent != c_long::from(plan.parent) {
+            // The parent died before the signal was set, so the kernel will never send it: raise
+            // it here, where it waits, blocked, until the mask empties just before `execve`.
+            // SAFETY: `getpid` reads no memory; libc's cached ID would be the parent's.
+            let pid = unsafe { libc::syscall(libc::SYS_getpid) };
+            // SAFETY: `gettid` reads no memory.
+            let tid = unsafe { libc::syscall(libc::SYS_gettid) };
+            // SAFETY: `tgkill` reads no memory.
+            sys(unsafe { libc::syscall(libc::SYS_tgkill, pid, tid, c_long::from(plan.signal)) })?;
+        }
     }
     // SAFETY: the parent's plan holds `moves_len` moves, live while it is suspended.
     let moves = unsafe { slice::from_raw_parts(plan.moves, plan.moves_len) };
@@ -187,8 +191,9 @@ impl Drop for Stack {
     }
 }
 
-/// Starts `prepared`'s program with `signal` as its parent-death signal, and answers its pidfd.
-pub(super) fn spawn(prepared: &Prepared, signal: Signal) -> io::Result<OwnedFd> {
+/// Starts `prepared`'s program, with `signal` as its parent-death signal if given, and answers
+/// its pidfd and its PID.
+pub(super) fn spawn(prepared: &Prepared, signal: Option<Signal>) -> io::Result<(OwnedFd, Pid)> {
     let plan = ChildPlan {
         path: prepared.path(),
         argv: prepared.argv(),
@@ -200,7 +205,7 @@ pub(super) fn spawn(prepared: &Prepared, signal: Signal) -> io::Result<OwnedFd> 
         gaps_len: prepared.gaps().len(),
         close_from: prepared.close_from(),
         group: prepared.group(),
-        signal: signal.raw(),
+        signal: signal.map_or(0, Signal::raw),
         // SAFETY: `getpid` reads no memory.
         parent: unsafe { libc::getpid() },
         error: AtomicI32::new(0),
@@ -223,15 +228,18 @@ pub(super) fn spawn(prepared: &Prepared, signal: Signal) -> io::Result<OwnedFd> 
             &raw mut pidfd,
         )
     };
+    // Read before the two releases below make system calls of their own.
+    let failure = io::Error::last_os_error();
     drop(blocked);
     drop(stack);
-    if pid < 0 {
-        return Err(io::Error::last_os_error());
-    }
+    // `clone` answers the child's PID to its parent, and -1 when it started none.
+    let Some(pid) = Pid::from_raw(pid).filter(|_| pid > 0) else {
+        return Err(failure);
+    };
     // SAFETY: `CLONE_PIDFD` made `pidfd`, close-on-exec, owned by no one else.
     let pidfd = unsafe { owned(pidfd) }?;
     match plan.error.load(Ordering::Relaxed) {
-        0 => Ok(pidfd),
+        0 => Ok((pidfd, pid)),
         err => {
             // The child has exited 127 (the parent resumes only after that); reap it here so
             // no zombie is left behind the error.

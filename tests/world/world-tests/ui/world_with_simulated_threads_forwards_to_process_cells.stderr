@@ -1,7 +1,7 @@
 error[E0277]: `Cells<PerProcess>` is not scheduled by `SimThreads`
-  --> ui/world_with_simulated_threads_forwards_to_process_cells.rs:66:31
+  --> ui/world_with_simulated_threads_forwards_to_process_cells.rs:74:31
    |
-66 |         Cells::PROCESS.cached(self, cell, init)
+74 |         Cells::PROCESS.cached(self, cell, init)
    |                        ------ ^^^^ the trait `Scheduled<SimThreads>` is not implemented for `Cells<PerProcess>`
    |                        |
    |                        required by a bound introduced by this call
@@ -28,9 +28,9 @@ note: required by a bound in `Cells::<S>::cached`
    |               ^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Cells::<S>::cached`
 
 error[E0277]: `Cells<PerProcess>` is not scheduled by `SimThreads`
-  --> ui/world_with_simulated_threads_forwards_to_process_cells.rs:69:34
+  --> ui/world_with_simulated_threads_forwards_to_process_cells.rs:77:34
    |
-69 |         Cells::PROCESS.cached_by(self, cell, deadline, init)
+77 |         Cells::PROCESS.cached_by(self, cell, deadline, init)
    |                        --------- ^^^^ the trait `Scheduled<SimThreads>` is not implemented for `Cells<PerProcess>`
    |                        |
    |                        required by a bound introduced by this call
@@ -57,9 +57,9 @@ note: required by a bound in `Cells::<S>::cached_by`
    |               ^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Cells::<S>::cached_by`
 
 error[E0277]: `Cells<PerProcess>` is not scheduled by `SimThreads`
-  --> ui/world_with_simulated_threads_forwards_to_process_cells.rs:72:32
+  --> ui/world_with_simulated_threads_forwards_to_process_cells.rs:80:32
    |
-72 |         Cells::PROCESS.install(self, cell, value)
+80 |         Cells::PROCESS.install(self, cell, value)
    |                        ------- ^^^^ the trait `Scheduled<SimThreads>` is not implemented for `Cells<PerProcess>`
    |                        |
    |                        required by a bound introduced by this call

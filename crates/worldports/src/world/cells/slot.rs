@@ -7,7 +7,7 @@ use core::{
     mem, ptr,
     sync::atomic::{
         AtomicPtr, AtomicU32,
-        Ordering::{self, Acquire, Relaxed, Release},
+        Ordering::{self, Acquire, Relaxed, Release, SeqCst},
     },
 };
 use std::thread;
@@ -39,11 +39,19 @@ pub(crate) trait Atoms {
     fn load_value(&self, order: Ordering) -> *mut ();
     /// Stores `new` in the value pointer if it is null; answers the pointer already there if not.
     fn publish(&self, new: *mut (), success: Ordering, failure: Ordering) -> Result<(), *mut ()>;
+    /// Adds the calling thread to the count of threads that may be asleep on the state word.
+    fn add_waiter(&self);
+    /// Takes the calling thread off that count.
+    fn remove_waiter(&self);
+    /// Returns whether a thread may be asleep on the state word.
+    fn has_waiters(&self) -> bool;
 }
 
 /// How a call waits for a cell another thread is initialising: the world's futex, with the
 /// call's deadline.
 pub(crate) trait Waiter<S> {
+    /// Returns whether a [`wait`](Self::wait) may sleep: `false` for a call that never waits.
+    fn sleeps(&self) -> bool;
     /// Sleeps while `slot`'s state word is `seen`, until a wake or the deadline: `false` only at
     /// the deadline, and at once for a call that never waits. It may return early.
     fn wait(&self, slot: &S, seen: u32) -> bool;
@@ -65,10 +73,21 @@ pub(crate) trait Generation {
     fn current(&self) -> u32;
 }
 
-/// One world's state word and value pointer for one cell.
+/// One world's state word and value pointer for one cell, and the count of the threads that
+/// may be asleep on the word.
+///
+/// **The count is what lets a move of the word skip the wake.** A waiter adds itself, reads the
+/// word again, sleeps only if it still reads the running mark, and takes itself off when the
+/// futex returns. Whoever moves the word off a running mark loads the count after the move, and
+/// wakes only if it is not zero. The two orders close the race: the add comes before the read
+/// and the load after the move, all four sequentially consistent, so a waiter that went to
+/// sleep on the old word was counted before the load. The count may
+/// over-read (a forked child inherits the additions of threads it does not have), which costs
+/// a wake and loses none; it never under-reads.
 #[derive(Debug)]
 pub(crate) struct Slot {
     pub(crate) state: AtomicU32,
+    waiters: AtomicU32,
     pub(crate) value: AtomicPtr<()>,
 }
 
@@ -77,6 +96,7 @@ impl Slot {
     pub(crate) const fn new() -> Self {
         Self {
             state: AtomicU32::new(EMPTY),
+            waiters: AtomicU32::new(0),
             value: AtomicPtr::new(ptr::null_mut()),
         }
     }
@@ -102,6 +122,49 @@ impl Atoms for Slot {
     #[inline]
     fn publish(&self, new: *mut (), success: Ordering, failure: Ordering) -> Result<(), *mut ()> {
         self.value.compare_exchange(ptr::null_mut(), new, success, failure).map(drop)
+    }
+    #[inline]
+    fn add_waiter(&self) {
+        // SeqCst: ordered before this thread's compare of the word, and against the load in
+        // `has_waiters` that follows another thread's move of it.
+        self.waiters.fetch_add(1, SeqCst);
+    }
+    #[inline]
+    fn remove_waiter(&self) {
+        // Release: a late decrement only leaves the count over-reading for a moment.
+        self.waiters.fetch_sub(1, Release);
+    }
+    #[inline]
+    fn has_waiters(&self) -> bool {
+        // SeqCst: ordered after this thread's move of the word, and against `add_waiter`.
+        self.waiters.load(SeqCst) != 0
+    }
+}
+
+/// A thread counted on a slot for as long as it may be asleep on the word: its drop, by return
+/// or by an unwind out of the wait, takes it off the count.
+struct Counted<'a, S: Atoms>(&'a S);
+
+impl<'a, S: Atoms> Counted<'a, S> {
+    fn on(slot: &'a S) -> Self {
+        slot.add_waiter();
+        Self(slot)
+    }
+}
+
+impl<S: Atoms> Drop for Counted<'_, S> {
+    fn drop(&mut self) {
+        self.0.remove_waiter();
+    }
+}
+
+/// Wakes the threads asleep on `slot`'s word, if the count says there may be one: the step after
+/// every move of the word off a running mark. An initialisation no thread waited for makes no
+/// wake.
+#[inline]
+fn wake_waiters<S: Atoms, W: Waiter<S>>(slot: &S, waiter: &W) {
+    if slot.has_waiters() {
+        waiter.wake(slot);
     }
 }
 
@@ -216,7 +279,16 @@ pub(crate) fn look<'a, S: Atoms, W: Waiter<S>>(
         let mark = running(generation.current());
         if state == mark {
             assert!(!claims.holds(slot), "re-entrant initialisation of `{name}`: a look at a cell from inside its own initialiser");
-            if !waiter.wait(slot, state) {
+            // Counted for as long as it may sleep; a call that never waits is never counted.
+            // The word is read again after the add, in one order with it and with the mover's
+            // store and its load of the count (all `SeqCst`): either this read sees the move, and
+            // the call does not sleep, or the mover's load sees this thread counted, and wakes.
+            // The futex's own compare then keeps that wake from being lost to the sleep.
+            let woken = waiter.sleeps() && {
+                let _counted = Counted::on(slot);
+                slot.load_state(SeqCst) != state || waiter.wait(slot, state)
+            };
+            if !woken {
                 let value = slot.load_value(Acquire);
                 if value.is_null() {
                     waiter.point();
@@ -260,7 +332,7 @@ pub(crate) fn look<'a, S: Atoms, W: Waiter<S>>(
 }
 
 /// Publishes `made` unless a value is already published, marks the cell done and wakes its
-/// waiters: the stored value, whichever it is. It never reads the word and never waits, and makes
+/// waiters, if any are counted: the stored value, whichever it is. It never reads the word and never waits, and makes
 /// one scheduling point first.
 ///
 /// # Safety
@@ -278,8 +350,9 @@ pub(crate) unsafe fn install<S: Atoms, W: Waiter<S>>(slot: &S, waiter: &W, made:
             first
         }
     };
-    slot.store_state(DONE, Release);
-    waiter.wake(slot);
+    // SeqCst: the move of the word is ordered before the load of the waiter count.
+    slot.store_state(DONE, SeqCst);
+    wake_waiters(slot, waiter);
     stored
 }
 
@@ -313,13 +386,14 @@ struct Guard<'a, 'c, S: Atoms, G: Generation, W: Waiter<S>> {
 
 impl<S: Atoms, G: Generation, W: Waiter<S>> Guard<'_, '_, S, G, W> {
     /// Marks the cell done unless the word has moved (an install marked it), leaves the list,
-    /// tells the waiter `init` ended, wakes the waiters, then makes its point. The mark is the
+    /// tells the waiter `init` ended, wakes the waiters if any are counted, then makes its point. The mark is the
     /// current generation's: a fork inside `init` re-marked it.
     fn end(self) {
-        let _ = self.slot.swap_state(running(self.generation.current()), DONE, Release);
+        // SeqCst: the move of the word is ordered before the load of the waiter count.
+        let _ = self.slot.swap_state(running(self.generation.current()), DONE, SeqCst);
         self.claims.pop(self.slot);
         self.waiter.init_ended(self.slot, self.value_type);
-        self.waiter.wake(self.slot);
+        wake_waiters(self.slot, self.waiter);
         let waiter = self.waiter;
         mem::forget(self);
         waiter.point();
@@ -328,10 +402,11 @@ impl<S: Atoms, G: Generation, W: Waiter<S>> Guard<'_, '_, S, G, W> {
 
 impl<S: Atoms, G: Generation, W: Waiter<S>> Drop for Guard<'_, '_, S, G, W> {
     fn drop(&mut self) {
-        let _ = self.slot.swap_state(running(self.generation.current()), EMPTY, Relaxed);
+        // SeqCst: as in `end`, ordered before the load of the waiter count.
+        let _ = self.slot.swap_state(running(self.generation.current()), EMPTY, SeqCst);
         self.claims.pop(self.slot);
         self.waiter.init_ended(self.slot, self.value_type);
-        self.waiter.wake(self.slot);
+        wake_waiters(self.slot, self.waiter);
         if !thread::panicking() {
             self.waiter.point();
         }

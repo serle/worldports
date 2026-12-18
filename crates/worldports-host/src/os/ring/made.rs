@@ -5,7 +5,8 @@ use core::{mem::ManuallyDrop, num::NonZeroUsize, ptr::NonNull, sync::atomic::Ato
 use std::{io, os::fd::AsFd, vec::Vec};
 
 use super::{
-    BUF_SIZE, BufRing, LibcRing, Regions, Words,
+    BUF_SIZE, BufRing, Regions, RingCore, Words,
+    buffers::Buffers,
     layout::{Layout, MAX_SLOTS, Shape},
     ledger::Ledger,
     prep::SCRATCH,
@@ -17,12 +18,23 @@ use crate::{
 };
 use worldports::{Clock, Group, MapFlags, Mapping, Prot, RecvMeta, RingConfig, RingIdentity};
 
+/// `IORING_SETUP_IOPOLL`: an enter polls the device for completions.
+const SETUP_IOPOLL: u32 = 1 << 0;
+/// `IORING_SETUP_SQPOLL`: a kernel thread takes the submissions.
+const SETUP_SQPOLL: u32 = 1 << 1;
+/// `IORING_SETUP_SQ_AFF`: the submission thread runs on `sq_thread_cpu`.
+const SETUP_SQ_AFF: u32 = 1 << 2;
 /// `IORING_SETUP_SUBMIT_ALL`: a submit goes on past an entry that fails.
 const SETUP_SUBMIT_ALL: u32 = 1 << 7;
 /// `IORING_SETUP_SQE128`.
 const SETUP_SQE128: u32 = 1 << 10;
 /// `IORING_SETUP_CQE32`.
 const SETUP_CQE32: u32 = 1 << 11;
+/// `IORING_SETUP_SINGLE_ISSUER`: only the maker enters the ring.
+const SETUP_SINGLE_ISSUER: u32 = 1 << 12;
+/// `IORING_SETUP_DEFER_TASKRUN`: the ring's completion work runs when its issuer asks for
+/// completions.
+const SETUP_DEFER_TASKRUN: u32 = 1 << 13;
 /// `IORING_SETUP_NO_SQARRAY`: the kernel reads entries in queue order, with no index array.
 const SETUP_NO_SQARRAY: u32 = 1 << 16;
 /// `IORING_OFF_SQ_RING`: the queues' mapping.
@@ -30,8 +42,20 @@ const OFF_SQ_RING: u64 = 0;
 /// `IORING_OFF_SQES`: the submission entries' mapping.
 const OFF_SQES: u64 = 0x1000_0000;
 
+/// Which discipline a ring is made for: the [`RingIssuer`](worldports::RingIssuer) of its type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::os) enum Made {
+    /// [`AnyThread`](worldports::AnyThread).
+    Shared,
+    /// [`SingleIssuer`](worldports::SingleIssuer): entered only by the calling thread, its
+    /// completion work deferred to that thread's enters, with 32-byte completions.
+    Single,
+    /// [`Polled`](worldports::Polled): its completions polled from the device.
+    Polled,
+}
+
 /// Rounds `len` up to whole pages, as a mapping's length.
-fn pages(len: usize) -> io::Result<NonZeroUsize> {
+pub(super) fn pages(len: usize) -> io::Result<NonZeroUsize> {
     let page = page_size().get();
     len.checked_next_multiple_of(page).and_then(NonZeroUsize::new).ok_or_else(|| io::Error::from_raw_os_error(libc::ENOMEM))
 }
@@ -55,7 +79,7 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
     }
 
     /// Maps `len` bytes of private memory, populated.
-    fn private_map(&self, len: usize) -> io::Result<LibcMapping<K>> {
+    pub(super) fn private_map(&self, len: usize) -> io::Result<LibcMapping<K>> {
         self.private_map_of(len, MapFlags::POPULATE)
     }
 
@@ -77,15 +101,38 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         Ok(unsafe { LibcMapping::from_raw(p, len, self.kernel.clone()) })
     }
 
-    /// `ring_setup`.
-    pub(in crate::os) fn ring_made(&self, cfg: &RingConfig) -> io::Result<LibcRing<K>> {
+    /// `ring_setup`, `ring_setup_single_issuer` and `ring_setup_polled`, as `made` says.
+    pub(in crate::os) fn ring_made(&self, cfg: &RingConfig, made: Made) -> io::Result<RingCore<K>> {
         let shape = Shape::of(cfg, page_size().get())?;
-        let mut params = RingParams {
-            flags: SETUP_SUBMIT_ALL | SETUP_NO_SQARRAY | if cfg.big_entries { SETUP_SQE128 | SETUP_CQE32 } else { 0 },
-            ..RingParams::default()
-        };
+        let mut flags = SETUP_SUBMIT_ALL | SETUP_NO_SQARRAY;
+        if cfg.big_entries {
+            flags |= SETUP_SQE128 | SETUP_CQE32;
+        }
+        let single = made == Made::Single;
+        if made == Made::Polled {
+            flags |= SETUP_IOPOLL;
+        }
+        if single {
+            flags |= SETUP_SINGLE_ISSUER | SETUP_DEFER_TASKRUN | SETUP_CQE32;
+        }
+        let mut params = RingParams::default();
+        if let Some(poll) = cfg.sq_poll {
+            if single {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "a single-issuer ring defers its completion work, which a submission thread cannot",
+                ));
+            }
+            flags |= SETUP_SQPOLL;
+            params.sq_thread_idle = u32::try_from(poll.idle.as_millis()).unwrap_or(u32::MAX).max(1);
+            if let Some(cpu) = poll.cpu {
+                flags |= SETUP_SQ_AFF;
+                params.sq_thread_cpu = cpu;
+            }
+        }
+        params.flags = flags;
         let fd = LibcFd::new(self.kernel.io_uring_setup(shape.entries, &mut params)?, self.kernel.clone());
-        let layout = Layout::of(&params, cfg.big_entries)?;
+        let layout = Layout::of(&params, cfg.big_entries, flags & SETUP_CQE32 != 0)?;
         let rings = self.ring_map(&fd, OFF_SQ_RING, layout.rings_len)?;
         let sqes = self.ring_map(&fd, OFF_SQES, layout.sqes_len)?;
         let base = NonNull::new(rings.as_ptr()).unwrap_or_else(|| unreachable!("a mapping is never at 0"));
@@ -110,7 +157,7 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         // Touched an operation at a time, so mapped without populating: a deep ring's scratch is
         // large and most of it may never be used.
         let scratch = self.private_map_of(layout.cq_entries as usize * SCRATCH, MapFlags::empty())?;
-        let mut ring = LibcRing {
+        let mut ring = RingCore {
             sq: Producer::new(layout.sq_entries, 0),
             cq: Consumer::new(layout.cq_entries, 0),
             words,
@@ -122,12 +169,18 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
             slot_len: shape.slot_len,
             slot_at: Vec::new(),
             pools: Vec::new(),
+            zcrx: Vec::new(),
             ledger: Ledger::new(0, shape.files, layout.cq_entries),
+            buffers: Buffers::new(shape.buffers, layout.cq_entries),
             identity: RingIdentity::new(),
             received: RecvMeta::default(),
             drop_within: cfg.drop_within,
             big: cfg.big_entries,
+            sq_poll: cfg.sq_poll.is_some(),
+            io_poll: made == Made::Polled,
+            cancelled_to: None,
             guard: HostForkGuard::new(),
+            issuer: single.then(super::this_thread),
             regions: ManuallyDrop::new(Regions {
                 fd,
                 rings,
@@ -135,6 +188,7 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
                 scratch,
                 slots: Vec::new(),
                 buf_rings: Vec::new(),
+                zcrx_rings: Vec::new(),
             }),
         };
         self.slots_added(&mut ring, shape.send, None)?;
@@ -143,9 +197,9 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
     }
 
     /// `ring_new_recv_group`.
-    pub(in crate::os) fn ring_grouped(&self, ring: &mut LibcRing<K>, slots: u32) -> io::Result<Group> {
+    pub(in crate::os) fn ring_grouped(&self, ring: &mut RingCore<K>, slots: u32) -> io::Result<Group> {
         ring.live()?;
-        if slots == 0 || u64::from(ring.ledger.slot_count()) + u64::from(slots) > u64::from(MAX_SLOTS) || ring.pools.len() >= usize::from(u16::MAX) {
+        if slots == 0 || u64::from(ring.ledger.slot_count()) + u64::from(slots) + u64::from(ring.buffers.entries()) > u64::from(MAX_SLOTS) || ring.pools.len() >= usize::from(u16::MAX) {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "a receive pool has at least one slot, and a ring at most 16,384 slots"));
         }
         let group = self.slots_added(ring, slots, Some(slots.next_power_of_two()))?;
@@ -160,7 +214,7 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
     /// named by no claim and so by no operation, until the next slots registered there replace
     /// them; the kernel holds its own reference to their pages, so unmapping the program's
     /// leaves it nothing of the program's to write.
-    fn slots_added(&self, ring: &mut LibcRing<K>, n: u32, buf_entries: Option<u32>) -> io::Result<u16> {
+    fn slots_added(&self, ring: &mut RingCore<K>, n: u32, buf_entries: Option<u32>) -> io::Result<u16> {
         let ring_fd = ring.regions.fd.as_fd();
         let first = ring.ledger.slot_count();
         let slots = if n == 0 {

@@ -196,6 +196,17 @@ flag_set! {
     }
 }
 
+flag_set! {
+    /// How `Os::vfio_map_dma` maps (`VFIO_IOMMU_MAP_DMA`'s `flags`).
+    #[derive(Default)]
+    VfioDmaFlags(u32) {
+        /// The device may read (`VFIO_DMA_MAP_FLAG_READ`).
+        READ = 1 << 0;
+        /// The device may write (`VFIO_DMA_MAP_FLAG_WRITE`).
+        WRITE = 1 << 1;
+    }
+}
+
 /// The IOVA ranges an IOAS can map, and the alignment a map needs (`IOMMU_IOAS_IOVA_RANGES`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IovaRanges {

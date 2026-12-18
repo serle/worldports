@@ -1,24 +1,167 @@
-//! `sites!` and the site tables a binary links, which `Sites::linked()` reads.
+//! `sites!` and the site tables a binary links, which `Sites::linked()` and `Sites::tables()`
+//! read.
 
-use super::Sites;
+#[cfg(all(feature = "site_tables", not(miri)))]
+use std::sync::LazyLock;
+
+use thiserror::Error;
+
+#[cfg(all(feature = "site_tables", not(miri)))]
+use crate::__private::WORLDPORTS_SITE_TABLES;
+
+/// Where a table was written, and in which version of its crate: what tells two tables of one
+/// name apart from one table linked twice.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Origin {
+    /// `module_path!()`.
+    pub module: &'static str,
+    /// `env!("CARGO_PKG_VERSION")`.
+    pub version: &'static str,
+    /// `file!()`.
+    pub file: &'static str,
+    /// `line!()` and `column!()`.
+    pub at: (u32, u32),
+}
+
+impl Origin {
+    /// Whether the two tables are one library's: two versions of one crate linked together, or
+    /// one table compiled twice (a crate's unit tests, and the crate itself under a helper's
+    /// dependency).
+    pub(super) fn same_library(&self, other: &Self) -> bool {
+        let name = |o: &Self| o.module.split("::").next().map(str::to_owned);
+        name(self) == name(other) && (self.version != other.version || (self.file == other.file && self.at == other.at))
+    }
+    fn place(&self) -> String {
+        format!("{} ({}:{})", self.module, self.file, self.at.0)
+    }
+}
+
+/// One name written in two places: a site in two modules, or an entry in two libraries. A count
+/// of it would count both.
+#[derive(Clone, Debug, Error, PartialEq, Eq)]
+#[error("`{name}` is declared twice: in {first} and in {second}")]
+#[non_exhaustive]
+pub struct Clash {
+    /// The site or the entry.
+    pub name: &'static str,
+    /// Where it is declared, and where again.
+    pub first: String,
+    /// The second place.
+    pub second: String,
+}
+
+/// Finds a name two tables share that are not one library's.
+pub(super) fn clash<'a>(tables: impl Iterator<Item = (Origin, &'a [&'static str])>) -> Result<(), Clash> {
+    let mut seen: Vec<(&'static str, Origin)> = vec![];
+    for (origin, names) in tables {
+        let before = seen.len();
+        for name in names {
+            if let Some((_, first)) = seen[..before].iter().find(|(n, o)| n == name && !o.same_library(&origin)) {
+                return Err(Clash {
+                    name,
+                    first: first.place(),
+                    second: origin.place(),
+                });
+            }
+            if seen[before..].iter().any(|(n, _)| n == name) {
+                return Err(Clash {
+                    name,
+                    first: origin.place(),
+                    second: origin.place(),
+                });
+            }
+            seen.push((name, origin));
+        }
+    }
+    Ok(())
+}
+
+/// A library's table of sites, as `sites!` writes it (`sites::TABLE`): each site's name and the
+/// catalogue entry of the call it labels.
+///
+/// A test world reads a library's table to check that a fault it is given names a real site.
+#[derive(Clone, Copy, Debug)]
+pub struct Sites {
+    rows: &'static [(&'static str, &'static str)],
+    origin: Origin,
+}
 
 impl Sites {
+    /// Returns the table of these rows; `sites!` writes it.
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn __new(rows: &'static [(&'static str, &'static str)], origin: Origin) -> Self {
+        Self { rows, origin }
+    }
+    /// Returns each site's name and its call's catalogue entry (`("quotes.save",
+    /// "fs.sync_all")`).
+    #[must_use]
+    pub const fn rows(&self) -> &'static [(&'static str, &'static str)] {
+        self.rows
+    }
+
     /// Returns every table linked into this binary: each `sites!` of a crate the binary links,
     /// when worldports' feature `site_tables` is on (a simulator's test build); none without it
     /// (a release build), and none under Miri, which cannot read a link section.
     ///
-    /// The rows are `(site, call entry)`: `("quotes.save", "fs.sync_all")`, or `"point"` for a
-    /// point.
+    /// The tables of [`Sites::tables`], checked once for the binary.
+    ///
+    /// # Panics
+    ///
+    /// If two modules declare one name, naming both: a fault on it would count both. Two versions
+    /// of one library, linked together, may share theirs. The panic is every caller's, in every
+    /// test of the binary; a reader that must go on past a clash reads [`Sites::tables`].
     #[must_use]
     pub fn linked() -> &'static [Self] {
         #[cfg(all(feature = "site_tables", not(miri)))]
         {
-            &crate::__private::WORLDPORTS_SITE_TABLES
+            static CHECKED: LazyLock<Result<(), Clash>> = LazyLock::new(|| Sites::check(Sites::tables()));
+            if let Err(clash) = &*CHECKED {
+                panic!("{clash}");
+            }
+        }
+        Self::tables()
+    }
+
+    /// Returns every table linked into this binary, as [`Sites::linked`] does, without checking
+    /// them: it never panics, and two of the tables may declare one name.
+    ///
+    /// A test binary links every fixture it has, so one clash would fail every test that reads a
+    /// site. A simulator that would refuse only the test naming the clashing site reads the
+    /// tables here and checks them with [`Sites::check`], or by a rule of its own.
+    ///
+    /// ```
+    /// use worldports::Sites;
+    ///
+    /// /// Whether a fault on `site` reaches one call: the site is declared, and only once. A
+    /// /// simulator refuses a test for which this is false, and runs the others.
+    /// fn names_one_site(site: &str) -> bool {
+    ///     Sites::tables().iter().flat_map(|t| t.rows()).filter(|(name, _)| *name == site).count() == 1
+    /// }
+    ///
+    /// assert!(!names_one_site("quotes.no_such_site"));
+    /// ```
+    #[must_use]
+    pub fn tables() -> &'static [Self] {
+        #[cfg(all(feature = "site_tables", not(miri)))]
+        {
+            &WORLDPORTS_SITE_TABLES
         }
         #[cfg(any(not(feature = "site_tables"), miri))]
         {
             &[]
         }
+    }
+
+    /// Checks that no two of `tables` declare one name.
+    ///
+    /// # Errors
+    ///
+    /// The first name two of them share, and both places.
+    pub fn check(tables: &[Self]) -> Result<(), Clash> {
+        let names: Vec<Vec<&'static str>> = tables.iter().map(|t| t.rows.iter().map(|r| r.0).collect()).collect();
+        clash(tables.iter().zip(&names).map(|(t, n)| (t.origin, n.as_slice())))
     }
 }
 
@@ -55,7 +198,7 @@ impl Sites {
 /// }
 /// ```
 ///
-/// It writes a module `sites` holding:
+/// It writes a private module `sites`, seen where the table is and below, holding:
 ///
 /// - one constant per row, named by the site's last segment in capitals (`sites::SAVE`), typed
 ///   by the call it labels (`Site<fs_calls::Write>`), so `w.at(sites::SAVE)` has that one call;
@@ -119,7 +262,7 @@ macro_rules! __link_sites {
     )
 )]
 mod tests {
-    use crate::{Sites, World};
+    use crate::{Sites, World, WorldExt};
 
     crate::sites! {
         quotes.save: fs.sync_all,
@@ -152,6 +295,14 @@ mod tests {
         } else {
             assert!(linked.is_empty());
         }
+    }
+
+    #[test]
+    fn the_unchecked_tables_are_the_linked_ones() {
+        let (tables, linked): (Vec<_>, Vec<_>) = (Sites::tables().iter().map(Sites::rows).collect(), Sites::linked().iter().map(Sites::rows).collect());
+        assert_eq!(tables, linked);
+        assert_eq!(tables.is_empty(), cfg!(any(not(feature = "site_tables"), miri)));
+        assert_eq!(Sites::check(Sites::tables()), Ok(()));
     }
 
     /// Only a type check: a view of each kind is reachable from a generic world.

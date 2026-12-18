@@ -111,6 +111,10 @@ impl<const REWRAPS: bool> Net for Wrapping<REWRAPS> {
     type ReceivedFd = Own;
     type ReceivedSocket = LibcReceivedSocket;
     type Phc = Own;
+    type Lookup = worldports::Never;
+    type XdpUmem = worldports::Never;
+    type XdpRx = worldports::Never;
+    type XdpTx = worldports::Never;
 
     fn now(&self) -> Timestamp {
         self.0.now()

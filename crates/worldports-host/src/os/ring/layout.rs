@@ -39,6 +39,8 @@ pub(crate) struct Shape {
     pub(crate) send: u32,
     /// The fixed files of the ring's range (the kernel's range is as large).
     pub(crate) files: u32,
+    /// The buffer table's entries for the caller's ranges, at its top.
+    pub(crate) buffers: u32,
 }
 
 impl Shape {
@@ -58,12 +60,16 @@ impl Shape {
         if cfg.files == 0 || cfg.files > MAX_FILES / 2 {
             return Err(invalid("a ring has 1 to 524,288 fixed files"));
         }
+        if u64::from(cfg.recv_slots) + u64::from(cfg.send_slots) + u64::from(cfg.buffers) > u64::from(MAX_SLOTS) {
+            return Err(invalid("a ring's slots and entries for the caller's ranges are at most 16,384 together"));
+        }
         Ok(Self {
             entries: cfg.entries,
             slot_len: u32::try_from(slot_len).unwrap_or_else(|_| unreachable!("at most 1 GiB")),
             recv: (cfg.recv_slots, cfg.recv_slots.max(1).next_power_of_two()),
             send: cfg.send_slots,
             files: cfg.files,
+            buffers: cfg.buffers,
         })
     }
 }
@@ -99,9 +105,10 @@ fn bad_layout(why: &'static str) -> io::Error {
 }
 
 impl Layout {
-    /// Checks the layout `p` answered for a ring of `big` entries: every word inside the
-    /// mapping, aligned, and the queues powers of two.
-    pub(crate) fn of(p: &RingParams, big: bool) -> io::Result<Self> {
+    /// Checks the layout `p` answered for a ring of 128-byte submissions (`big`) and 32-byte
+    /// completions (`big_cqes`): every word inside the mapping, aligned, and the queues powers of
+    /// two.
+    pub(crate) fn of(p: &RingParams, big: bool, big_cqes: bool) -> io::Result<Self> {
         if p.features & NEEDED_FEATURES != NEEDED_FEATURES {
             return Err(bad_layout("the kernel's ring lacks one mapping, no-drop completions or timed waits"));
         }
@@ -109,7 +116,8 @@ impl Layout {
         if !sq_entries.is_power_of_two() || !cq_entries.is_power_of_two() {
             return Err(bad_layout("a queue's entries are not a power of two"));
         }
-        let (sqe_size, cqe_size) = if big { (128, 32) } else { (64, 16) };
+        let sqe_size = if big { 128 } else { 64 };
+        let cqe_size = if big_cqes { 32 } else { 16 };
         let cqes = p.cq_off.cqes as usize;
         let rings_len = cqes
             .checked_add(cq_entries as usize * cqe_size)
@@ -171,22 +179,22 @@ mod tests {
 
     #[test]
     fn a_layout_inside_its_mapping_is_taken() {
-        let l = Layout::of(&params(), false).unwrap();
+        let l = Layout::of(&params(), false, false).unwrap();
         assert_eq!((l.rings_len, l.sqes_len, l.cqes), (320 + 16 * 16, 8 * 64, 320));
-        assert_eq!(Layout::of(&params(), true).unwrap().rings_len, 320 + 16 * 32);
+        assert_eq!(Layout::of(&params(), true, true).unwrap().rings_len, 320 + 16 * 32);
     }
 
     #[test]
     fn a_layout_with_a_word_outside_or_odd_entries_is_refused() {
         let mut p = params();
         p.cq_off.tail = 4096;
-        assert_eq!(Layout::of(&p, false).unwrap_err().kind(), std::io::ErrorKind::InvalidData);
+        assert_eq!(Layout::of(&p, false, false).unwrap_err().kind(), std::io::ErrorKind::InvalidData);
         let mut p = params();
         p.sq_entries = 6;
-        assert!(Layout::of(&p, false).is_err());
+        assert!(Layout::of(&p, false, false).is_err());
         let mut p = params();
         p.features = 0;
-        assert!(Layout::of(&p, false).is_err());
+        assert!(Layout::of(&p, false, false).is_err());
     }
 
     #[test]

@@ -9,7 +9,7 @@
 
 use core::{
     ptr,
-    sync::atomic::Ordering::{self, Relaxed, SeqCst},
+    sync::atomic::Ordering::{self, Relaxed, Release, SeqCst},
 };
 use std::{
     boxed::Box,
@@ -21,7 +21,7 @@ use loom::{
     cell::UnsafeCell,
     sync::{
         Arc, Condvar, Mutex,
-        atomic::{AtomicBool, AtomicPtr, AtomicU32, AtomicUsize},
+        atomic::{AtomicBool, AtomicPtr, AtomicU32, AtomicUsize, fence},
     },
     thread,
 };
@@ -35,6 +35,9 @@ use super::{
 #[derive(Default)]
 struct Slot {
     state: AtomicU32,
+    waiters: AtomicU32,
+    /// How many wakes the steps made.
+    wakes: AtomicUsize,
     value: AtomicPtr<()>,
     sleep: Mutex<Queue>,
     woken: Condvar,
@@ -64,6 +67,21 @@ impl Atoms for Slot {
     fn publish(&self, new: *mut (), success: Ordering, failure: Ordering) -> Result<(), *mut ()> {
         self.value.compare_exchange(ptr::null_mut(), new, success, failure).map(drop)
     }
+    // The count's orderings are the real slot's. loom orders a `SeqCst` operation as `AcqRel`
+    // only, so the one total order the real operations have (the add before the waiter's read of
+    // the word, the mover's store before its load of the count) is stated by a fence on each
+    // side: the order itself is what the `cached_cell` TLA+ model checks.
+    fn add_waiter(&self) {
+        self.waiters.fetch_add(1, SeqCst);
+        fence(SeqCst);
+    }
+    fn remove_waiter(&self) {
+        self.waiters.fetch_sub(1, Release);
+    }
+    fn has_waiters(&self) -> bool {
+        fence(SeqCst);
+        self.waiters.load(SeqCst) != 0
+    }
 }
 
 /// A deadline a thread of the model fires.
@@ -88,6 +106,9 @@ impl Futex<'_> {
 }
 
 impl Waiter<Slot> for Futex<'_> {
+    fn sleeps(&self) -> bool {
+        !matches!(self, Futex::Never)
+    }
     fn wait(&self, slot: &Slot, seen: u32) -> bool {
         if matches!(self, Futex::Never) {
             return false;
@@ -112,6 +133,7 @@ impl Waiter<Slot> for Futex<'_> {
     }
 
     fn wake(&self, slot: &Slot) {
+        slot.wakes.fetch_add(1, SeqCst);
         let mut q = slot.sleep.lock().expect("no model thread panics holding it");
         q.granted = q.sleepers;
         slot.woken.notify_all();
@@ -218,6 +240,60 @@ fn waiters_agree_on_one_value_and_init_runs_once() {
         let theirs = t.join().expect("no model thread panics");
         assert!(mine.is_some() && mine == theirs, "{mine:?} {theirs:?}");
         assert_eq!(s.inits.load(SeqCst), 1);
+    });
+}
+
+/// A thread that waits is counted only while it may sleep: whichever thread runs `init` wakes
+/// the other if it slept (a sleeper with no deadline wakes only by a wake, so a move of the word
+/// that read the count too early leaves it asleep and loom reports it), and the count is zero
+/// once both calls have ended (`SleeperHasWaker`, `CountExact`).
+#[test]
+fn a_waiter_is_counted_while_it_may_sleep_and_woken() {
+    loom::model(|| {
+        let s = shared(1);
+        let other = Arc::clone(&s);
+        let t = thread::spawn(move || look(&other, &Futex::Forever, 1));
+        let mine = look(&s, &Futex::Forever, 2);
+        let theirs = t.join().expect("no model thread panics");
+        assert!(mine.is_some() && mine == theirs, "{mine:?} {theirs:?}");
+        assert!(!s.slot.has_waiters(), "a wait that ended is off the count");
+        assert!(s.slot.wakes.load(SeqCst) <= 1, "one move of the word, at most one wake");
+    });
+}
+
+/// An initialisation no thread waits for makes no wake: alone, and beside a look that never
+/// waits, which is never counted.
+#[test]
+fn an_init_no_thread_waits_for_makes_no_wake() {
+    loom::model(|| {
+        let s = shared(1);
+        let other = Arc::clone(&s);
+        let t = thread::spawn(move || look(&other, &Futex::Never, 1));
+        let mine = look(&s, &Futex::Never, 2);
+        let theirs = t.join().expect("no model thread panics");
+        assert!(mine.is_some() || theirs.is_some(), "one of the two ran `init`");
+        assert_eq!(s.slot.wakes.load(SeqCst), 0);
+        assert!(!s.slot.has_waiters());
+    });
+}
+
+/// An install beside a thread waiting for another's `init`: the install's move of the word
+/// wakes the waiter, which answers the installed value or the initialiser's, the one published
+/// first (`SleeperHasWaker` for the install's wake).
+#[test]
+fn an_install_wakes_a_counted_waiter() {
+    loom::model(|| {
+        let s = shared(1);
+        // This thread's claim, as an `init` that has not ended: the waiter sleeps on its mark.
+        assert!(s.slot.swap_state(EMPTY, running(1), SeqCst).is_ok());
+        let other = Arc::clone(&s);
+        let waiter = thread::spawn(move || look(&other, &Futex::Forever, 1));
+        // SAFETY: the value is this thread's own, from `make`, never published before.
+        let stored = unsafe { slot::install(&s.slot, &Futex::Forever, make(7), discard) };
+        // SAFETY: a value a model published.
+        assert_eq!(unsafe { read(stored) }, 7);
+        assert_eq!(waiter.join().expect("no model thread panics"), Some(7));
+        assert!(!s.slot.has_waiters());
     });
 }
 

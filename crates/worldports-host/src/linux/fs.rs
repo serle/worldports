@@ -5,13 +5,13 @@ use core::{
     mem::{self, MaybeUninit},
 };
 use std::{
-    ffi::CString,
+    ffi::{CString, OsString},
     format,
     fs::{self, OpenOptions},
     io,
     os::{
         fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
-        unix::ffi::OsStrExt,
+        unix::ffi::{OsStrExt, OsStringExt},
     },
     path::{Path, PathBuf},
     vec,
@@ -63,6 +63,23 @@ pub(crate) fn openat(dir: Option<BorrowedFd<'_>>, path: &Path, flags: c_int, mod
     let fd = check(unsafe { libc::openat(dir, c.as_ptr(), flags, mode) })?;
     // SAFETY: `fd` is a fresh descriptor no one else owns.
     Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+}
+
+/// `readlinkat(2)` of `path` under `dir` (`None`: the working directory): the link's target.
+pub(crate) fn readlinkat(dir: Option<BorrowedFd<'_>>, path: &Path) -> io::Result<PathBuf> {
+    let c = c_path(path)?;
+    let dir = dir.map_or(libc::AT_FDCWD, |d| d.as_raw_fd());
+    let mut room = vec![0u8; libc::PATH_MAX as usize];
+    // SAFETY: `dir` is open or `AT_FDCWD`; `c` is NUL-terminated; `room` is writable for its
+    // length, which the call never writes past.
+    let n = unsafe { libc::readlinkat(dir, c.as_ptr(), room.as_mut_ptr().cast(), room.len()) };
+    let n = usize::try_from(n).map_err(|_| io::Error::last_os_error())?;
+    // A target that fills the room may have been cut: `readlink` says nothing of it.
+    if n == room.len() {
+        return Err(io::Error::from_raw_os_error(libc::ENAMETOOLONG));
+    }
+    room.truncate(n);
+    Ok(PathBuf::from(OsString::from_vec(room)))
 }
 
 /// `linkat(AT_FDCWD, "/proc/self/fd/<from>", AT_FDCWD, to, AT_SYMLINK_FOLLOW)`: name the open

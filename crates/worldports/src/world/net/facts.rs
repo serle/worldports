@@ -142,7 +142,7 @@ pub struct EthtoolChannels {
 
 /// The kernel's `struct ethtool_ringparam`: an interface's descriptor ring sizes, and their maxima.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct EthtoolRingParam {
+pub struct EthtoolRingSizes {
     /// The largest receive ring.
     pub rx_max_pending: u32,
     /// The largest receive ring for small buffers.
@@ -225,6 +225,73 @@ pub struct RdmaPort {
     pub netdev: Option<String>,
     /// That interface's index.
     pub netdev_index: Option<u32>,
+}
+
+/// Which way a network device's queue carries frames (`enum netdev_queue_type`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum QueueType {
+    /// A receive queue.
+    Rx,
+    /// A transmit queue.
+    Tx,
+}
+
+/// What is bound to one queue of a network device (`NETDEV_CMD_QUEUE_GET`).
+///
+/// It is the word for a binding's end. The kernel ends an `AF_XDP` socket's binding at the
+/// socket's last release, which can come after `close` returns, so a drain polls this until
+/// nothing is bound.
+///
+/// The read says what is bound, not whose: another program binding the queue between a close and
+/// the read looks the same as the binding outliving its close. It is safe to wait on only while one
+/// program owns the queue.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct QueueBindings {
+    /// Whether an `AF_XDP` socket's pool is bound (`NETDEV_A_QUEUE_XSK`).
+    pub xsk: bool,
+    /// The devmem binding's id, when a dma-buf is bound (`NETDEV_A_QUEUE_DMABUF`).
+    pub dmabuf: Option<u32>,
+    /// Whether an `io_uring` zero-copy receive area is bound (`NETDEV_A_QUEUE_IO_URING`).
+    pub io_uring: bool,
+}
+
+impl QueueBindings {
+    /// Returns the bindings read: an `AF_XDP` pool, a devmem binding's id, an `io_uring` area.
+    /// A binding the kernel adds later reads as absent here.
+    #[must_use]
+    pub const fn new(xsk: bool, dmabuf: Option<u32>, io_uring: bool) -> Self {
+        Self { xsk, dmabuf, io_uring }
+    }
+
+    /// Whether anything is bound.
+    #[must_use]
+    pub const fn any(&self) -> bool {
+        self.xsk || self.dmabuf.is_some() || self.io_uring
+    }
+}
+
+/// One queue of a network device, as a dump of `NETDEV_CMD_QUEUE_GET` lists it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct NetdevQueue {
+    /// The queue's index among the device's queues of its type.
+    pub id: u32,
+    /// Its type.
+    pub kind: QueueType,
+    /// The NAPI instance that serves it, when it has one.
+    pub napi_id: Option<u32>,
+    /// What is bound to it.
+    pub bindings: QueueBindings,
+}
+
+impl NetdevQueue {
+    /// Returns queue `id` of type `kind`, served by NAPI instance `napi_id`, with `bindings`.
+    #[must_use]
+    pub const fn new(id: u32, kind: QueueType, napi_id: Option<u32>, bindings: QueueBindings) -> Self {
+        Self { id, kind, napi_id, bindings }
+    }
 }
 
 /// An interface's data-centre bridging settings (`RTM_GETDCB`): the IEEE settings a lossless

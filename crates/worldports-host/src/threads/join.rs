@@ -17,7 +17,11 @@ use std::{
     thread,
 };
 
-use crate::{HostForkGuard, Kernel, Leaked, Linux, kernel, linux::os as raw};
+use crate::{
+    HostForkGuard, Kernel, Leaked, Linux,
+    kernel::{self, released},
+    linux::os as raw,
+};
 use worldports::{ForkGuard, KernelFeature, Leak};
 
 /// The pidfd slot before the thread has stored its pidfd.
@@ -233,10 +237,28 @@ impl<R, K: Kernel> LibcJoinHandle<R, K> {
 
 impl<R, K: Kernel> Drop for LibcJoinHandle<R, K> {
     fn drop(&mut self) {
-        if self.std.is_some() && !self.done() && !self.guard.is_forked() {
-            self.kernel.leak(Leaked::Detached { name: self.name() });
+        // Joined or kept: nothing is left to release.
+        let Some(std) = self.std.take() else { return };
+        if self.guard.is_forked() {
+            // The thread is not in this process: its handle and this process's copy of its
+            // pidfd are given up straight through the system, and no kernel is told.
+            drop(std);
+            let fd = self.thread.0.pidfd.swap(DETACHED, AcqRel);
+            if fd >= 0 {
+                // SAFETY: as in `close_pidfd`: the swap took the descriptor out of its slot, so
+                // this is its one owner in this process.
+                drop(unsafe { OwnedFd::from_raw_fd(fd) });
+            }
+            return;
         }
-        self.detach();
+        released(&self.kernel, "LibcJoinHandle::drop", false, &|f| write!(f, "{:?}", self.thread), || {
+            if !self.done() {
+                self.kernel.leak(Leaked::Detached { name: self.name() });
+            }
+            drop(std);
+            self.close_pidfd(DETACHED);
+            Ok(())
+        });
     }
 }
 

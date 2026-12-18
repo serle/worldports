@@ -57,7 +57,8 @@ unsafe extern "C" {
 /// started it has returned, in one heap block.
 ///
 /// Only `LibcNet` makes one; a [`Kernel`](crate::Kernel) receives it to start, wait for or
-/// cancel the lookup. A simulator models a lookup at `Net::resolve_by`, from the host and port.
+/// cancel the lookup. A simulator models a lookup at `Net::resolve_by` and
+/// `Net::resolve_start`, from the host and port.
 /// The block is freed once glibc's own status for it (`gai_error`) says it is no longer running
 /// and `gai_cancel` answers that it is dequeued (`EAI_ALLDONE`), or once `gai_cancel` answers
 /// that it cancelled it (the `Kernel`'s **Lookups** promise). No
@@ -86,7 +87,7 @@ impl fmt::Debug for NameLookup {
 }
 
 /// The lookups abandoned at their deadline that glibc may still be running: each is freed by a
-/// later `resolve_by` or `stats` that finds it done.
+/// later lookup or `stats` that finds it done.
 static LET_GO: Mutex<Vec<Lookup>> = Mutex::new(Vec::new());
 
 /// The process that started the first lookup, 0 before one. A forked child of it (whose ID

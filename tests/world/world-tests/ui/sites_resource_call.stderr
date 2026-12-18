@@ -1,4 +1,4 @@
-error: a site labels one call of a part, `<part>.<call>` (`fs.sync_all`), or is a point: `point`, or `point(T)` with a payload
+error: a site labels one call, `<part>.<call>` for a part's (`fs.sync_all`) or `<alias>.<call>` for a library's (`rdma.post_send`, the alias one word; a longer path is `call(a::b::post_send)`), or is a point: `point`, or `point(T)` with a payload
  --> ui/sites_resource_call.rs:2:18
   |
 2 |     quotes.save: fs.file.read,

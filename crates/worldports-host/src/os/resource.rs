@@ -13,12 +13,12 @@ use std::{
     vec::Vec,
 };
 
-use super::process::kind_of;
 use crate::{
-    Fcntl, HostDescriptor, IntoOwnedFd, IntoOwnedFdError, Kernel, Leaked, Linux,
+    HostDescriptor, HostForkGuard, Kernel, Leaked, Linux,
     descriptor::{Mark, StaysNonblocking},
+    kernel::released,
 };
-use worldports::{Fd, Leak, Mapping};
+use worldports::{Fd, ForkGuard, IntoOwnedFd, IntoOwnedFdError, Leak, LendFd, Mapped, Mapping};
 
 /// A run [`LibcOs`](super::LibcOs) mapped: one `munmap` of the run, through its kernel, when
 /// dropped.
@@ -26,9 +26,13 @@ use worldports::{Fd, Leak, Mapping};
 /// A drop whose `munmap` is refused (a run sealed by `Os::mseal` answers `EPERM`) leaves the run
 /// mapped and tells the kernel ([`Leaked::Unmappable`]), as the other drops that cannot release
 /// their resource do.
+///
+/// It remembers the process that made it. Dropped in any other (a forked child), it unmaps the
+/// child's copy of the run and tells no kernel: see [`Kernel`], *Drops in another process*.
 pub struct LibcMapping<K: Kernel = Linux> {
     ptr: NonNull<u8>,
     len: NonZeroUsize,
+    guard: HostForkGuard,
     kernel: K,
 }
 // SAFETY: the run is raw memory this value owns; moving it to another thread moves the right
@@ -47,8 +51,13 @@ impl<K: Kernel> LibcMapping<K> {
     /// # Safety
     ///
     /// `[ptr, ptr + len)` is a mapped run nothing else owns: the value unmaps it when dropped.
-    pub(crate) const unsafe fn from_raw(ptr: NonNull<u8>, len: NonZeroUsize, kernel: K) -> Self {
-        Self { ptr, len, kernel }
+    pub(crate) unsafe fn from_raw(ptr: NonNull<u8>, len: NonZeroUsize, kernel: K) -> Self {
+        Self {
+            ptr,
+            len,
+            guard: HostForkGuard::new(),
+            kernel,
+        }
     }
     /// Gives up the run without unmapping it, with the kernel it was made over.
     pub(crate) fn into_raw(self) -> (NonNull<u8>, NonZeroUsize, K) {
@@ -66,6 +75,10 @@ impl<K: Kernel> Leak for LibcMapping<K> {
         let _ = self.into_raw();
     }
 }
+// SAFETY: the run is this value's alone: it is unmapped only when the value is dropped or
+// given to `munmap`, the calls that protect it or replace its pages take the value by
+// reference (so a holder that keeps it has made none since), and there is no other handle.
+unsafe impl<K: Kernel> Mapped for LibcMapping<K> {}
 impl<K: Kernel> Mapping for LibcMapping<K> {
     #[track_caller]
     unsafe fn zero(&self, range: Range<usize>) {
@@ -86,27 +99,40 @@ impl<K: Kernel> Mapping for LibcMapping<K> {
 }
 impl<K: Kernel> Drop for LibcMapping<K> {
     fn drop(&mut self) {
-        // SAFETY: the run this value owns (`Kernel`'s *Mapped*, or a part a `munmap` left, *In
-        // range*), unmapped once here. An `Err` unmapped nothing (*No effect on `Err`*), so the
-        // run stays mapped, and nothing reads it after this value.
-        if let Err(error) = unsafe { self.kernel.munmap(self.ptr, self.len) } {
-            self.kernel.leak(Leaked::Unmappable {
-                addr: self.ptr,
-                len: self.len,
-                error: &error,
-            });
+        let (ptr, len, kernel) = (self.ptr, self.len, &self.kernel);
+        if self.guard.is_forked() {
+            // SAFETY: the run this value owns, as below, in this process's copy of the address
+            // space: unmapped once here, straight through the system.
+            let _ = unsafe { Linux.munmap(ptr, len) };
+            return;
         }
+        released(kernel, "LibcMapping::drop", false, &|f| write!(f, "{ptr:p}+{len:#x}"), || {
+            // SAFETY: the run this value owns (`Kernel`'s *Mapped*, or a part a `munmap` left, *In
+            // range*), unmapped once here. An `Err` unmapped nothing (*No effect on `Err`*), so
+            // the run stays mapped, and nothing reads it after this value.
+            let answer = unsafe { kernel.munmap(ptr, len) };
+            if let Err(error) = &answer {
+                kernel.leak(Leaked::Unmappable { addr: ptr, len, error });
+            }
+            answer
+        });
     }
 }
 
-/// A descriptor, closed through its kernel when dropped.
+/// A descriptor, closed through its kernel when dropped in the process that made it, and
+/// straight through the system, telling no kernel, in any other.
 struct Closing<K: Kernel> {
     fd: ManuallyDrop<OwnedFd>,
+    guard: HostForkGuard,
     kernel: K,
 }
 impl<K: Kernel> Closing<K> {
-    const fn new(fd: OwnedFd, kernel: K) -> Self {
-        Self { fd: ManuallyDrop::new(fd), kernel }
+    fn new(fd: OwnedFd, kernel: K) -> Self {
+        Self {
+            fd: ManuallyDrop::new(fd),
+            guard: HostForkGuard::new(),
+            kernel,
+        }
     }
     /// Gives up the descriptor without closing it, with its kernel.
     fn into_parts(self) -> (OwnedFd, K) {
@@ -122,9 +148,15 @@ impl<K: Kernel> Drop for Closing<K> {
     fn drop(&mut self) {
         // SAFETY: `drop` runs once, and the descriptor is not used after it.
         let fd = unsafe { ManuallyDrop::take(&mut self.fd) };
+        if self.guard.is_forked() {
+            // The child's copy of the descriptor: closed by `OwnedFd`'s own drop.
+            drop(fd);
+            return;
+        }
+        let number = fd.as_raw_fd();
         // Closes this descriptor only (`Kernel`'s *Own descriptors*). Its answer is seen by the
         // kernel, and `drop` has no caller to report it to.
-        let _ = self.kernel.close(fd);
+        released(&self.kernel, "LibcFd::drop", false, &|f| write!(f, "{number}"), || self.kernel.close(fd));
     }
 }
 impl<K: Kernel> fmt::Debug for Closing<K> {
@@ -137,18 +169,18 @@ impl<K: Kernel> fmt::Debug for Closing<K> {
 ///
 /// The handle keeps a mark of what the world knows of its description: an eventfd and a
 /// listener stay non-blocking, any other may be made blocking. A descriptor the world made is
-/// marked when made, an adopted one (`From<OwnedFd>`) when adopted, and any other the first time
+/// marked when made, an adopted one (`Os::adopt_fd`) when adopted, and any other the first time
 /// a call asks (one `getsockopt`, and for a non-socket one read of `/proc/self/fdinfo`). A call
 /// through a marked handle asks the kernel nothing more: an eventfd write is one `write`.
 pub struct LibcFd<K: Kernel = Linux>(Closing<K>, Mark);
 
 impl<K: Kernel> LibcFd<K> {
     /// The descriptor, owned, closed through `kernel`.
-    pub(crate) const fn new(fd: OwnedFd, kernel: K) -> Self {
+    pub(crate) fn new(fd: OwnedFd, kernel: K) -> Self {
         Self(Closing::new(fd, kernel), Mark::new(StaysNonblocking::Unchecked))
     }
     /// The descriptor, owned, closed through `kernel`, and kept non-blocking as `stays` says.
-    pub(crate) const fn keeping(fd: OwnedFd, kernel: K, stays: StaysNonblocking) -> Self {
+    pub(crate) fn keeping(fd: OwnedFd, kernel: K, stays: StaysNonblocking) -> Self {
         Self(Closing::new(fd, kernel), Mark::new(stays))
     }
     /// Gives up the descriptor without closing it, with its kernel.
@@ -177,34 +209,6 @@ impl<K: Kernel> fmt::Debug for LibcFd<K> {
         write!(f, "LibcFd({:?})", self.0)
     }
 }
-/// A descriptor made outside the world, closed by [`Linux`] from here on, and made non-blocking
-/// (`O_NONBLOCK` on its open file description, which any duplicate of it shares): an eventfd
-/// adopted this way would otherwise make the world's eventfd write wait, as that write passes the
-/// kernel no per-call no-wait flag.
-///
-/// The flag is the description's, so it reaches every holder of it, another process's too, and
-/// stays after the program exits: adopting a duplicate of a terminal's standard input leaves the
-/// shell's terminal non-blocking, and the shell's next read answers `EAGAIN`. Adopt only a
-/// description the program alone holds, or restore the flag before it ends.
-///
-/// Adoption also marks the descriptor by its kind, once: `getsockopt(SO_ACCEPTCONN)` tells a
-/// listener from another socket, and for a non-socket the `eventfd-count:` line of
-/// `/proc/self/fdinfo` tells an eventfd. Its calls then ask the kernel nothing more: an eventfd
-/// write is one `write`. Where `/proc` cannot be read, the descriptor is adopted unmarked, and
-/// the first call that needs its kind asks again.
-impl From<OwnedFd> for LibcFd {
-    fn from(fd: OwnedFd) -> Self {
-        // `F_GETFL` and an `F_SETFL` of `O_NONBLOCK` fail only on a closed descriptor, which an
-        // `OwnedFd` never is.
-        if let Ok(flags) = Linux.fcntl(fd.as_fd(), Fcntl::GetFl)
-            && flags & libc::O_NONBLOCK == 0
-        {
-            let _ = Linux.fcntl(fd.as_fd(), Fcntl::SetFl(flags | libc::O_NONBLOCK));
-        }
-        let stays = kind_of(&Linux, fd.as_fd()).unwrap_or(StaysNonblocking::Unchecked);
-        Self::keeping(fd, Linux, stays)
-    }
-}
 impl<K: Kernel> Leak for LibcFd<K> {
     /// Tells the kernel the descriptor is kept ([`Kernel::leak`]), then forgets it, open.
     #[track_caller]
@@ -226,6 +230,12 @@ impl From<LibcFd> for OwnedFd {
         f.into_parts().0
     }
 }
+impl<K: Kernel> LendFd for LibcFd<K> {
+    #[inline]
+    fn lend_fd(&self) -> io::Result<BorrowedFd<'_>> {
+        Ok(self.as_fd())
+    }
+}
 impl<K: Kernel> IntoOwnedFd for LibcFd<K> {
     /// Gives up the descriptor once its kernel lets it go ([`Kernel::hand_over`]).
     #[track_caller]
@@ -242,7 +252,7 @@ impl<K: Kernel> IntoOwnedFd for LibcFd<K> {
 pub struct LibcPidfd<K: Kernel = Linux>(LibcFd<K>);
 impl<K: Kernel> LibcPidfd<K> {
     /// The pidfd `fd`, owned, closed through `kernel`.
-    pub(crate) const fn new(fd: OwnedFd, kernel: K) -> Self {
+    pub(crate) fn new(fd: OwnedFd, kernel: K) -> Self {
         Self(LibcFd::new(fd, kernel))
     }
 }
@@ -261,6 +271,12 @@ impl<K: Kernel> Leak for LibcPidfd<K> {
 impl<K: Kernel> AsFd for LibcPidfd<K> {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.0.as_fd()
+    }
+}
+impl<K: Kernel> LendFd for LibcPidfd<K> {
+    #[inline]
+    fn lend_fd(&self) -> io::Result<BorrowedFd<'_>> {
+        Ok(self.as_fd())
     }
 }
 impl<K: Kernel> IntoOwnedFd for LibcPidfd<K> {

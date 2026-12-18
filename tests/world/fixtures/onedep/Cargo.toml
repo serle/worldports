@@ -21,8 +21,8 @@ fork_guard = []
 workers = []
 
 [dependencies]
-worldports = { path = "../../../../crates/worldports", version = "0.3.0" }
-worldports-host = { path = "../../../../crates/worldports-host", version = "0.3.0" }
+worldports = { path = "../../../../crates/worldports", version = "0.4.0-dev" }
+worldports-host = { path = "../../../../crates/worldports-host", version = "0.4.0-dev" }
 
 [lints]
 workspace = true

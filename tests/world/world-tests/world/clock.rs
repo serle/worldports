@@ -16,7 +16,7 @@ use outside::Bench;
 use worldports::{Clock, Interest, Net, Os, PollEntry, Scheduled, Threads, Timestamp, WallClockId, WallTime, World};
 use worldports_host::{Host, ManualClock, Parts, ProcessClock, SystemClock, parts};
 
-use crate::on_every_world;
+use crate::{clock_waits::Pump, on_every_world};
 
 /// Wakes a parked thread: a minimal executor for one future.
 struct Unpark(thread::Thread);
@@ -149,10 +149,12 @@ fn a_process_clock_from_another_crate_drives_host() {
     assert_eq!(format!("{w:?}"), "Host<WallClock>");
 }
 
-/// Times `wait` from a world on a manual clock set at `start`, given a deadline 100 ms ahead on
-/// that clock.
+/// Times `wait` from a world on a manual clock set at `start` and moved at the pace of real
+/// time, given a deadline 100 ms ahead on that clock.
 fn real_wait(start: &str, wait: impl FnOnce(&Parts<ManualClock>, Timestamp)) -> Duration {
-    let w = parts! { clock: ManualClock::at(start) };
+    let clock = ManualClock::at(start);
+    let w = parts! { clock: clock.clone() };
+    let _pump = Pump::start(&clock, 1.0);
     let deadline = w.clock().now() + Duration::from_millis(100);
     let began = Instant::now();
     wait(&w, deadline);

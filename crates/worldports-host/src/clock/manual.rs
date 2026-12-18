@@ -47,7 +47,7 @@ use worldports::{Clock, Scheduler, Timestamp, WallTime, scheduler};
 /// blocks in the scheduler, not on the clock's own condition variable, until an advance passes
 /// its deadline. The clock keeps the scheduler of each thread that waits, so an advance from any
 /// thread, one with no scheduler included, wakes the sleepers through
-/// [`wake_all`](Scheduler::wake_all). A simulated `Threads` opts the clock in with
+/// [`advanced`](Scheduler::advanced). A simulated `Threads` opts the clock in with
 /// `impl Scheduled<SimThreads> for ManualClock {}` once it installs the hook on every thread it
 /// runs. Without a hook, nothing changes.
 #[derive(Clone)]
@@ -155,7 +155,7 @@ impl ManualClock {
             waker.wake();
         }
         for hook in hooks {
-            hook.wake_all();
+            hook.advanced(to);
         }
     }
 
@@ -163,7 +163,7 @@ impl ManualClock {
     /// waits so an advance from any thread wakes it.
     fn block_in(&self, hook: &'static dyn Scheduler, deadline: Timestamp) {
         let _kept = KeptHook::new(self, hook);
-        hook.block(&|| self.lock().now >= deadline);
+        hook.block(deadline, &|| self.lock().now >= deadline);
     }
 }
 
@@ -172,7 +172,7 @@ impl ManualClock {
 ///
 /// A kept scheduler is known by its whole pointer, address and type, so two zero-sized
 /// schedulers of different types that share an address stay two. One scheduler seen through two
-/// copies of its type's table stays two entries too, which costs it one extra `wake_all`.
+/// copies of its type's table stays two entries too, which costs it one extra `advanced`.
 struct KeptHook<'a> {
     clock: &'a ManualClock,
     hook: &'static dyn Scheduler,

@@ -20,7 +20,7 @@ use std::{
 };
 
 use worldports::{ChildFd, Command, DeviceFloor, Env, ExitStatus, Forked, OpenOptions, Pid, Processes, Reach, Scheduled, Signal, StatusFlag, Stdio, Threads, Timestamp, prelude::*};
-use worldports_host::{DeviceLinux, Host, Kernel, LibcChild, RawCall, SiteObserver, SystemClock, parts};
+use worldports_host::{DeviceLinux, Host, Kernel, LibcChild, Linux, RawCall, SiteObserver, SystemClock, parts};
 
 use crate::{alone, net_messages::in_a_child};
 
@@ -216,6 +216,44 @@ fn an_auto_reaped_child_answers_its_status_and_the_floor_is_kept() {
     unsafe { libc::signal(libc::SIGCHLD, libc::SIG_DFL) };
     assert_eq!(status.expect("wait_by"), Some(ExitStatus::Exited(3)));
     assert_eq!(below, Err(io::ErrorKind::Unsupported));
+}
+
+/// A kernel that is slow to read a child's number: the child has ended by then.
+#[derive(Clone, Copy, Debug, Default)]
+struct LatePid;
+impl SiteObserver for LatePid {}
+// SAFETY: every call is `Linux`'s; one is made later.
+unsafe impl Kernel for LatePid {
+    const REACH: Reach = Reach::REAL;
+    fn admits_real(&self, _: RawCall) -> bool {
+        true
+    }
+    fn pidfd_getpid(&self, pidfd: BorrowedFd<'_>) -> io::Result<Pid> {
+        thread::sleep(Duration::from_millis(100));
+        Linux.pidfd_getpid(pidfd)
+    }
+}
+
+/// With `SIGCHLD` ignored, a child that ends at once is reaped before its number could be read
+/// from its pidfd: the start itself tells it, and the child is handed back with its status.
+#[test]
+#[cfg_attr(miri, ignore = "processes")]
+fn an_auto_reaped_child_that_ends_at_once_is_still_handed_back() {
+    if !alone() {
+        return;
+    }
+    let w: Host<SystemClock, LatePid> = Host::with_kernel(LatePid);
+    let mut cmd = Command::new("sh");
+    cmd.args = vec![OsString::from("-c"), OsString::from("exit 3")];
+    // SAFETY: this test's own process.
+    unsafe { libc::signal(libc::SIGCHLD, libc::SIG_IGN) };
+    let started = w.processes().spawn(&cmd, &[]);
+    let status = started.as_ref().map(|(child, _)| (w.processes().pid(child).is_ok(), w.processes().wait_by(child, soon())));
+    // SAFETY: as above.
+    unsafe { libc::signal(libc::SIGCHLD, libc::SIG_DFL) };
+    let (has_pid, status) = status.expect("spawn");
+    assert!(has_pid);
+    assert_eq!(status.expect("wait_by"), Some(ExitStatus::Exited(3)));
 }
 
 /// In a forked child, a child its parent started answers `Forked`.

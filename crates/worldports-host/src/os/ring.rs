@@ -6,7 +6,9 @@
 //! for the ring's whole life and the ring decides when that ends: its drop unmaps only once no
 //! operation that could write a slot is in flight.
 
+mod buffers;
 mod calls;
+mod close;
 mod layout;
 mod ledger;
 #[cfg(all(test, worldports_loom))]
@@ -14,41 +16,88 @@ mod loom_models;
 mod made;
 mod next;
 mod os_impl;
+mod polled;
 mod prep;
 mod push;
 mod queue;
 mod reap;
 mod sqe;
+mod zcrx;
 
 use core::{
     fmt,
+    marker::PhantomData,
     mem::ManuallyDrop,
     ptr::{self, NonNull},
-    sync::atomic::{AtomicU16, AtomicU32},
+    sync::atomic::{AtomicU16, AtomicU32, Ordering},
     time::Duration,
 };
 use std::{
     io,
     os::fd::{AsFd, AsRawFd, BorrowedFd},
+    thread::{self, ThreadId},
     vec::Vec,
 };
 
+use self::buffers::Buffers;
 use self::ledger::{Ledger, Return};
+pub(super) use self::made::Made;
 pub use self::next::LibcCompletion;
 pub(super) use self::os_impl::ring_impl;
 use self::queue::{Consumer, Producer};
 use self::sqe::{self as sqe_, Sqe};
 use super::{LibcFd, LibcMapping};
-use crate::{HostForkGuard, Kernel, Leaked, Linux, linux::os::NvmePassthru};
-use worldports::{ForkGuard, Forked, Leak, RecvMeta, RingIdentity};
+use crate::{HostForkGuard, Kernel, Leaked, Linux, kernel::released, linux::os::NvmePassthru};
+use worldports::{AnyThread, ForkGuard, Forked, Leak, OtherIssuer, RecvMeta, RingIdentity, RingIssuer};
 
-/// A completion ring [`LibcOs`](super::LibcOs) made: an `io_uring` descriptor, the mappings of
-/// its queues, its slots and its buffer rings, its books, and the fork guard of the process that
-/// made it.
+/// A completion ring [`LibcOs`](super::LibcOs) made, of issuer `I`: an `io_uring` descriptor,
+/// the mappings of its queues, its slots and its buffer rings, its books, and the fork guard of
+/// the process that made it.
 ///
 /// In a forked child each call on it answers `Forked`, and its drop does nothing: its queues are
-/// the parent's.
-pub struct LibcRing<K: Kernel = Linux> {
+/// the parent's. A [`SingleIssuer`](worldports::SingleIssuer) ring stays on the thread that made
+/// it, and refuses a call from any other ([`OtherIssuer`]).
+pub struct LibcRing<K: Kernel = Linux, I: RingIssuer = AnyThread> {
+    pub(super) core: RingCore<K>,
+    issuer: PhantomData<I>,
+}
+
+impl<K: Kernel, I: RingIssuer> LibcRing<K, I> {
+    /// The ring of `core`.
+    pub(super) const fn of(core: RingCore<K>) -> Self {
+        Self { core, issuer: PhantomData }
+    }
+}
+
+impl<K: Kernel, I: RingIssuer> fmt::Debug for LibcRing<K, I> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.core.fmt(f)
+    }
+}
+
+/// The ring's descriptor, for a request the world has no call for. Two uses fall outside the
+/// ring's books, and the program keeps out of both: another ring posting into this one
+/// (`IORING_OP_MSG_RING`), whose completion would read as one of this ring's operations or, with
+/// bit 31 of its low word set, as a registration's tag; and an edit of the buffer table behind the
+/// ring (`Kernel::io_uring_register` with `RingRegister::EmptyBuffer`), which leaves the entry
+/// counted as unpinning for good.
+impl<K: Kernel, I: RingIssuer> AsFd for LibcRing<K, I> {
+    #[inline]
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.core.as_fd()
+    }
+}
+
+impl<K: Kernel, I: RingIssuer> Leak for LibcRing<K, I> {
+    /// As the ring's own: tells the kernel the ring is kept, then forgets it.
+    #[track_caller]
+    fn leak(self) {
+        self.core.leak();
+    }
+}
+
+/// The ring itself, which [`LibcRing`] wraps with its issuer.
+pub(super) struct RingCore<K: Kernel> {
     sq: Producer,
     cq: Consumer,
     words: Words,
@@ -64,13 +113,27 @@ pub struct LibcRing<K: Kernel = Linux> {
     slot_at: Vec<NonNull<u8>>,
     /// Each receive pool's buffer ring, by group.
     pools: Vec<BufRing>,
+    /// Each zero-copy receive queue registered, by index.
+    zcrx: Vec<zcrx::ZcrxRing>,
     ledger: Ledger,
+    /// The caller's registered ranges, and the slice of each fixed operation in flight.
+    buffers: Buffers,
     pub(super) identity: RingIdentity,
     /// What arrived beside the bytes of the last message receive reaped.
     received: RecvMeta,
     drop_within: Duration,
     big: bool,
+    /// Whether a kernel thread takes the submissions (`IORING_SETUP_SQPOLL`).
+    sq_poll: bool,
+    /// Whether completions are polled from the device (`IORING_SETUP_IOPOLL`).
+    io_poll: bool,
+    /// While the ring's own cancel of everything in flight is out, the submission queue's tail
+    /// past it: an operation pushed after it is not cancelled by it.
+    cancelled_to: Option<u32>,
     guard: HostForkGuard,
+    /// The thread that made a single-issuer ring, the only one that may enter it; `None` for a
+    /// ring any thread enters.
+    issuer: Option<ThreadId>,
     regions: ManuallyDrop<Regions<K>>,
 }
 
@@ -102,23 +165,28 @@ struct Regions<K: Kernel> {
     scratch: LibcMapping<K>,
     slots: Vec<LibcMapping<K>>,
     buf_rings: Vec<LibcMapping<K>>,
+    /// Each zero-copy receive queue's refill ring, which the kernel reads until the descriptor
+    /// closes.
+    zcrx_rings: Vec<LibcMapping<K>>,
 }
 
 // SAFETY: the ring's pointers are into mappings it owns (`regions`), which move with it; moving it
-// to another thread moves the right to use and release them, and the kernel does not care which
-// thread enters it (no `IORING_SETUP_SINGLE_ISSUER`). `K` is `Send`.
-unsafe impl<K: Kernel> Send for LibcRing<K> {}
-// SAFETY: every call that reads or writes the shared mappings takes `&mut LibcRing`; a shared
+// to another thread moves the right to use and release them. A shared ring's kernel does not care
+// which thread enters it; a single-issuer ring checks the calling thread itself (`live`) before
+// every call that could enter it, and its drop enters only on its maker. `K` is `Send`.
+unsafe impl<K: Kernel> Send for RingCore<K> {}
+// SAFETY: every call that reads or writes the shared mappings takes `&mut RingCore`; a shared
 // reference reads only the books and the identity, which are plain values, and the descriptor.
-unsafe impl<K: Kernel> Sync for LibcRing<K> {}
+unsafe impl<K: Kernel> Sync for RingCore<K> {}
 
-impl<K: Kernel> fmt::Debug for LibcRing<K> {
+impl<K: Kernel> fmt::Debug for RingCore<K> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "LibcRing({}, {:?})", self.regions.fd.as_fd().as_raw_fd(), self.ledger)
     }
 }
 
-impl<K: Kernel> AsFd for LibcRing<K> {
+/// The ring's descriptor.
+impl<K: Kernel> AsFd for RingCore<K> {
     #[inline]
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.regions.fd.as_fd()
@@ -130,11 +198,38 @@ const BUF_SIZE: usize = 16;
 /// `IORING_SQ_CQ_OVERFLOW`, in the submission queue's flags.
 const SQ_CQ_OVERFLOW: u32 = 1 << 1;
 
-impl<K: Kernel> LibcRing<K> {
-    /// `Ok`, or `Forked` in a forked child.
+thread_local! {
+    /// This thread's id, read once: `thread::current()` clones the thread's handle (an `Arc`) on
+    /// every call, which a single-issuer ring's check would pay on every push and reap (D70).
+    static THIS_THREAD: ThreadId = thread::current().id();
+}
+
+/// The calling thread's id, from its thread-local copy; in a thread-local's destructor that runs
+/// after the copy is gone, from `thread::current()`.
+#[inline]
+pub(super) fn this_thread() -> ThreadId {
+    THIS_THREAD.try_with(|id| *id).unwrap_or_else(|_| thread::current().id())
+}
+
+impl<K: Kernel> RingCore<K> {
+    /// `Ok`; `Forked` in a forked child; [`OtherIssuer`] on a thread that may not enter a
+    /// single-issuer ring.
     #[inline]
     fn live(&self) -> io::Result<()> {
-        if self.guard.is_forked() { Err(io::Error::other(Forked)) } else { Ok(()) }
+        if self.guard.is_forked() {
+            return Err(io::Error::other(Forked));
+        }
+        if !self.on_issuer() {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, OtherIssuer));
+        }
+        Ok(())
+    }
+
+    /// Whether the calling thread may enter the ring: any thread for a shared ring, the maker for
+    /// a single-issuer one.
+    #[inline]
+    fn on_issuer(&self) -> bool {
+        self.issuer.is_none_or(|t| t == this_thread())
     }
 
     /// The submission queue's head, which the kernel stores.
@@ -165,6 +260,20 @@ impl<K: Kernel> LibcRing<K> {
         self.sq.pending(self.sq_head())
     }
 
+    /// The submission queue's flags, which the kernel stores.
+    #[inline]
+    fn sq_flags(&self) -> &AtomicU32 {
+        // SAFETY: as `sq_head`.
+        unsafe { self.words.sq_flags.as_ref() }
+    }
+
+    /// Whether the ring's submission thread sleeps with entries left to take, so an enter must
+    /// wake it: never on a ring without one.
+    #[inline]
+    fn sq_asleep(&self) -> bool {
+        self.sq_poll && self.sq.asleep(self.sq_flags()) && self.sq_pending() > 0
+    }
+
     /// Returns the completion queue's entries.
     #[inline]
     fn cq_entries(&self) -> u32 {
@@ -175,11 +284,9 @@ impl<K: Kernel> LibcRing<K> {
     /// (`IORING_SQ_CQ_OVERFLOW`): an enter moves them in.
     #[inline]
     fn cq_overflowed(&self) -> bool {
-        // SAFETY: as `sq_head`, a word of the queues' mapping, kept mapped by `regions`.
-        let flags = unsafe { self.words.sq_flags.as_ref() };
         // Relaxed: the flag only says an enter is due; the completions it moves are read through
         // the tail, with `Acquire`.
-        flags.load(core::sync::atomic::Ordering::Relaxed) & SQ_CQ_OVERFLOW != 0
+        self.sq_flags().load(Ordering::Relaxed) & SQ_CQ_OVERFLOW != 0
     }
 
     /// Returns the submission queue's entries.
@@ -216,8 +323,8 @@ impl<K: Kernel> LibcRing<K> {
         true
     }
 
-    /// Publishes the entries filled since the last publish: the kernel takes them at its next
-    /// enter.
+    /// Publishes the entries filled since the last publish: the kernel takes them at the next
+    /// enter, or at any moment from here on a ring with a submission thread.
     #[inline]
     fn publish(&mut self) {
         // SAFETY: as `sq_tail`, a word of the queues' mapping, kept mapped by `regions`.
@@ -285,7 +392,7 @@ impl<K: Kernel> LibcRing<K> {
     }
 }
 
-impl<K: Kernel> Leak for LibcRing<K> {
+impl<K: Kernel> Leak for RingCore<K> {
     /// Tells the kernel the ring is kept ([`Kernel::leak`]), then forgets it: its descriptor
     /// open, its mappings mapped, its operations running.
     #[track_caller]
@@ -296,7 +403,7 @@ impl<K: Kernel> Leak for LibcRing<K> {
     }
 }
 
-impl<K: Kernel> Drop for LibcRing<K> {
+impl<K: Kernel> Drop for RingCore<K> {
     /// Waits for the kernel to finish with every slot (cancelling what is in flight, within
     /// `drop_within`), then closes the ring and unmaps; past the bound, keeps the ring whole and
     /// reports it through [`Kernel::leak`]. In a forked child it does nothing.
@@ -306,13 +413,31 @@ impl<K: Kernel> Drop for LibcRing<K> {
             core::mem::forget(unsafe { ManuallyDrop::take(&mut self.regions) });
             return;
         }
-        let in_flight = self.drained();
-        if in_flight == 0 {
-            // SAFETY: `regions` is taken once and never read after; nothing in flight can write a
-            // slot or read a buffer ring.
-            drop(unsafe { ManuallyDrop::take(&mut self.regions) });
-        } else {
-            self.keep(in_flight);
+        let kernel = self.regions.fd.kernel().clone();
+        let number = self.regions.fd.as_fd().as_raw_fd();
+        if !self.on_issuer() {
+            // Another thread may not enter the ring to wait for it: with nothing in flight it is
+            // released at once, else kept whole.
+            let in_flight = self.ledger.in_flight();
+            if in_flight == 0 {
+                // SAFETY: `regions` is taken once and never read after; nothing in flight can
+                // write a slot or read a buffer ring.
+                drop(unsafe { ManuallyDrop::take(&mut self.regions) });
+            } else {
+                self.keep(in_flight);
+            }
+            return;
         }
+        released(&kernel, "LibcRing::drop", true, &|f| write!(f, "{number}"), || {
+            let in_flight = self.drained();
+            if in_flight == 0 {
+                // SAFETY: `regions` is taken once and never read after; nothing in flight can
+                // write a slot or read a buffer ring.
+                drop(unsafe { ManuallyDrop::take(&mut self.regions) });
+            } else {
+                self.keep(in_flight);
+            }
+            Ok(())
+        });
     }
 }

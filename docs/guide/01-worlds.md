@@ -67,9 +67,9 @@ hands the part out through an accessor.
 ```
 
 The parts are what a program calls; the world's own calls are what a library or a test uses to
-keep values per world, reach the program's own services, and label calls. `at`, the three hooks
-after it and `check_kernel` have default bodies, so a world writes them only to change them. The
-others a world must write; section 3d shows the shortest way.
+keep values per world, reach the program's own services, and label calls. `at` comes with every
+world (`WorldExt`, which the prelude brings), and `check_kernel` has a default body. The others a
+world must write, its five hooks included; section 3d shows the shortest way.
 
 Three properties make the bundle work.
 
@@ -150,12 +150,12 @@ value, a struct with one public field per part.
 |---|---|---|
 | `clock` | a `Clock` | `SystemClock`, the real clock |
 | `fs` | an `Fs` | `StdFs`: `std::fs`, with the storage calls through the kernel |
-| `env` | an `Env` | `StdEnv`: `std::env` |
+| `env` | an `Env` | `StdEnv`: `std::env`, told to the kernel |
 | `os` | an `Os` | `LibcOs`, reading its deadlines on the world's clock |
 | `net` | a `Net` | `LibcNet`, reading the world's clock |
 | `threads` | a `Threads` | `LibcThreads`, reading the world's clock |
 | `processes`, `signals`, `shm`, `loader`, `random` | that part | `Host`'s |
-| `sites` | a `SiteObserver`, told each labelled call ([11](11-calls.md)) | `()`, which observes nothing |
+| `kernel` | a `Kernel`, under every part you leave out, and told the library calls, labelled calls and points ([11](11-calls.md)) | `Linux`, the real kernel, which observes nothing |
 | `cells` | a `Cells`, where per-world cached values live | the world's own |
 
 Two details matter. First, the real parts left to `Host` read their deadlines on the clock you
@@ -213,7 +213,7 @@ The smallest complete world is built from stand-ins and a manual clock:
 use std::net::SocketAddr;
 
 use worldports::{
-    Cells, NoEnv, NoFs, NoLoader, NoNet, NoOs, NoProcesses, NoRandom, NoShm, NoSignals, NoThreads, Port, Table, Timestamp, WorldCell,
+    CallEnd, Cells, NoEnv, NoFs, NoLoader, NoNet, NoOs, NoProcesses, NoRandom, NoShm, NoSignals, NoThreads, Port, Table, Timestamp, TypedCall, Verdict, WorldCell,
     prelude::*,
 };
 use worldports_host::{Host, ManualClock};
@@ -239,6 +239,13 @@ impl World for OnlyTime {
     type Threads = NoThreads;
     type Endpoint<P: Port> = <Host as World>::Endpoint<P>;
     type Store<T: Table> = <Host as World>::Store<T>;
+
+    // The five hooks: this world hears nothing, and says so.
+    fn enter_call(&self, _: &TypedCall<'_>) -> Verdict { Verdict::Run }
+    fn leave_call(&self, _: &TypedCall<'_>, _: CallEnd<'_>) {}
+    fn enter_site(&self, _: &'static str, _: &'static str) {}
+    fn leave_site(&self) {}
+    fn reach_point(&self, _: &'static str, _: Option<&mut dyn std::any::Any>) {}
 
     fn clock(&self) -> ManualClock { self.clock.clone() }
     fn fs(&self) -> &NoFs { &NoFs }
@@ -317,10 +324,10 @@ builds `Host` over it. The seam exists for three jobs.
   the code the program will really execute. A refused `munmap` gives the mapping back, still
   mapped, through its [`HandBackError`](https://docs.rs/worldports/0.3.0/worldports/struct.HandBackError.html):
   an error that carries the value the refused call was given, so the caller keeps it rather than
-  lose it. `enter` reaches the system-call part's typed calls and the files part's storage calls,
-  the syncs among them; it does not reach the waits or the whole-file and path calls (the end of
-  this section lists them). `RAW_CALLS`, below, names every call it reaches. [11](11-calls.md)
-  shows faulting in full, and the tool for the calls `enter` does not reach.
+  lose it. `enter` reaches the system-call part's typed calls, its waits on descriptors and rings included,
+  and every call of the files part (the end of this section says what it does not reach). `RAW_CALLS`, below, names every
+  call it reaches. [11](11-calls.md) shows faulting in full, and the tool for an answer that is no
+  error.
 - **Accounting.** Each typed call tells its kernel it starts, `enter`, with a
   [`TypedCall`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.TypedCall.html) that
   holds its **catalogue entry** (`os.munmap`, the stable name of the typed call) and can describe
@@ -354,16 +361,21 @@ the calls made there; every method has a default that does nothing, which is why
 below write an empty `impl SiteObserver for X {}`. [11](11-calls.md) teaches labelled
 calls.
 
-**What the seam does not cover.** The waits are not kernel methods: `poll_by` (wait for a
-descriptor to be ready), `futex_wait_by` (sleep until a **word**, a 32-bit value in memory that
-threads share, changes from the value the caller saw; a futex is the kernel's call for that,
-chapter [13](13-threads.md)) and the spins (loops that re-read a word without sleeping until it
-changes or a deadline passes). Each asks `admits_real` first and then waits for real, and a
-simulator models them in its
-own `Os`. Facts read once per process (the page size, the CPU features), `futex_wake`, the fork
-guard and the workers go to the system directly. And `StdFs`'s whole-file and path calls, locks
-and extended attributes are `std::fs`'s or direct: a kernel sees them only as `RawCall::StdFile`
-through `admits_real`, not through `enter`.
+**What the seam does not cover.** The waits are not kernel methods: each asks `admits_real` first
+and then waits for real, and a simulator models them in its own `Os`. A wait on a descriptor or a
+ring, such as `poll_by`, is announced all the same: once, however many times it looks. So is a
+wait on a word: `futex_wait_by` (sleep until a **word**, a 32-bit value in memory that threads
+share, changes from the value the caller saw; a futex is the kernel's call for that, chapter
+[13](13-threads.md)), the spins (loops that re-read a word without sleeping until it changes or
+a deadline passes), and the threads' locks, park and barrier. The page size, the CPU features and
+`futex_wake` are announced and then go to the system directly; none can fail, so a kernel counts
+them and cannot refuse them. A resource's drop is announced too, under its type's name
+(`LibcMapping::drop`), as a call that is made whatever the kernel answers. Only the fork guard and
+the workers are announced to nobody. `StdFs`'s whole-file and path calls, locks and
+extended attributes announce themselves through `enter` like any other, and are then `std::fs`'s or
+direct: a kernel has no method to override for them, and admits or refuses them as
+`RawCall::StdFile`. The environment's calls (`RawCall::StdEnv`) and the loader's
+(`RawCall::DynamicLinker`) are the same: announced, then made if the kernel admits them.
 
 Every `Kernel` also states `REACH`, its claim of whether the calls it makes reach a real device;
 the examples below claim real. Chapter [04](04-files.md), section 3e, teaches that claim.
@@ -465,15 +477,18 @@ fn book<W: World>(w: &W) -> io::Result<usize> {
 
 let journal = Journal::default();
 assert_eq!(book(&Host::with_kernel(journal.clone()))?, 4096);
-assert_eq!(*journal.0.lock().expect("never poisoned"), ["os.memfd_create", "fs.set_len", "os.mmap_file"]);
+assert_eq!(
+    *journal.0.lock().expect("never poisoned"),
+    ["os.memfd_create", "fs.set_len", "os.mmap_file", "LibcMapping::drop", "LibcFd::drop"]
+);
 # Ok::<(), io::Error>(())
 ```
 
 Notice that the journal holds the files part's `fs.set_len` between the two system calls: the
-system-call part's typed calls and `StdFs`'s storage calls (positional I/O, `statx`, `fstat`,
-`set_len`, the syncs and the rest of chapter [04](04-files.md), section 5) all announce themselves
-through `enter`. What it would never hold is a whole-file or path call such as `w.fs().read(p)`:
-those ask the kernel only `admits_real(RawCall::StdFile)` and then make the call.
+system-call part's typed calls and every call of the files part, a whole-file read such as
+`w.fs().read(p)` included, announce themselves through `enter`. The last two entries are no calls
+of the program's: `book` drops its mapping and then its descriptor as it returns, and each drop
+announces itself under its type's name.
 
 **A kernel that refuses every real call.** Any call the kernel does not make itself is refused
 and named, rather than made. A simulator's kernel starts the same way, and would also claim
@@ -523,12 +538,15 @@ Notice that the error names the raw call, so a simulator's author learns which c
 - **A forgotten override is the real call.** A wrapper kernel that answers `admits_real` with
   `true` and forgets to override a call makes the real one. Answer `false` for every call you do
   not mean to make.
-- **Not every call goes through `Kernel`.** The waits, `futex_wake`, the fork guard, the workers
-  and the once-per-process facts go to the system directly, and `StdFs`'s whole-file calls are
-  `std::fs`'s. A test that must control those replaces the part, not the kernel.
+- **Every call is announced; not every call is a `Kernel` method.** The waits, `futex_wake`, the
+  once-per-process facts, `StdFs`'s whole-file calls, and the calls of the environment and the
+  loader are announced, and then go to the system directly. The fork guard and the workers are
+  not announced. A test that must control those replaces the part, not the kernel.
 - **A stand-in refuses; it does not model.** `NoOs`'s waits on a word (`futex_wait_by`, the spins)
   answer at once from the word's current value, without sleeping: with one thread nobody else
   could change it. That is right only with one thread, so `NoOs` is scheduled by `NoThreads` alone.
+  A simulator whose threads take turns gives its world `ScheduledOs`, the same stand-in with waits
+  that block in the scheduler ([chapter 15](15-simulation.md)).
 
 -----
 

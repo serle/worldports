@@ -6,8 +6,13 @@ mod facts;
 mod handles;
 mod messages;
 mod resolve;
+mod xdp;
 
-use core::{fmt, ptr, time::Duration};
+use core::{
+    fmt,
+    ops::Range,
+    ptr::{self, NonNull},
+};
 use std::{
     io,
     net::SocketAddr,
@@ -16,14 +21,22 @@ use std::{
     vec::Vec,
 };
 
-use self::facts::seen;
+use self::facts::{fact_impls, seen};
 pub use self::handles::{
     LibcPhc, LibcReceivedFd, LibcReceivedSocket, LibcTcpListener, LibcTcpStream, LibcUdpSocket, LibcUnixSeqpacket, LibcUnixSeqpacketListener, LibcUnixStream, LibcUnixStreamListener,
 };
-use crate::{Kernel, LibcFd, LibcOs, Linux, SystemClock, TypedCall, linux::net as raw_net, os::counted};
+pub use self::resolve::LibcLookup;
+pub use self::xdp::{LibcXdpRx, LibcXdpTx, LibcXdpUmem};
+use crate::{
+    Kernel, LibcFd, LibcOs, Linux, SystemClock, TypedCall,
+    kernel::{Entered, sure},
+    linux::net as raw_net,
+};
 use worldports::{
-    AsDescriptor, AsSocket, Call, Clock, Dcb, EthtoolChannels, EthtoolDrvInfo, EthtoolRingParam, EthtoolTsInfo, FdsTruncated, HandBackError, Interest, Interface, IpFamily, Link, Net, NetAddr,
-    NetStats, PhcOffset, PhcTime, RdmaDev, RdmaSys, Readiness, RecvMsg, SendMsg, Shutdown, SockInfo, SockOpt, SocketDomain, SocketKind, SocketView, Timestamp, TxStamp, net_calls,
+    AsDescriptor, AsSocket, Clock, Dcb, DevlinkHandle, DevlinkInfo, DevlinkPort, DevmemBinding, DevmemFragment, DevmemTokens, DmaBuf, EswitchMode, EthtoolChannels, EthtoolDrvInfo, EthtoolFeature,
+    EthtoolRingSizes, EthtoolRings, EthtoolTsInfo, HandBackError, Interest, Interface, IpFamily, Link, Mapped, Net, NetAddr, NetStats, NetdevQueue, PeerCredentials, PhcOffset, PhcTime, QueueBindings,
+    QueueType, RdmaDev, RdmaSys, Readiness, RecvMsg, SendMsg, Shutdown, SockInfo, SockOpt, SocketDomain, SocketKind, SocketView, SystemCall, Timestamp, TxReport, XdpBind, XdpCaps, XdpOptions,
+    XdpStatistics, XdpUmemConfig, net_calls,
 };
 
 /// [`Host`](struct@crate::Host)'s network: sockets over kernel `K` ([`Linux`] by default), with
@@ -69,9 +82,6 @@ pub const LibcNet: LibcNet = LibcNet {
 
 const _: () = assert!(size_of::<LibcNet>() == 0, "`LibcNet` is zero-sized over the system clock and Linux");
 
-/// How long a Unix connect to a full backlog waits before it tries again.
-const BACKLOG_RETRY: Duration = Duration::from_millis(1);
-
 impl<C: Clock> LibcNet<C> {
     /// Returns the network on [`Linux`] reading deadlines on `clock`: what `parts!` builds from
     /// the world's clock.
@@ -113,12 +123,32 @@ impl<C: Clock, K: Kernel> LibcNet<C, K> {
     /// kernel how it ended. The detail is written only when the kernel asks.
     #[inline(always)]
     #[track_caller]
-    fn typed<M: Call, T>(&self, detail: &dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result, body: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
-        let info = TypedCall::new(M::ENTRY, detail);
+    fn typed<M: SystemCall, T>(&self, detail: &dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result, body: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+        let info = TypedCall::system::<M>(detail);
         self.kernel().enter(&info)?;
+        let entered = Entered::new(self.kernel(), &info);
         let answer = body();
-        self.kernel().leave(&info, answer.as_ref().map(drop));
+        entered.leave(answer.as_ref().map(drop));
         answer
+    }
+
+    /// Makes typed call `M`, a `_by` form, as one call: `look` at the socket, repeated until it
+    /// answers `Some`, with a wait until `s` is ready for `events` between two looks. The last
+    /// look is made once `deadline` has passed.
+    #[inline(always)]
+    #[track_caller]
+    fn waited<M: SystemCall, T>(
+        &self,
+        s: &(impl AsSocket<Self> + ?Sized),
+        events: i16,
+        deadline: Timestamp,
+        detail: &dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result,
+        mut look: impl FnMut(BorrowedFd<'_>) -> io::Result<Option<T>>,
+    ) -> io::Result<Option<T>> {
+        self.typed::<M, _>(&|f| write!(f, "{} by {deadline}", fmt::from_fn(detail)), || {
+            let fd = fd_of(s)?;
+            self.os.look_until(fd, events, deadline, || look(fd))
+        })
     }
 
     /// A descriptor this part's kernel made, closed through it.
@@ -134,9 +164,20 @@ impl<C: Clock, K: Kernel> fmt::Debug for LibcNet<C, K> {
     }
 }
 
+/// `poll(2)`'s events for something to receive or accept, the peer's shutdown included.
+const ARRIVED: i16 = libc::POLLIN | libc::POLLRDHUP;
+
+/// `poll(2)`'s events for room to send.
+const ROOM: i16 = libc::POLLOUT;
+
 /// The socket's descriptor, or `EBADF` for a foreign resource.
 fn fd_of<C: Clock, K: Kernel>(s: &(impl AsSocket<LibcNet<C, K>> + ?Sized)) -> io::Result<BorrowedFd<'_>> {
     s.as_descriptor().fd()
+}
+
+/// The descriptors of `fds`, or `EBADF` for a foreign one.
+fn raw_fds<'a, C: Clock, K: Kernel>(fds: &'a [&'a (dyn AsDescriptor<LibcNet<C, K>> + Sync)]) -> io::Result<Vec<BorrowedFd<'a>>> {
+    fds.iter().map(|r| r.as_descriptor().fd()).collect()
 }
 
 /// "Nothing yet": the kernel's `EAGAIN` as `Ok(None)`.
@@ -165,70 +206,133 @@ impl<C: Clock, K: Kernel> Net for LibcNet<C, K> {
     type ReceivedFd = LibcReceivedFd<K>;
     type ReceivedSocket = LibcReceivedSocket<K>;
     type Phc = LibcPhc<K>;
+    type Lookup = LibcLookup<K>;
+    type XdpUmem = LibcXdpUmem<K>;
+    type XdpRx = LibcXdpRx<K>;
+    type XdpTx = LibcXdpTx<K>;
 
     #[track_caller]
     fn resolve_by(&self, host: &str, port: u16, deadline: Timestamp) -> io::Result<Option<Vec<SocketAddr>>> {
         self.typed::<net_calls::ResolveBy, _>(&|f| write!(f, "{host}:{port}"), || self.resolved(host, port, deadline))
     }
 
+    #[track_caller]
+    fn resolve_start(&self, host: &str, port: u16) -> io::Result<LibcLookup<K>> {
+        self.typed::<net_calls::ResolveStart, _>(&|f| write!(f, "{host}:{port}"), || self.resolve_started(host, port))
+    }
+
+    #[track_caller]
+    fn resolve(&self, lookup: &LibcLookup<K>) -> io::Result<Option<Vec<SocketAddr>>> {
+        self.typed::<net_calls::Resolve, _>(&|f| write!(f, "{lookup:?}"), || lookup.answered())
+    }
+
+    #[track_caller]
     fn stats(&self) -> NetStats {
-        NetStats {
+        sure::<K, net_calls::Stats, _>(self.kernel(), &|_| Ok(()), || NetStats {
             resolve_leaks: raw_net::resolve_leaks(),
-        }
+        })
     }
 
     fn now(&self) -> Timestamp {
         self.os.now()
     }
 
+    fact_impls!();
+
     #[track_caller]
-    fn interfaces(&self) -> io::Result<Vec<Interface>> {
-        self.typed::<net_calls::Interfaces, _>(&|_| Ok(()), || self.kernel().getifaddrs())
+    fn xdp_umem(&self, cfg: &XdpUmemConfig) -> io::Result<LibcXdpUmem<K>> {
+        self.typed::<net_calls::XdpUmem, _>(&|f| write!(f, "{} x {} +{} {:?}", cfg.chunks, cfg.chunk_size.bytes(), cfg.headroom, cfg.pages), || {
+            self.xdp_umem_made(cfg)
+        })
     }
 
     #[track_caller]
-    fn if_nametoindex(&self, ifname: &str) -> io::Result<u32> {
-        self.typed::<net_calls::IfNametoindex, _>(&|f| write!(f, "{ifname}"), || seen(self.kernel().if_nametoindex(ifname)))
+    fn xdp_umem_over<M: Mapped + 'static>(&self, map: M, offset: usize, cfg: &XdpUmemConfig) -> Result<LibcXdpUmem<K>, HandBackError<M>> {
+        let (at, len) = (map.as_ptr(), map.len());
+        let detail = |f: &mut fmt::Formatter<'_>| write!(f, "{at:p}+{len:#x} at {offset:#x}: {} x {} +{}", cfg.chunks, cfg.chunk_size.bytes(), cfg.headroom);
+        let info = TypedCall::system::<net_calls::XdpUmemOver>(&detail);
+        if let Err(error) = self.kernel().enter(&info) {
+            return Err(HandBackError { error, value: map });
+        }
+        let entered = Entered::new(self.kernel(), &info);
+        let answer = self.xdp_umem_over_made(map, offset, cfg);
+        entered.leave(answer.as_ref().map(drop).map_err(|refused| &refused.error));
+        answer
     }
 
     #[track_caller]
-    fn rtnl_getlink(&self, ifname: &str) -> io::Result<Link> {
-        self.typed::<net_calls::RtnlGetlink, _>(&|f| write!(f, "{ifname}"), || seen(self.kernel().rtnl_getlink(ifname)))
+    unsafe fn xdp_umem_over_raw(&self, memory: NonNull<u8>, cfg: &XdpUmemConfig) -> io::Result<LibcXdpUmem<K>> {
+        self.typed::<net_calls::XdpUmemOverRaw, _>(&|f| write!(f, "{memory:p}: {} x {} +{}", cfg.chunks, cfg.chunk_size.bytes(), cfg.headroom), || {
+            // SAFETY: the caller's contract (`Net::xdp_umem_over_raw`'s `# Safety`), passed on.
+            unsafe { self.xdp_umem_over_raw_made(memory, cfg) }
+        })
     }
 
     #[track_caller]
-    fn ethtool_drvinfo(&self, ifname: &str) -> io::Result<EthtoolDrvInfo> {
-        self.typed::<net_calls::EthtoolDrvinfo, _>(&|f| write!(f, "{ifname}"), || seen(self.kernel().ethtool_drvinfo(ifname)))
+    fn xdp_bind(&self, umem: &LibcXdpUmem<K>, bind: &XdpBind) -> io::Result<(LibcXdpRx<K>, LibcXdpTx<K>)> {
+        self.typed::<net_calls::XdpBind, _>(&|f| write!(f, "{umem:?} {bind:?}"), || self.xdp_bound(umem, bind))
+    }
+
+    #[inline]
+    #[track_caller]
+    fn xdp_kick_tx(&self, tx: &LibcXdpTx<K>) -> io::Result<Option<()>> {
+        self.typed::<net_calls::XdpKickTx, _>(&|f| write!(f, "{tx:?}"), || self.xdp_kicked_tx(tx))
+    }
+
+    #[inline]
+    #[track_caller]
+    fn xdp_kick_rx(&self, rx: &LibcXdpRx<K>) -> io::Result<Option<()>> {
+        self.typed::<net_calls::XdpKickRx, _>(&|f| write!(f, "{rx:?}"), || self.xdp_kicked_rx(rx))
     }
 
     #[track_caller]
-    fn ethtool_channels(&self, ifname: &str) -> io::Result<EthtoolChannels> {
-        self.typed::<net_calls::EthtoolChannels, _>(&|f| write!(f, "{ifname}"), || seen(self.kernel().ethtool_channels(ifname)))
+    fn xdp_statistics(&self, s: &(impl AsSocket<Self> + ?Sized)) -> io::Result<XdpStatistics> {
+        self.typed::<net_calls::XdpStatistics, _>(&|f| write!(f, "{}", s.as_descriptor()), || self.xdp_statistics_of(fd_of(s)?))
     }
 
     #[track_caller]
-    fn ethtool_ringparam(&self, ifname: &str) -> io::Result<EthtoolRingParam> {
-        self.typed::<net_calls::EthtoolRingparam, _>(&|f| write!(f, "{ifname}"), || seen(self.kernel().ethtool_ringparam(ifname)))
+    fn xdp_options(&self, s: &(impl AsSocket<Self> + ?Sized)) -> io::Result<XdpOptions> {
+        self.typed::<net_calls::XdpOptions, _>(&|f| write!(f, "{}", s.as_descriptor()), || self.xdp_options_of(fd_of(s)?))
     }
 
     #[track_caller]
-    fn ethtool_ts_info(&self, ifname: &str) -> io::Result<EthtoolTsInfo> {
-        self.typed::<net_calls::EthtoolTsInfo, _>(&|f| write!(f, "{ifname}"), || seen(self.kernel().ethtool_ts_info(ifname)))
+    unsafe fn devmem_bind_rx<F: AsDescriptor<Self>, L>(&self, ifindex: u32, queues: &[u32], buf: &DmaBuf<F, L>) -> io::Result<DevmemBinding<LibcReceivedFd<K>>> {
+        let fd = buf.as_descriptor();
+        self.typed::<net_calls::DevmemBindRx, _>(&|f| write!(f, "{ifindex} {queues:?} {fd}"), || {
+            // SAFETY: the caller's contract (`Net::devmem_bind_rx`'s `# Safety`), passed on.
+            self.devmem_bound(unsafe { self.kernel().devmem_bind_rx(ifindex, queues, fd.fd()?) })
+        })
     }
 
     #[track_caller]
-    fn rdma_sys_get(&self) -> io::Result<RdmaSys> {
-        self.typed::<net_calls::RdmaSysGet, _>(&|_| Ok(()), || seen(self.kernel().rdma_sys_get()))
+    fn devmem_bind_tx<F: AsDescriptor<Self>, L>(&self, ifindex: u32, buf: &DmaBuf<F, L>) -> io::Result<DevmemBinding<LibcReceivedFd<K>>> {
+        let fd = buf.as_descriptor();
+        self.typed::<net_calls::DevmemBindTx, _>(&|f| write!(f, "{ifindex} {fd}"), || self.devmem_bound(self.kernel().devmem_bind_tx(ifindex, fd.fd()?)))
     }
 
     #[track_caller]
-    fn rdma_dev_get(&self, rdma_dev: &str) -> io::Result<RdmaDev> {
-        self.typed::<net_calls::RdmaDevGet, _>(&|f| write!(f, "{rdma_dev}"), || seen(self.kernel().rdma_dev_get(rdma_dev)))
+    unsafe fn send_devmem(&self, s: &LibcTcpStream<K>, binding: &DevmemBinding<LibcReceivedFd<K>>, range: Range<u64>) -> io::Result<Option<usize>> {
+        let (id, detail) = (binding.id(), range.clone());
+        self.typed::<net_calls::SendDevmem, _>(&|f| write!(f, "{} binding {id} {detail:?}", AsDescriptor::<Self>::as_descriptor(s)), || {
+            // SAFETY: the caller's contract (`Net::send_devmem`'s `# Safety`), passed on.
+            nothing_yet(unsafe { self.kernel().send_devmem(fd_of::<C, K>(s)?, id, range.clone()) })
+        })
     }
 
     #[track_caller]
-    fn dcb_get(&self, ifname: &str) -> io::Result<Dcb> {
-        self.typed::<net_calls::DcbGet, _>(&|f| write!(f, "{ifname}"), || seen(self.kernel().dcb_get(ifname)))
+    fn recv_devmem(&self, s: &LibcTcpStream<K>, buf: &mut [u8], fragments: &mut Vec<DevmemFragment>) -> io::Result<Option<usize>> {
+        let room = buf.len();
+        self.typed::<net_calls::RecvDevmem, _>(&|f| write!(f, "{} {room} bytes", AsDescriptor::<Self>::as_descriptor(s)), || {
+            nothing_yet(self.kernel().recv_devmem(fd_of::<C, K>(s)?, buf, fragments))
+        })
+    }
+
+    #[track_caller]
+    unsafe fn devmem_dontneed(&self, s: &LibcTcpStream<K>, tokens: &[DevmemTokens]) -> io::Result<usize> {
+        self.typed::<net_calls::DevmemDontneed, _>(&|f| write!(f, "{} {} runs", AsDescriptor::<Self>::as_descriptor(s), tokens.len()), || {
+            // SAFETY: the caller's contract (`Net::devmem_dontneed`'s `# Safety`), passed on.
+            unsafe { self.kernel().devmem_dontneed(fd_of::<C, K>(s)?, tokens) }
+        })
     }
 
     #[track_caller]
@@ -270,14 +374,18 @@ impl<C: Clock, K: Kernel> Net for LibcNet<C, K> {
     }
 
     #[track_caller]
+    fn tcp_accept_by(&self, l: &LibcTcpListener<K>, deadline: Timestamp) -> io::Result<Option<(LibcTcpStream<K>, NetAddr)>> {
+        self.waited::<net_calls::TcpAcceptBy, _>(l, ARRIVED, deadline, &|f| write!(f, "{l:?}"), |fd| Ok(self.accepted(fd)?.map(|(s, a)| (LibcTcpStream(s), a))))
+    }
+
+    #[track_caller]
     fn tcp_connect_start(&self, addr: SocketAddr, opts: &[SockOpt]) -> io::Result<LibcTcpStream<K>> {
-        self.typed::<net_calls::TcpConnectStart, _>(&|f| write!(f, "{addr} {opts:?}"), || {
-            self.made(ip_domain(addr.is_ipv6()), SocketKind::Stream, opts, |fd| match self.kernel().connect(fd, &NetAddr::Ip(addr)) {
-                Err(e) if e.raw_os_error() == Some(libc::EINPROGRESS) => Ok(()),
-                other => other,
-            })
-            .map(LibcTcpStream)
-        })
+        self.typed::<net_calls::TcpConnectStart, _>(&|f| write!(f, "{addr} {opts:?}"), || self.connecting(addr, opts).map(LibcTcpStream))
+    }
+
+    #[track_caller]
+    fn tcp_connect_by(&self, addr: SocketAddr, opts: &[SockOpt], deadline: Timestamp) -> io::Result<Option<LibcTcpStream<K>>> {
+        self.typed::<net_calls::TcpConnectBy, _>(&|f| write!(f, "{addr} {opts:?} by {deadline}"), || Ok(self.connected(addr, opts, deadline)?.map(LibcTcpStream)))
     }
 
     #[track_caller]
@@ -307,14 +415,22 @@ impl<C: Clock, K: Kernel> Net for LibcNet<C, K> {
     }
 
     #[track_caller]
+    fn unix_stream_accept_by(&self, l: &LibcUnixStreamListener<K>, deadline: Timestamp) -> io::Result<Option<(LibcUnixStream<K>, NetAddr)>> {
+        self.waited::<net_calls::UnixStreamAcceptBy, _>(l, ARRIVED, deadline, &|f| write!(f, "{l:?}"), |fd| Ok(self.accepted(fd)?.map(|(s, a)| (LibcUnixStream(s), a))))
+    }
+
+    #[track_caller]
     fn unix_stream_connect(&self, path: &Path, opts: &[SockOpt]) -> io::Result<Option<LibcUnixStream<K>>> {
         self.typed::<net_calls::UnixStreamConnect, _>(&|f| write!(f, "{} {opts:?}", path.display()), || {
             Ok(self.unix_connected(SocketKind::Stream, path, opts)?.map(LibcUnixStream))
         })
     }
 
+    #[track_caller]
     fn unix_stream_connect_by(&self, path: &Path, opts: &[SockOpt], deadline: Timestamp) -> io::Result<Option<LibcUnixStream<K>>> {
-        self.retried(deadline, || self.unix_stream_connect(path, opts))
+        self.typed::<net_calls::UnixStreamConnectBy, _>(&|f| write!(f, "{} {opts:?} by {deadline}", path.display()), || {
+            Ok(self.retried(deadline, || self.unix_connected(SocketKind::Stream, path, opts))?.map(LibcUnixStream))
+        })
     }
 
     #[track_caller]
@@ -339,14 +455,22 @@ impl<C: Clock, K: Kernel> Net for LibcNet<C, K> {
     }
 
     #[track_caller]
+    fn unix_seqpacket_accept_by(&self, l: &LibcUnixSeqpacketListener<K>, deadline: Timestamp) -> io::Result<Option<(LibcUnixSeqpacket<K>, NetAddr)>> {
+        self.waited::<net_calls::UnixSeqpacketAcceptBy, _>(l, ARRIVED, deadline, &|f| write!(f, "{l:?}"), |fd| Ok(self.accepted(fd)?.map(|(s, a)| (LibcUnixSeqpacket(s), a))))
+    }
+
+    #[track_caller]
     fn unix_seqpacket_connect(&self, path: &Path, opts: &[SockOpt]) -> io::Result<Option<LibcUnixSeqpacket<K>>> {
         self.typed::<net_calls::UnixSeqpacketConnect, _>(&|f| write!(f, "{} {opts:?}", path.display()), || {
             Ok(self.unix_connected(SocketKind::Seqpacket, path, opts)?.map(LibcUnixSeqpacket))
         })
     }
 
+    #[track_caller]
     fn unix_seqpacket_connect_by(&self, path: &Path, opts: &[SockOpt], deadline: Timestamp) -> io::Result<Option<LibcUnixSeqpacket<K>>> {
-        self.retried(deadline, || self.unix_seqpacket_connect(path, opts))
+        self.typed::<net_calls::UnixSeqpacketConnectBy, _>(&|f| write!(f, "{} {opts:?} by {deadline}", path.display()), || {
+            Ok(self.retried(deadline, || self.unix_connected(SocketKind::Seqpacket, path, opts))?.map(LibcUnixSeqpacket))
+        })
     }
 
     #[track_caller]
@@ -363,14 +487,33 @@ impl<C: Clock, K: Kernel> Net for LibcNet<C, K> {
     }
 
     #[track_caller]
+    fn send_by(&self, s: &(impl AsSocket<Self> + ?Sized), buf: &[u8], deadline: Timestamp) -> io::Result<Option<usize>> {
+        let detail = |f: &mut fmt::Formatter<'_>| write!(f, "{} {} bytes", s.as_descriptor(), buf.len());
+        self.waited::<net_calls::SendBy, _>(s, ROOM, deadline, &detail, |fd| self.sent(fd, buf, None))
+    }
+
+    #[track_caller]
     fn recv(&self, s: &(impl AsSocket<Self> + ?Sized), buf: &mut [u8]) -> io::Result<Option<usize>> {
         let room = buf.len();
-        self.typed::<net_calls::Recv, _>(&|f| write!(f, "{} {room} bytes", s.as_descriptor()), || Ok(self.received(fd_of(s)?, buf)?.map(|(n, _)| n)))
+        self.typed::<net_calls::Recv, _>(&|f| write!(f, "{} {room} bytes", s.as_descriptor()), || self.read(fd_of(s)?, buf))
+    }
+
+    #[track_caller]
+    fn recv_by(&self, s: &(impl AsSocket<Self> + ?Sized), buf: &mut [u8], deadline: Timestamp) -> io::Result<Option<usize>> {
+        let room = buf.len();
+        let detail = |f: &mut fmt::Formatter<'_>| write!(f, "{} {room} bytes", s.as_descriptor());
+        self.waited::<net_calls::RecvBy, _>(s, ARRIVED, deadline, &detail, |fd| self.read(fd, buf))
     }
 
     #[track_caller]
     fn send_to(&self, s: &(impl AsSocket<Self> + ?Sized), buf: &[u8], to: SocketAddr) -> io::Result<Option<usize>> {
         self.typed::<net_calls::SendTo, _>(&|f| write!(f, "{} {} bytes to {to}", s.as_descriptor(), buf.len()), || self.sent(fd_of(s)?, buf, Some(to)))
+    }
+
+    #[track_caller]
+    fn send_to_by(&self, s: &(impl AsSocket<Self> + ?Sized), buf: &[u8], to: SocketAddr, deadline: Timestamp) -> io::Result<Option<usize>> {
+        let detail = |f: &mut fmt::Formatter<'_>| write!(f, "{} {} bytes to {to}", s.as_descriptor(), buf.len());
+        self.waited::<net_calls::SendToBy, _>(s, ROOM, deadline, &detail, |fd| self.sent(fd, buf, Some(to)))
     }
 
     #[track_caller]
@@ -380,8 +523,21 @@ impl<C: Clock, K: Kernel> Net for LibcNet<C, K> {
     }
 
     #[track_caller]
+    fn recv_from_by(&self, s: &(impl AsSocket<Self> + ?Sized), buf: &mut [u8], deadline: Timestamp) -> io::Result<Option<(usize, NetAddr)>> {
+        let room = buf.len();
+        let detail = |f: &mut fmt::Formatter<'_>| write!(f, "{} {room} bytes", s.as_descriptor());
+        self.waited::<net_calls::RecvFromBy, _>(s, ARRIVED, deadline, &detail, |fd| self.received(fd, buf))
+    }
+
+    #[track_caller]
     fn send_msg(&self, s: &(impl AsSocket<Self> + ?Sized), msg: &SendMsg<'_>) -> io::Result<Option<usize>> {
         self.typed::<net_calls::SendMsg, _>(&|f| write!(f, "{} {} bytes {:?}", s.as_descriptor(), msg.bytes.len(), msg.meta), || self.message_sent(fd_of(s)?, msg))
+    }
+
+    #[track_caller]
+    fn send_msg_by(&self, s: &(impl AsSocket<Self> + ?Sized), msg: &SendMsg<'_>, deadline: Timestamp) -> io::Result<Option<usize>> {
+        let detail = |f: &mut fmt::Formatter<'_>| write!(f, "{} {} bytes {:?}", s.as_descriptor(), msg.bytes.len(), msg.meta);
+        self.waited::<net_calls::SendMsgBy, _>(s, ROOM, deadline, &detail, |fd| self.message_sent(fd, msg))
     }
 
     #[track_caller]
@@ -391,8 +547,21 @@ impl<C: Clock, K: Kernel> Net for LibcNet<C, K> {
     }
 
     #[track_caller]
+    fn recv_msg_by(&self, s: &(impl AsSocket<Self> + ?Sized), msg: &mut RecvMsg<'_>, deadline: Timestamp) -> io::Result<Option<usize>> {
+        let room = msg.buf.len();
+        let detail = |f: &mut fmt::Formatter<'_>| write!(f, "{} {room} bytes", s.as_descriptor());
+        self.waited::<net_calls::RecvMsgBy, _>(s, ARRIVED, deadline, &detail, |fd| self.message_received(fd, msg))
+    }
+
+    #[track_caller]
     fn send_batch(&self, s: &(impl AsSocket<Self> + ?Sized), msgs: &[SendMsg<'_>]) -> io::Result<Option<usize>> {
         self.typed::<net_calls::SendBatch, _>(&|f| write!(f, "{} {} messages", s.as_descriptor(), msgs.len()), || self.batch_sent(fd_of(s)?, msgs))
+    }
+
+    #[track_caller]
+    fn send_batch_by(&self, s: &(impl AsSocket<Self> + ?Sized), msgs: &[SendMsg<'_>], deadline: Timestamp) -> io::Result<Option<usize>> {
+        let detail = |f: &mut fmt::Formatter<'_>| write!(f, "{} {} messages", s.as_descriptor(), msgs.len());
+        self.waited::<net_calls::SendBatchBy, _>(s, ROOM, deadline, &detail, |fd| self.batch_sent(fd, msgs))
     }
 
     #[track_caller]
@@ -402,45 +571,90 @@ impl<C: Clock, K: Kernel> Net for LibcNet<C, K> {
     }
 
     #[track_caller]
-    fn recv_errqueue(&self, s: &(impl AsSocket<Self> + ?Sized)) -> io::Result<Option<TxStamp>> {
+    fn recv_batch_by(&self, s: &(impl AsSocket<Self> + ?Sized), msgs: &mut [RecvMsg<'_>], deadline: Timestamp) -> io::Result<Option<usize>> {
+        let n = msgs.len();
+        let detail = |f: &mut fmt::Formatter<'_>| write!(f, "{} {n} messages", s.as_descriptor());
+        self.waited::<net_calls::RecvBatchBy, _>(s, ARRIVED, deadline, &detail, |fd| self.batch_received(fd, msgs))
+    }
+
+    #[track_caller]
+    fn recv_errqueue(&self, s: &(impl AsSocket<Self> + ?Sized)) -> io::Result<Option<TxReport>> {
         self.typed::<net_calls::RecvErrqueue, _>(&|f| write!(f, "{}", s.as_descriptor()), || nothing_yet(self.kernel().recv_errqueue(fd_of(s)?)))
+    }
+
+    // A pending stamp is an error of the socket, which every wait reports, so none is asked for.
+    #[track_caller]
+    fn recv_errqueue_by(&self, s: &(impl AsSocket<Self> + ?Sized), deadline: Timestamp) -> io::Result<Option<TxReport>> {
+        let detail = |f: &mut fmt::Formatter<'_>| write!(f, "{}", s.as_descriptor());
+        self.waited::<net_calls::RecvErrqueueBy, _>(s, 0, deadline, &detail, |fd| nothing_yet(self.kernel().recv_errqueue(fd)))
     }
 
     #[track_caller]
     fn send_fds(&self, s: &LibcUnixSeqpacket<K>, fds: &[&(dyn AsDescriptor<Self> + Sync)], bytes: &[u8]) -> io::Result<Option<usize>> {
-        self.typed::<net_calls::SendFds, _>(&|f| write!(f, "{s:?} {} fds {} bytes", fds.len(), bytes.len()), || {
-            let fds = fds.iter().map(|r| r.as_descriptor().fd()).collect::<io::Result<Vec<_>>>()?;
-            Ok(nothing_yet(self.kernel().send_fds(s.as_fd(), &fds, bytes))?.map(|n| counted("send_fds", n, bytes.len())))
+        self.typed::<net_calls::SendFds, _>(&|f| write!(f, "{s:?} {} fds {} bytes", fds.len(), bytes.len()), || self.fds_sent(s.as_fd(), &raw_fds(fds)?, bytes))
+    }
+
+    #[track_caller]
+    fn send_fds_by(&self, s: &LibcUnixSeqpacket<K>, fds: &[&(dyn AsDescriptor<Self> + Sync)], bytes: &[u8], deadline: Timestamp) -> io::Result<Option<usize>> {
+        self.typed::<net_calls::SendFdsBy, _>(&|f| write!(f, "{s:?} {} fds {} bytes by {deadline}", fds.len(), bytes.len()), || {
+            let fds = raw_fds(fds)?;
+            self.os.look_until(s.as_fd(), ROOM, deadline, || self.fds_sent(s.as_fd(), &fds, bytes))
         })
     }
 
     #[track_caller]
     fn recv_fds(&self, s: &LibcUnixSeqpacket<K>, buf: &mut [u8], max_fds: usize) -> io::Result<Option<(usize, Vec<LibcReceivedFd<K>>)>> {
         let room = buf.len();
-        self.typed::<net_calls::RecvFds, _>(&|f| write!(f, "{s:?} {room} bytes {max_fds} fds"), || {
-            let answer = self.kernel().recv_fds(s.as_fd(), buf, max_fds).map_err(|e| self.truncated(e));
-            let Some((n, fds)) = nothing_yet(answer)? else { return Ok(None) };
-            counted("recv_fds", fds.len(), max_fds);
-            let fds = fds.into_iter().map(|fd| LibcReceivedFd(self.fd(fd))).collect();
-            Ok(Some((counted("recv_fds", n, room), fds)))
+        self.typed::<net_calls::RecvFds, _>(&|f| write!(f, "{s:?} {room} bytes {max_fds} fds"), || self.fds_received(s.as_fd(), buf, max_fds))
+    }
+
+    #[track_caller]
+    fn recv_fds_by(&self, s: &LibcUnixSeqpacket<K>, buf: &mut [u8], max_fds: usize, deadline: Timestamp) -> io::Result<Option<(usize, Vec<LibcReceivedFd<K>>)>> {
+        let room = buf.len();
+        self.waited::<net_calls::RecvFdsBy, _>(s, ARRIVED, deadline, &|f| write!(f, "{s:?} {room} bytes {max_fds} fds"), |fd| self.fds_received(fd, buf, max_fds))
+    }
+
+    #[track_caller]
+    fn unix_stream_send_fds(&self, s: &LibcUnixStream<K>, fds: &[&(dyn AsDescriptor<Self> + Sync)], bytes: &[u8]) -> io::Result<Option<usize>> {
+        self.typed::<net_calls::UnixStreamSendFds, _>(&|f| write!(f, "{s:?} {} fds {} bytes", fds.len(), bytes.len()), || {
+            self.stream_fds_sent(s.as_fd(), &raw_fds(fds)?, bytes)
         })
+    }
+
+    #[track_caller]
+    fn unix_stream_send_fds_by(&self, s: &LibcUnixStream<K>, fds: &[&(dyn AsDescriptor<Self> + Sync)], bytes: &[u8], deadline: Timestamp) -> io::Result<Option<usize>> {
+        self.typed::<net_calls::UnixStreamSendFdsBy, _>(&|f| write!(f, "{s:?} {} fds {} bytes by {deadline}", fds.len(), bytes.len()), || {
+            let fds = raw_fds(fds)?;
+            self.os.look_until(s.as_fd(), ROOM, deadline, || self.stream_fds_sent(s.as_fd(), &fds, bytes))
+        })
+    }
+
+    #[track_caller]
+    fn unix_stream_recv_fds(&self, s: &LibcUnixStream<K>, buf: &mut [u8], fds: &mut Vec<LibcReceivedFd<K>>) -> io::Result<Option<usize>> {
+        let (room, spare) = (buf.len(), fds.capacity() - fds.len());
+        self.typed::<net_calls::UnixStreamRecvFds, _>(&|f| write!(f, "{s:?} {room} bytes {spare} fds"), || self.stream_fds_received(s.as_fd(), buf, fds))
+    }
+
+    #[track_caller]
+    fn unix_stream_recv_fds_by(&self, s: &LibcUnixStream<K>, buf: &mut [u8], fds: &mut Vec<LibcReceivedFd<K>>, deadline: Timestamp) -> io::Result<Option<usize>> {
+        let (room, spare) = (buf.len(), fds.capacity() - fds.len());
+        self.waited::<net_calls::UnixStreamRecvFdsBy, _>(s, ARRIVED, deadline, &|f| write!(f, "{s:?} {room} bytes {spare} fds"), |fd| self.stream_fds_received(fd, buf, fds))
     }
 
     #[track_caller]
     fn received_socket(&self, fd: LibcReceivedFd<K>) -> Result<LibcReceivedSocket<K>, HandBackError<LibcReceivedFd<K>>> {
         let detail = |f: &mut fmt::Formatter<'_>| write!(f, "{fd:?}");
-        let info = TypedCall::new(<net_calls::ReceivedSocket as Call>::ENTRY, &detail);
+        let info = TypedCall::system::<net_calls::ReceivedSocket>(&detail);
         if let Err(error) = self.kernel().enter(&info) {
             return Err(HandBackError { error, value: fd });
         }
-        let kind = self.kind_of(fd.as_fd());
-        self.kernel().leave(&info, kind.as_ref().map(drop));
+        let entered = Entered::new(self.kernel(), &info);
+        let kind = self
+            .kind_of(fd.as_fd())
+            .and_then(|kind| kind.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the received descriptor is not a socket")));
+        entered.leave(kind.as_ref().map(drop));
         match kind {
-            Ok(Some(_)) => Ok(LibcReceivedSocket(fd.0)),
-            Ok(None) => Err(HandBackError {
-                error: io::Error::new(io::ErrorKind::InvalidInput, "the received descriptor is not a socket"),
-                value: fd,
-            }),
+            Ok(_) => Ok(LibcReceivedSocket(fd.0)),
             Err(error) => Err(HandBackError { error, value: fd }),
         }
     }
@@ -475,11 +689,13 @@ impl<C: Clock, K: Kernel> Net for LibcNet<C, K> {
     }
 
     #[track_caller]
+    fn peer_credentials(&self, s: &(impl AsSocket<Self> + ?Sized)) -> io::Result<PeerCredentials> {
+        self.typed::<net_calls::PeerCredentials, _>(&|f| write!(f, "{}", s.as_descriptor()), || self.credentials_of(fd_of(s)?))
+    }
+
+    #[track_caller]
     fn take_error(&self, s: &(impl AsSocket<Self> + ?Sized)) -> io::Result<Option<io::Error>> {
-        self.typed::<net_calls::TakeError, _>(&|f| write!(f, "{}", s.as_descriptor()), || {
-            let e = self.int_opt(fd_of(s)?, libc::SOL_SOCKET, libc::SO_ERROR)?;
-            Ok((e != 0).then(|| io::Error::from_raw_os_error(e)))
-        })
+        self.typed::<net_calls::TakeError, _>(&|f| write!(f, "{}", s.as_descriptor()), || self.error_of(fd_of(s)?))
     }
 
     #[track_caller]
@@ -487,37 +703,15 @@ impl<C: Clock, K: Kernel> Net for LibcNet<C, K> {
         self.typed::<net_calls::Shutdown, _>(&|f| write!(f, "{} {how:?}", s.as_descriptor()), || self.kernel().shutdown(fd_of(s)?, how))
     }
 
+    #[track_caller]
     fn poll(&self, s: &(impl AsSocket<Self> + ?Sized), interest: Interest) -> io::Result<Option<Readiness>> {
-        self.os.poll_one(fd_of(s)?, interest, None)
+        self.typed::<net_calls::Poll, _>(&|f| write!(f, "{} {interest:?}", s.as_descriptor()), || self.os.poll_one(fd_of(s)?, interest, None))
     }
 
+    #[track_caller]
     fn poll_by(&self, s: &(impl AsSocket<Self> + ?Sized), interest: Interest, deadline: Timestamp) -> io::Result<Option<Readiness>> {
-        self.os.poll_one(fd_of(s)?, interest, Some(deadline))
-    }
-}
-
-impl<C: Clock, K: Kernel> LibcNet<C, K> {
-    /// The kernel's error, with a cut message's descriptors (`FdsTruncated<OwnedFd>`) made this
-    /// part's own (`FdsTruncated<LibcReceivedFd<K>>`), so the caller's downcast by its world
-    /// finds them.
-    #[cold]
-    fn truncated(&self, e: io::Error) -> io::Error {
-        FdsTruncated::rewrap(e, |fd: OwnedFd| LibcReceivedFd(self.fd(fd)))
-    }
-
-    /// Repeats a Unix connect that found the listener's backlog full, pausing between tries,
-    /// until it connects or `deadline`: `None` only when a try made once `deadline` had passed
-    /// found the backlog still full.
-    fn retried<T>(&self, deadline: Timestamp, mut connect: impl FnMut() -> io::Result<Option<T>>) -> io::Result<Option<T>> {
-        loop {
-            let passed = self.os.passed(deadline);
-            if let Some(s) = connect()? {
-                return Ok(Some(s));
-            }
-            if passed {
-                return Ok(None);
-            }
-            self.os.pause(deadline, BACKLOG_RETRY)?;
-        }
+        self.typed::<net_calls::PollBy, _>(&|f| write!(f, "{} {interest:?} by {deadline}", s.as_descriptor()), || {
+            self.os.poll_one(fd_of(s)?, interest, Some(deadline))
+        })
     }
 }

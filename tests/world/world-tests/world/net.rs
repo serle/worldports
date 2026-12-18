@@ -14,37 +14,6 @@ use worldports_host::{Host, parts};
 
 use crate::{alike, kernel::counted, net_messages, shape};
 
-/// The calls of `Net` that reach no `Kernel` method under their own entry: the waits (each asks
-/// `Kernel::admits_real` first), the process-wide count, and the `_by` forms, which make the plain
-/// call's typed call between their waits.
-pub(crate) const NOT_KERNEL_CALLS: [&str; 20] = [
-    "net.poll",
-    "net.poll_by",
-    "net.stats",
-    "net.tcp_accept_by",
-    "net.tcp_connect_by",
-    "net.unix_stream_accept_by",
-    "net.unix_stream_connect_by",
-    "net.unix_seqpacket_accept_by",
-    "net.unix_seqpacket_connect_by",
-    "net.send_by",
-    "net.recv_by",
-    "net.send_to_by",
-    "net.recv_from_by",
-    "net.send_msg_by",
-    "net.recv_msg_by",
-    "net.send_batch_by",
-    "net.recv_batch_by",
-    "net.send_fds_by",
-    "net.recv_fds_by",
-    "net.recv_errqueue_by",
-];
-
-/// Whether catalogue entry `e` reaches no `Kernel` method under its own entry.
-pub(crate) fn not_a_kernel_call(e: &str) -> bool {
-    crate::kernel::NOT_KERNEL_CALLS.contains(&e) || NOT_KERNEL_CALLS.contains(&e)
-}
-
 /// A deadline five seconds ahead on the world's clock.
 pub(crate) fn soon<W: World>(w: &W) -> Timestamp {
     w.clock().now() + Duration::from_secs(5)

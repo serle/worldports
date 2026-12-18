@@ -1,0 +1,22 @@
+# Programs that misuse a library's calls, each of which must fail as its first line says:
+# `cargo xtask misuse` builds them one by one. It is a workspace of its own, since most of its
+# programs do not compile, and since some need the crates without `test_util`, which a workspace
+# build would turn on for all.
+[package]
+name = "misuse"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "Misuses of a library's calls that the compiler, or the first run, must refuse."
+
+[workspace]
+
+[features]
+site_tables = ["worldports/site_tables"]
+test_util = ["worldports-host/test_util"]
+
+[dependencies]
+worldports = { path = "../../../crates/worldports" }
+worldports-host = { path = "../../../crates/worldports-host" }

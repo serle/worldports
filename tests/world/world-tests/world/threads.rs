@@ -6,7 +6,7 @@
 //! `threads.park_by`, `threads.unpark`, `threads.barrier_wait_by`.
 
 use std::{
-    any::TypeId,
+    any::{Any, TypeId},
     io,
     net::SocketAddr,
     path::Path,
@@ -18,8 +18,8 @@ use std::{
 };
 
 use worldports::{
-    AtomicOf, AtomicWord, Cells, Clock, Command, Env, Fs, Loader, MutexOf, Net, NoEnv, NoFs, NoLoader, NoNet, NoOs, NoProcesses, NoRandom, NoShm, NoSignals, NoThreads, Os, Port, Processes, Random,
-    Shm, Table, Threads, Timestamp, World, WorldCell,
+    AtomicOf, AtomicWord, CallEnd, Cells, Clock, Command, Env, Fs, Loader, MutexOf, Net, NoEnv, NoFs, NoLoader, NoNet, NoOs, NoProcesses, NoRandom, NoShm, NoSignals, NoThreads, Os, Port, Processes,
+    Random, Shm, Table, Threads, Timestamp, TypedCall, Verdict, World, WorldCell,
 };
 use worldports_host::{Host, ManualClock, Parts, SystemClock, TokioClock, parts};
 
@@ -105,6 +105,14 @@ impl World for Nothing {
     type Threads = NoThreads;
     type Endpoint<P: Port> = <Host as World>::Endpoint<P>;
     type Store<T: Table> = <Host as World>::Store<T>;
+
+    fn enter_call(&self, _: &TypedCall<'_>) -> Verdict {
+        Verdict::Run
+    }
+    fn leave_call(&self, _: &TypedCall<'_>, _: CallEnd<'_>) {}
+    fn enter_site(&self, _: &'static str, _: &'static str) {}
+    fn leave_site(&self) {}
+    fn reach_point(&self, _: &'static str, _: Option<&mut dyn Any>) {}
 
     fn clock(&self) -> ManualClock {
         ManualClock::at("2026-12-10T14:30:00Z")

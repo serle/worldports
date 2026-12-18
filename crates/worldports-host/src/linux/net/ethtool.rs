@@ -4,7 +4,7 @@
 use std::{io, os::fd::AsRawFd};
 
 use super::{check, link::valid, owned};
-use worldports::{EthtoolChannels, EthtoolDrvInfo, EthtoolRingParam, EthtoolTsInfo, TimestampFlags};
+use worldports::{EthtoolChannels, EthtoolDrvInfo, EthtoolRingSizes, EthtoolTsInfo, TimestampFlags};
 
 /// `SIOCETHTOOL`.
 const SIOCETHTOOL: libc::c_ulong = 0x8946;
@@ -93,9 +93,9 @@ pub(crate) fn channels(ifname: &str) -> io::Result<EthtoolChannels> {
 }
 
 /// `ETHTOOL_GRINGPARAM` on `ifname`.
-pub(crate) fn ringparam(ifname: &str) -> io::Result<EthtoolRingParam> {
+pub(crate) fn ring_sizes(ifname: &str) -> io::Result<EthtoolRingSizes> {
     let w = ethtool(ifname, ETHTOOL_GRINGPARAM, [0; ROOM])?;
-    Ok(EthtoolRingParam {
+    Ok(EthtoolRingSizes {
         rx_max_pending: w[1],
         rx_mini_max_pending: w[2],
         rx_jumbo_max_pending: w[3],

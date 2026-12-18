@@ -8,6 +8,8 @@ use core::{
 };
 use std::thread_local;
 
+use crate::Timestamp;
+
 /// A simulator's scheduler, as one thread sees it: installed on each thread the simulator runs,
 /// with [`set_scheduler`].
 ///
@@ -22,7 +24,7 @@ use std::thread_local;
 /// ```
 /// use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 ///
-/// use worldports::{Scheduler, scheduler, set_scheduler};
+/// use worldports::{Scheduler, Timestamp, scheduler, set_scheduler};
 ///
 /// /// Counts the points this thread makes.
 /// struct Points(AtomicUsize);
@@ -31,12 +33,12 @@ use std::thread_local;
 ///     fn point(&self) {
 ///         self.0.fetch_add(1, Relaxed);
 ///     }
-///     fn block(&self, ready: &dyn Fn() -> bool) {
+///     fn block(&self, _until: Timestamp, ready: &dyn Fn() -> bool) {
 ///         while !ready() {
 ///             self.point();
 ///         }
 ///     }
-///     fn wake_all(&self) {}
+///     fn advanced(&self, _: Timestamp) {}
 /// }
 ///
 /// static POINTS: Points = Points(AtomicUsize::new(0));
@@ -60,14 +62,16 @@ pub trait Scheduler: Send + Sync + 'static {
     /// Blocks this thread in the scheduler until `ready()` holds, running other threads
     /// meanwhile.
     ///
-    /// It takes no deadline: the deadline it serves is a hand-moved clock's, which only the program
-    /// moves, so the scheduler evaluates `ready` again after each [`wake_all`](Self::wake_all).
+    /// `until` is the sleeper's deadline on a hand-moved clock. Only the program moves that clock,
+    /// so `until` wakes nobody: the scheduler evaluates `ready` again after each
+    /// [`advanced`](Self::advanced). It is there to release the sleepers in the order they are due,
+    /// and to name them in a report.
     /// It evaluates `ready` only on the blocked thread.
-    fn block(&self, ready: &dyn Fn() -> bool);
+    fn block(&self, until: Timestamp, ready: &dyn Fn() -> bool);
 
-    /// Tells the scheduler that a hand-moved clock moved: each thread blocked in it evaluates its
-    /// `ready` again.
-    fn wake_all(&self);
+    /// Tells the scheduler that a hand-moved clock moved to `to`: each thread blocked in it
+    /// evaluates its `ready` again, and the scheduler runs what is due by then.
+    fn advanced(&self, to: Timestamp);
 
     /// Tells the scheduler that this thread has begun running `cell`'s `init`: until
     /// [`init_ended`](Self::init_ended) names the same cell, a thread waiting on the cell's word

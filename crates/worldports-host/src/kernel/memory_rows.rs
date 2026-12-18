@@ -172,6 +172,13 @@ macro_rules! memory_rows {
             admit!(self, PagemapScan);
             raw::pagemap_scan(base, range, scan)
         }
+        /// `ioctl(PROCMAP_QUERY)` on `/proc/self/maps`: the area `address` lies in.
+        #[inline]
+        #[track_caller]
+        fn procmap_query(&self, address: usize) -> io::Result<Option<Vma>> {
+            admit!(self, ProcmapQuery);
+            raw::procmap_query(address)
+        }
         /// The size of the huge pages `MAP_HUGETLB` maps when it names none: `Hugepagesize` of
         /// `/proc/meminfo`, read once per process; `None` without huge pages. Not a system call: the
         /// one fact of the machine `mmap_anon` needs to round a huge mapping to whole pages.

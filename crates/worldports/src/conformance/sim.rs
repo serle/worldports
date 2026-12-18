@@ -58,6 +58,18 @@ impl<'s, S: Simulator> SimCase<'s, S> {
         }
     }
 
+    /// Runs `program` with `input` under each seed in `0..seeds`: each run must end `Finished`
+    /// with `output`.
+    pub(super) fn finishes(&self, seeds: u64, program: Program<S::World>, input: &str, output: &str) -> Result<(), Breach> {
+        for seed in 0..seeds {
+            match self.run(seed, program, input)? {
+                RunEnd::Finished { output: said, .. } if said == output => {}
+                other => return Err(self.wrong_end(seed, input, &other, &format!("Finished with output {output:?}"))),
+            }
+        }
+        Ok(())
+    }
+
     /// Returns the breach of a run under `seed` with `input` that ended `end`, where the case
     /// wanted `wanted`.
     pub(super) fn wrong_end(&self, seed: u64, input: &str, end: &RunEnd, wanted: &str) -> Breach {

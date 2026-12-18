@@ -9,6 +9,9 @@ randomness, child processes, signals, environment, shared memory and dynamic loa
 > Expect breaking changes in any 0.x release until 1.0. If you depend on it now, pin an exact
 > version (`worldports-host = "=0.3.0"`).
 
+Use it in place of calling `std` and `libc` directly: production makes the same calls, and a test
+can stop the clock, fail one `fsync` or replace the files, in the same program.
+
 **One implementation, which a simulator replaces.** A program is written against the contract,
 `W: World`, and names this crate once: as the default of its root type, which production uses.
 Nothing else in the program needs this crate. A test double, or a deterministic simulator that
@@ -180,7 +183,7 @@ check.
 | `env` | an `Env` | `StdEnv`: `std::env` |
 | `os` | an `Os` | `LibcOs`: the system calls |
 | `shm` | a `Shm` | `PosixShm`: `shm_open` and memfds |
-| `loader` | a `Loader` | `DlLoader`: `dlopen` and `dladdr` |
+| `loader` | a `Loader` | `DlLoader`: `dlopen` and `dladdr`, and a set of libraries opened as one |
 | `random` | a `Random` | `LibcRandom`: `getrandom` |
 | `threads` | a `Threads`, which schedules every other part | `LibcThreads`: std's threads, with a futex mutex, condition variable and barrier, reading the world's clock |
 | `sites` | a `SiteObserver`, told the program's labelled sites | `()`, which observes nothing |
@@ -288,8 +291,8 @@ assert_eq!(value.len(), 4096); // the page is given back, still mapped
 # Ok::<(), io::Error>(())
 ```
 
-- **In a composed world,** give the part and `sites` the same kernel,
-  `parts! { clock: c.clone(), os: LibcOs::with_kernel(c, k.clone()), sites: k }`, and a fault
+- **In a composed world,** give the world and each part you build by hand the same kernel,
+  `parts! { clock: c.clone(), os: LibcOs::with_kernel(c, k.clone()), kernel: k }`, and a fault
   declared on a labelled site reaches the kernel before the call it labels.
 - **The waits are not kernel methods:** `futex_wait_by`, `poll`, `poll_by` and the spins ask the
   kernel's `admits_real` first, and wait for real only if it admits them; a kernel that models
@@ -311,6 +314,45 @@ assert_eq!(value.len(), 4096); // the page is given back, still mapped
 - **`Linux` is a typed system-call library** of its own: `Linux.memfd_create(..)`,
   `Linux.statx(..)`; the file calls no typed part makes (`fstatat`, `linkat`, `unlinkat`, …) are
   its own inherent methods. Over `Linux`, the hooks are empty and inlined, and compile to nothing.
+
+## Keeping a test out of a part: `Sandbox`
+
+A test that must not touch the files, or must never unmap, says so with a `Sandbox`: the real
+kernel, which panics at each call it denies. The panic names the call, its arguments and the
+program's line, and code that ignores an error or falls back on one cannot hide it.
+
+```rust
+use std::panic::catch_unwind;
+
+use worldports::prelude::*;
+use worldports_host::{Sandbox, parts};
+
+let w = parts! { kernel: Sandbox::denying(&["fs", "os.munmap"]) };
+assert!(w.os().page_size().get() >= 4096); // every other call is real
+let denied = catch_unwind(|| w.fs().read_to_string("/etc/desk/limits.txt")).unwrap_err();
+assert_eq!(denied.downcast_ref::<String>().unwrap(), "sandboxed: fs.read_to_string(/etc/desk/limits.txt)");
+```
+
+- **A name is a part (`"fs"`), one call (`"os.munmap"`), a library (`"ibverbs"`) or one of its
+  calls (`"ibverbs.post_send"`).** A library's name is the word before the dot in the entries its
+  `library_calls!` table declares, not its file and not its crate. Any other name is refused when
+  the sandbox is made, with the names it accepts: a misspelt name cannot make a sandbox that
+  denies nothing. A library is known by its table: the ones linked into the binary (worldports'
+  feature `site_tables`), and the ones given to `Sandbox::denying_with(&[TABLE], &[..])`.
+- **A name denies the calls told under it, not what other calls do underneath.** A composed call
+  is its own entry (`os.eventfd_read_by` is made with `"os.eventfd_read"` denied), a part's own
+  work for another part is told to nobody (`processes.spawn` reads the files and the environment
+  with `"fs"` and `"env"` denied), every timed call reads the clock for its deadline with
+  `"clock"` denied, and a raw call of the kernel's is no typed call. A library set is its own
+  entry too: `"loader.open_set"` denies a set and every member with it, `"loader.open"` denies
+  none, and a set's memory file is made with `"os"` denied.
+- **A release is never stopped:** a resource's drop and a library's `run_always` are made though
+  denied, and so is any call on a thread that is already unwinding, where a second panic would end
+  the process.
+- **It guards the parts made over it.** A part a test replaces through `parts!` is the test's own
+  code. It is a testing aid and no security boundary: a direct `std::fs` call never reaches it.
+- **To cope with a missing part, use a stand-in:** `parts! { net: NoNet }` answers `Unsupported`,
+  for a program that must go on without the part.
 
 ## Moving time
 
@@ -388,11 +430,13 @@ Most of `Host`'s calls are the `std` call or the system call itself. These diffe
     waits forever.
   - It is not tokio's timer, so tokio's paused time neither moves it nor waits for it; use
     `TokioClock` for that.
-- **Deadlines of the system calls** (`futex_wait_by`, `poll_by`, a worker's `wait`) are read on the
-  world's clock, and the time left is waited in real time. `parts! { clock: ManualClock::at(t) }`
-  builds `LibcOs::reading(clock)`, so a deadline 100 ms ahead on that clock waits 100 ms, whatever
-  year the clock reads. While the wait runs, the clock is not watched: advancing it does not end
-  the wait early.
+- **Deadlines of the system calls** (`futex_wait_by`, `poll_by`, a socket's `recv_by`, a child's
+  `wait_by`) are read on the world's clock, and "nothing yet" is answered only once that clock
+  has passed the deadline. `parts! { clock: ManualClock::at(t) }` builds `LibcOs::reading(clock)`:
+  each wait sleeps in the kernel for the time left on that clock, in real time, then reads the
+  clock again and waits again while the deadline is ahead. On a manual clock nothing moves, a
+  wait is held until its event comes; a test that wants it to time out advances the clock from
+  another thread. An advance is seen when the current sleep ends, not at once.
 - **`read_dir`** reads the whole listing into a `Vec` up front, asks each entry for its type (one
   more `lstat` per entry on a file system that does not report types), and fails on the first
   entry it cannot read.
@@ -428,7 +472,7 @@ Most of `Host`'s calls are the `std` call or the system call itself. These diffe
   a hot path. Each opens a socket of its own, so none shares state with another thread.
 - **`poll`** converts each entry to the kernel's `pollfd` on the stack, for up to 64 entries; a
   larger set makes one allocation per call.
-- **The loader** answers only the library tokens it handed out (from `open`, `in_process` or
+- **The loader** answers only the library tokens it handed out (from `open`, `open_set`, `in_process` or
   `main_program`), and panics on any other before calling `dlsym`, where `dlsym` would read
   through a bad handle. Each lookup with a token walks the list of handles handed out, which
   takes no lock, so a forked child's lookups are safe whatever its parent's threads were doing.
@@ -449,7 +493,8 @@ Most of `Host`'s calls are the `std` call or the system call itself. These diffe
   `waitid`, and its standard input is `/dev/null`. The deadline is checked before the request is
   sent; the request itself does not wait on it.
 - **`spawn`** is `pidfd_spawn`; a command with a parent-death signal takes a written-out `clone`
-  with `CLONE_PIDFD` that sets the signal before `execve`. The child's variables start from the
+  with `CLONE_PIDFD` that sets the signal before `execve`. So does every command while `SIGCHLD`
+  is ignored: the kernel then reaps a child as it ends, and only `clone` itself can tell its PID. The child's variables start from the
   processes part's environment (`StdEnv` on `Host`; under `parts!`, the world's `env`), which the
   `PATH` search also reads, and a program not found is `NotFound` before anything runs.
 - **`stdin`** reads the process's own standard input without blocking by its kind: a pipe is read

@@ -22,6 +22,11 @@ It also reaches as far as a heterogeneous-compute host needs (memory maps and pi
 `io_uring`, device facts, vendor libraries' descriptors), which is the machine it was built
 for.
 
+Its scope is the operating system as a process sees it: the kernel's interfaces, and the C
+runtime every process already has. It knows no other library, none of its functions and none
+of its types; loading a library and recording a call into one are mechanisms that hold for any
+library, and they are how a crate above worldports makes a library's calls world calls.
+
 ## The world, in one picture
 
 ```text
@@ -63,6 +68,15 @@ anyone's: every trait is open.
 [dependencies]
 worldports = "0.3"
 worldports-host = "0.3"
+```
+
+This branch is 0.4 in development, not on crates.io yet, and its calls still change. To build on it
+as it is, take both crates from here, and let your `Cargo.lock` hold the commit:
+
+```toml
+[dependencies]
+worldports = { git = "https://github.com/serle/worldports" }
+worldports-host = { git = "https://github.com/serle/worldports" }
 ```
 
 Write the code once, generic over the world, with `Host` as the default so production never
@@ -113,9 +127,9 @@ assert!(!watch.stale());
 
 `parts!` takes a part by key (`clock`, `fs`, `os`, `net`, `threads`, …) and fills the rest with
 `Host`'s. To fault one call under `Host`'s real code paths, wrap its `Kernel`
-(`Host::with_kernel`): that reaches the calls `RAW_CALLS` lists, the system calls and the
-storage calls with the syncs among them; for the rest, such as the whole-file reads, replace the
-part. Either way, `sites!` names the one call of a library to fault. A simulator implements
+(`Host::with_kernel`): that reaches the calls `RAW_CALLS` lists, every file call and the system
+calls among them. For an answer that is no error, such as a file read back torn, replace the part.
+Either way, `sites!` names the one call of a library to fault. A simulator implements
 `World` itself and answers every call.
 
 ## What's in the guide
@@ -152,6 +166,7 @@ nothing else.
 | [16 Fork](https://github.com/serle/worldports/blob/main/docs/guide/16-fork.md) | what `fork` breaks in a threaded program, and every guard against it |
 | [17 Conformance](https://github.com/serle/worldports/blob/main/docs/guide/17-conformance.md) | writing a part or a whole world, and checking it against the contract's cases |
 | [18 How the code is laid out](https://github.com/serle/worldports/blob/main/docs/guide/18-codebase.md) | the crates, their rules, and the lanes that check them |
+| [19 AF_XDP](https://github.com/serle/worldports/blob/main/docs/guide/19-af-xdp.md) | frames through memory shared with the kernel: the UMEM, the four rings, a token per frame |
 
 ## Guarantees
 

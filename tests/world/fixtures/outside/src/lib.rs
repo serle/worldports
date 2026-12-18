@@ -31,7 +31,7 @@ pub use self::{
     ring::{MemCompletion, MemRing},
     shm::{HeapRegion, MemShm},
 };
-use worldports::{Cells, KernelTooOld, KernelVersion, NoNet, NoProcesses, NoSignals, NoThreads, Port, Scheduled, Table, Threads, Timestamp, World, WorldCell};
+use worldports::{CallEnd, Cells, KernelTooOld, KernelVersion, NoNet, NoProcesses, NoSignals, NoThreads, Port, Scheduled, Table, Threads, Timestamp, TypedCall, Verdict, World, WorldCell};
 
 /// A whole world of its own, built from the contract alone.
 ///
@@ -125,6 +125,11 @@ impl World for Bench {
     type Threads = NoThreads;
     type Endpoint<P: Port> = Offline<P>;
     type Store<T: Table> = Offline<T>;
+
+    fn enter_call(&self, _: &TypedCall<'_>) -> Verdict {
+        Verdict::Run
+    }
+    fn leave_call(&self, _: &TypedCall<'_>, _: CallEnd<'_>) {}
 
     fn clock(&self) -> BenchClock {
         self.clock.clone()

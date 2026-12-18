@@ -1,4 +1,4 @@
-use worldports::{LoadFlags, World};
+use worldports::{LoadFlags, World, WorldExt};
 
 worldports::sites! {
     quotes.cuda: loader.open,

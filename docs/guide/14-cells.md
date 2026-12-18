@@ -95,11 +95,36 @@ A look reads the value pointer first, so the common case is one load:
      ├─ RUNNING in this generation:
      │     ├─ by this very thread (inside its own init) ──► panic, naming the type
      │     ├─ cached:    ──► None at once ("another thread is making it")
-     │     └─ cached_by: ──► sleep on the state word (the world's futex) to the deadline,
-     │                       then look again; None only once the deadline has passed
+     │     └─ cached_by: ──► count itself as a waiter, then sleep on the state word (the
+     │                       world's futex) to the deadline, then look again; None only once
+     │                       the deadline has passed
      └─ EMPTY, or RUNNING from an older generation:
-           claim it (EMPTY → RUNNING(now)), run init, publish, mark DONE, wake the sleepers
+           claim it (EMPTY → RUNNING(now)), run init, publish, mark DONE,
+           and wake the sleepers if any thread is counted as waiting
 ```
+
+**The wake is made only when a thread waits.** Beside the state word the slot keeps a count of
+the threads that may be asleep on it. A `cached_by` that finds the cell being made adds itself
+to the count, reads the word once more, and sleeps only if it still says `RUNNING`; when the
+sleep ends it takes itself off. Whoever moves the word off `RUNNING` (the end of `init`, the
+guard of a panicking `init`, an `install`) reads the count after the move, and calls the world's
+`futex_wake` only if it is not zero. So the ordinary case, a cell one thread makes while nobody
+waits, tells the world no wake at all.
+
+```text
+   the waiter (cached_by)                 the thread that ends init
+   ──────────────────────                 ─────────────────────────
+   1. count += 1                          a. word: RUNNING → DONE
+   2. read the word again                 b. read the count
+   3. still RUNNING? sleep on it          c. not zero? futex_wake
+```
+
+*Why a wake is never lost:* steps 1, 2, a and b are ordered one after another in a single order
+all threads agree on. If the waiter's read (2) comes before the move (a), then its add (1) came
+before the count was read (b), so the wake is made, and the futex itself refuses to sleep on a
+word that has already moved. If the read (2) comes after the move, the waiter sees `DONE` and
+does not sleep. A forked child inherits the count as it stood, which may be too high; that costs
+one wake and loses none.
 
 An analogy: a numbered locker per world. The locker's door tag says "empty", "being filled by
 someone" or "full". You read the tag, never wait without a watch, and a tag dated before the
@@ -169,8 +194,8 @@ controls (a compiled regular expression, a lookup table). The world-lint list
 ### 3d. A panicking `init`, and a re-entrant look
 
 When a look claims a cell it arms a **guard**. If `init` panics, the guard's drop puts the state
-word back to `EMPTY`, removes the claim from the thread's list, and wakes every waiter; then the
-panic continues to the caller. The next look, on any thread, runs `init` again, and a
+word back to `EMPTY`, removes the claim from the thread's list, and wakes every waiter (if any
+is counted); then the panic continues to the caller. The next look, on any thread, runs `init` again, and a
 `cached_by` that was waiting wakes, finds the cell empty, and claims it itself.
 
 *What goes wrong without the guard:* the word would stay `RUNNING` forever, and every later
@@ -416,6 +441,8 @@ the value's type, which points straight at the cell.
 - In a child of `fork`, a cell another thread was initialising is claimed afresh, the forking
   thread's own claims stay its own, and every finished value is kept.
 - A look that finds the value is one load, and no scheduling point.
+- A cell no thread waited for tells the world no `futex_wake`: not at the end of its `init`,
+  not when its `init` panics, not at an `install`.
 - A cell can be read from inside a thread-local destructor.
 
 **Not guaranteed:**

@@ -122,6 +122,10 @@ pub trait Threads: Clone + Send + Sync + 'static {
     /// Tells the processor the thread is spinning (`pause`).
     fn spin_hint(&self);
 
+    /// Says that a poll found nothing. A simulator counts it as a hint that the thread waits; on
+    /// `Host` it is nothing, not even a `pause`.
+    fn idle_hint(&self);
+
     /// Returns a mutex holding `value`.
     fn mutex<T: Send>(&self, value: T) -> Self::Mutex<T>;
 

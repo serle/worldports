@@ -1,5 +1,7 @@
-error: `disk` is not a part a site labels; a site labels a call of one of: fs, shm, env, os, net, processes, signals, loader, random, threads
+error[E0433]: cannot find module or crate `disk` in this scope
  --> ui/sites_unknown_part.rs:2:18
   |
 2 |     quotes.save: disk.sync_all,
-  |                  ^^^^
+  |                  ^^^^ use of unresolved module or unlinked crate `disk`
+  |
+  = help: if you wanted to use a crate named `disk`, use `cargo add disk` to add it to your `Cargo.toml`

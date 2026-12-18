@@ -1,16 +1,21 @@
 //! The socket calls `LibcNet` makes, one function each: every socket non-blocking and
 //! close-on-exec, every byte call `MSG_DONTWAIT`, every send `MSG_NOSIGNAL`.
 
+mod caps;
 mod dcb;
+mod devlink;
+mod devmem;
 mod ethtool;
 mod fds;
 mod link;
 mod msg;
+mod netdev;
 mod netlink;
 mod opts;
 mod phc;
 mod rdma;
 mod resolve;
+mod xdp;
 
 use core::{ffi::c_int, mem, ptr};
 use std::{
@@ -25,16 +30,22 @@ use std::{
     vec::Vec,
 };
 
+pub(crate) use self::caps::{ethtool_features, ethtool_rings, xdp_features};
 pub(crate) use self::dcb::dcb_get;
-pub(crate) use self::ethtool::{channels as ethtool_channels, drvinfo as ethtool_drvinfo, ringparam as ethtool_ringparam, ts_info as ethtool_ts_info};
-pub(crate) use self::fds::{recv_fds, send_fds};
+pub(crate) use self::devlink::{devlink_eswitch_mode, devlink_info, devlink_ports};
+pub(crate) use self::devmem::{devmem_dontneed, recv_devmem, send_devmem};
+pub(crate) use self::ethtool::{channels as ethtool_channels, drvinfo as ethtool_drvinfo, ring_sizes as ethtool_ring_sizes, ts_info as ethtool_ts_info};
+pub(crate) use self::fds::{recv_fds, recv_fds_into, send_fds};
 pub(crate) use self::link::{getifaddrs, if_nametoindex, rtnl_getlink};
 pub(crate) use self::msg::{MsgRoom, recv_errqueue, recvmmsg, recvmsg, sendmmsg, sendmsg};
+pub(crate) use self::netdev::{devmem_bind_rx, devmem_bind_tx, netdev_queue_get, netdev_queues};
 pub(crate) use self::opts::{SO_DOMAIN, setsockopt};
 pub(crate) use self::phc::{phc_gettime, phc_offset, phc_open};
 pub(crate) use self::rdma::{rdma_dev_get, rdma_sys_get};
 pub use self::resolve::NameLookup;
 pub(crate) use self::resolve::{free, leaks as resolve_leaks, let_go, may_start};
+pub use self::xdp::XdpRing;
+pub(crate) use self::xdp::{xdp_bind, xdp_ring_size, xdp_socket, xdp_umem_reg};
 use super::os::{check, owned};
 use worldports::{NetAddr, Shutdown, SocketDomain, SocketKind};
 

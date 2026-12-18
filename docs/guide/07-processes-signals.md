@@ -271,6 +271,21 @@ Each step guards against a real failure:
 Without a parent-death signal, `spawn` is the plain `pidfd_spawn`, where glibc does the same
 blocking and resetting for you.
 
+There is one more case for the written-out start. A process that ignores `SIGCHLD` (or sets
+`SA_NOCLDWAIT`) keeps no zombies: the kernel reaps each child the moment it ends. `pidfd_spawn`
+answers only a pidfd, and a reaped child's pidfd no longer tells its PID (`ESRCH`), so a child
+that ends at once (`sh -c "exit 3"`) could be lost between the two. `clone` answers the PID as
+its return value, so while the process reaps its children this way `Host` takes the written-out
+start for every command. The disposition is read when the start is made.
+
+That read and the start are two steps, and a race is left between them. If another thread turns
+auto-reaping on (sets `SIGCHLD` to ignored, or installs an action with `SA_NOCLDWAIT`) after
+`spawn` has read "not reaping" and before the child's PID is read, and the child ends at once,
+the kernel reaps it first: `spawn` answers an error (`ESRCH`) although the program ran and its
+effects happened. The window is a few microseconds and the child must end inside it, but the rule
+is simple: **a program must not change the `SIGCHLD` disposition while another thread spawns.**
+Set it once at start-up, before any thread starts a child.
+
 -----
 
 ## 4. How worldports does it: signals
@@ -514,6 +529,9 @@ bytes.
 - Restore a signal's default action after its last subscription drops: it stays caught, and is
   dropped.
 - Tie a parent-death signal to the process: the kernel ties it to the spawning thread.
+- Survive a change of the `SIGCHLD` disposition during a `spawn` on another thread: a thread that
+  turns auto-reaping on between `spawn`'s read of it and the start can make `spawn` answer an
+  error although the program ran (section 3).
 - Bound the exchange with the fork server after the request is sent (on `Host`), or let a worker
   see statics set after start-up.
 - Read a worker's status on a device kernel older than 6.15 (`PIDFD_GET_INFO`): there `wait`

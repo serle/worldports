@@ -24,7 +24,7 @@ help: `Cells<PerProcess>` implements trait `Scheduled<T>`
    |
    | impl<C: Clock, K: Kernel> Scheduled<LibcThreads<C, K>> for Cells<PerProcess> {}
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Scheduled<LibcThreads<C, K>>`
-   = note: required for `Parts<ManualClock, NoFs, NoEnv, NoOs, NoNet, NoProcesses, NoSignals, NoShm, NoLoader, NoRandom, SimThreads, (), PerProcess>` to implement `World`
+   = note: required for `Parts<ManualClock, NoFs, NoEnv, NoOs, NoNet, NoProcesses, NoSignals, NoShm, NoLoader, NoRandom, SimThreads, Linux, PerProcess>` to implement `World`
 note: required by a bound in `in_world`
   --> ui/parts_simulated_threads_with_process_cells.rs:6:16
    |

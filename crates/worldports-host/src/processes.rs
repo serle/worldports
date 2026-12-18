@@ -13,7 +13,6 @@ use core::{fmt, ptr};
 use std::{
     io,
     os::fd::{AsFd, BorrowedFd},
-    time::Instant,
     vec::Vec,
 };
 
@@ -25,28 +24,29 @@ pub use self::spawn::SpawnPlan;
 use self::spawn::{Streams, passed_numbers, program_path};
 use crate::{
     Kernel, LibcFd, LibcOs, Linux, StdEnv, SystemClock, TypedCall,
-    kernel::RawCall,
+    kernel::{Entered, RawCall},
     threads::{Until, Wake},
 };
-use worldports::{Call, ChildFd, ChildPipes, Clock, Command, Env, ExitStatus, Pid, Processes, Timestamp, WorkerError, WorkerMain, WorkerRequest, processes_calls};
+use worldports::{ChildFd, ChildPipes, Clock, Command, Env, ExitStatus, Pid, Processes, SystemCall, Timestamp, WorkerError, WorkerMain, WorkerRequest, processes_calls};
 
 /// [`Host`](struct@crate::Host)'s processes: children over a kernel, a clock and an environment.
 ///
 /// `K` is the kernel ([`Linux`] by default), `C` the world's clock, on which a wait's deadline is
-/// read, and `E` the world's environment ([`StdEnv`] by default), from which a child's variables
+/// read, and `E` the world's environment ([`StdEnv`](struct@StdEnv) by default), from which a child's variables
 /// start.
 ///
 /// It is the system calls part, [`LibcOs`], seen as the processes part. A child's environment is
 /// its [`Command`]'s `env` resolved against `E`'s variables, so a world whose environment is
 /// replaced (`parts! { env: … }`, which hands the processes part a clone of it) starts its
 /// children from that environment, not the process's. A child is started with
-/// `pidfd_spawn(3)` (or, with a parent-death signal, a written-out `clone(2)` start that sets it
-/// before `execve`), every descriptor but its standard streams and the passed ones closed, every
+/// `pidfd_spawn(3)` (or a written-out `clone(2)` start: with a parent-death signal, which it sets
+/// before `execve`, and while `SIGCHLD` is ignored, when only the start itself can tell the
+/// child's PID), every descriptor but its standard streams and the passed ones closed, every
 /// signal at its default and an empty mask. Its handle is its pidfd; one waiter at a time reaps
 /// it, and every later wait answers the kept status. Pipe ends are non-blocking on the parent's
 /// side only. A worker is forked by the process's fork server: `fork_worker_by`'s deadline is
 /// read before the request is sent, and the exchange with the server after it is not bounded by
-/// it. Zero-sized over [`SystemClock`], [`Linux`] and [`StdEnv`].
+/// it. Zero-sized over [`SystemClock`], [`Linux`] and [`StdEnv`](struct@StdEnv).
 ///
 /// ```
 /// use std::time::Duration;
@@ -158,11 +158,12 @@ impl<C: Clock, K: Kernel, E: Env + 'static> LibcProcesses<C, K, E> {
     /// the kernel how it ended. The detail is written only when the kernel asks.
     #[inline(always)]
     #[track_caller]
-    fn typed<M: Call, T>(&self, detail: &dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result, body: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
-        let info = TypedCall::new(M::ENTRY, detail);
+    fn typed<M: SystemCall, T>(&self, detail: &dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result, body: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+        let info = TypedCall::system::<M>(detail);
         self.kernel().enter(&info)?;
+        let entered = Entered::new(self.kernel(), &info);
         let answer = body();
-        self.kernel().leave(&info, answer.as_ref().map(drop));
+        entered.leave(answer.as_ref().map(drop));
         answer
     }
 
@@ -183,8 +184,9 @@ impl<C: Clock, K: Kernel, E: Env + 'static> LibcProcesses<C, K, E> {
             env: vars,
             fds: &fds,
         };
-        let pidfd = LibcFd::new(k.pidfd_spawn(&plan)?, k.clone());
-        let pid = match k.pidfd_getpid(pidfd.as_fd()) {
+        let (pidfd, started) = k.pidfd_spawn(&plan)?;
+        let pidfd = LibcFd::new(pidfd, k.clone());
+        let pid = match started.map_or_else(|| k.pidfd_getpid(pidfd.as_fd()), Ok) {
             Ok(pid) => pid,
             Err(e) => {
                 // A child with no number cannot be handed back: it is ended and reaped, not left
@@ -208,10 +210,6 @@ impl<C: Clock, K: Kernel, E: Env + 'static> LibcProcesses<C, K, E> {
     fn waited(&self, child: &LibcChild<K>, deadline: Timestamp) -> io::Result<Option<ExitStatus>> {
         child.unforked()?;
         let (mut ended, mut last) = (false, false);
-        // The pauses are also counted on the machine's clock, against the span the deadline left
-        // at the start: on a clock that does not move with real time, the world's deadline is
-        // never seen to pass while a worker's server does not reap it.
-        let (span, started) = (self.os.left(deadline), Instant::now());
         loop {
             // Read before the look, so `None` means a look made once the deadline had passed
             // found the child still running.
@@ -240,11 +238,11 @@ impl<C: Clock, K: Kernel, E: Env + 'static> LibcProcesses<C, K, E> {
                 return Ok(None);
             }
             if ended {
+                // The next pass reads the world's clock: the pauses end with the deadline on it.
                 self.os.pause(deadline, NOT_YET_REAPED)?;
-                last = started.elapsed() >= span;
             } else {
-                // A wait that timed out takes one more look, then answers: on a clock that does
-                // not move with real time, the deadline is never seen to pass.
+                // A wait that reached the deadline on the world's clock takes one more look,
+                // then answers.
                 ended = self.os.wait_ready(child.as_fd(), libc::POLLIN, deadline)?;
                 last = !ended;
             }
@@ -284,9 +282,11 @@ impl<C: Clock, K: Kernel, E: Env + 'static> Processes for LibcProcesses<C, K, E>
 
     #[track_caller]
     fn pid(&self, child: &LibcChild<K>) -> io::Result<Pid> {
-        // The number was read once, at the spawn: no kernel call, so no announcement.
-        child.unforked()?;
-        Ok(child.pid())
+        // The number was read once, at the spawn: the call is told, and makes no kernel call.
+        self.typed::<processes_calls::ChildPid, _>(&|f| write!(f, "{child:?}"), || {
+            child.unforked()?;
+            Ok(child.pid())
+        })
     }
 
     #[track_caller]
@@ -325,7 +325,7 @@ impl<C: Clock, K: Kernel, E: Env + 'static> Processes for LibcProcesses<C, K, E>
     #[track_caller]
     fn exit(&self, code: u8) -> ! {
         let detail = |f: &mut fmt::Formatter<'_>| write!(f, "{code}");
-        let info = TypedCall::new(processes_calls::Exit::ENTRY, &detail);
+        let info = TypedCall::system::<processes_calls::Exit>(&detail).always();
         // The process ends whatever the kernel answers: an exit has no error to return.
         let _ = self.kernel().enter(&info);
         self.kernel().exit(code)
@@ -334,11 +334,12 @@ impl<C: Clock, K: Kernel, E: Env + 'static> Processes for LibcProcesses<C, K, E>
     #[track_caller]
     fn fork_worker_by<M: WorkerMain<Self>>(&self, req: &WorkerRequest<'_, Self>, deadline: Timestamp) -> Result<Option<(LibcChild<K>, ChildPipes<Self>)>, WorkerError> {
         let detail = |f: &mut fmt::Formatter<'_>| write!(f, "{} bytes {} fds by {deadline}", req.data.len(), req.fds.len());
-        let info = TypedCall::new(processes_calls::ForkWorkerBy::ENTRY, &detail);
+        let info = TypedCall::system::<processes_calls::ForkWorkerBy>(&detail);
         self.kernel().enter(&info).map_err(WorkerError::Refused)?;
+        let entered = Entered::new(self.kernel(), &info);
         let answer = self.worker::<M>(req, deadline);
         let error = answer.as_ref().err().map(|e| io::Error::other(e.to_string()));
-        self.kernel().leave(&info, error.as_ref().map_or(Ok(()), Err));
+        entered.leave(error.as_ref().map_or(Ok(()), Err));
         answer
     }
 }

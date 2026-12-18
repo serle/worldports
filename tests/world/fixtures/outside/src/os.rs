@@ -15,8 +15,8 @@ use std::{
 };
 
 use worldports::{
-    Arch, AsDescriptor, CpuFeatures, Fd, FixedFile, ForkGuard, Group, HandBackError, Leak, MapFlags, Mapping, MemfdFlags, Os, Pgid, Pid, Prot, Pthread, RingConfig, RingOp, RingStats, Slot, Tid,
-    Timestamp, Unmapped, WaitEnd, WallClockId, WallTime, Watched,
+    Arch, AsDescriptor, CpuFeatures, Fd, FixedFile, ForkGuard, Group, HandBackError, IntoOwnedFd, IntoOwnedFdError, Leak, LendFd, MapFlags, Mapped, Mapping, MemfdFlags, Os, Pgid, Pid, Prot, Pthread,
+    RingConfig, RingIssuer, RingOp, RingStats, Slot, Tid, Timestamp, Unmapped, WaitEnd, WallClockId, WallTime, Watched,
 };
 
 use crate::{
@@ -44,6 +44,11 @@ impl HeapMapping {
 }
 
 impl Leak for HeapMapping {}
+
+// SAFETY: the run is this value's boxed bytes, which stay where they are until it is dropped,
+// and it has no other handle.
+#[expect(unsafe_code, reason = "the contract's marker for a mapping a device may hold")]
+unsafe impl Mapped for HeapMapping {}
 
 impl Mapping for HeapMapping {
     fn as_ptr(&self) -> *mut u8 {
@@ -77,6 +82,20 @@ impl MemFd {
 impl Leak for MemFd {}
 impl Fd for MemFd {}
 
+/// A number of the bench's own table means nothing to real code: it lends none.
+impl LendFd for MemFd {
+    fn lend_fd(&self) -> io::Result<std::os::fd::BorrowedFd<'_>> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+/// The bench journals the close and counts the descriptor at its end: it gives none away.
+impl IntoOwnedFd for MemFd {
+    fn into_owned_fd(self) -> Result<std::os::fd::OwnedFd, IntoOwnedFdError<Self>> {
+        Err(IntoOwnedFdError::new(self))
+    }
+}
+
 impl Drop for MemFd {
     fn drop(&mut self) {
         self.0.close();
@@ -98,8 +117,8 @@ impl Os for MemOs {
     type Fd = MemFd;
     type Pidfd = MemFd;
     type Poller = MemFd;
-    type Ring = MemRing;
-    type Completion<'r> = MemCompletion<'r>;
+    type Ring<I: RingIssuer> = MemRing;
+    type Completion<'r, I: RingIssuer> = MemCompletion<'r>;
     type ForkGuard = NeverForked;
 
     fn mmap_anon(&self, len: usize, _prot: Prot, _flags: MapFlags) -> io::Result<HeapMapping> {
@@ -120,65 +139,79 @@ impl Os for MemOs {
     }
 
     fn ring_setup(&self, cfg: RingConfig) -> io::Result<MemRing> {
-        MemRing::new(&cfg)
+        MemRing::new(&cfg, false)
     }
 
-    fn ring_register(&self, ring: &mut MemRing, fd: &(impl AsDescriptor<Self> + ?Sized)) -> io::Result<FixedFile> {
+    fn ring_setup_polled(&self, cfg: RingConfig) -> io::Result<MemRing> {
+        MemRing::new(&cfg, true)
+    }
+
+    fn ring_register<I: RingIssuer>(&self, ring: &mut MemRing, fd: &(impl AsDescriptor<Self> + ?Sized)) -> io::Result<FixedFile<I>> {
         ring.register(fd.as_descriptor())
     }
 
-    fn ring_unregister(&self, ring: &mut MemRing, file: FixedFile) -> Result<(), HandBackError<FixedFile>> {
+    fn ring_unregister<I: RingIssuer>(&self, ring: &mut MemRing, file: FixedFile<I>) -> Result<(), HandBackError<FixedFile<I>>> {
         ring.unregister(file)
     }
 
-    fn ring_recv_group(&self, ring: &MemRing) -> io::Result<Group> {
+    fn ring_recv_group<I: RingIssuer>(&self, ring: &MemRing) -> io::Result<Group> {
         Ok(ring.group())
     }
 
-    fn ring_take_slot(&self, ring: &mut MemRing) -> io::Result<Option<Slot>> {
+    fn ring_take_slot<I: RingIssuer>(&self, ring: &mut MemRing) -> io::Result<Option<Slot<I>>> {
         Ok(ring.take_slot())
     }
 
-    fn ring_fill(&self, ring: &mut MemRing, slot: &mut Slot, bytes: &[u8]) -> io::Result<usize> {
+    fn ring_fill<I: RingIssuer>(&self, ring: &mut MemRing, slot: &mut Slot<I>, bytes: &[u8]) -> io::Result<usize> {
         ring.fill(slot, 0, bytes, false)
     }
 
-    fn ring_fill_at(&self, ring: &mut MemRing, slot: &mut Slot, at: usize, bytes: &[u8]) -> io::Result<usize> {
+    fn ring_fill_at<I: RingIssuer>(&self, ring: &mut MemRing, slot: &mut Slot<I>, at: usize, bytes: &[u8]) -> io::Result<usize> {
         ring.fill(slot, at, bytes, true)
     }
 
-    fn ring_give_back(&self, ring: &mut MemRing, slot: Slot) -> Result<(), HandBackError<Slot>> {
+    fn ring_give_back<I: RingIssuer>(&self, ring: &mut MemRing, slot: Slot<I>) -> Result<(), HandBackError<Slot<I>>> {
         ring.give_back(slot)
     }
 
-    fn ring_stats(&self, ring: &MemRing) -> io::Result<RingStats> {
+    fn ring_stats<I: RingIssuer>(&self, ring: &MemRing) -> io::Result<RingStats> {
         Ok(ring.stats())
     }
 
-    fn ring_push<'f>(&self, ring: &mut MemRing, op: RingOp<'f>) -> Result<(), HandBackError<RingOp<'f>>> {
+    fn ring_push<'f, I: RingIssuer>(&self, ring: &mut MemRing, op: RingOp<'f, I>) -> Result<(), HandBackError<RingOp<'f, I>>> {
         ring.push([op]).map_err(|refused| {
             let [op] = refused.value;
             HandBackError { error: refused.error, value: op }
         })
     }
 
-    fn ring_push_chain<'f, const N: usize>(&self, ring: &mut MemRing, ops: [RingOp<'f>; N]) -> Result<(), HandBackError<[RingOp<'f>; N]>> {
+    fn ring_push_chain<'f, I: RingIssuer, const N: usize>(&self, ring: &mut MemRing, ops: [RingOp<'f, I>; N]) -> Result<(), HandBackError<[RingOp<'f, I>; N]>> {
         ring.push(ops)
     }
 
-    fn ring_submit(&self, ring: &mut MemRing) -> io::Result<u32> {
+    fn ring_submit<I: RingIssuer>(&self, ring: &mut MemRing) -> io::Result<u32> {
         Ok(ring.submit())
     }
 
     /// The bench runs every operation at its submit, so a wait never waits: what is posted is
     /// all there will be until the next push.
-    fn ring_enter_by(&self, ring: &mut MemRing, wait_for: u32, _deadline: Timestamp) -> io::Result<Option<u32>> {
+    fn ring_enter_by<I: RingIssuer>(&self, ring: &mut MemRing, wait_for: u32, _deadline: Timestamp) -> io::Result<Option<u32>> {
         let n = ring.submit();
         Ok((ring.ready() >= wait_for as usize).then_some(n))
     }
 
-    fn ring_next<'r>(&self, ring: &'r mut MemRing) -> io::Result<Option<MemCompletion<'r>>> {
+    fn ring_next<'r, I: RingIssuer>(&self, ring: &'r mut MemRing) -> io::Result<Option<MemCompletion<'r>>> {
         Ok(ring.next())
+    }
+
+    /// The bench holds nothing it could not end at once, so a close never waits.
+    fn ring_close<I: RingIssuer>(&self, ring: MemRing) -> Result<(), HandBackError<MemRing>> {
+        drop(ring);
+        Ok(())
+    }
+
+    fn ring_close_by<I: RingIssuer>(&self, ring: MemRing, _deadline: Timestamp) -> Result<(), HandBackError<MemRing>> {
+        self.ring_close::<I>(ring)
     }
 
     fn memfd_create(&self, _name: &CStr, _flags: MemfdFlags) -> io::Result<MemFd> {

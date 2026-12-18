@@ -2,3 +2,6 @@
 
 # Design notes are private: never committed or pushed.
 /.notes/
+
+# The misuse programs build with a copy of the workspace lock file.
+/tests/world/misuse/Cargo.lock

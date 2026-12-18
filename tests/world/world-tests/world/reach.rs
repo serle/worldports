@@ -140,6 +140,8 @@ fn device_floor() {
     let identity = w.fs().statx(&pidfd, StatxMask::INO).map(drop);
     assert_eq!(below(identity), Some((KernelFeature::PidfsIdentity, six_eight)), "a pidfd names no process below pidfs");
     assert!(w.fs().statx(&f, StatxMask::INO).is_ok(), "a file's statx is answered");
+    let counter = w.os().eventfd(0, worldports::EventfdFlags::empty()).expect("eventfd");
+    assert!(w.fs().statx(&counter, StatxMask::INO).is_ok(), "another anonymous inode is no pidfd");
     assert!(
         Host.fs().statx(&Host.os().pidfd_open(Host.os().getpid()).expect("pidfd_open"), StatxMask::INO).is_ok(),
         "on the floor it is answered"

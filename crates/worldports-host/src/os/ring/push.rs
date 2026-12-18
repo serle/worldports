@@ -4,14 +4,14 @@
 
 use std::{io, os::fd::AsFd};
 
-use super::{LibcRing, calls::refused, prep::Prepared};
+use super::{RingCore, calls::refused, prep::Prepared};
 use crate::{
     Kernel,
     kernel::{RawCall, timespec},
     linux::os as raw,
     os::LibcOs,
 };
-use worldports::{Clock, HandBackError, RingOp, Timestamp};
+use worldports::{Clock, HandBackError, RingIssuer, RingOp, Timestamp};
 
 /// The refusal of a push the queue or the books have no room for.
 #[cold]
@@ -27,7 +27,7 @@ fn invalid(why: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, why)
 }
 
-impl<K: Kernel> LibcRing<K> {
+impl<K: Kernel> RingCore<K> {
     /// Whether `n` more operations fit both the submission queue and the books.
     #[inline]
     fn room(&self, n: u32) -> bool {
@@ -36,7 +36,7 @@ impl<K: Kernel> LibcRing<K> {
 
     /// Takes the slot claim `op` carries home: once it is booked, the books hold the slot.
     #[inline]
-    fn retire(&self, op: RingOp<'_>) {
+    fn retire<I: RingIssuer>(&self, op: RingOp<'_, I>) {
         if let Some(slot) = op.into_slot() {
             let _ = self.identity.retire_slot(slot);
         }
@@ -51,7 +51,7 @@ impl<K: Kernel> LibcRing<K> {
 
 impl<C: Clock, K: Kernel> LibcOs<C, K> {
     /// `ring_push`: checks `op` whole, then writes and publishes its entry.
-    pub(in crate::os) fn ring_pushed<'f>(&self, ring: &mut LibcRing<K>, op: RingOp<'f>) -> Result<(), HandBackError<RingOp<'f>>> {
+    pub(in crate::os) fn ring_pushed<'f, I: RingIssuer>(&self, ring: &mut RingCore<K>, op: RingOp<'f, I>) -> Result<(), HandBackError<RingOp<'f, I>>> {
         if let Err(error) = ring.live() {
             return Err(HandBackError { error, value: op });
         }
@@ -68,9 +68,20 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         Ok(())
     }
 
+    /// `ring_push_or_submit`: pushes `op`, and when the queue is full submits once and pushes again.
+    pub(in crate::os) fn ring_pushed_or_submitted<'f, I: RingIssuer>(&self, ring: &mut RingCore<K>, op: RingOp<'f, I>) -> Result<(), HandBackError<RingOp<'f, I>>> {
+        match self.ring_pushed(ring, op) {
+            Err(full) if full.error.kind() == io::ErrorKind::ResourceBusy => match self.ring_made_room(ring) {
+                Ok(_) => self.ring_pushed(ring, full.value),
+                Err(error) => Err(HandBackError { error, value: full.value }),
+            },
+            pushed => pushed,
+        }
+    }
+
     /// `ring_push_chain`: checks every operation, and that no slot is named twice and none is
     /// multishot, then writes and publishes all `N` entries linked, or none.
-    pub(in crate::os) fn ring_chain_pushed<'f, const N: usize>(&self, ring: &mut LibcRing<K>, ops: [RingOp<'f>; N]) -> Result<(), HandBackError<[RingOp<'f>; N]>> {
+    pub(in crate::os) fn ring_chain_pushed<'f, I: RingIssuer, const N: usize>(&self, ring: &mut RingCore<K>, ops: [RingOp<'f, I>; N]) -> Result<(), HandBackError<[RingOp<'f, I>; N]>> {
         if let Err(error) = ring.live() {
             return Err(HandBackError { error, value: ops });
         }
@@ -126,7 +137,11 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
     /// completions are posted or `deadline` passes on the world's clock, read again on every
     /// pass. The ring's own completions (its cancels of a closing entry) are reaped as they
     /// reach the head and never count.
-    pub(in crate::os) fn ring_entered_by(&self, ring: &mut LibcRing<K>, wait_for: u32, deadline: Timestamp) -> io::Result<Option<u32>> {
+    ///
+    /// A submission thread takes the entries itself, so here it is only woken, once, if it
+    /// sleeps. A polled ring's enter would spin in the kernel past the deadline, so it is asked
+    /// for one look at the device a pass.
+    pub(in crate::os) fn ring_entered_by(&self, ring: &mut RingCore<K>, wait_for: u32, deadline: Timestamp) -> io::Result<Option<u32>> {
         ring.live()?;
         self.admit_wait(RawCall::IoUringEnter)?;
         ring.pay_owed_cancels();
@@ -135,27 +150,40 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         ring.unpark_cancels();
         // A wait for more than the queue holds could never be met by what it shows.
         let want = wait_for.min(ring.cq_entries());
-        let mut submitted = 0_u32;
+        let mut submitted = if ring.sq_poll { ring.sq_pending() } else { 0 };
+        let mut woken = false;
         loop {
             // Read before the look, so `None` means a look made once the deadline had passed
             // found too few completions.
             let passed = self.passed(deadline);
             let (posted, mine) = ring.ready_for_program();
-            let pending = ring.sq_pending();
+            let pending = if ring.sq_poll { 0 } else { ring.sq_pending() };
+            let asleep = ring.sq_asleep();
+            let due = pending > 0 || (asleep && !woken);
             let ready = mine >= want;
-            if pending == 0 && ready {
+            if !due && ready {
                 return Ok(Some(submitted));
             }
-            if pending == 0 && passed {
+            if !due && passed {
                 return Ok(None);
             }
             // The kernel counts every posted completion: wait for as many more as the program
             // still needs, beyond those already posted.
-            let wait = if ready { 0 } else { posted.saturating_add(want - mine).min(ring.cq_entries()) };
-            match raw::io_uring_enter(ring.as_fd(), pending, wait, Some(&timespec(self.left(deadline)))) {
+            let wait = if ready || ring.polls_itself() {
+                0
+            } else {
+                posted.saturating_add(want - mine).min(ring.cq_entries())
+            };
+            woken |= asleep;
+            match raw::io_uring_enter(ring.as_fd(), pending, wait, Some(&timespec(self.left(deadline))), raw::SqThread::woken(asleep)) {
                 Ok(n) => submitted = submitted.saturating_add(n),
+                // The kernel's timeout ended. Enough completions is the answer; otherwise the next
+                // pass reads the clock, and waits again for the time left unless the deadline has
+                // passed on it.
                 Err(e) if e.raw_os_error() == Some(libc::ETIME) => {
-                    return Ok((ring.ready_for_program().1 >= want).then_some(submitted));
+                    if ring.ready_for_program().1 >= want {
+                        return Ok(Some(submitted));
+                    }
                 }
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
                 Err(e) => return Err(e),

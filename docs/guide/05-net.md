@@ -70,7 +70,7 @@ until it has something or the deadline passes, and answers `Ok(None)` at the dea
 ```
 
 The `_by` forms are built from the plain call and `poll_by` in the trait itself, so any world that
-answers the plain calls gets them; `Host` uses them as they are. Every look is the plain call, so
+answers the plain calls gets them; `Host` makes each the same way, as one call of its own. Every look is the plain call, so
 no pass can block. When `poll_by` reaches the deadline with nothing ready, they take one last
 look, the plain call, so a datagram that arrived as the wait timed out is answered rather than
 left behind. `tcp_connect_by` has no plain call, and its last look is a zero-wait `poll` for
@@ -110,7 +110,8 @@ messages** (`cmsg`, see [`cmsg(3)`](https://man7.org/linux/man-pages/man3/cmsg.3
   └──────────────────────────────┘                    │ meta.software_stamp: WallTime         │
         │                                             │ meta.hardware_stamp: PhcTime (*)      │
         └── later, on the sender's error queue:       │ meta.truncated: the buffer was short  │
-            recv_errqueue(&s) ─► TxStamp { id, software, hardware }   └─────────────────────┘
+            recv_errqueue(&s) ─► TxReport::Stamp(TxStamp { id, software, hardware })
+                                 or TxReport::ZeroCopyDone { sends, copied }
 
    (*) PhcTime: a reading of the card's own clock, seconds and nanoseconds. It is neither a
        WallTime nor a Timestamp: the card's clock is a third clock (`phc_offset`, section 3f).
@@ -216,6 +217,15 @@ which: `RX_SOFTWARE | SOFTWARE` for the kernel's receive stamp, `TX_SOFTWARE` fo
 `RX_HARDWARE | RAW_HARDWARE` for the card's, and `OPT_ID` to number each send so a stamp names the
 send it is for. `SockOpt` is one typed enum, so a wrong-sized option value cannot be written.
 
+Three options are for a receiver that polls its card's queue itself instead of sleeping until
+the card's interrupt (*busy polling*): `BusyPoll(d)` is how long a receive with nothing queued
+polls, `PreferBusyPoll(true)` asks the kernel to leave the queue's interrupt off while the
+program keeps polling, and `BusyPollBudget(n)` is the most packets one poll takes. Measured on
+Linux 7.0 with no capability: any process may set `BusyPoll` to any time, turn the preference
+off and set a budget of 0; turning the preference on and raising the budget are `EPERM` without
+`CAP_NET_ADMIN`; and the kernel reads back the time and the preference but has no read of the
+budget. The conformance case `busy_poll_options` holds a world to that.
+
 **A kernel software stamp is a `WallTime`, never a `Timestamp`.** The kernel reads it from the
 wall clock, which NTP or an administrator can step. A `Timestamp` is the step-free clock that
 deadlines use ([03](03-time.md)). *What goes wrong if they were one type:* a feed handler that
@@ -235,11 +245,24 @@ cut into equal datagrams. On the ring, the batch is many operations per submit (
 ### 3d. The error queue
 
 [`recv_errqueue`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.recv_errqueue)
-takes the next transmit stamp, a [`TxStamp`](https://docs.rs/worldports/0.3.0/worldports/struct.TxStamp.html),
-or `Ok(None)` when there is none. Its `_by` form waits on error readiness, which a pending stamp
-raises. Two edge cases are decided:
+takes the next report of the sender's error queue, a `TxReport`, or `Ok(None)` when there is
+none. A report is one of two kinds:
 
-- An entry that is not a stamp (an ICMP error, with `IP_RECVERR` on) answers its error, such as
+- `TxReport::Stamp`, a transmit stamp ([`TxStamp`](https://docs.rs/worldports/0.3.0/worldports/struct.TxStamp.html)),
+  with `SockOpt::Timestamping` on;
+- `TxReport::ZeroCopyDone { sends, copied }`, with `SockOpt::ZeroCopy` on: the sends made with
+  `SendFlags::ZEROCOPY` (in `SendMeta::flags`) numbered `sends.first` to `sends.last` are done,
+  and the kernel holds their pages no more. The numbers count each message the kernel took and
+  wrap at `u32::MAX`, so ask `sends.covers(n)` rather than compare. Without `SockOpt::ZeroCopy`
+  the kernel ignores the flag, copies, and never reports. A zero-copy send hands the kernel the caller's pages instead of copying
+  them, so bytes written there before this report may be the ones sent. `copied` says the
+  kernel copied after all, as it does on the loopback and on a card that cannot send from the
+  pages, where zero-copy saves nothing.
+
+Its `_by` form waits on error readiness, which a pending report raises. Two edge cases are
+decided:
+
+- An entry that is neither (an ICMP error, with `IP_RECVERR` on) answers its error, such as
   `ConnectionRefused`.
 - With the queue empty, a pending socket error (a connected UDP socket whose peer refused) answers
   that error and clears it, as `SO_ERROR` does. *What goes wrong without it:* the pending error
@@ -283,21 +306,23 @@ that never resolved looks names up normally. [16](16-fork.md) covers fork.
 
 ### 3f. Interface and device facts
 
-Each read takes the interface's name, and an interface the caller's **network namespace** (the
+Each read of an interface takes its name (`xdp_features` its index), and an interface the caller's **network namespace** (the
 kernel's separate set of interfaces, addresses and routes that a process sees; a container usually
 has its own) cannot see
 answers `NotFound` in every world (`Host` translates the kernel's `ENODEV`). None sets anything,
-so none needs a privilege.
+and one needs a privilege: `devlink_eswitch_mode` is `PermissionDenied` without `CAP_NET_ADMIN`.
 
 | Call | Kernel request | Answers |
 |---|---|---|
 | [`interfaces()`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.interfaces), `if_nametoindex(name)` | `getifaddrs(3)`, `if_nametoindex(3)` | every interface and its addresses; an index for `SockOpt::MulticastJoin` |
 | [`rtnl_getlink(name)`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.rtnl_getlink) | `RTM_GETLINK` | [`Link`](https://docs.rs/worldports/0.3.0/worldports/struct.Link.html): MTU, state, carrier, queue counts, speed |
-| `ethtool_drvinfo`, `ethtool_channels`, `ethtool_ringparam` | `ETHTOOL_G*` | the driver and firmware; queue counts; ring sizes |
+| `ethtool_drvinfo`, `ethtool_channels`, `ethtool_ring_sizes` | `ETHTOOL_G*` | the driver and firmware; queue counts; ring sizes |
 | [`ethtool_ts_info(name)`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.ethtool_ts_info) | `ETHTOOL_GET_TS_INFO` | which stamps the card makes, and its PHC's index |
 | [`rdma_sys_get()`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.rdma_sys_get), `rdma_dev_get(dev)` | `RDMA_NLDEV_CMD_*` | the RDMA core's settings; a device and its ports, with each port's network device |
 | [`dcb_get(name)`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.dcb_get) | `RTM_GETDCB` | data-centre bridging: PFC (priority flow control: which traffic priorities pause rather than drop, which lossless RoCE needs), ETS (enhanced transmission selection: each priority group's share of the link's bandwidth), the priority table |
 | [`phc_open(name)`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.phc_open), `phc_gettime`, `phc_offset` | `/dev/ptpN`, read only | the card's clock, and its offset from the wall clock (the narrowest of up to 25 samples) |
+| `xdp_features(ifindex)`, `ethtool_rings(name)`, `ethtool_features(name)` | `NETDEV_CMD_DEV_GET`, `ETHTOOL_MSG_RINGS_GET`, `ETHTOOL_MSG_FEATURES_GET` | what `AF_XDP` can use on the card; its ring sizes and header split; its offloads |
+| `devlink_ports()`, `devlink_info(handle)`, `devlink_eswitch_mode(handle)` | `DEVLINK_CMD_*_GET` | the card's ports and what each stands for; its firmware versions; its e-switch's mode |
 
 A card's clock is read and never set. *Why the DCB and RDMA reads exist at all:* **RoCE** (RDMA
 over Converged Ethernet) carries RDMA traffic over ordinary Ethernet, and it works well only on a
@@ -351,7 +376,7 @@ the closure `ip` unwraps to its IP form.
 ```rust
 use std::{net::{IpAddr, Ipv4Addr, SocketAddr}, time::Duration};
 
-use worldports::{Ecn, NetAddr, RecvMsg, SendMeta, SendMsg, SockOpt, TimestampFlags, prelude::*};
+use worldports::{Ecn, NetAddr, RecvMsg, SendMeta, SendMsg, SockOpt, TimestampFlags, TxReport, prelude::*};
 use worldports_host::Host;
 
 let ip = |a: NetAddr| match a { NetAddr::Ip(a) => a, other => panic!("{other:?}") };
@@ -369,7 +394,7 @@ let tx = net.udp_bind(any, &[SockOpt::Timestamping(stamps)])?;
 let (to, from) = (ip(net.local_addr(&rx)?), ip(net.local_addr(&tx)?));
 
 let loopback = IpAddr::V4(Ipv4Addr::LOCALHOST);
-let meta = SendMeta { to: Some(to), src: Some(loopback), ecn: Ecn::Ect0, segment: None };
+let meta = SendMeta { to: Some(to), src: Some(loopback), ecn: Ecn::Ect0, ..SendMeta::default() };
 assert_eq!(net.send_msg(&tx, &SendMsg { bytes: b"SPX 5912.25", meta })?, Some(11));
 
 let mut buf = [0u8; 64];
@@ -378,7 +403,7 @@ assert_eq!(net.recv_msg_by(&rx, &mut m, deadline)?, Some(11));
 assert_eq!((m.meta.from, m.meta.dst, m.meta.ecn), (Some(from), Some(loopback), Ecn::Ect0));
 assert!(m.meta.software_stamp.is_some() && !m.meta.truncated);
 
-let sent = net.recv_errqueue_by(&tx, deadline)?.expect("a stamp in time");
+let Some(TxReport::Stamp(sent)) = net.recv_errqueue_by(&tx, deadline)? else { panic!("a stamp in time") };
 assert_eq!(sent.id, Some(0)); // the first send on this socket
 assert!(sent.software.is_some());
 # Ok::<(), std::io::Error>(())

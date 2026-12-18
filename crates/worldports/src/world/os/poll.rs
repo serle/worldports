@@ -52,7 +52,8 @@ flag_set! {
 /// call what was ready ([`PollEntry::readiness`]).
 ///
 /// It borrows its resource as `&(dyn AsDescriptor<P> + Sync)`, so one list mixes a file, a pidfd
-/// and a socket, and a future holding the list across an `.await` stays `Send`.
+/// and a socket, and a future holding the list across an `.await` stays `Send`. A single-issuer
+/// ring is not `Sync`, so it is waited for through a poller ([`Os::poller_add`](crate::Os::poller_add)).
 ///
 /// ```
 /// use worldports::{AsDescriptor, Descriptors, Interest, LibraryFd, PollEntry, Readiness};

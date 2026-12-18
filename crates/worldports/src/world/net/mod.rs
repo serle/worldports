@@ -4,23 +4,39 @@
 //! something, or the deadline, then answers the same way: it looks once more at the deadline, so
 //! what arrived as the wait ended is answered, not `Ok(None)`.
 
+mod caps;
+mod caps_calls;
+mod devmem;
+mod devmem_calls;
 mod fact_calls;
 mod facts;
+mod socket_calls;
 mod values;
 #[cfg(test)]
 mod wait_tests;
+mod xdp;
+mod xdp_calls;
+mod xdp_frames;
 
-use core::{fmt, marker::PhantomData};
+use core::{fmt, marker::PhantomData, ops::Range, ptr::NonNull};
 use std::{io, net::SocketAddr, path::Path, vec::Vec};
 
-use self::fact_calls::fact_calls;
 pub use self::facts::{
-    Dcb, DcbApp, DcbEts, DcbPfc, EthtoolChannels, EthtoolDrvInfo, EthtoolRingParam, EthtoolTsInfo, Interface, InterfaceAddr, Link, OperState, PhcOffset, RdmaDev, RdmaPort, RdmaSys,
+    Dcb, DcbApp, DcbEts, DcbPfc, EthtoolChannels, EthtoolDrvInfo, EthtoolRingSizes, EthtoolTsInfo, Interface, InterfaceAddr, Link, NetdevQueue, OperState, PhcOffset, QueueBindings, QueueType,
+    RdmaDev, RdmaPort, RdmaSys,
 };
 pub use self::values::{
-    Ecn, IpFamily, MtuDiscover, NetAddr, NetStats, PhcTime, RecvMeta, RecvMsg, SendMeta, SendMsg, Shutdown, SockInfo, SockOpt, SocketDomain, SocketKind, TcpInfo, TimestampFlags, TxStamp,
+    Ecn, IpFamily, MtuDiscover, NetAddr, NetStats, NetlinkRefusal, PeerCredentials, PhcTime, RecvMeta, RecvMsg, SendFlags, SendMeta, SendMsg, Shutdown, SockInfo, SockOpt, SocketDomain, SocketKind,
+    TcpInfo, TimestampFlags, TxReport, TxStamp, ZeroCopySends,
 };
-use super::{AsDescriptor, AsSocket, Descriptors, Fd, HandBackError, Interest, Leak, Readiness, os::fallible, unsupported};
+pub use self::{
+    caps::{DevlinkHandle, DevlinkInfo, DevlinkPort, DevlinkVersion, EswitchMode, EthtoolFeature, EthtoolRings, PortFlavour, TcpDataSplit, XdpCaps, XdpFeatures, XdpRxMetadata, XskFeatures},
+    devmem::{DevmemBinding, DevmemFragment, DevmemTokens},
+    xdp::{XdpBind, XdpChunkSize, XdpDesc, XdpMode, XdpOptions, XdpRx, XdpStatistics, XdpTag, XdpTx, XdpUmem, XdpUmemConfig},
+    xdp_frames::{Frame, Frames, Outgoing, Received, ReceivedFrame},
+};
+use self::{caps_calls::caps_calls, devmem_calls::devmem_calls, fact_calls::fact_calls, socket_calls::socket_calls, xdp_calls::xdp_calls};
+use super::{AsDescriptor, AsSocket, Descriptors, DmaBuf, Fd, HandBackError, Interest, Leak, Mapped, Readiness, os::fallible, unsupported};
 use crate::Timestamp;
 
 /// The network: sockets of every family, the bytes they carry, their options, and the names
@@ -69,6 +85,16 @@ pub trait Net: Descriptors + Clone + Send + Sync + Sized + 'static {
     type ReceivedSocket: AsSocket<Self> + Leak + Send + Sync + 'static;
     /// A card's hardware clock, open read-only: a descriptor, not a socket.
     type Phc: AsDescriptor<Self> + Leak + Send + Sync + 'static;
+    /// A UMEM: memory lent to the kernel for `AF_XDP` sockets, cut into chunks. A part with no
+    /// `AF_XDP` names [`Never`](crate::Never) for the three.
+    type XdpUmem: XdpUmem + Leak + Send + Sync + 'static;
+    /// The receive half of an `AF_XDP` socket: a socket of the part, with its rx and fill rings.
+    type XdpRx: XdpRx + AsSocket<Self> + Leak + Send + Sync + 'static;
+    /// The transmit half of an `AF_XDP` socket: a socket of the part, with its tx and completion
+    /// rings.
+    type XdpTx: XdpTx + AsSocket<Self> + Leak + Send + Sync + 'static;
+    /// A name lookup [`Net::resolve_start`] started: inert, and cancelled or given up by its drop.
+    type Lookup: fmt::Debug + Send + Sync + 'static;
 
     /// Resolves `host` to its addresses, each with `port`, in the resolver's order: `Ok(None)` at
     /// the deadline, `NotFound` for a name that does not exist.
@@ -81,12 +107,34 @@ pub trait Net: Descriptors + Clone + Send + Sync + Sized + 'static {
         Err(unsupported())
     }
 
+    /// Starts looking `host` up, and returns at once: [`Net::resolve`] asks for its answer. It
+    /// gives no descriptor to poll, so an event loop asks again on its timer.
+    ///
+    /// # Errors
+    /// As [`Net::resolve_by`]'s, but for the lookup's own answer.
+    fn resolve_start(&self, host: &str, port: u16) -> io::Result<Self::Lookup> {
+        let _ = (host, port);
+        Err(unsupported())
+    }
+
+    /// Returns `lookup`'s addresses, each with its port, in the resolver's order: `Ok(None)` while
+    /// it runs, and the same answer at each call once it has ended.
+    ///
+    /// # Errors
+    /// `NotFound` for an unknown name; `Forked` in a child forked since the lookup was started.
+    fn resolve(&self, lookup: &Self::Lookup) -> io::Result<Option<Vec<SocketAddr>>> {
+        let _ = lookup;
+        Err(unsupported())
+    }
+
     /// Returns the counts this part keeps for the whole process.
     fn stats(&self) -> NetStats {
         NetStats::default()
     }
 
     fact_calls!();
+
+    caps_calls!();
 
     /// Makes an unconnected TCP socket of `family` with `opts` applied, for a ring to connect.
     ///
@@ -306,10 +354,37 @@ pub trait Net: Descriptors + Clone + Send + Sync + Sized + 'static {
     /// while none has arrived.
     ///
     /// # Errors
-    /// As `recvmsg(2)`; [`FdsTruncated`](crate::FdsTruncated) of `Self::ReceivedFd` when the
-    /// message carried more than `max_fds`.
+    /// As `recvmsg(2)`; [`FdsTruncated`](crate::FdsTruncated) of `Self::ReceivedFd`, holding
+    /// every descriptor that arrived, when the message carried more than `max_fds` descriptors
+    /// or more bytes than `buf` holds.
     fn recv_fds(&self, s: &Self::UnixSeqpacket, buf: &mut [u8], max_fds: usize) -> io::Result<Option<(usize, Vec<Self::ReceivedFd>)>> {
         let _ = (s, buf, max_fds);
+        Err(unsupported())
+    }
+
+    /// Sends `bytes` on a stream with the descriptors `fds` attached to the first of them: the
+    /// count of bytes sent, which may be short (every descriptor has then gone); `Ok(None)`
+    /// while the send buffer is full, and nothing has gone.
+    ///
+    /// # Errors
+    /// As `sendmsg(2)` with `SCM_RIGHTS`; `EINVAL` for descriptors with no byte to carry them,
+    /// which a stream would drop in silence.
+    fn unix_stream_send_fds(&self, s: &Self::UnixStream, fds: &[&(dyn AsDescriptor<Self> + Sync)], bytes: &[u8]) -> io::Result<Option<usize>> {
+        let _ = (s, fds, bytes);
+        Err(unsupported())
+    }
+
+    /// Receives bytes of a stream, and appends the descriptors attached to them to `fds`, into
+    /// its spare capacity: `fds` is never grown. Answers as [`Net::recv`] does. One receive joins
+    /// the bytes of several sends and ends after a send that carried descriptors, which come
+    /// with the first of its bytes to be read.
+    ///
+    /// # Errors
+    /// As `recvmsg(2)`; [`FdsTruncated`](crate::FdsTruncated) of `Self::ReceivedFd` when more
+    /// descriptors came than `fds` has room for: its bytes are in `buf`, it holds the descriptors
+    /// that arrived (dropping it closes them), the rest are lost, and `fds` is unchanged.
+    fn unix_stream_recv_fds(&self, s: &Self::UnixStream, buf: &mut [u8], fds: &mut Vec<Self::ReceivedFd>) -> io::Result<Option<usize>> {
+        let _ = (s, buf, fds);
         Err(unsupported())
     }
 
@@ -331,17 +406,17 @@ pub trait Net: Descriptors + Clone + Send + Sync + Sized + 'static {
         Err(unsupported())
     }
 
-    /// Takes the next transmit timestamp from the socket's error queue: `Ok(None)` while there is
-    /// none.
+    /// Takes the next report of the socket's error queue: a transmit timestamp or zero-copy sends
+    /// done; `Ok(None)` while there is none.
     ///
     /// # Errors
     /// As `recvmsg(2)` with `MSG_ERRQUEUE`; `InvalidInput` for a socket with no error queue (a
-    /// Unix socket). An entry that is not a stamp (an ICMP error, with `IP_RECVERR` on) answers
+    /// Unix socket). An entry that is neither (an ICMP error, with `IP_RECVERR` on) answers
     /// its error. With the queue empty, a pending socket error (a
     /// connected UDP socket's peer refused) answers that error and clears it, as `SO_ERROR`
     /// does, so [`Net::recv_errqueue_by`] ends on it instead of waiting on a socket the error
     /// keeps ready.
-    fn recv_errqueue(&self, s: &(impl AsSocket<Self> + ?Sized)) -> io::Result<Option<TxStamp>> {
+    fn recv_errqueue(&self, s: &(impl AsSocket<Self> + ?Sized)) -> io::Result<Option<TxReport>> {
         let _ = s;
         Err(unsupported())
     }
@@ -355,32 +430,7 @@ pub trait Net: Descriptors + Clone + Send + Sync + Sized + 'static {
         Err(unsupported())
     }
 
-    /// Returns what the socket reports about itself.
-    ///
-    /// # Errors
-    /// As `getsockopt(2)`.
-    fn sock_info(&self, s: &(impl AsSocket<Self> + ?Sized)) -> io::Result<SockInfo> {
-        let _ = s;
-        Err(unsupported())
-    }
-
-    /// Returns the socket's own address.
-    ///
-    /// # Errors
-    /// As `getsockname(2)`.
-    fn local_addr(&self, s: &(impl AsSocket<Self> + ?Sized)) -> io::Result<NetAddr> {
-        let _ = s;
-        Err(unsupported())
-    }
-
-    /// Returns the connected peer's address.
-    ///
-    /// # Errors
-    /// As `getpeername(2)`.
-    fn peer_addr(&self, s: &(impl AsSocket<Self> + ?Sized)) -> io::Result<NetAddr> {
-        let _ = s;
-        Err(unsupported())
-    }
+    socket_calls!();
 
     /// Takes the socket's pending error (`SO_ERROR`): a failed connect's reason.
     ///
@@ -409,6 +459,10 @@ pub trait Net: Descriptors + Clone + Send + Sync + Sized + 'static {
         let _ = (s, interest);
         Err(unsupported())
     }
+
+    xdp_calls!();
+
+    devmem_calls!();
 
     /// Returns the time on the clock this part reads its deadlines on. Every provided `_by` form
     /// reads it on each pass of its loop, so a socket that stays ready while its look finds
@@ -569,12 +623,28 @@ pub trait Net: Descriptors + Clone + Send + Sync + Sized + 'static {
         wait_for(self, s, Interest::READABLE, deadline, || self.recv_fds(s, buf, max_fds))
     }
 
-    /// [`Net::recv_errqueue`] after waiting for a stamp, or the deadline: a pending stamp makes
+    /// [`Net::unix_stream_send_fds`] after waiting for room, or the deadline.
+    ///
+    /// # Errors
+    /// As [`Net::unix_stream_send_fds`].
+    fn unix_stream_send_fds_by(&self, s: &Self::UnixStream, fds: &[&(dyn AsDescriptor<Self> + Sync)], bytes: &[u8], deadline: Timestamp) -> io::Result<Option<usize>> {
+        wait_for(self, s, Interest::WRITABLE, deadline, || self.unix_stream_send_fds(s, fds, bytes))
+    }
+
+    /// [`Net::unix_stream_recv_fds`] after waiting for bytes, or the deadline.
+    ///
+    /// # Errors
+    /// As [`Net::unix_stream_recv_fds`].
+    fn unix_stream_recv_fds_by(&self, s: &Self::UnixStream, buf: &mut [u8], fds: &mut Vec<Self::ReceivedFd>, deadline: Timestamp) -> io::Result<Option<usize>> {
+        wait_for(self, s, Interest::READABLE, deadline, || self.unix_stream_recv_fds(s, buf, fds))
+    }
+
+    /// [`Net::recv_errqueue`] after waiting for a report, or the deadline: a pending report makes
     /// the socket report an error, which every wait reports.
     ///
     /// # Errors
     /// As [`Net::recv_errqueue`].
-    fn recv_errqueue_by(&self, s: &(impl AsSocket<Self> + ?Sized), deadline: Timestamp) -> io::Result<Option<TxStamp>> {
+    fn recv_errqueue_by(&self, s: &(impl AsSocket<Self> + ?Sized), deadline: Timestamp) -> io::Result<Option<TxReport>> {
         wait_for(self, s, Interest::empty(), deadline, || self.recv_errqueue(s))
     }
 }

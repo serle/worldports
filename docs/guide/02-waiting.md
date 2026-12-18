@@ -134,7 +134,7 @@ Some calls are only waits, and have only the `_by` form; the others come in pair
 |---|---|---|
 | `recv`, `send`, `recv_msg`, `send_msg`, … | `tcp_connect_by` | `tcp_connect_start` starts the connection |
 | `tcp_accept`, `unix_stream_accept` | `ring_enter_by` | `ring_submit` submits and never waits |
-| `eventfd_read`, `eventfd_write` | `futex_wait_by`, `spin_wait_by` | none: they only wait |
+| `eventfd_read`, `eventfd_write` | `futex_wait_by`, `futex_wait_bitset_by`, `spin_wait_by` | none: they only wait |
 | `poll`, `poller_wait` | `resolve_by`, `fork_worker_by` | none |
 | `Processes::read`, `write`, `wait` | `Clock::sleep_by` | none |
 | `Threads::join`, `lock` | `park_by`, `condvar_wait_by`, `barrier_wait_by` | none |
@@ -151,6 +151,43 @@ Every call that can have nothing yet returns `io::Result<Option<T>>`:
 cannot fail returns `Option<T>`: [`Os::futex_wait_by`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#tymethod.futex_wait_by)
 answers `Option<WaitEnd>`, `None` at the deadline. The type makes "nothing yet" impossible to
 mistake for an error, and impossible to ignore.
+
+**Waiting on some bits of a word.** A futex wait can also name *which* wakes it answers to: a
+**mask**, 32 bits, given to the wait and to the wake. A wake reaches only the waiters whose mask
+shares a bit with its own, so one word can carry several conditions, such as a lock whose readers
+and writers sleep on the same word and are woken a kind at a time.
+
+```text
+   waiters on one word              futex_wake_bitset(word, n, WRITER)
+   ───────────────────              ─────────────────────────────────────────
+   reader   mask 0b01   ──────────  not woken: no bit in common
+   writer   mask 0b10   ──────────  woken
+   futex_wait_by        ──────────  woken: a plain wait holds all 32 bits
+   (and a plain futex_wake wakes all three, whatever their masks)
+```
+
+[`Os::futex_wait_bitset_by`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.futex_wait_bitset_by)
+and `Os::futex_wake_bitset` take the mask as a `NonZeroU32` (the kernel refuses an empty one,
+and the type rules it out). Unlike the plain pair they answer `io::Result`: a world that does not
+serve masks refuses with `Unsupported`, and the existing waits keep their signatures. A world that
+serves them answers no error, and the wait follows the world's clock as `futex_wait_by` does:
+`Ok(None)` once that clock passes the deadline.
+
+```rust
+use std::{num::NonZeroU32, sync::atomic::AtomicU32, time::Duration};
+
+use worldports::{Clock, WaitEnd, prelude::*};
+use worldports_host::Host;
+
+let (reader, writer) = (NonZeroU32::MIN, NonZeroU32::MIN.saturating_add(1));
+let word = AtomicU32::new(0);
+let os = Host.os();
+// Nobody waits: a wake of any mask wakes nobody, and the count says so.
+assert_eq!(os.futex_wake_bitset(&word, 1, writer)?, 0);
+// The word already differs: the wait answers at once.
+assert_eq!(os.futex_wait_bitset_by(&word, 1, reader, Host.clock().now() + Duration::from_secs(1))?, Some(WaitEnd::Changed));
+# Ok::<(), std::io::Error>(())
+```
 
 *What goes wrong without it:* `std`'s non-blocking sockets report "nothing yet" as
 `Err(WouldBlock)`, so every caller must remember to match that one error kind out of the error
@@ -244,7 +281,7 @@ protection, so `Host` keeps it set:
 - a descriptor adopted from outside is set `O_NONBLOCK` at adoption. Adopting means turning a
   `std` `OwnedFd` into `Host`'s own handle for a descriptor of any kind,
   [`LibcFd`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.LibcFd.html), with
-  `LibcFd::from(owned)`.
+  `os.adopt_fd(owned)` (chapter [11](11-calls.md), section 3i).
 
 *What goes wrong without it:* exactly the hang of section 1. Clearing the flag on a listener turns
 the plain `tcp_accept` into a call that sleeps until a client comes, and turns any look a
@@ -261,9 +298,37 @@ the wall clock turns a 3-second timeout into an hour and 3 seconds when an opera
 network time protocol daemon) steps the clock back an hour. Chapter [03](03-time.md) tells the full story.
 
 Under a test clock, the deadline is the test's: `parts! { clock: ManualClock::at(..) }` builds
-`Host`'s system-call parts reading that clock. A wait on a real descriptor then computes its time
-left on the manual clock and waits that long in real time; advancing the manual clock during the
-wait does not end it early. A deadline already passed on the manual clock answers at once.
+`Host`'s system-call parts reading that clock. The rule is the same on every clock:
+
+> **A wait answers "nothing yet" only once the world's own clock has passed the deadline.**
+
+The kernel knows nothing of a manual clock, so a wait on a real descriptor is made in steps:
+
+```text
+   recv_by(&socket, &mut buf, deadline)
+        │
+        ▼
+   look ── bytes? ──────────────────────────────► Ok(Some(n))
+        │ none
+        ▼
+   left = deadline − w.clock().now()      (read on the WORLD'S clock)
+        │
+        ▼
+   ask the kernel to wait for the socket, at most `left` of REAL time
+        │
+        ├── the socket is ready ──► look again
+        │
+        └── the kernel's timeout ended ──► has the world's clock passed the deadline?
+                                             │ yes ──► one last look, then Ok(None)
+                                             └ no  ──► read the time left again, wait again
+```
+
+On `Host` the two clocks are the same one, so the first timeout is the deadline. On a manual
+clock that nothing moves, the wait never answers "nothing yet": it is held until what it waits
+for arrives, or until a test moves the clock past the deadline. An advance does not wake the
+wait by itself; the wait sees it when its current step ends, which is at most the time that was
+left on the clock when the step began. A deadline already passed on the manual clock answers at
+once.
 
 ### 3f. Vendor libraries' blocking calls
 
@@ -274,6 +339,30 @@ or call the entry on a thread from `w.threads().spawn` and wait for that thread 
 `join_by(deadline)` (chapter [13](13-threads.md)).
 
 -----
+
+### 3g. A condition only a call can read: `spin_poll_by`
+
+Some conditions are not a word in memory: a device library's "is the transfer done" entry, a
+completion queue with no descriptor. The loop over one is short, and three device crates would
+each write it slightly differently, so the world has it once:
+
+```rust
+use worldports::{Timestamp, World};
+
+fn completed<W: World>(w: &W, deadline: Timestamp, is_done: impl Fn() -> bool) -> Option<()> {
+    w.spin_poll_by(deadline, || is_done().then_some(()))
+}
+```
+
+`w.spin_poll_by(deadline, poll)` calls `poll` until it answers `Some` and returns that, or
+`None` once the deadline passes on the world's clock, after one last poll. It is a method of
+the world, not of a part, because it needs two parts: the clock for the deadline, and the
+threads for the two hints it gives between polls (`idle_hint`, then `spin_hint`). It is not a
+call of its own. A simulated world sees the clock read and the two hints of each empty pass,
+and the hints are where it runs another thread or moves time on. `poll` is yours, and is a
+world call when you make it one (`w.call::<..>()`, chapter 11). For a condition that *is* a
+word in memory, use `spin_wait_by` or `spin_until_by`: a simulated world wakes those exactly
+when the word changes.
 
 ## 4. Waiting on many things at once: readiness, `poll` and the poller
 
@@ -482,10 +571,11 @@ assert_eq!(os.eventfd_read(&wake)?.map(|n| n.get()), Some(3)); // the count, tak
 Notice that the refusal happens before any system call, so the descriptor's flags are untouched.
 
 **A deadline on a test clock.** Under a manual clock, a deadline already passed answers at once,
-and one ahead is waited in real time, because the socket is real.
+and one ahead is answered only when the test has moved the clock past it. Here a second thread
+moves the clock, 10 ms at a time, while the first waits on a real socket.
 
 ```rust
-use std::{io, time::{Duration, Instant}};
+use std::{io, thread, time::Duration};
 
 use worldports::prelude::*;
 use worldports_host::{ManualClock, parts};
@@ -496,20 +586,27 @@ let (quotes, _feed) = w.net().unix_stream_pair()?;
 let mut buf = [0u8; 64];
 
 let passed = w.clock().now(); // a deadline that is already now
-let started = Instant::now();
 assert_eq!(w.net().recv_by(&quotes, &mut buf, passed)?, None);
-assert!(started.elapsed() < Duration::from_millis(500), "at once");
 
 let ahead = w.clock().now() + Duration::from_millis(30);
-let started = Instant::now();
-assert_eq!(w.net().recv_by(&quotes, &mut buf, ahead)?, None);
-assert!(started.elapsed() >= Duration::from_millis(30), "the time left, in real time");
+let answer = thread::scope(|scope| {
+    // The pump: it moves the clock until the wait has answered.
+    let waiter = scope.spawn(|| w.net().recv_by(&quotes, &mut buf, ahead));
+    while !waiter.is_finished() {
+        thread::sleep(Duration::from_millis(1));
+        clock.advance(Duration::from_millis(10));
+    }
+    waiter.join().expect("the wait returns")
+})?;
+assert_eq!(answer, None);
+assert!(clock.now() >= ahead, "nothing yet, and the world's clock is past the deadline");
 # Ok::<(), io::Error>(())
 ```
 
-Notice that the manual clock never moved: the 30 ms were measured on it when the wait began and
-then waited for real. A test that wants no real waiting at all needs a simulator, which models
-the socket too (chapter [15](15-simulation.md)).
+Notice that the wait answered because the clock moved, not because 30 ms of real time went by:
+with no pump, it would wait for the feed for ever. A test that wants every thread's waits
+ordered by the clock alone, with no real waiting, needs a simulator, which models the socket
+too (chapter [15](15-simulation.md)).
 
 **One loop over a socket, a child and a signal.** The quote handler of section 4: a poller holds
 the feed socket, a helper process and a subscription to `SIGUSR2` (standing in for the operator's
@@ -657,8 +754,10 @@ Notice that the peer's close shows as readable: the next `recv` has something to
   promises that the data is still there when the program looks.
 - **Disk I/O and syncs are not waits.** A plain file read or a sync on `Host` may block for the
   device; the rule above covers calls that depend on another party.
-- **A wait on a real descriptor is real time.** Under a `ManualClock`, `Host`'s waits wait the time
-  left on that clock in real time, and do not watch the clock while they wait.
+- **A wait on a real descriptor does not watch the clock.** Under a `ManualClock`, `Host`'s waits
+  sleep in the kernel for the time left on that clock, in real time, and read the clock again
+  when that ends: an advance is seen then, not at once, and a clock nothing moves holds the wait
+  until its event comes.
 
 -----
 

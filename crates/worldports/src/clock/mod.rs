@@ -43,6 +43,19 @@ pub trait Clock: Clone + Send + Sync + 'static {
     /// Returns a future that ends when this clock reaches `deadline`, at once when it already has.
     fn sleep_by_async(&self, deadline: Timestamp) -> impl Future<Output = ()> + Send + use<Self>;
 
+    /// Returns the instant of this clock at which the kernel's `CLOCK_MONOTONIC` read `nanos`:
+    /// what a timestamp the kernel or another process hands over on that clock (a compositor's
+    /// presentation time, a fence's) is among this clock's deadlines.
+    ///
+    /// `None`, the provided answer, when this clock does not follow the kernel's (a clock moved
+    /// by hand, tokio's, which can be paused), or when the reading is from before this clock's
+    /// zero.
+    #[inline]
+    fn at_monotonic(&self, nanos: u64) -> Option<Timestamp> {
+        let _ = nanos;
+        None
+    }
+
     /// Returns the cycle counter, unordered: the processor may read it before earlier
     /// instructions finish.
     #[inline]

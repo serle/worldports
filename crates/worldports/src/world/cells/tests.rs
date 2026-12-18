@@ -362,6 +362,9 @@ fn the_handler_remarks_a_claim_whatever_generation_a_look_drew_first() {
 struct Emulated(Mutex<()>, Condvar);
 
 impl Waiter<Slot> for Emulated {
+    fn sleeps(&self) -> bool {
+        true
+    }
     fn wait(&self, slot: &Slot, seen: u32) -> bool {
         let held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if slot.state.load(SeqCst) == seen {
@@ -418,6 +421,9 @@ fn a_waiter_takes_over_from_an_init_that_panicked() {
 struct PublishedAsItTimesOut(*mut ());
 
 impl Waiter<Slot> for PublishedAsItTimesOut {
+    fn sleeps(&self) -> bool {
+        true
+    }
     fn wait(&self, slot: &Slot, _seen: u32) -> bool {
         slot.value.store(self.0, SeqCst);
         false
@@ -500,12 +506,12 @@ impl Scheduler for Recorder {
         let at = (slot.state.load(SeqCst), slot.value.load(SeqCst).is_null());
         self.seen.lock().unwrap_or_else(PoisonError::into_inner).push(at);
     }
-    fn block(&self, ready: &dyn Fn() -> bool) {
+    fn block(&self, _: Timestamp, ready: &dyn Fn() -> bool) {
         while !ready() {
             thread::yield_now();
         }
     }
-    fn wake_all(&self) {}
+    fn advanced(&self, _: Timestamp) {}
 }
 
 #[test]
@@ -596,12 +602,12 @@ impl Scheduler for Stopping {
         let n = self.calls.fetch_add(1, SeqCst) + 1;
         assert!(!self.at.contains(&n), "simulator: run stopped at point {n}");
     }
-    fn block(&self, ready: &dyn Fn() -> bool) {
+    fn block(&self, _: Timestamp, ready: &dyn Fn() -> bool) {
         while !ready() {
             thread::yield_now();
         }
     }
-    fn wake_all(&self) {}
+    fn advanced(&self, _: Timestamp) {}
 }
 
 /// Returns how many claims this thread's list holds.

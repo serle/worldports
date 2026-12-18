@@ -1,0 +1,7 @@
+error[E0133]: call to unsafe function `open_set` is unsafe and requires unsafe block
+ --> ui/loader_set_opened_without_unsafe.rs:5:5
+  |
+5 |     w.loader().open_set(&[c"libblock_nvme.so.4", c"libblock_env.so.4"], LoadFlags::standard())
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+  |
+  = note: consult the function's documentation for information on how to avoid undefined behavior

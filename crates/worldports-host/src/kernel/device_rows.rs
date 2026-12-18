@@ -68,6 +68,30 @@ macro_rules! device_rows {
             // SAFETY: the caller's contract, which is `raw::iommufd_unmap`'s.
             unsafe { raw::iommufd_unmap(iommufd, ioas_id, iova, length) }
         }
+        /// `ioctl(UDMABUF_CREATE)` of `[offset, offset + size)` of `memfd`, close-on-exec.
+        ///
+        /// # Safety
+        ///
+        /// `dev` is a descriptor of `/dev/udmabuf`: another driver would read the request as its own.
+        #[inline]
+        #[track_caller]
+        unsafe fn udmabuf_create(&self, dev: BorrowedFd<'_>, memfd: BorrowedFd<'_>, offset: u64, size: u64) -> io::Result<OwnedFd> {
+            admit!(self, UdmabufCreate);
+            // SAFETY: the caller's contract, which is `raw::udmabuf_create`'s.
+            unsafe { raw::udmabuf_create(dev, memfd, offset, size) }
+        }
+        /// `ioctl(UDMABUF_CREATE_LIST)` of `items` (a memfd, an offset, a size), close-on-exec.
+        ///
+        /// # Safety
+        ///
+        /// As [`udmabuf_create`](Self::udmabuf_create): `dev` is a descriptor of `/dev/udmabuf`.
+        #[inline]
+        #[track_caller]
+        unsafe fn udmabuf_create_list(&self, dev: BorrowedFd<'_>, items: &[(BorrowedFd<'_>, u64, u64)]) -> io::Result<OwnedFd> {
+            admit!(self, UdmabufCreateList);
+            // SAFETY: the caller's contract, which is `raw::udmabuf_create_list`'s.
+            unsafe { raw::udmabuf_create_list(dev, items) }
+        }
         /// `ioctl(DFL_FPGA_PORT_DMA_MAP)` of `[user_addr, user_addr + length)`.
         ///
         /// # Safety
@@ -92,6 +116,58 @@ macro_rules! device_rows {
             admit!(self, DflPortDmaUnmap);
             // SAFETY: the caller's contract, which is `raw::dfl_port_dma_unmap`'s.
             unsafe { raw::dfl_port_dma_unmap(port, iova) }
+        }
+        /// `ioctl(VFIO_IOMMU_MAP_DMA)` of `[vaddr, vaddr + size)` at `iova`.
+        ///
+        /// # Safety
+        ///
+        /// `container` is a VFIO container (`/dev/vfio/vfio`), and while the range stays mapped
+        /// writable a device may write it, which the caller keeps apart from Rust references.
+        #[inline]
+        #[track_caller]
+        unsafe fn vfio_map_dma(&self, container: BorrowedFd<'_>, vaddr: usize, size: u64, iova: u64, flags: VfioDmaFlags) -> io::Result<()> {
+            admit!(self, VfioMapDma);
+            // SAFETY: the caller's contract, which is `raw::vfio_map_dma`'s.
+            unsafe { raw::vfio_map_dma(container, vaddr, size, iova, flags) }
+        }
+        /// `ioctl(VFIO_IOMMU_UNMAP_DMA)`: the bytes unmapped.
+        ///
+        /// # Safety
+        ///
+        /// `container` is a VFIO container.
+        #[inline]
+        #[track_caller]
+        unsafe fn vfio_unmap_dma(&self, container: BorrowedFd<'_>, iova: u64, size: u64) -> io::Result<u64> {
+            admit!(self, VfioUnmapDma);
+            // SAFETY: the caller's contract, which is `raw::vfio_unmap_dma`'s.
+            unsafe { raw::vfio_unmap_dma(container, iova, size) }
+        }
+        /// `ioctl(IOMMU_IOAS_MAP_FILE)` of `[start, start + length)` of `file`: the IOVA.
+        ///
+        /// # Safety
+        ///
+        /// As [`iommufd_map`](Self::iommufd_map): `iommufd` is a `/dev/iommu` descriptor, and the
+        /// device's access to the file's pages is the caller's.
+        #[inline]
+        #[track_caller]
+        #[expect(clippy::too_many_arguments, reason = "the request's fields, one argument each")]
+        unsafe fn iommufd_map_file(&self, iommufd: BorrowedFd<'_>, ioas_id: u32, file: BorrowedFd<'_>, start: u64, length: u64, iova: u64, flags: IoasMapFlags) -> io::Result<u64> {
+            admit!(self, IommufdMapFile);
+            // SAFETY: the caller's contract, which is `raw::iommufd_map_file`'s.
+            unsafe { raw::iommufd_map_file(iommufd, ioas_id, file, start, length, iova, flags) }
+        }
+        /// `ioctl(VFIO_DEVICE_FEATURE)` `GET` of `DMA_BUF`: `ranges` of region `region` as a
+        /// dma-buf, close-on-exec.
+        ///
+        /// # Safety
+        ///
+        /// `device` is a VFIO device descriptor.
+        #[inline]
+        #[track_caller]
+        unsafe fn vfio_device_dma_buf(&self, device: BorrowedFd<'_>, region: u32, ranges: &[Range<u64>]) -> io::Result<OwnedFd> {
+            admit!(self, VfioDeviceDmaBuf);
+            // SAFETY: the caller's contract, which is `raw::vfio_device_dma_buf`'s.
+            unsafe { raw::vfio_device_dma_buf(device, region, ranges) }
         }
 
         /// `shm_open(3)` of `name`, read and write, close-on-exec: a new region, exclusively, mode

@@ -77,6 +77,8 @@ fn a_region<W: World>(w: &W) -> Vec<String> {
         format!("gone {}", shape(&shm.open(&name))),
     ];
     drop(r);
+    // A world that refuses the unlink above must not leave the name on the machine.
+    let _ = Host.shm().unlink(&name);
     out
 }
 

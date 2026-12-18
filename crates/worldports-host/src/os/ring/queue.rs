@@ -10,12 +10,24 @@
 //!   it; the program loads the head with `Acquire` before it writes one of them again;
 //! - the kernel writes a completion, then stores the tail with `Release`; the program loads the
 //!   tail with `Acquire` before it reads the completion, and stores the head with `Release` once
-//!   it has, so the kernel's next write there follows the read.
+//!   it has, so the kernel's next write there follows the read;
+//! - a submission thread going to sleep sets its flag, then looks at the tail once more; the
+//!   program stores the tail, then looks at the flag. A `SeqCst` fence between each side's store
+//!   and load makes one of them see the other's, so no entry waits on a thread that sleeps.
 
+#[cfg(not(all(test, worldports_loom)))]
+use core::sync::atomic::fence;
 use core::sync::atomic::{
     AtomicU16, AtomicU32,
-    Ordering::{self, Acquire, Release},
+    Ordering::{self, Acquire, Relaxed, Release, SeqCst},
 };
+
+#[cfg(all(test, worldports_loom))]
+use loom::sync::atomic::fence;
+
+/// `IORING_SQ_NEED_WAKEUP`, in the submission queue's flags: the submission thread sleeps, or is
+/// about to.
+pub(super) const SQ_NEED_WAKEUP: u32 = 1 << 0;
 
 /// A word the program shares with the kernel.
 pub(crate) trait Shared<V: Copy> {
@@ -92,11 +104,26 @@ impl Producer {
         self.published.wrapping_sub(head.load(Acquire))
     }
 
+    /// Returns the tail past every entry filled, published or not.
+    pub(crate) const fn filled(&self) -> u32 {
+        self.tail
+    }
+
     /// Publishes every filled entry: stores the tail with `Release`, after the entries' writes.
     #[inline]
     pub(crate) fn publish(&mut self, tail: &impl Shared<u32>) {
         tail.store(self.tail, Release);
         self.published = self.tail;
+    }
+
+    /// Whether the ring's submission thread says it sleeps in `flags`, read after every entry
+    /// published so far: if it does not, it will see them.
+    #[inline]
+    pub(crate) fn asleep(&self, flags: &impl Shared<u32>) -> bool {
+        // Orders the tail's store before the flag's load; pairs with the kernel's full barrier
+        // between its flag's store and its last look at the tail.
+        fence(SeqCst);
+        flags.load(Relaxed) & SQ_NEED_WAKEUP != 0
     }
 
     /// Publishes every filled entry through a 16-bit tail (a buffer ring's), as

@@ -1,7 +1,7 @@
 //! The system calls' waits: the futex, the spins, `poll` and the poller, each "nothing yet" at
 //! once and at its deadline, and what each answers when there is something.
 
-use core::time::Duration;
+use core::{num::NonZeroU32, time::Duration};
 use std::{
     format,
     io::ErrorKind,
@@ -42,9 +42,52 @@ pub fn futex_deadline<W: World>(w: &W) -> Result<(), Breach> {
     while os.futex_wake(&word, 1) == 0 && w.clock().now() < end {
         w.threads().park_by(case.after(Duration::from_millis(1)));
     }
-    let joined = w.threads().join_by(&mut h, case.after(SOON));
+    let joined = case.served("threads.join_by", w.threads().join_by(&mut h, case.after(SOON)))?;
     case.ensure(matches!(joined, Ok(Some(Ok(Some(WaitEnd::Woken))))), "os.futex_wait_by", || {
         format!("the woken waiter answered {joined:?}, not `Woken`")
+    })
+}
+
+/// Checks the masked futex: a wake reaches a waiter only through a mask that shares its bit.
+///
+/// `futex_wait_bitset_by` answers `None` at the deadline and `Changed` at once as
+/// `futex_wait_by` does; a waiter of one bit is woken by a wake of a mask that holds it, and
+/// never by one that does not.
+///
+/// # Errors
+///
+/// The first rule broken, as a [`Breach`].
+pub fn futex_bitset<W: World>(w: &W) -> Result<(), Breach> {
+    const WAIT: &str = "os.futex_wait_bitset_by";
+    const WAKE: &str = "os.futex_wake_bitset";
+    let (case, os) = (Case::new("futex_bitset", w.clock()), w.os());
+    let (reader, writer, both) = (NonZeroU32::MIN, NonZeroU32::MIN.saturating_add(1), NonZeroU32::MIN.saturating_add(2));
+    let word = Arc::new(AtomicU32::new(0));
+    let changed = case.served(WAIT, case.at_once(WAIT, || os.futex_wait_bitset_by(&word, 1, reader, case.after(SOON)))?)?;
+    case.ensure(matches!(changed, Ok(Some(WaitEnd::Changed))), WAIT, || {
+        format!("answered {changed:?} on a word that differs, not `Changed`")
+    })?;
+    case.nothing_by(WAIT, |by| os.futex_wait_bitset_by(&word, 0, reader, by))?;
+    let (theirs, waiter) = (Arc::clone(&word), w.clone());
+    let mut h = case.setup(
+        "threads.spawn",
+        w.threads()
+            .spawn("case-futex-bits", move || waiter.os().futex_wait_bitset_by(&theirs, 0, reader, waiter.clock().now() + SOON)),
+    )?;
+    let end = case.after(SOON);
+    loop {
+        let other = case.served(WAKE, os.futex_wake_bitset(&word, 1, writer))?;
+        case.ensure(matches!(other, Ok(0)), WAKE, || format!("a wake of another bit answered {other:?}, where it wakes nobody"))?;
+        let woken = case.served(WAKE, os.futex_wake_bitset(&word, 1, both))?;
+        case.ensure(matches!(woken, Ok(0 | 1)), WAKE, || format!("a wake of one waiter answered {woken:?}"))?;
+        if matches!(woken, Ok(1)) || w.clock().now() >= end {
+            break;
+        }
+        w.threads().park_by(case.after(Duration::from_millis(1)));
+    }
+    let joined = case.served("threads.join_by", w.threads().join_by(&mut h, case.after(SOON)))?;
+    case.ensure(matches!(joined, Ok(Some(Ok(Ok(Some(WaitEnd::Woken)))))), WAIT, || {
+        format!("the waiter of one bit, woken by a mask that holds it, answered {joined:?}, not `Woken`")
     })
 }
 
@@ -84,19 +127,19 @@ pub fn poll_shape<W: World>(w: &W) -> Result<(), Breach> {
     let fd = case.setup("os.eventfd", os.eventfd(0, EventfdFlags::empty()))?;
     case.setup("os.eventfd_write", os.eventfd_write(&fd, 1))?;
     let mut entries = [PollEntry::new(&fd, Interest::READABLE)];
-    let ready = os.poll_by(&mut entries, case.after(SOON));
+    let ready = case.served("os.poll_by", os.poll_by(&mut entries, case.after(SOON)))?;
     case.ensure(matches!(ready, Ok(Some(n)) if n.get() == 1), "os.poll_by", || format!("answered {ready:?} for one ready entry"))?;
     let readiness = entries[0].readiness;
     case.ensure(readiness.contains(Readiness::READABLE), "os.poll_by", || {
         format!("set the entry's readiness to {readiness:?}, without `READABLE`")
     })?;
     let mut edge = [PollEntry::new(&fd, Interest::READABLE | Interest::EDGE)];
-    let refused = os.poll(&mut edge).map_err(|e| e.kind());
+    let refused = case.served("os.poll", os.poll(&mut edge))?.map_err(|e| e.kind());
     case.ensure(matches!(refused, Err(ErrorKind::InvalidInput)), "os.poll", || {
         format!("answered {refused:?} for `EDGE`, not `InvalidInput`")
     })?;
     let (a, _b) = case.setup("net.unix_stream_pair", w.net().unix_stream_pair())?;
-    let refused = w.net().poll(&a, Interest::READABLE | Interest::EDGE).map_err(|e| e.kind());
+    let refused = case.served("net.poll", w.net().poll(&a, Interest::READABLE | Interest::EDGE))?.map_err(|e| e.kind());
     case.ensure(matches!(refused, Err(ErrorKind::InvalidInput)), "net.poll", || {
         format!("answered {refused:?} for `EDGE`, not `InvalidInput`")
     })
@@ -123,18 +166,18 @@ pub fn poller_level_and_edge<W: World>(w: &W) -> Result<(), Breach> {
     let mut events = [Event::EMPTY; 4];
     case.setup("os.eventfd_write", os.eventfd_write(&level, 1))?;
     case.setup("os.eventfd_write", os.eventfd_write(&edge, 1))?;
-    let first = os.poller_wait_by(&p, &mut events, case.after(SOON)).map(|e| e.map(tokens));
+    let first = case.served("os.poller_wait_by", os.poller_wait_by(&p, &mut events, case.after(SOON)))?.map(|e| e.map(tokens));
     case.ensure(matches!(&first, Ok(Some(t)) if t.contains(&1) && t.contains(&2)), "os.poller_wait_by", || {
         format!("answered {first:?} with both ready, not tokens 1 and 2")
     })?;
-    let again = os.poller_wait(&p, &mut events).map(|e| e.map(tokens));
+    let again = case.served("os.poller_wait", os.poller_wait(&p, &mut events))?.map(|e| e.map(tokens));
     case.ensure(matches!(&again, Ok(Some(t)) if t == &[1]), "os.poller_wait", || {
         format!("answered {again:?} with both undrained, not the level-triggered token 1 alone")
     })?;
     case.setup("os.eventfd_read", os.eventfd_read(&level))?;
     case.nothing_yet("os.poller_wait", || os.poller_wait(&p, &mut events).map(|e| e.map(tokens)))?;
     case.setup("os.eventfd_write", os.eventfd_write(&edge, 1))?;
-    let arrival = os.poller_wait_by(&p, &mut events, case.after(SOON)).map(|e| e.map(tokens));
+    let arrival = case.served("os.poller_wait_by", os.poller_wait_by(&p, &mut events, case.after(SOON)))?.map(|e| e.map(tokens));
     case.ensure(matches!(&arrival, Ok(Some(t)) if t == &[2]), "os.poller_wait_by", || {
         format!("answered {arrival:?} for a second arrival, not the edge-triggered token 2")
     })
@@ -254,7 +297,7 @@ pub fn setfl_keeps_nonblocking<W: World>(w: &W) -> Result<(), Breach> {
 /// Checks that `fcntl_setfl` refuses to make `fd`, a listener or eventfd the world made,
 /// blocking, and that it stays non-blocking.
 fn kept_nonblocking<W: World>(w: &W, case: &Case<W::Clock>, fd: &(impl AsDescriptor<W::Os> + ?Sized)) -> Result<(), Breach> {
-    let refused = w.os().fcntl_setfl(fd, StatusFlag::NonBlock, false).map_err(|e| e.kind());
+    let refused = case.served("os.fcntl_setfl", w.os().fcntl_setfl(fd, StatusFlag::NonBlock, false))?.map_err(|e| e.kind());
     case.ensure(matches!(refused, Err(ErrorKind::InvalidInput)), "os.fcntl_setfl", || {
         format!("answered {refused:?} turning `NonBlock` off on a listener or eventfd the world made, not `InvalidInput`")
     })?;

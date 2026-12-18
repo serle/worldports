@@ -24,10 +24,10 @@ use std::{
 
 use super::{Arch, CpuFeatures};
 use super::{
-    AsDescriptor, AsPidfd, AsSocket, Descriptors, Env, Fd, ForkGuard, Fs, Leak, Library, LibraryFd, LoadedObject, Loader, Mapping, Net, NoProcesses, NoThreads, Os, Pid, Reach, Scheduled, Shm,
+    AsDescriptor, AsPidfd, AsSocket, Descriptors, Env, Fd, ForkGuard, Fs, Leak, Library, LibraryFd, LoadedObject, Loader, Mapped, Mapping, Net, NoProcesses, NoThreads, Os, Pid, Reach, Scheduled, Shm,
     ShmRegion, Threads, loader::Issuer,
 };
-use super::{Completion, FixedFile, NvmeCompletion, Pgid, Pthread, Readiness, RecvMeta, Slot, Tid, Token, WaitEnd, Watched};
+use super::{Completion, FixedFile, NvmeCompletion, Pgid, Pthread, Readiness, RecvMeta, RingIssuer, Slot, Tid, Token, WaitEnd, Watched};
 use crate::{Timestamp, WallClockId, WallTime};
 
 /// The resource a stand-in names and never makes: it has no value, so every method on it is
@@ -61,7 +61,7 @@ impl<P: Descriptors + ?Sized> AsDescriptor<P> for Never {
     }
 }
 
-impl Completion for Never {
+impl<I: RingIssuer> Completion<I> for Never {
     fn token(&self) -> Token {
         self.absurd()
     }
@@ -86,13 +86,17 @@ impl Completion for Never {
     fn no_buffers(&self) -> bool {
         self.absurd()
     }
-    fn take_slot(&mut self) -> Option<Slot> {
+    fn take_slot(&mut self) -> Option<Slot<I>> {
         self.absurd()
     }
-    fn take_fixed_file(&mut self) -> Option<FixedFile> {
+    fn take_fixed_file(&mut self) -> Option<FixedFile<I>> {
         self.absurd()
     }
 }
+
+// SAFETY: there is no value of `Never`, so no run to keep mapped.
+#[expect(unsafe_code, reason = "an `unsafe` marker on a type with no value")]
+unsafe impl Mapped for Never {}
 
 impl Mapping for Never {
     fn as_ptr(&self) -> *mut u8 {
@@ -173,12 +177,16 @@ impl Net for NoNet {
     type TcpListener = Never;
     type UdpSocket = Never;
     type UnixStream = Never;
+    type Lookup = Never;
     type UnixStreamListener = Never;
     type UnixSeqpacket = Never;
     type UnixSeqpacketListener = Never;
     type ReceivedFd = Never;
     type ReceivedSocket = Never;
     type Phc = Never;
+    type XdpUmem = Never;
+    type XdpRx = Never;
+    type XdpTx = Never;
 
     /// The anchor: no socket of this part exists, so no wait reads it.
     fn now(&self) -> Timestamp {
@@ -186,9 +194,9 @@ impl Net for NoNet {
     }
 }
 
-/// std's files, sockets and pipes are descriptors of the network and processes stand-ins, so a
-/// world of real parts takes `NoNet` or `NoProcesses` with no impl of its own. The raw descriptor types are not: the contract's
-/// signatures name none.
+/// std's files, sockets and pipes are descriptors of the stand-ins a world of real parts may take
+/// alone (`NoNet`, `NoProcesses`, `NoFs`, `NoOs`), with no impl of its own. The raw descriptor
+/// types are not: the contract's signatures name none.
 macro_rules! std_descriptors {
     ($part:ty; $($res:ty),*) => {$(
         impl AsDescriptor<$part> for $res {
@@ -200,6 +208,8 @@ macro_rules! std_descriptors {
 
 std_descriptors!(NoNet; File, UnixStream, UnixListener, UnixDatagram, TcpStream, TcpListener, UdpSocket, PipeReader, PipeWriter);
 std_descriptors!(NoProcesses; File, UnixStream, UnixListener, UnixDatagram, TcpStream, TcpListener, UdpSocket, PipeReader, PipeWriter);
+std_descriptors!(NoFs; File, UnixStream, UnixListener, UnixDatagram, TcpStream, TcpListener, UdpSocket, PipeReader, PipeWriter);
+std_descriptors!(NoOs; File, UnixStream, UnixListener, UnixDatagram, TcpStream, TcpListener, UdpSocket, PipeReader, PipeWriter);
 
 /// The environment of a world with none: no variables, no arguments, and `/` as the current
 /// directory.
@@ -252,8 +262,8 @@ impl Os for NoOs {
     type Fd = Never;
     type Pidfd = Never;
     type Poller = Never;
-    type Ring = Never;
-    type Completion<'r> = Never;
+    type Ring<I: RingIssuer> = Never;
+    type Completion<'r, I: RingIssuer> = Never;
     type ForkGuard = Self;
 
     fn clock_gettime(&self, _clock: WallClockId) -> WallTime {

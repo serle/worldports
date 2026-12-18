@@ -29,10 +29,10 @@ pub(crate) use self::lock::{Until, Wake};
 use crate::TokioClock;
 use crate::{
     DlLoader, Kernel, LibcNet, LibcOs, LibcProcesses, LibcRandom, LibcSignals, Linux, ManualClock, PosixShm, StdEnv, StdFs, SystemClock, TypedCall,
-    kernel::{RawCall, refused},
+    kernel::{Entered, RawCall, refused, sure},
     linux::os as raw,
 };
-use worldports::{Call, Cells, Clock, Env, NoThreads, PerProcess, Scheduled, Threads, Timestamp, Word, threads_calls};
+use worldports::{Cells, Clock, Env, NoThreads, PerProcess, Scheduled, SystemCall, Threads, Timestamp, Word, threads_calls};
 
 /// [`Host`](struct@crate::Host)'s threads: std's threads, std's atomics, and a mutex, condition
 /// variable and barrier whose every wait has a deadline, over kernel `K` ([`Linux`] by default)
@@ -119,12 +119,21 @@ impl<C: Clock, K: Kernel> LibcThreads<C, K> {
     /// Makes typed call `C2` (`threads.spawn`): tells the kernel it starts, runs `body`, tells
     /// the kernel how it ended.
     #[inline]
-    fn typed<C2: Call, T>(&self, detail: &dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result, body: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
-        let info = TypedCall::new(C2::ENTRY, detail);
+    #[track_caller]
+    fn typed<C2: SystemCall, T>(&self, detail: &dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result, body: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+        let info = TypedCall::system::<C2>(detail);
         self.kernel().enter(&info)?;
+        let entered = Entered::new(self.kernel(), &info);
         let answer = body();
-        self.kernel().leave(&info, answer.as_ref().map(drop));
+        entered.leave(answer.as_ref().map(drop));
         answer
+    }
+
+    /// Makes typed call `C2`, which cannot fail (`threads.lock`), around `body`.
+    #[inline(always)]
+    #[track_caller]
+    fn told<C2: SystemCall, T>(&self, detail: &dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result, body: impl FnOnce() -> T) -> T {
+        sure::<K, C2, T>(self.kernel(), detail, body)
     }
 
     /// `join`'s and `join_by`'s end once the done word is set: waits (`deadline`) or looks
@@ -187,6 +196,7 @@ impl<C: Clock, K: Kernel> Threads for LibcThreads<C, K> {
     type Condvar = LibcCondvar;
     type Barrier = LibcBarrier;
 
+    #[track_caller]
     fn spawn<F, R>(&self, name: &str, f: F) -> io::Result<LibcJoinHandle<R, K>>
     where
         F: FnOnce() -> R + Send + 'static,
@@ -213,6 +223,7 @@ impl<C: Clock, K: Kernel> Threads for LibcThreads<C, K> {
         LibcThread::current()
     }
 
+    #[track_caller]
     fn join<R: Send + 'static>(&self, h: &mut LibcJoinHandle<R, K>) -> io::Result<Option<thread::Result<R>>> {
         let t = h.thread.clone();
         self.typed::<threads_calls::Join, _>(&|out| write!(out, "{t:?}"), || {
@@ -224,6 +235,7 @@ impl<C: Clock, K: Kernel> Threads for LibcThreads<C, K> {
         })
     }
 
+    #[track_caller]
     fn join_by<R: Send + 'static>(&self, h: &mut LibcJoinHandle<R, K>, deadline: Timestamp) -> io::Result<Option<thread::Result<R>>> {
         let t = h.thread.clone();
         self.typed::<threads_calls::JoinBy, _>(&|out| write!(out, "{t:?} by {deadline}"), || {
@@ -241,34 +253,38 @@ impl<C: Clock, K: Kernel> Threads for LibcThreads<C, K> {
 
     #[track_caller]
     fn park_by(&self, deadline: Timestamp) -> Option<()> {
-        let me = LibcThread::current();
-        let permit = &me.0.permit;
-        loop {
-            if permit.swap(0, Acquire) == 1 {
-                return Some(());
+        self.told::<threads_calls::ParkBy, _>(&|f| write!(f, "by {deadline}"), || {
+            let me = LibcThread::current();
+            let permit = &me.0.permit;
+            loop {
+                if permit.swap(0, Acquire) == 1 {
+                    return Some(());
+                }
+                if self.os.passed(deadline) {
+                    return None;
+                }
+                self.os.futex_until(permit, 0, deadline);
             }
-            if self.os.passed(deadline) {
-                return None;
-            }
-            self.os.futex_until(permit, 0, deadline);
-        }
+        })
     }
 
     #[inline]
+    #[track_caller]
     fn unpark(&self, t: &LibcThread) {
-        if t.0.permit.swap(1, atomic::Ordering::Release) == 0 {
-            raw::futex_wake(&t.0.permit, 1);
-        }
+        self.told::<threads_calls::Unpark, _>(&|f| write!(f, "{t:?}"), || {
+            if t.0.permit.swap(1, atomic::Ordering::Release) == 0 {
+                raw::futex_wake(&t.0.permit, 1);
+            }
+        });
     }
 
+    #[track_caller]
     fn yield_now(&self) {
-        let info = TypedCall::new(<threads_calls::YieldNow as Call>::ENTRY, &|_| Ok(()));
-        if let Err(e) = self.kernel().enter(&info) {
-            panic!("`threads.yield_now` cannot fail, and the kernel refused it: {e}");
-        }
-        self.kernel().sched_yield();
-        self.kernel().leave(&info, Ok(()));
+        self.told::<threads_calls::YieldNow, _>(&|_| Ok(()), || self.kernel().sched_yield());
     }
+
+    #[inline(always)]
+    fn idle_hint(&self) {}
 
     #[inline]
     fn spin_hint(&self) {
@@ -281,14 +297,15 @@ impl<C: Clock, K: Kernel> Threads for LibcThreads<C, K> {
     }
 
     #[inline]
+    #[track_caller]
     fn lock<'a, T: Send + 'a>(&self, m: &'a LibcMutex<T>) -> Option<LibcMutexGuard<'a, T>> {
-        m.try_lock()
+        self.told::<threads_calls::Lock, _>(&|_| Ok(()), || m.try_lock())
     }
 
     #[inline]
     #[track_caller]
     fn lock_by<'a, T: Send + 'a>(&self, m: &'a LibcMutex<T>, deadline: Timestamp) -> Option<LibcMutexGuard<'a, T>> {
-        m.lock_with(&self.until(deadline))
+        self.told::<threads_calls::LockBy, _>(&|f| write!(f, "by {deadline}"), || m.lock_with(&self.until(deadline)))
     }
 
     #[inline]
@@ -298,19 +315,23 @@ impl<C: Clock, K: Kernel> Threads for LibcThreads<C, K> {
 
     #[track_caller]
     fn condvar_wait_by<'a, T: Send + 'a>(&self, cv: &LibcCondvar, guard: LibcMutexGuard<'a, T>, deadline: Timestamp) -> Option<LibcMutexGuard<'a, T>> {
-        let mutex = guard.mutex();
-        let word = guard.into_word();
-        word::condvar_wait(&self.until(deadline), &cv.seq, word).then(|| LibcMutexGuard::taken(mutex))
+        self.told::<threads_calls::CondvarWaitBy, _>(&|f| write!(f, "by {deadline}"), || {
+            let mutex = guard.mutex();
+            let word = guard.into_word();
+            word::condvar_wait(&self.until(deadline), &cv.seq, word).then(|| LibcMutexGuard::taken(mutex))
+        })
     }
 
     #[inline]
+    #[track_caller]
     fn condvar_notify_one(&self, cv: &LibcCondvar) {
-        word::notify(&Wake, &cv.seq, 1);
+        self.told::<threads_calls::CondvarNotifyOne, _>(&|_| Ok(()), || word::notify(&Wake, &cv.seq, 1));
     }
 
     #[inline]
+    #[track_caller]
     fn condvar_notify_all(&self, cv: &LibcCondvar) {
-        word::notify(&Wake, &cv.seq, u32::MAX);
+        self.told::<threads_calls::CondvarNotifyAll, _>(&|_| Ok(()), || word::notify(&Wake, &cv.seq, u32::MAX));
     }
 
     fn barrier(&self, n: NonZeroUsize) -> LibcBarrier {
@@ -321,7 +342,7 @@ impl<C: Clock, K: Kernel> Threads for LibcThreads<C, K> {
 
     #[track_caller]
     fn barrier_wait_by(&self, b: &LibcBarrier, deadline: Timestamp) -> Option<bool> {
-        word::barrier_wait(&self.until(deadline), &b.word, b.n)
+        self.told::<threads_calls::BarrierWaitBy, _>(&|f| write!(f, "by {deadline}"), || word::barrier_wait(&self.until(deadline), &b.word, b.n))
     }
 }
 
@@ -337,8 +358,8 @@ scheduled_by_real_threads! {
     [] SystemClock,
     [] ManualClock,
     [K: Kernel,] StdFs<K>,
-    [] StdEnv,
-    [] DlLoader,
+    [K: Kernel,] StdEnv<K>,
+    [K: Kernel,] DlLoader<K>,
     [C: Clock, K: Kernel,] LibcOs<C, K>,
     [C: Clock, K: Kernel,] LibcNet<C, K>,
     [C: Clock, K: Kernel, E: Env + 'static,] LibcProcesses<C, K, E>,

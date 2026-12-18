@@ -8,8 +8,8 @@ error[E0277]: `{integer}` is not an environment part: it does not implement `Env
 help: the following other types implement trait `Env`
  --> $WORKSPACE/crates/worldports-host/src/env.rs
   |
-  | impl Env for StdEnv {
-  | ^^^^^^^^^^^^^^^^^^^ `StdEnv`
+  | impl<K: Kernel> Env for StdEnv<K> {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `worldports_host::StdEnv<K>`
   |
  ::: $WORKSPACE/crates/worldports/src/world/stand_in.rs
   |

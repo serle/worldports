@@ -3,8 +3,8 @@
 use core::{fmt, mem, ptr};
 use std::io;
 
-use crate::{Kernel, Linux, TypedCall};
-use worldports::{Call, GetrandomFlags, Random, random_calls};
+use crate::{Kernel, Linux, TypedCall, kernel::Entered};
+use worldports::{GetrandomFlags, Random, RandomStream, SystemCall, random_calls};
 
 /// [`Host`](struct@crate::Host)'s randomness: [`Random::fill`] is the kernel's `getrandom`, never
 /// waiting; the streams are seeded from it. Zero-sized over [`Linux`].
@@ -55,6 +55,20 @@ impl<K: Kernel> LibcRandom<K> {
         unsafe { &*ptr::from_ref(kernel).cast::<Self>() }
     }
 
+    /// Makes typed call `M`, which fills `buf`, between the kernel's `enter` and `leave`.
+    #[inline]
+    #[track_caller]
+    fn filled<M: SystemCall>(&self, buf: &mut [u8]) -> io::Result<()> {
+        let room = buf.len();
+        let detail = |f: &mut fmt::Formatter<'_>| write!(f, "{room} bytes");
+        let info = TypedCall::system::<M>(&detail);
+        self.kernel.enter(&info)?;
+        let entered = Entered::new(&self.kernel, &info);
+        let answer = self.fill_body(buf);
+        entered.leave(answer.as_ref().map(drop));
+        answer
+    }
+
     /// Fills `buf` with `getrandom(GRND_NONBLOCK)`, again after a short count or `EINTR`.
     fn fill_body(&self, buf: &mut [u8]) -> io::Result<()> {
         let mut rest = buf;
@@ -87,12 +101,20 @@ impl<K: Kernel> Random for LibcRandom<K> {
     #[inline]
     #[track_caller]
     fn fill(&self, buf: &mut [u8]) -> io::Result<()> {
-        let room = buf.len();
-        let detail = |f: &mut fmt::Formatter<'_>| write!(f, "{room} bytes");
-        let info = TypedCall::new(<random_calls::Fill as Call>::ENTRY, &detail);
-        self.kernel.enter(&info)?;
-        let answer = self.fill_body(buf);
-        self.kernel.leave(&info, answer.as_ref().map(drop));
-        answer
+        self.filled::<random_calls::Fill>(buf)
+    }
+    #[inline]
+    #[track_caller]
+    fn next_u64(&self) -> io::Result<u64> {
+        let mut bytes = [0; 8];
+        self.filled::<random_calls::NextU64>(&mut bytes)?;
+        Ok(u64::from_ne_bytes(bytes))
+    }
+    #[inline]
+    #[track_caller]
+    fn stream(&self, _: u64) -> io::Result<RandomStream> {
+        let mut seed = [0; 32];
+        self.filled::<random_calls::Stream>(&mut seed)?;
+        Ok(RandomStream::from_seed(seed))
     }
 }

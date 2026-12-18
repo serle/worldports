@@ -38,12 +38,16 @@ impl Net for StaysReady {
     type TcpListener = Never;
     type UdpSocket = Never;
     type UnixStream = Never;
+    type Lookup = Never;
     type UnixStreamListener = Never;
     type UnixSeqpacket = Never;
     type UnixSeqpacketListener = Never;
     type ReceivedFd = Never;
     type ReceivedSocket = Never;
     type Phc = Never;
+    type XdpUmem = Never;
+    type XdpRx = Never;
+    type XdpTx = Never;
 
     fn now(&self) -> Timestamp {
         Timestamp::from_nanos(self.now.fetch_add(1_000_000, Ordering::Relaxed))
@@ -90,12 +94,16 @@ impl Net for ArrivesAtTheDeadline {
     type TcpListener = Never;
     type UdpSocket = Never;
     type UnixStream = Never;
+    type Lookup = Never;
     type UnixStreamListener = Never;
     type UnixSeqpacket = Never;
     type UnixSeqpacketListener = Never;
     type ReceivedFd = Never;
     type ReceivedSocket = Never;
     type Phc = Never;
+    type XdpUmem = Never;
+    type XdpRx = Never;
+    type XdpTx = Never;
 
     fn now(&self) -> Timestamp {
         Timestamp::ZERO
@@ -146,12 +154,16 @@ impl Net for ConnectsAtTheDeadline {
     type TcpListener = Never;
     type UdpSocket = Never;
     type UnixStream = Never;
+    type Lookup = Never;
     type UnixStreamListener = Never;
     type UnixSeqpacket = Never;
     type UnixSeqpacketListener = Never;
     type ReceivedFd = Never;
     type ReceivedSocket = Never;
     type Phc = Never;
+    type XdpUmem = Never;
+    type XdpRx = Never;
+    type XdpTx = Never;
 
     fn now(&self) -> Timestamp {
         Timestamp::ZERO

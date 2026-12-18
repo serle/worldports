@@ -182,6 +182,8 @@ pub(crate) enum Tag {
     Nvme,
     /// An NVMe command that moves its slot's bytes: a read's are the slot's.
     NvmeRead,
+    /// A zero-copy receive: its bytes are a piece of a queue's area, lent until refilled.
+    RecvZc,
 }
 
 /// One operation in flight.
@@ -195,7 +197,8 @@ pub(crate) struct OpBook {
     pub(crate) slot: Option<u32>,
     /// The entry it names.
     pub(crate) file: Option<u32>,
-    /// The receive pool it picks from.
+    /// The receive pool it picks from, or a zero-copy receive's queue (by index), whose
+    /// completions never carry a picked buffer.
     pub(crate) group: Option<u16>,
     /// Completes more than once.
     pub(crate) multishot: bool,

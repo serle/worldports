@@ -152,11 +152,14 @@ A ring is an `Os::Ring` value made by
 [`os.ring_setup(cfg)`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.ring_setup)
 from a [`RingConfig`](https://docs.rs/worldports/0.3.0/worldports/struct.RingConfig.html): the
 SQ depth (`entries`), the receive pool's and send pool's slot counts, each slot's length (rounded
-up to a page), the fixed-file table's size, `big_entries` for NVMe, and `drop_within`, the drop's
-bound. The ring has no methods of its own: every call is a method of `Os` that takes it,
+up to a page), the fixed-file table's size, `big_entries` for NVMe, `drop_within`, the drop's
+bound, and `sq_poll`, a kernel thread that takes entries as they are pushed, so a submit makes no
+system call while that thread is awake. The ring has no methods of its own: every call is a method of `Os` that takes it,
 `os.ring_push(&mut ring, op)`. *What goes wrong without it:* a fault point is always a part call
 (`os.ring_push`), and a simulator implements one trait; a ring with methods of its own would be a
-second door that neither sees. On `Host` the ring is
+second door that neither sees. Two more calls make a ring with a rule of its own, which its type
+carries: `ring_setup_single_issuer`, a ring only its maker's thread enters, and
+`ring_setup_polled`, one whose completions are polled from a drive. On `Host` the ring is
 [`LibcRing`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.LibcRing.html), which
 maps both queues and its slots itself and registers the slots with the kernel, so the kernel reads
 and writes the same pages for the ring's whole life and the ring alone decides when that ends.
@@ -237,10 +240,10 @@ Notice that the refusal hands the claim back: nothing was lost, and nothing was 
 
 A [`RingOp`](https://docs.rs/worldports/0.3.0/worldports/struct.RingOp.html) is one operation:
 its kind, whose operands are claims, and the caller's `Token`. Its constructors are the complete
-list (`recv`, `recv_multishot`, `recv_msg`, `send`, `send_to`, `send_msg`, `accept`,
-`accept_multishot`, `connect`, `shutdown`, `read`, `write`, `fsync`, `sync_file_range`,
-`poll_add`, `poll_multishot`, the NVMe operations, `timeout`, `cancel`, `cancel_fixed_file`,
-`nop`). An operation that carries a slot owns its claim, and it borrows each `FixedFile` it
+list (`recv`, `recv_multishot`, `recv_msg`, `recv_zc`, `send`, `send_to`, `send_msg`, `accept`,
+`accept_multishot`, `connect`, `shutdown`, `read`, `write`, `read_fixed`, `write_fixed`, `fsync`,
+`sync_file_range`, `poll_add`, `poll_multishot`, `futex_wait`, `futex_wake`, the NVMe operations,
+`timeout`, `cancel`, `cancel_fixed_file`, `nop`). An operation that carries a slot owns its claim, and it borrows each `FixedFile` it
 names, so a fixed file cannot be unregistered while an unpushed operation names it (`E0505`).
 
 [`ring_push`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.ring_push) takes
@@ -252,7 +255,8 @@ reason, and the operation back, slot and all.
 |---|---|---|
 | `ResourceBusy` | the SQ is full, or as many operations as the CQ holds are outstanding | submit, then push again: [`ring_push_or_submit`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.ring_push_or_submit) does this once |
 | `InvalidInput` | a foreign or stale claim; an NVMe operation the ring cannot bound (section 3i) | a bug: give the slot back, report the error |
-| `Unsupported` | an operation the world does not run; NVMe on a namespace with metadata | take another path |
+| `Unsupported` | an operation the world does not run; NVMe on a namespace with metadata; on a polled ring, a `PolledRefusal` | take another path |
+| `PermissionDenied` (`OtherIssuer`) | a ring made by `ring_setup_single_issuer`, used off its maker's thread, which only `unsafe` code can do | a bug |
 | `Forked` | in a forked child | nothing on this ring will ever work ([16](16-fork.md)) |
 
 There is deliberately no conversion from `HandBackError` into `io::Error`, so `?` on a push does
@@ -439,14 +443,14 @@ file and never completes still holds the entry: the program cancels that first o
 ```text
    drop(ring) ──► cancel everything in flight ──► submit, reap, return slots ──┐
                                                                                │
-           ┌──────────── no slot in the kernel's hands ◄───────────────────────┤
+           ┌──────────── no operation in flight ◄──────────────────────────────┤
            ▼                                                                   │ drop_within passed,
-   empty the table, unmap the slots, close the ring                            ▼ a slot still the kernel's
+   empty the table, unmap the slots, close the ring                            ▼ an operation in flight
                                                      keep the ring whole: its descriptor open, its
                                                      memory mapped; report Leaked::Ring { in_flight }
 ```
 
-- **It waits for every slot in the kernel's hands** before it unmaps, because a cancel cannot stop
+- **It waits for every operation in flight** before it unmaps, because a cancel cannot stop
   a started operation (section 2e). *What goes wrong otherwise:* unmapping on the cancel's
   completion, while the operation it targeted still runs, gives section 1's corrupted book.
 - **It never waits for claims the program holds.** They are the program's, and inert once the
@@ -461,6 +465,9 @@ file and never completes still holds the entry: the program cancels that first o
   variant of the enum that names each kind of kept resource. The
   repository's test refuses the drain's waits through a kernel, drops a ring with a receive in
   flight, and sees no unmap and one `Leaked::Ring { in_flight: 1 }`.
+- **A close is the drop's work as a call.** `ring_close(ring)` cancels what is in flight and
+  hands the ring back with `ResourceBusy` while any of it has not ended; `ring_close_by` waits
+  until its deadline. An event loop that closes its rings so never waits in a drop.
 - **In a forked child the drop does nothing**, and every call answers `Forked`: the queues are
   shared mappings, so a child's drop would act on the parent's ring ([16](16-fork.md)).
 
@@ -659,7 +666,8 @@ program saw only its own completions, never the ring's cancel; and the entry emp
 - That the ring's own memory orderings are model-checked by TLA+: the model is sequentially
   consistent. The orderings on the queue indices are checked by the repository's
   [loom](https://crates.io/crates/loom) tests instead.
-- A polled ring (`IORING_SETUP_IOPOLL`, `SQPOLL`): it would be a different type, and 0.3 has none.
+- That a polled ring (`ring_setup_polled`) takes every operation: it serves reads and writes on
+  drives with poll queues, and refuses the rest with a `PolledRefusal`.
 
 -----
 

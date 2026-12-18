@@ -1,4 +1,4 @@
-//! `loader_coherence`: any loader against `Loader`'s coherence rules.
+//! `loader_coherence` and the set checks: any loader against `Loader`'s coherence rules.
 
 use core::ffi::CStr;
 use std::{
@@ -9,7 +9,8 @@ use std::{
 
 use thiserror::Error;
 
-use crate::{Issuer, Library, LoadedObject, Loader};
+use super::{Breach, case::Case};
+use crate::{Issuer, Library, LoadFailure, LoadFlags, LoadedObject, Loader, World};
 
 /// A library the loader holds and a symbol its own object defines: what [`loader_coherence`]
 /// looks up to check the rules that need a definition (1, 2, 3, 4, 6 and 7).
@@ -24,6 +25,17 @@ pub struct LoaderProbe<'a> {
     /// The soname `library` was opened or found by: rule 2's clause that `in_process(soname)`
     /// names the same object is checked on it.
     pub soname: Option<&'a CStr>,
+}
+
+/// A set of libraries the loader opened and the members it was opened from: what
+/// [`loader_set_coherence`] looks at, for a caller that runs it from the list
+/// ([`Served::loader_set`](super::Served::loader_set)).
+#[derive(Clone, Copy, Debug)]
+pub struct LoaderSet<'a> {
+    /// What `Loader::open_set(members, ..)` answered.
+    pub library: Library,
+    /// The members the set was opened from, in the order given.
+    pub members: &'a [&'a CStr],
 }
 
 /// A rule of [`Loader`]'s `# Coherence` a loader broke, with what it answered.
@@ -157,6 +169,78 @@ pub fn loader_coherence<L: Loader>(loader: &L, probe: Option<LoaderProbe<'_>>) -
         format!("{:?} was answered at a version node no object defines", probe.defined)
     })?;
     Ok(())
+}
+
+/// Checks an open set against `Loader`'s coherence rule 9: `set` is what `open_set(members)`
+/// answered.
+///
+/// Every member is in the process and in the link map, and the set's own object is in the link
+/// map and is none of theirs. A world that opens sets runs it after each kind of set it serves.
+///
+/// # Errors
+///
+/// The rule broken, as an [`Incoherence`].
+pub fn loader_set_coherence<L: Loader>(loader: &L, set: Library, members: &[&CStr]) -> Result<(), Incoherence> {
+    let own = loader.object_of(set);
+    let map = loader.link_map();
+    check(9, map.contains(&own), || format!("the set's own object {own:?} is not in the link map"))?;
+    for member in members {
+        let Some(found) = loader.in_process(member).map(|lib| loader.object_of(lib)) else {
+            return Err(Incoherence {
+                rule: 9,
+                what: format!("`in_process({member:?})` answers `None` for a member of an open set"),
+            });
+        };
+        check(9, found != own, || format!("the member {member:?} is the set's own object {own:?}"))?;
+        check(9, map.contains(&found), || format!("the member {member:?}, {found:?}, is not in the link map"))?;
+    }
+    Ok(())
+}
+
+/// [`loader_coherence`] as the list runs it: on the world's loader, with the caller's probe.
+pub(super) fn loader_coherence_listed<W: World>(w: &W, probe: LoaderProbe<'_>) -> Result<(), Breach> {
+    loader_coherence(w.loader(), Some(probe)).map_err(|source| Breach::Incoherent { case: "loader_coherence", source })
+}
+
+/// [`loader_set_coherence`] as the list runs it: on the world's loader, with the caller's set.
+pub(super) fn loader_set_coherence_listed<W: World>(w: &W, set: LoaderSet<'_>) -> Result<(), Breach> {
+    loader_set_coherence(w.loader(), set.library, set.members).map_err(|source| Breach::Incoherent { case: "loader_set_coherence", source })
+}
+
+/// A soname no world serves: the member the missing-member case lists.
+const NOBODY_HAS: &CStr = c"libworldports-conformance-none.so.9";
+
+/// Checks what any loader answers for a set it cannot open.
+///
+/// A set with a member nobody has is refused with a failure that names one of the listed members
+/// and loads nothing, and so is an empty set, whose failure names none.
+///
+/// # Errors
+///
+/// The first rule broken, as a [`Breach`].
+#[expect(unsafe_code, reason = "sets that name no file any directory holds, so they load nothing")]
+pub fn loader_set_missing_member<W: World>(w: &W) -> Result<(), Breach> {
+    let (case, loader) = (Case::new("loader_set_missing_member", w.clock()), w.loader());
+    let members = [c"libworldports-conformance-first.so.9", NOBODY_HAS];
+    // SAFETY: no directory holds either file, so nothing is loaded and no initialiser runs.
+    let answer = unsafe { loader.open_set(&members, LoadFlags::standard()) };
+    let named = match &answer {
+        Err(LoadFailure::Absent { soname, .. } | LoadFailure::NotLoaded { soname, .. }) => Some(soname.as_c_str()),
+        _ => None,
+    };
+    case.ensure(named.is_some_and(|soname| members.contains(&soname)), "loader.open_set", || {
+        format!("answered {answer:?} for a set with a member nobody has: not a failure naming a member")
+    })?;
+    for member in members {
+        case.ensure(loader.in_process(member).is_none(), "loader.in_process", || {
+            format!("finds {member:?} after the set that listed it failed")
+        })?;
+    }
+    // SAFETY: a set with no member names no file, so nothing is loaded.
+    let empty = unsafe { loader.open_set(&[], LoadFlags::standard()) };
+    case.ensure(matches!(&empty, Err(LoadFailure::NotLoaded { soname, .. }) if soname.is_empty()), "loader.open_set", || {
+        format!("answered {empty:?} for a set with no member, not `NotLoaded` with an empty soname")
+    })
 }
 
 /// `Ok` when `holds`, else rule `rule` broken, described by `what`.

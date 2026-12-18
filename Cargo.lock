@@ -35,9 +35,9 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "forkserver"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "342a3b2477b3aa201689a1b9e69cfae9986442e8e8d8a91a5a27323c009c0a00"
+checksum = "017f345e8e775c772a57b57fa94dd41017d9da01b85ca8e19faf25f54522c57b"
 dependencies = [
  "childsafe",
  "libc",
@@ -597,7 +597,7 @@ dependencies = [
 
 [[package]]
 name = "worldports"
-version = "0.3.0"
+version = "0.4.0-dev"
 dependencies = [
  "linkme",
  "loom",
@@ -608,7 +608,7 @@ dependencies = [
 
 [[package]]
 name = "worldports-host"
-version = "0.3.0"
+version = "0.4.0-dev"
 dependencies = [
  "childsafe",
  "forkserver",
@@ -621,7 +621,7 @@ dependencies = [
 
 [[package]]
 name = "worldports-macros"
-version = "0.3.0"
+version = "0.4.0-dev"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -632,7 +632,11 @@ dependencies = [
 name = "xtask"
 version = "0.0.0"
 dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
  "thiserror",
+ "worldports",
  "worldports-host",
 ]
 

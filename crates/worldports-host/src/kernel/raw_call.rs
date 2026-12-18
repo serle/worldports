@@ -7,7 +7,7 @@ use core::fmt;
 macro_rules! raw_call {
     ($($(#[$doc:meta])* $variant:ident = $name:literal,)*) => {
         /// A real call or wait a kernel may admit: one variant per [`Kernel`](crate::Kernel) method,
-        /// and one per wait the typed parts make outside the trait.
+        /// and one per wait or kind of call the typed parts make outside the trait.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
         #[non_exhaustive]
         pub enum RawCall {
@@ -66,6 +66,8 @@ raw_call! {
     MovePages = "move_pages",
     #[doc = "`Kernel::pagemap_scan`."]
     PagemapScan = "pagemap_scan",
+    #[doc = "`Kernel::procmap_query`."]
+    ProcmapQuery = "procmap_query",
     #[doc = "`Kernel::default_huge_page`."]
     DefaultHugePage = "default_huge_page",
     #[doc = "`Kernel::memfd_create`."]
@@ -80,8 +82,12 @@ raw_call! {
     Dup = "dup",
     #[doc = "`Kernel::dup_cloexec`."]
     DupCloexec = "dup_cloexec",
+    #[doc = "`Kernel::dup_cloexec_from`."]
+    DupCloexecFrom = "dup_cloexec_from",
     #[doc = "`Kernel::kcmp_file`."]
     KcmpFile = "kcmp_file",
+    #[doc = "`Kernel::kcmp_file_number`."]
+    KcmpFileNumber = "kcmp_file_number",
     #[doc = "`Kernel::close`."]
     Close = "close",
     #[doc = "`Kernel::eventfd2`."]
@@ -92,6 +98,8 @@ raw_call! {
     Write = "write",
     #[doc = "`Kernel::openat`."]
     Openat = "openat",
+    #[doc = "`Kernel::readlinkat`."]
+    Readlinkat = "readlinkat",
     #[doc = "`Kernel::clock_gettime`."]
     ClockGettime = "clock_gettime",
     #[doc = "`Kernel::getpid`."]
@@ -162,6 +170,74 @@ raw_call! {
     DflPortDmaMap = "dfl_port_dma_map",
     #[doc = "`Kernel::dfl_port_dma_unmap`."]
     DflPortDmaUnmap = "dfl_port_dma_unmap",
+    #[doc = "`Kernel::vfio_map_dma`."]
+    VfioMapDma = "vfio_map_dma",
+    #[doc = "`Kernel::vfio_unmap_dma`."]
+    VfioUnmapDma = "vfio_unmap_dma",
+    #[doc = "`Kernel::iommufd_map_file`."]
+    IommufdMapFile = "iommufd_map_file",
+    #[doc = "`Kernel::vfio_device_dma_buf`."]
+    VfioDeviceDmaBuf = "vfio_device_dma_buf",
+    #[doc = "`Kernel::iommufd_ioas_alloc`."]
+    IommufdIoasAlloc = "iommufd_ioas_alloc",
+    #[doc = "`Kernel::vfio_bind_iommufd`."]
+    VfioBindIommufd = "vfio_bind_iommufd",
+    #[doc = "`Kernel::vfio_attach_iommufd`."]
+    VfioAttachIommufd = "vfio_attach_iommufd",
+    #[doc = "`Kernel::vfio_device_info`."]
+    VfioDeviceInfo = "vfio_device_info",
+    #[doc = "`Kernel::vfio_region_info`."]
+    VfioRegionInfo = "vfio_region_info",
+    #[doc = "`Kernel::vfio_irq_info`."]
+    VfioIrqInfo = "vfio_irq_info",
+    #[doc = "`Kernel::vfio_set_irqs`."]
+    VfioSetIrqs = "vfio_set_irqs",
+    #[doc = "`Kernel::vfio_unmask_irqs`."]
+    VfioUnmaskIrqs = "vfio_unmask_irqs",
+    #[doc = "`Kernel::vfio_device_reset`."]
+    VfioDeviceReset = "vfio_device_reset",
+    #[doc = "`Kernel::dfl_port_info`."]
+    DflPortInfo = "dfl_port_info",
+    #[doc = "`Kernel::dfl_port_region_info`."]
+    DflPortRegionInfo = "dfl_port_region_info",
+    #[doc = "`Kernel::dfl_port_reset`."]
+    DflPortReset = "dfl_port_reset",
+    #[doc = "`Kernel::dfl_port_set_irqs`."]
+    DflPortSetIrqs = "dfl_port_set_irqs",
+    #[doc = "`Kernel::dfl_fme_port_pr`."]
+    DflFmePortPr = "dfl_fme_port_pr",
+    #[doc = "`Kernel::udmabuf_create`."]
+    UdmabufCreate = "udmabuf_create",
+    #[doc = "`Kernel::udmabuf_create_list`."]
+    UdmabufCreateList = "udmabuf_create_list",
+    #[doc = "`Kernel::dma_buf_sync`."]
+    DmaBufSync = "dma_buf_sync",
+    #[doc = "`Kernel::dma_buf_export_sync_file`."]
+    DmaBufExportSyncFile = "dma_buf_export_sync_file",
+    #[doc = "`Kernel::dma_buf_import_sync_file`."]
+    DmaBufImportSyncFile = "dma_buf_import_sync_file",
+    #[doc = "`Kernel::sync_file_merge`."]
+    SyncFileMerge = "sync_file_merge",
+    #[doc = "`Kernel::sync_file_info`."]
+    SyncFileInfo = "sync_file_info",
+    #[doc = "`Kernel::syncobj_create`."]
+    SyncobjCreate = "syncobj_create",
+    #[doc = "`Kernel::syncobj_destroy`."]
+    SyncobjDestroy = "syncobj_destroy",
+    #[doc = "`Kernel::syncobj_handle_to_fd`."]
+    SyncobjHandleToFd = "syncobj_handle_to_fd",
+    #[doc = "`Kernel::syncobj_fd_to_handle`."]
+    SyncobjFdToHandle = "syncobj_fd_to_handle",
+    #[doc = "`Kernel::syncobj_timeline_signal`."]
+    SyncobjTimelineSignal = "syncobj_timeline_signal",
+    #[doc = "`Kernel::syncobj_query`."]
+    SyncobjQuery = "syncobj_query",
+    #[doc = "`Kernel::syncobj_timeline_wait`."]
+    SyncobjTimelineWait = "syncobj_timeline_wait",
+    #[doc = "`Kernel::syncobj_eventfd`."]
+    SyncobjEventfd = "syncobj_eventfd",
+    #[doc = "`Kernel::syncobj_transfer`."]
+    SyncobjTransfer = "syncobj_transfer",
     #[doc = "`Kernel::socket`."]
     Socket = "socket",
     #[doc = "`Kernel::socketpair`."]
@@ -182,6 +258,8 @@ raw_call! {
     SendFds = "send_fds",
     #[doc = "`Kernel::recv_fds`."]
     RecvFds = "recv_fds",
+    #[doc = "`Kernel::recv_fds_into`."]
+    RecvFdsInto = "recv_fds_into",
     #[doc = "`Kernel::sendmsg`."]
     Sendmsg = "sendmsg",
     #[doc = "`Kernel::recvmsg`."]
@@ -202,16 +280,32 @@ raw_call! {
     EthtoolDrvinfo = "ethtool_drvinfo",
     #[doc = "`Kernel::ethtool_channels`."]
     EthtoolChannels = "ethtool_channels",
-    #[doc = "`Kernel::ethtool_ringparam`."]
-    EthtoolRingparam = "ethtool_ringparam",
+    #[doc = "`Kernel::ethtool_ring_sizes`."]
+    EthtoolRingSizes = "ethtool_ring_sizes",
     #[doc = "`Kernel::ethtool_ts_info`."]
     EthtoolTsInfo = "ethtool_ts_info",
     #[doc = "`Kernel::rdma_sys_get`."]
     RdmaSysGet = "rdma_sys_get",
     #[doc = "`Kernel::rdma_dev_get`."]
     RdmaDevGet = "rdma_dev_get",
+    #[doc = "`Kernel::netdev_queue_get`."]
+    NetdevQueueGet = "netdev_queue_get",
+    #[doc = "`Kernel::netdev_queues`."]
+    NetdevQueues = "netdev_queues",
     #[doc = "`Kernel::dcb_get`."]
     DcbGet = "dcb_get",
+    #[doc = "`Kernel::xdp_features`."]
+    XdpFeaturesGet = "xdp_features",
+    #[doc = "`Kernel::ethtool_rings`."]
+    EthtoolRingsGet = "ethtool_rings",
+    #[doc = "`Kernel::ethtool_features`."]
+    EthtoolFeaturesGet = "ethtool_features",
+    #[doc = "`Kernel::devlink_ports`."]
+    DevlinkPorts = "devlink_ports",
+    #[doc = "`Kernel::devlink_eswitch_mode`."]
+    DevlinkEswitchMode = "devlink_eswitch_mode",
+    #[doc = "`Kernel::devlink_info`."]
+    DevlinkInfoGet = "devlink_info",
     #[doc = "`Kernel::phc_open`."]
     PhcOpen = "phc_open",
     #[doc = "`Kernel::phc_gettime`."]
@@ -234,6 +328,24 @@ raw_call! {
     Setsockopt = "setsockopt",
     #[doc = "`Kernel::getsockopt`."]
     Getsockopt = "getsockopt",
+    #[doc = "`Kernel::xdp_socket`."]
+    XdpSocket = "xdp_socket",
+    #[doc = "`Kernel::xdp_umem_reg`."]
+    XdpUmemReg = "xdp_umem_reg",
+    #[doc = "`Kernel::xdp_ring_size`."]
+    XdpRingSize = "xdp_ring_size",
+    #[doc = "`Kernel::xdp_bind`."]
+    XdpBind = "xdp_bind",
+    #[doc = "`Kernel::devmem_bind_rx`."]
+    DevmemBindRx = "devmem_bind_rx",
+    #[doc = "`Kernel::devmem_bind_tx`."]
+    DevmemBindTx = "devmem_bind_tx",
+    #[doc = "`Kernel::send_devmem`."]
+    SendDevmem = "send_devmem",
+    #[doc = "`Kernel::recv_devmem`."]
+    RecvDevmem = "recv_devmem",
+    #[doc = "`Kernel::devmem_dontneed`."]
+    DevmemDontneed = "devmem_dontneed",
     #[doc = "`Kernel::shm_open`."]
     ShmOpen = "shm_open",
     #[doc = "`Kernel::shm_unlink`."]
@@ -304,6 +416,8 @@ raw_call! {
     IoUringRegister = "io_uring_register",
     #[doc = "`Kernel::io_uring_register_memory`."]
     IoUringRegisterMemory = "io_uring_register_memory",
+    #[doc = "`Kernel::io_uring_register_zcrx`."]
+    IoUringRegisterZcrx = "io_uring_register_zcrx",
     #[doc = "`Kernel::nvme_ns_id`."]
     NvmeNsId = "nvme_ns_id",
     #[doc = "`Kernel::nvme_identify`."]
@@ -314,14 +428,18 @@ raw_call! {
     EpollWait = "epoll_wait",
     #[doc = "`ppoll(2)`: `os.poll`, `os.poll_by`, `net.poll`, `net.poll_by`, the waits of `eventfd_read_by`, `eventfd_write_by`, `waitpid_wall_by`, the processes' `_by` calls and `signals.recv_by`, and a child's drop."]
     Ppoll = "ppoll",
-    #[doc = "The wait `futex(FUTEX_WAIT)`: `futex_wait_by`, and a `wait_by` waiting while another thread reaps."]
+    #[doc = "The wait `futex(FUTEX_WAIT)`, and its masked form `FUTEX_WAIT_BITSET`: `futex_wait_by`, `futex_wait_bitset_by`, and a `wait_by` waiting while another thread reaps."]
     FutexWait = "futex_wait",
     #[doc = "A spin in real time: `spin_wait_by`, `spin_wait64_by`, `spin_until_by`."]
     Spin = "spin",
     #[doc = "A thread's start: `threads.spawn`, whose thread std starts (`clone3` inside `std::thread`)."]
     Clone3 = "clone3",
-    #[doc = "A call of `StdFs` over `std::fs`: the whole-file and path calls and `open`."]
+    #[doc = "A call of `StdFs` over `std::fs`: the whole-file and path calls and `open`; and the loader's read of the process's map."]
     StdFile = "std_file",
+    #[doc = "A call of `StdEnv` over `std::env`: the arguments, the variables and the working directory."]
+    StdEnv = "std_env",
+    #[doc = "A call of `DlLoader` into the C library's dynamic linker: `dlopen`, `dlsym`, `dlvsym`, `dlinfo`, `dladdr`, `dl_iterate_phdr`."]
+    DynamicLinker = "dynamic_linker",
 }
 
 impl fmt::Display for RawCall {

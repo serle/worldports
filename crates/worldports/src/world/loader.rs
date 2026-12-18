@@ -55,7 +55,7 @@ pub enum LoadFailure {
     /// object file: No such file or directory"`).
     #[error("{reason}")]
     Absent {
-        /// The library's soname, as the caller gave it.
+        /// The library's soname, as the caller gave it: of a set, the member found nowhere.
         soname: CString,
         /// Why, in the loader's words.
         reason: String,
@@ -64,7 +64,7 @@ pub enum LoadFailure {
     /// initialiser, an undefined symbol.
     #[error("{reason}")]
     NotLoaded {
-        /// The library's soname, as the caller gave it.
+        /// The library's soname, as the caller gave it: of a set, its first member.
         soname: CString,
         /// Why, in the loader's words.
         reason: String,
@@ -184,6 +184,11 @@ impl LoadedObject {
 ///    [`issuer`](Self::issuer) it carries, and `issuer()` is the id on the loader's own tokens,
 ///    `main_program().issuer()` among them. Any other loader refuses it loudly: it panics, or
 ///    declines and fails the test.
+/// 9. **A set's members are in the process.** After `open_set(members)` answers `Ok(set)`,
+///    `in_process(m)` names an object for every member `m`, the one an `open(m)` before or after
+///    names. `object_of(set)` is the set's own object, which is none of its members' and is in
+///    [`link_map`](Self::link_map) with them; `symbol(set, n)` answers the definition of the
+///    first member in listed order that defines `n`.
 ///
 /// # Safety
 ///
@@ -204,8 +209,8 @@ impl LoadedObject {
 /// A loader that has no such definition answers `None`, never a placeholder address. A double
 /// may answer the address of a function or static of its own, if it has the declared type and
 /// ABI: it then *is* that name's definition for the program. The tokens that
-/// [`in_process`](Self::in_process) and [`open`](Self::open) answer name libraries for which
-/// these promises hold. Forwarding every lookup to the real dynamic linker keeps them.
+/// [`in_process`](Self::in_process), [`open`](Self::open) and [`open_set`](Self::open_set) answer
+/// name libraries for which these promises hold. Forwarding every lookup to the real dynamic linker keeps them.
 #[expect(unsafe_code, reason = "a contract: the `# Safety` section states what an implementation promises")]
 pub unsafe trait Loader: Send + Sync + Sized + Clone {
     /// Returns the id this loader puts on every token it makes, the one rule 8 checks against.
@@ -268,6 +273,82 @@ pub unsafe trait Loader: Send + Sync + Sized + Clone {
         Err(LoadFailure::Absent {
             soname: soname.into(),
             reason: std::format!("{}: cannot open shared object file: this world loads no library", soname.to_string_lossy()),
+        })
+    }
+    /// Loads `members` as one set: each resolves its names against all of them, and with
+    /// [`LoadFlags::standard`] nothing outside the set sees any of them.
+    ///
+    /// A set is for libraries that only load together: a vendor's files that use each other's
+    /// symbols and do not record the files they need (no `DT_NEEDED` entry), so that
+    /// [`open`](Self::open) of any one alone fails with an undefined symbol. The set is loaded as
+    /// the dynamic linker loads one library that needs every member, in the order listed.
+    ///
+    /// The answer is the set's own token. Each member is then in the process:
+    /// [`in_process`](Self::in_process) answers its token, and a symbol is looked up through the
+    /// member that defines it, or through the set, which finds the first member listed that
+    /// defines the name. Four rules are the dynamic linker's, and hold in every world:
+    ///
+    /// - **One object per soname.** A member already loaded joins as the object it is, and a
+    ///   later `open` of a member answers the object the set loaded. Two sets may share a member;
+    ///   their other members do not see each other.
+    /// - **The scope is mutual.** Every member can find every other member's symbols from then
+    ///   on, a member that was loaded before the set among them: its later lookups, and the
+    ///   functions it bound lazily and has not called yet, reach the set.
+    /// - **The first load wins.** A reference is resolved when its object is first loaded, and
+    ///   joining a set does not resolve it again: a member loaded alone earlier keeps what it
+    ///   found, and what it found missing.
+    /// - **The first member listed that defines a name wins,** for every member, one that defines
+    ///   the name itself included; and a member's definition is found before any member's own
+    ///   dependency's.
+    ///
+    /// `flags` are `open`'s. With [`LoadFlags::GLOBAL`] every member and its dependencies enter
+    /// the global scope, and the set keeps nothing to itself.
+    ///
+    /// ```
+    /// use worldports::{LoadFailure, LoadFlags, Loader, NoLoader};
+    ///
+    /// let members = [c"libblock_nvme.so.4", c"libblock_env.so.4", c"libcrypto.so.3"];
+    /// // SAFETY: a world with no dynamic linker loads nothing, so no initialiser runs.
+    /// let refused = unsafe { NoLoader.open_set(&members, LoadFlags::standard()) }.unwrap_err();
+    /// // The failure names a member: here the first, as the world opens no set at all.
+    /// assert!(matches!(&refused, LoadFailure::NotLoaded { soname, .. } if soname.as_c_str() == members[0]));
+    /// ```
+    ///
+    /// ```ignore
+    /// // SAFETY: the vendor builds these files to be loaded into one program together; their
+    /// // initialisers are sound on any thread, and no two of them define one name.
+    /// let set = unsafe { w.loader().open_set(&members, LoadFlags::standard()) }?;
+    /// let nvme = w.loader().in_process(members[0]).expect("a member of an open set is loaded");
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`LoadFailure::Absent`] naming the member when a member's file is found nowhere: a caller
+    /// with members it can do without opens the set again without that one, since a failed set
+    /// leaves nothing loaded. [`LoadFailure::NotLoaded`] naming the first member for any other
+    /// failure, with the loader's text: a name no member defines (the list is a file short), a
+    /// dependency of a member found nowhere, a failing initialiser, an empty list (the soname is
+    /// then empty), or a world that cannot open a set. A world that refuses the call itself names
+    /// the first member. The default answers `NotLoaded`: a set cannot be made of single
+    /// [`open`](Self::open)s, so a world opens sets only by implementing this method.
+    ///
+    /// # Safety
+    ///
+    /// As [`open`](Self::open)'s, for every member and every dependency the set brings in, whose
+    /// initialisers all run at once on this thread. The caller also ensures that:
+    ///
+    /// - the list is the vendor's: the files are built to be loaded into one program together;
+    /// - where two members define one name, every member's use of the first one listed is sound,
+    ///   as is a member's use of another member's definition in place of its own dependency's;
+    /// - a member loaded before the set, which now reaches the other members' symbols in its
+    ///   later lookups, is sound with them.
+    #[expect(unsafe_code, reason = "a contract: the `# Safety` section states what the caller upholds")]
+    unsafe fn open_set(&self, members: &[&CStr], flags: LoadFlags) -> Result<Library, LoadFailure> {
+        let _ = (flags,);
+        let first = members.first().copied().unwrap_or(c"");
+        Err(LoadFailure::NotLoaded {
+            soname: first.into(),
+            reason: std::format!("{}: this world opens no set of libraries", first.to_string_lossy()),
         })
     }
     /// Returns the main program (`dlopen(NULL)`).

@@ -43,9 +43,9 @@ macro_rules! fact_rows {
         /// `ioctl(SIOCETHTOOL, ETHTOOL_GRINGPARAM)` on `ifname`.
         #[inline]
         #[track_caller]
-        fn ethtool_ringparam(&self, ifname: &str) -> io::Result<EthtoolRingParam> {
-            admit!(self, EthtoolRingparam);
-            raw_net::ethtool_ringparam(ifname)
+        fn ethtool_ring_sizes(&self, ifname: &str) -> io::Result<EthtoolRingSizes> {
+            admit!(self, EthtoolRingSizes);
+            raw_net::ethtool_ring_sizes(ifname)
         }
         /// `ioctl(SIOCETHTOOL, ETHTOOL_GET_TS_INFO)` on `ifname`.
         #[inline]
@@ -69,12 +69,71 @@ macro_rules! fact_rows {
             admit!(self, RdmaDevGet);
             raw_net::rdma_dev_get(rdma_dev)
         }
+        /// `NETDEV_CMD_QUEUE_GET` for one queue, on a generic-netlink socket; the netdev family's
+        /// id is looked up by the first request and kept.
+        #[inline]
+        #[track_caller]
+        fn netdev_queue_get(&self, ifindex: u32, queue: u32, kind: QueueType) -> io::Result<QueueBindings> {
+            admit!(self, NetdevQueueGet);
+            raw_net::netdev_queue_get(ifindex, queue, kind)
+        }
+        /// `NETDEV_CMD_QUEUE_GET` dumped for one interface.
+        #[inline]
+        #[track_caller]
+        fn netdev_queues(&self, ifindex: u32) -> io::Result<Vec<NetdevQueue>> {
+            admit!(self, NetdevQueues);
+            raw_net::netdev_queues(ifindex)
+        }
         /// `RTM_GETDCB` with `DCB_CMD_GDCBX`, then with `DCB_CMD_IEEE_GET`, for `ifname`.
         #[inline]
         #[track_caller]
         fn dcb_get(&self, ifname: &str) -> io::Result<Dcb> {
             admit!(self, DcbGet);
             raw_net::dcb_get(ifname)
+        }
+        /// `NETDEV_CMD_DEV_GET` for one interface, on a generic-netlink socket.
+        #[inline]
+        #[track_caller]
+        fn xdp_features(&self, ifindex: u32) -> io::Result<XdpCaps> {
+            admit!(self, XdpFeaturesGet);
+            raw_net::xdp_features(ifindex)
+        }
+        /// `ETHTOOL_MSG_RINGS_GET` for `ifname`; the ethtool family's id is looked up by the
+        /// first request and kept.
+        #[inline]
+        #[track_caller]
+        fn ethtool_rings(&self, ifname: &str) -> io::Result<EthtoolRings> {
+            admit!(self, EthtoolRingsGet);
+            raw_net::ethtool_rings(ifname)
+        }
+        /// `ETHTOOL_MSG_FEATURES_GET` for `ifname`, with verbose bitsets.
+        #[inline]
+        #[track_caller]
+        fn ethtool_features(&self, ifname: &str) -> io::Result<Vec<EthtoolFeature>> {
+            admit!(self, EthtoolFeaturesGet);
+            raw_net::ethtool_features(ifname)
+        }
+        /// `DEVLINK_CMD_PORT_GET` dumped; the devlink family's id is looked up by the first
+        /// request and kept, `EOPNOTSUPP` for a kernel without it.
+        #[inline]
+        #[track_caller]
+        fn devlink_ports(&self) -> io::Result<Vec<DevlinkPort>> {
+            admit!(self, DevlinkPorts);
+            raw_net::devlink_ports()
+        }
+        /// `DEVLINK_CMD_ESWITCH_GET` for `handle`: `EPERM` without `CAP_NET_ADMIN`.
+        #[inline]
+        #[track_caller]
+        fn devlink_eswitch_mode(&self, handle: &DevlinkHandle) -> io::Result<EswitchMode> {
+            admit!(self, DevlinkEswitchMode);
+            raw_net::devlink_eswitch_mode(handle)
+        }
+        /// `DEVLINK_CMD_INFO_GET` for `handle`.
+        #[inline]
+        #[track_caller]
+        fn devlink_info(&self, handle: &DevlinkHandle) -> io::Result<DevlinkInfo> {
+            admit!(self, DevlinkInfoGet);
+            raw_net::devlink_info(handle)
         }
         /// `open(2)` of `/dev/ptp<index>`, read-only.
         #[inline]

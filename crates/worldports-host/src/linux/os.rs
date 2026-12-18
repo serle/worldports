@@ -18,20 +18,39 @@ use std::{
 };
 
 mod clone;
+mod drm;
 mod epoll;
+mod futex;
 mod ioctl;
 mod nvme;
 mod process;
+mod procmap;
 mod uring;
+mod vfio;
+mod vfio_device;
+mod zcrx;
 
 pub(crate) use self::clone::{clone_vm, wait4};
+pub(crate) use self::drm::{
+    DMA_BUF_MAGIC, DRM_MAJOR, dma_buf_export_sync_file, dma_buf_import_sync_file, dma_buf_sync, sync_file_info, sync_file_merge, syncobj_create, syncobj_destroy, syncobj_eventfd,
+    syncobj_fd_to_handle, syncobj_handle_to_fd, syncobj_query, syncobj_timeline_signal, syncobj_timeline_wait, syncobj_transfer,
+};
 pub use self::epoll::EpollCtl;
 pub(crate) use self::epoll::{epoll_create1, epoll_ctl, epoll_pwait2};
-pub(crate) use self::ioctl::{dfl_port_dma_map, dfl_port_dma_unmap, iommufd_iova_ranges, iommufd_map, iommufd_option, iommufd_unmap, pagemap_scan};
+pub(crate) use self::futex::{futex_wait_bitset, futex_wake_bitset, monotonic_after};
+pub(crate) use self::ioctl::{dfl_port_dma_map, dfl_port_dma_unmap, iommufd_iova_ranges, iommufd_map, iommufd_option, iommufd_unmap, pagemap_scan, udmabuf_create, udmabuf_create_list};
 pub(crate) use self::nvme::{NvmePassthru, nvme_identify, nvme_ns_id};
 pub(crate) use self::process::{eventfd_count, eventfd2, getpgid, getpgrp, read, setpgid, write};
+pub(crate) use self::procmap::procmap_query;
 pub use self::uring::{CqRingOffsets, RingMemory, RingParams, RingRegister, SqRingOffsets};
-pub(crate) use self::uring::{io_uring_enter, io_uring_register, io_uring_register_memory, io_uring_setup, monotonic_now};
+pub(crate) use self::uring::{SqThread, io_uring_enter, io_uring_register, io_uring_register_memory, io_uring_setup, monotonic_now};
+pub(crate) use self::vfio::{iommufd_map_file, vfio_device_dma_buf, vfio_map_dma, vfio_unmap_dma};
+pub(crate) use self::vfio_device::{
+    dfl_fme_port_pr, dfl_port_info, dfl_port_region_info, dfl_port_reset, dfl_port_set_irqs, iommufd_ioas_alloc, vfio_attach_iommufd, vfio_bind_iommufd, vfio_device_info, vfio_device_reset,
+    vfio_irq_info, vfio_region_info, vfio_set_irqs, vfio_unmask_irqs,
+};
+pub(crate) use self::zcrx::io_uring_register_zcrx;
+pub use self::zcrx::{ZcrxAreaRequest, ZcrxRegistered, ZcrxRequest};
 use worldports::{CapSet, CpuSet, MemPolicy, MemPolicyFlags, NodeMask, Pthread, Rlimit, RlimitResource, SchedPolicy, Seals, Signal, ThreadMemPolicy, ThreadStack, Uname, WallClockId, WallTime};
 
 /// A `-1` as the thread's `errno`.
@@ -334,9 +353,13 @@ pub(crate) fn fcntl(fd: BorrowedFd<'_>, command: Fcntl) -> io::Result<c_int> {
 }
 /// `fcntl(2)` `F_DUPFD_CLOEXEC`.
 pub(crate) fn dup_cloexec(fd: BorrowedFd<'_>) -> io::Result<OwnedFd> {
+    dup_cloexec_from(fd, 0)
+}
+/// `fcntl(2)` `F_DUPFD_CLOEXEC` to the lowest free number at or above `floor`.
+pub(crate) fn dup_cloexec_from(fd: BorrowedFd<'_>, floor: c_int) -> io::Result<OwnedFd> {
     // SAFETY: `fd` is open for the call; `F_DUPFD_CLOEXEC` takes the lowest descriptor number as
     // an integer and returns a new descriptor.
-    let fd = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 0) };
+    let fd = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_DUPFD_CLOEXEC, floor) };
     // SAFETY: `fd` is the call's result: -1, or a new descriptor nobody else owns.
     unsafe { owned(fd) }
 }

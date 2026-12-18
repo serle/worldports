@@ -142,6 +142,33 @@ fn abandoned_lookups_are_all_freed() {
     }
 }
 
+/// A lookup started and dropped is freed at once when glibc cancelled it and once it ends
+/// otherwise; one that has ended answers the same at each call.
+#[test]
+#[cfg_attr(miri, ignore = "the system resolver")]
+fn a_lookup_started_answers_once_ended_and_is_freed_by_its_drop() {
+    let net = Host.net();
+    let lookup = net.resolve_start("127.0.0.1", 5912).expect("a lookup");
+    let started = Instant::now();
+    let answer = loop {
+        assert!(started.elapsed() < Duration::from_secs(5), "the lookup never ended");
+        match net.resolve(&lookup).expect("an answer") {
+            Some(addrs) => break addrs,
+            None => thread::sleep(Duration::from_millis(1)),
+        }
+    };
+    assert_eq!(answer, ["127.0.0.1:5912".parse::<SocketAddr>().expect("an address")]);
+    assert_eq!(net.resolve(&lookup).expect("the same answer"), Some(answer));
+    drop(lookup);
+    for _ in 0..200 {
+        drop(net.resolve_start("localhost", 5912).expect("a lookup"));
+    }
+    while net.stats().resolve_leaks != 0 {
+        assert!(started.elapsed() < Duration::from_secs(5), "a dropped lookup was never freed");
+        thread::sleep(Duration::from_millis(1));
+    }
+}
+
 /// A lookup still running at a deadline of 1, 5 or 30 ms answers `Ok(None)` at that deadline,
 /// and stays held, counted, since glibc never reports it ended.
 #[test]

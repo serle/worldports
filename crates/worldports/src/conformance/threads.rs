@@ -31,9 +31,9 @@ use crate::{AtomicOf, AtomicWord, Clock, JoinHandleOf, MutexOf, Threads, World};
 pub fn threads_spawn_join<W: World>(w: &W) -> Result<(), Breach> {
     let (case, t) = (Case::new("threads_spawn_join", w.clock()), w.threads());
     let mut h = case.setup("threads.spawn", t.spawn("case-join", || 6050_u32))?;
-    let joined = t.join_by(&mut h, case.after(SOON)).map(|j| j.map(Result::ok));
+    let joined = case.served("threads.join_by", t.join_by(&mut h, case.after(SOON)))?.map(|j| j.map(Result::ok));
     case.ensure(matches!(joined, Ok(Some(Some(6050)))), "threads.join_by", || format!("answered {joined:?}, not the thread's value"))?;
-    let spent = t.join(&mut h).map(|j| j.map(Result::ok)).map_err(|e| e.kind());
+    let spent = case.served("threads.join", t.join(&mut h))?.map(|j| j.map(Result::ok)).map_err(|e| e.kind());
     case.ensure(spent == Err(ErrorKind::InvalidInput), "threads.join", || {
         format!("answered {spent:?} for a handle already joined, not `InvalidInput`")
     })
@@ -49,6 +49,9 @@ pub fn threads_spawn_long_name<W: World>(w: &W) -> Result<(), Breach> {
     let (case, t) = (Case::new("threads_spawn_long_name", w.clock()), w.threads());
     for name in ["sixteen-bytes-xx", "spx\0close"] {
         let answer = catch_unwind(AssertUnwindSafe(|| t.spawn(name, || ()).map(drop).map_err(|e| e.kind())));
+        if matches!(answer, Ok(Err(ErrorKind::Unsupported))) {
+            return Err(case.unserved("threads.spawn"));
+        }
         case.ensure(matches!(answer, Ok(Err(ErrorKind::InvalidInput))), "threads.spawn", || {
             format!("answered {answer:?} for the name {name:?}, not `InvalidInput`")
         })?;
@@ -74,7 +77,7 @@ pub fn threads_join_deadline<W: World>(w: &W) -> Result<(), Breach> {
     )?;
     case.nothing_by("threads.join_by", |by| t.join_by(&mut h, by).map(|j| j.map(Result::ok)))?;
     t.unpark(&t.thread_of(&h));
-    let joined = t.join_by(&mut h, case.after(SOON)).map(|j| j.map(Result::ok));
+    let joined = case.served("threads.join_by", t.join_by(&mut h, case.after(SOON)))?.map(|j| j.map(Result::ok));
     case.ensure(matches!(joined, Ok(Some(Some(5912)))), "threads.join_by", || {
         format!("answered {joined:?} after the deadline passed once, not the value")
     })
@@ -112,7 +115,7 @@ pub fn threads_join_tls_destructor<W: World>(w: &W) -> Result<(), Breach> {
         }),
     )?;
     let deadline = case.after(Duration::from_millis(10));
-    let early = t.join_by(&mut h, deadline).map(|j| j.map(Result::ok));
+    let early = case.served("threads.join_by", t.join_by(&mut h, deadline))?.map(|j| j.map(Result::ok));
     let late = w.clock().now().saturating_since(deadline);
     case.ensure(matches!(early, Ok(None)), "threads.join_by", || {
         format!("answered {early:?} while the thread's destructor runs, not `Ok(None)`")
@@ -120,7 +123,7 @@ pub fn threads_join_tls_destructor<W: World>(w: &W) -> Result<(), Breach> {
     case.ensure(late < Duration::from_millis(40), "threads.join_by", || {
         format!("answered {late:?} after its deadline: it waited for the destructor")
     })?;
-    let joined = t.join_by(&mut h, case.after(SOON)).map(|j| j.map(Result::ok));
+    let joined = case.served("threads.join_by", t.join_by(&mut h, case.after(SOON)))?.map(|j| j.map(Result::ok));
     case.ensure(matches!(joined, Ok(Some(Some(7)))), "threads.join_by", || {
         format!("answered {joined:?} once the destructor ended, not the value")
     })
@@ -316,7 +319,7 @@ pub fn threads_barrier<W: World>(w: &W) -> Result<(), Breach> {
     }
     let mut answers = Vec::from([t.barrier_wait_by(&b, deadline)]);
     for mut h in hs {
-        answers.push(t.join_by(&mut h, case.after(SOON)).ok().flatten().and_then(Result::ok).flatten());
+        answers.push(case.served("threads.join_by", t.join_by(&mut h, case.after(SOON)))?.ok().flatten().and_then(Result::ok).flatten());
     }
     let leaders = answers.iter().filter(|a| **a == Some(true)).count();
     case.ensure(leaders == 1 && answers.iter().all(Option::is_some), "threads.barrier_wait_by", || {
@@ -360,7 +363,7 @@ pub fn threads_atomic_counts<W: World>(w: &W) -> Result<(), Breach> {
         )?);
     }
     for mut h in hs {
-        let joined = t.join_by(&mut h, case.after(SOON));
+        let joined = case.served("threads.join_by", t.join_by(&mut h, case.after(SOON)))?;
         case.ensure(matches!(joined, Ok(Some(Ok(())))), "threads.join_by", || format!("a counting thread ended {joined:?}"))?;
     }
     let total = count.load(Ordering::SeqCst);
@@ -383,15 +386,15 @@ pub fn threads_fork_guarded<W: World>(w: &W, forker: &impl Forker) -> Result<(),
         }),
     )?;
     let checked = in_child(case.name, forker, || {
-        let joined = t.join(&mut h).map(|j| j.map(drop));
+        let joined = case.served("threads.join", t.join(&mut h))?.map(|j| j.map(drop));
         case.ensure(joined.as_ref().is_err_and(is_forked), "threads.join", || format!("answered {joined:?} in a forked child, not `Forked`"))?;
-        let by = t.join_by(&mut h, case.after(WAIT)).map(|j| j.map(drop));
+        let by = case.served("threads.join_by", t.join_by(&mut h, case.after(WAIT)))?.map(|j| j.map(drop));
         case.ensure(by.as_ref().is_err_and(is_forked), "threads.join_by", || format!("answered {by:?} in a forked child, not `Forked`"))?;
         t.unpark(&t.thread_of(&h));
         Ok(())
     });
     t.unpark(&t.thread_of(&h));
-    let joined = t.join_by(&mut h, case.after(SOON));
+    let joined = case.served("threads.join_by", t.join_by(&mut h, case.after(SOON)))?;
     checked?;
     case.ensure(matches!(joined, Ok(Some(Ok(())))), "threads.join_by", || format!("answered {joined:?} in the parent after the fork"))
 }

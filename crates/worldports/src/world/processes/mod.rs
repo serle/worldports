@@ -75,6 +75,13 @@ pub trait Processes: Descriptors + Clone + Send + Sync + Sized {
     /// `PermissionDenied` for one the user may not run; `InvalidInput` for a passed number below
     /// 3, at or above the soft `RLIMIT_NOFILE` or 2^20, or given twice; as `pidfd_spawn(3)` and
     /// `pipe2(2)`.
+    ///
+    /// **A program must not change how `SIGCHLD` is handled while another thread spawns.** A
+    /// world on a real system reads once, before the start, whether the kernel reaps the
+    /// process's children by itself (`SIGCHLD` ignored, or `SA_NOCLDWAIT`), and picks its way of
+    /// starting by the answer. A thread that turns that on between the read and the start can
+    /// make `spawn` answer an error (`ESRCH`: the child ended and was reaped before its PID was
+    /// read) although the program ran.
     fn spawn(&self, cmd: &Command, pass: &[ChildFd<'_, Self>]) -> io::Result<(Self::Child, ChildPipes<Self>)>;
 
     /// Reaps `child` if it has ended, and answers how; `Ok(None)` while it runs, or while

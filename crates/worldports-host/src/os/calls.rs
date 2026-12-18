@@ -7,15 +7,22 @@ use core::{
     ops::Range,
     ptr::{self, NonNull},
 };
-use std::{io, os::fd::OwnedFd, vec, vec::Vec};
+use std::{
+    format, io,
+    os::fd::{AsFd, BorrowedFd, OwnedFd},
+    path::Path,
+    string::String,
+    vec,
+    vec::Vec,
+};
 
-use super::{IOV_MAX, LibcFd, LibcMapping, LibcOs, fixed_survivors, inside, runs};
+use super::{IOV_MAX, LibcFd, LibcMapping, LibcOs, fixed_survivors, inside, process, runs};
 use crate::{
-    Kernel,
+    Fcntl, Kernel,
     descriptor::StaysNonblocking,
     linux::os::{MAP_FIXED_NOREPLACE, stack_range},
 };
-use worldports::{AsDescriptor, Clock, CloneVm, HandBackError, MapFlags, Mapping, Pid, Prot, ThreadStack, Unmapped};
+use worldports::{AsDescriptor, Clock, CloneVm, DmaBuf, HandBackError, MapFlags, Mapping, Pid, Prot, Seals, ThreadStack, UdmabufLimits, UdmabufRefusal, Unmapped};
 
 /// `MAP_ANONYMOUS`.
 const MAP_ANONYMOUS: c_int = libc::MAP_ANONYMOUS;
@@ -57,6 +64,11 @@ fn whole_pages(len: usize, page: Option<usize>) -> io::Result<NonZeroUsize> {
 fn huge_page<K: Kernel>(kernel: &K, flags: MapFlags) -> Option<usize> {
     flags.huge_page(1)?;
     kernel.default_huge_page().and_then(|d| flags.huge_page(d))
+}
+
+/// The descriptors of `fds`, lent to one kernel call.
+pub(super) fn lent<'fd, K: Kernel>(fds: &[Option<&'fd LibcFd<K>>]) -> Vec<Option<BorrowedFd<'fd>>> {
+    fds.iter().map(|fd| fd.map(AsFd::as_fd)).collect()
 }
 
 /// The address and length of `range` of `map`'s run, after checking it is inside the run.
@@ -242,6 +254,69 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
     #[inline(always)]
     pub(super) fn fd(&self, fd: OwnedFd) -> LibcFd<K> {
         LibcFd::new(fd, self.kernel.clone())
+    }
+    /// A dma-buf of `range` of `memfd`, made through `/dev/udmabuf`, which is opened for the call
+    /// and closed after it, through this part's kernel.
+    pub(super) fn udmabuf_of(&self, memfd: BorrowedFd<'_>, range: Range<usize>) -> io::Result<DmaBuf<LibcFd<K>>> {
+        let size = range.end.checked_sub(range.start).ok_or_else(|| io::Error::from_raw_os_error(libc::EINVAL))?;
+        let dev = self.kernel.openat(None, Path::new("/dev/udmabuf"), libc::O_RDWR | libc::O_CLOEXEC, 0)?;
+        // SAFETY: `dev` was opened from `/dev/udmabuf`, the device node of the `udmabuf` driver,
+        // on the line above.
+        let made = unsafe { self.kernel.udmabuf_create(dev.as_fd(), memfd, range.start as u64, size as u64) };
+        // The device's descriptor holds nothing the dma-buf needs: its close answers nothing.
+        let _ = self.kernel.close(dev);
+        made.map(|fd| DmaBuf::from_exported(self.fd(fd), size))
+    }
+    /// `udmabuf_create_list`: the ranges checked against their memfds' seals, the page size and
+    /// the module's limits, then one dma-buf of them.
+    pub(super) fn udmabuf_list_of(&self, ranges: &[(&LibcFd<K>, Range<usize>)]) -> io::Result<DmaBuf<LibcFd<K>>> {
+        let mut checked = Vec::with_capacity(ranges.len());
+        for (fd, range) in ranges {
+            let fd = AsDescriptor::<Self>::as_descriptor(*fd).fd()?;
+            let seals = Seals::from_bits_retain(self.kernel.fcntl(fd, Fcntl::GetSeals)?);
+            checked.push(((seals, range.clone()), (fd, range.start as u64, range.end.saturating_sub(range.start) as u64)));
+        }
+        let limits = self.udmabuf_limits_read().ok();
+        let page = process::page_size().get();
+        let size = UdmabufRefusal::check(page, limits, checked.iter().map(|(c, _)| c.clone())).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+        let items: Vec<_> = checked.into_iter().map(|(_, item)| item).collect();
+        let dev = self.kernel.openat(None, Path::new("/dev/udmabuf"), libc::O_RDWR | libc::O_CLOEXEC, 0)?;
+        // SAFETY: `dev` was opened from `/dev/udmabuf`, the device node of the `udmabuf` driver,
+        // on the line above.
+        let made = unsafe { self.kernel.udmabuf_create_list(dev.as_fd(), &items) };
+        // The device's descriptor holds nothing the dma-buf needs: its close answers nothing.
+        let _ = self.kernel.close(dev);
+        let size = usize::try_from(size).map_err(|_| io::Error::from_raw_os_error(libc::EINVAL))?;
+        made.map(|fd| DmaBuf::from_exported(self.fd(fd), size))
+    }
+
+    /// `udmabuf_limits`: the module's two parameters.
+    pub(super) fn udmabuf_limits_read(&self) -> io::Result<UdmabufLimits> {
+        let number = |name: &str| -> io::Result<u64> {
+            let bytes = process::read_proc(&self.kernel, Path::new(&format!("/sys/module/udmabuf/parameters/{name}")))?;
+            String::from_utf8_lossy(&bytes)
+                .trim()
+                .parse()
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "a udmabuf parameter that is no number"))
+        };
+        Ok(UdmabufLimits {
+            size_limit: number("size_limit_mb")?.saturating_mul(1 << 20),
+            list_limit: u32::try_from(number("list_limit")?).unwrap_or(u32::MAX),
+        })
+    }
+
+    /// A descriptor made outside the world, closed through this part's kernel from here on, made
+    /// non-blocking and marked by its kind (see `Os::adopt_fd` on [`LibcOs`]).
+    pub(super) fn adopted(&self, fd: OwnedFd) -> LibcFd<K> {
+        // `F_GETFL` and an `F_SETFL` of `O_NONBLOCK` fail only on a closed descriptor, which an
+        // `OwnedFd` never is.
+        if let Ok(flags) = self.kernel.fcntl(fd.as_fd(), Fcntl::GetFl)
+            && flags & libc::O_NONBLOCK == 0
+        {
+            let _ = self.kernel.fcntl(fd.as_fd(), Fcntl::SetFl(flags | libc::O_NONBLOCK));
+        }
+        let stays = process::kind_of(&self.kernel, fd.as_fd()).unwrap_or(StaysNonblocking::Unchecked);
+        self.fd_keeping(fd, stays)
     }
     /// A descriptor this part's kernel made, closed through it, and kept non-blocking as
     /// `stays` says.

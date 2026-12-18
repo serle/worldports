@@ -33,6 +33,22 @@ macro_rules! ring_rows {
             // SAFETY: this method's contract, passed on unchanged.
             unsafe { raw::io_uring_register_memory(ring, op) }
         }
+        /// `io_uring_register(2)` of `IORING_REGISTER_ZCRX_IFQ`: an interface queue registered for
+        /// zero-copy receives into `req`'s area, with its refill ring, and what the kernel
+        /// answered of it (*Ring memory*).
+        ///
+        /// # Safety
+        ///
+        /// The area and the refill ring stay mapped until the ring is closed; the card may write
+        /// any of the area the program has not been lent, and the kernel writes the refill ring's
+        /// head, so no Rust reference points into either.
+        #[inline]
+        #[track_caller]
+        unsafe fn io_uring_register_zcrx(&self, ring: BorrowedFd<'_>, req: ZcrxRequest) -> io::Result<ZcrxRegistered> {
+            admit!(self, IoUringRegisterZcrx);
+            // SAFETY: this method's contract, passed on unchanged.
+            unsafe { raw::io_uring_register_zcrx(ring, req) }
+        }
         /// `ioctl(NVME_IOCTL_ID)`: the namespace id of the namespace device `fd` (*NVMe facts*).
         #[inline]
         #[track_caller]

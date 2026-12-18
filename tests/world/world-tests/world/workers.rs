@@ -14,8 +14,10 @@ use std::{
 };
 
 use outside::Bench;
-use worldports::{ChildFd, ChildSafe, ExitStatus, ForkGuard, NoProcesses, OpenOptions, Processes, Timestamp, WorkerError, WorkerMain, WorkerRequest, WorkerStart, World, prelude::*};
-use worldports_host::{Host, HostForkGuard, IntoOwnedFd, LibcProcesses, ManualClock, parts};
+use worldports::{ChildFd, ChildSafe, ExitStatus, ForkGuard, IntoOwnedFd, NoProcesses, OpenOptions, Processes, Timestamp, WorkerError, WorkerMain, WorkerRequest, WorkerStart, World, prelude::*};
+use worldports_host::{Host, HostForkGuard, LibcProcesses, ManualClock, parts};
+
+use crate::clock_waits::Pump;
 
 worldports_host::enable_workers!();
 
@@ -119,7 +121,10 @@ fn a_workers_end_and_a_deadline_are_reported() {
 fn a_workers_deadline_is_read_on_the_worlds_clock() {
     let (sleeper, _) = Host.processes().fork_worker_by::<Sleep>(&WorkerRequest::new(b""), soon(&Host)).expect("a worker").expect("in time");
     for start in ["2020-01-01T00:00:00Z", "2030-01-01T00:00:00Z"] {
-        let w = parts! { clock: ManualClock::at(start) };
+        let clock = ManualClock::at(start);
+        let w = parts! { clock: clock.clone() };
+        // The clock moves at the pace of real time: the wait ends when it reaches the deadline.
+        let _pump = Pump::start(&clock, 1.0);
         let began = Instant::now();
         assert_eq!(w.processes().wait_by(&sleeper, w.clock().now() + Duration::from_millis(100)).expect("wait_by"), None);
         let waited = began.elapsed();

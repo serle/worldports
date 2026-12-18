@@ -109,7 +109,7 @@ the modules below.
 | `clock` | `Clock`; `Timestamp` (the deadline clock, never a date), `WallTime` and `WallClockId` (the calendar), `Ticks` and `TickRate` (the cycle counter) | [03](03-time.md) |
 | `world` | `World` and its aliases, and one module per part: `descriptor`, `fs`, `env`, `os`, `shm`, `loader`, `random`, `threads` (with `Scheduled`, the atomic traits, `NoThreads` and the `Scheduler` hook), `net`, `processes`, `signals`; `stand_in` (the `No*` parts and `Never`); `fork`; `cells`; `site` and `tables` (the labelled calls and `sites!`); `flags`; `hand_back` (`HandBackError`, `Discard`); `fs_io` (`FileReader`, `FileWriter`) | [01](01-worlds.md) to [08](08-heterogeneous.md) |
 | `kernel` | `KernelVersion`, `KernelTooOld`, the kernel release parser | [08](08-heterogeneous.md) |
-| `conformance` | one function per rule, one module per part, using only the contract: `Breach`; `Forker` and `ChildEnd` for the cases that fork; `seam` (`Simulator`, `Program`, the run's program; `RunEnd`, `StoppedThread`, `Schedule`; `panic_text`); `sim` and `sim_trap`, the simulator-only cases; `case`, the timing checks on the world's clock; `loader_coherence` and `fds_truncation`, the checks with their own errors | [17](17-conformance.md) |
+| `conformance` | one function per rule, one module per part, using only the contract: `Breach`; `Forker` and `ChildEnd` for the cases that fork; `seam` (`Simulator`, `Program`, the run's program; `RunEnd`, `StoppedThread`, `Schedule`; `panic_text`); `sim` and `sim_trap`, the simulator-only cases; `case`, the timing checks on the world's clock; `loader_coherence`, `loader_set_coherence` and `fds_truncation`, the checks with their own errors | [17](17-conformance.md) |
 | `__private` | what the macros' expansions name: the proc macro, `linkme` and the link section; hidden | |
 
 ### 3c. Inside `crates/worldports-host`
@@ -118,7 +118,7 @@ the modules below.
 |---|---|---|
 | `host`, `parts`, `foreign` | `Host`; `Parts` and `parts!`; `foreign_part!`, the macro that writes the impls a test's own part needs to sit beside `Host`'s parts in one `parts!` world | [01](01-worlds.md), [11](11-calls.md) |
 | `clock` | `ProcessClock`, `SystemClock` (step-free, from the process's anchor), `ManualClock`, `TokioClock`; `counter`, the cycle counter's reads and its rate, discovered once per process outside any `Kernel` | [03](03-time.md) |
-| `fs`, `env`, `os`, `shm`, `loader`, `random`, `net`, `live` | `StdFs` (its storage calls through its `Kernel`), `StdEnv`, `LibcOs` (each typed call between its kernel's `enter` and `leave`), `PosixShm`, `DlLoader`, `LibcRandom`, `LibcNet`; `Live`, `Host`'s endpoint and store: the client through which the program reaches its own services and data stores ([10](10-other-parts.md)) | [04](04-files.md), [05](05-net.md) |
+| `fs`, `env`, `os`, `shm`, `loader`, `random`, `net`, `live` | `StdFs` (its storage calls through its `Kernel`), `StdEnv` and `DlLoader` (each call told to its `Kernel`, then `std::env`'s or the dynamic linker's; `loader::list_object` writes the bytes of a library set's list object, and `loader::set` opens it from a memory file), `LibcOs` (each typed call between its kernel's `enter` and `leave`), `PosixShm`, `LibcRandom`, `LibcNet`; `Live`, `Host`'s endpoint and store: the client through which the program reaches its own services and data stores ([10](10-other-parts.md)) | [04](04-files.md), [05](05-net.md) `net::xdp` is `AF_XDP`: the UMEM and a socket's two halves, with `ring` (the program's end of a ring, over any memory, so the unit tests and loom run it) and `words` (a ring in its mapped region). |
 | `threads` | `LibcThreads`, `LibcJoinHandle`, `LibcThread`; `word`, the mutex, condvar and barrier algorithms written once over a futex; `lock`, `LibcMutex`, `LibcCondvar`, `LibcBarrier`; the `Scheduled` impls of every host part | [13](13-threads.md) |
 | `os::ring` | `LibcRing` over `io_uring`: `ledger` (the books, with no `unsafe`), `queue` (the program's end of each shared ring), `layout`, `prep` (an operation checked and encoded), `push`, `next`, `reap` (the completions and the drop's drain), `os_impl` | [06](06-ring.md) |
 | `descriptor` | `HostDescriptor`, and its `AsDescriptor` impls for every host resource and std descriptor type | [08](08-heterogeneous.md) |
@@ -126,7 +126,8 @@ the modules below.
 | `signals` | `LibcSignals`, `LibcSubscription`; `table`, the slot table's algorithm written over words; `handler`, the process's 64 slots, their guard on a wipe-on-fork page, and the handler | [07](07-processes-signals.md) |
 | `processes` | `LibcProcesses`, `LibcChild`, the pipe ends, `SpawnPlan`; `reap`, a child's reap word written over a futex; `worker`, `enable_workers!` and the worker's trampoline over the published `forkserver` crate | [07](07-processes-signals.md) |
 | `kernel` | `Kernel` and its hooks, `RawCall`, `RefusedCall`, `RAW_CALLS`, `Linux`, `DeviceLinux`, `TypedCall`, `Leaked`, `SiteObserver`; the running kernel, read once | [01](01-worlds.md) |
-| `kept` | `Kept`, a set read and added to without a lock (the loader's tokens and names) | |
+| `told_clock`, `observer`, `sandbox` | `ToldClock`, which tells the world's kernel each call of its clock; `Observer` and `observed!` (feature `test_util`), a test's view of every call, site and point; `Sandbox`, the real kernel that panics at the calls it denies | [11](11-calls.md) |
+| `kept` | `Kept`, a set read and added to without a lock (the loader's tokens, names and open library sets) | |
 | `linux` | the raw calls, one function per system call; private | |
 
 Several algorithms (the futex locks, the signal table, a child's reap word, the ring's queues and
@@ -147,7 +148,9 @@ Grouped by what they protect. Each names the lane or test that checks it, where 
   except `LibraryFd`'s own, so a double implements every signature without one (`boundary`,
   over the `public-api.txt` snapshot).
 - The contract has no libc and `#![deny(unsafe_code)]`. Its only `unsafe` blocks are the labelled
-  views of its `unsafe fn` contracts, which forward the caller's obligation unchanged, and the
+  views of its `unsafe fn` contracts, which forward the caller's obligation unchanged (the
+  `AF_XDP` token bursts among them: the tokens a container consumed are what the raw burst
+  asks for), and the
   cells': their values' pointers, and the constructor in `.init_array` that maps the fork
   generation's wipe-on-fork page and registers the `pthread_atfork` child handler, declared with
   `extern "C"`. Each such item carries an `#[expect]`.
@@ -166,10 +169,36 @@ Grouped by what they protect. Each names the lane or test that checks it, where 
   `libc`; the exceptions, `Interest`, `Readiness` and `StatusFlags`, are the contract's own bits,
   which a host maps.
 
+**The scope: the kernel and the C runtime, and no other library**
+
+- worldports covers the operating system as a process sees it: the kernel's interfaces (a system
+  call, an ioctl, a netlink family, an io_uring operation), and the C runtime every process
+  already has (threads, the environment, starting a process, the dynamic loader). It knows no
+  other library: none of its functions, none of its types. Loading a library and recording a
+  call into one are mechanisms that hold for any library; they are how a crate above worldports
+  makes a library's calls world calls.
+- A descriptor a library hands out is the library's (or the caller's `OwnedFd`) until
+  `Os::adopt_fd` takes it in: before that the world does not know it and closes nothing. The
+  crossings are in chapter [11](11-calls.md), section 3i.
+- The test for any proposed addition is one question: *does the kernel itself, or the C runtime,
+  expose this?* If it does, it is a call of a part. If a library exposes it, it belongs to the
+  crate that binds that library, which declares the call there (`library_calls!`) and makes it
+  through `World::call`.
+- A device reachable both ways appears on both sides. *In:* an NVMe passthrough command on the
+  ring is an `io_uring` operation on the kernel's own device node, so `os.nvme_identify` and the
+  ring's passthrough operations are here. *Out:* a user-space NVMe driver is a library with its
+  own functions and its own types, so no call of it is here, though it drives the same disk; a
+  crate above worldports loads it with `loader.open` and records its calls.
+- A library's name may appear as an example: `ibverbs.post_send` in a doc or a test is a name
+  somebody might write, not something the crates know. What may not appear is a dependency on a
+  library's binding crate, a declaration of one of its functions, a build script that links it,
+  or its file's name in source that is not a test's (the `scope` lane, each with a planted
+  mistake it must catch; every allowance on its lists has a reason, and one nothing uses fails).
+
 **Zero cost on `Host`**
 
-- `Host`, `StdFs`, `LibcOs`, `LibcNet`, `LibcProcesses`, `LibcSignals`, `PosixShm`, `LibcRandom`
-  and `LibcThreads` over `Linux` are zero-sized (`const` assertions beside each type); a `Parts`
+- `Host`, `StdFs`, `StdEnv`, `DlLoader`, `LibcOs`, `LibcNet`, `LibcProcesses`, `LibcSignals`,
+  `PosixShm`, `LibcRandom` and `LibcThreads` over `Linux` are zero-sized (`const` assertions beside each type); a `Parts`
   world holds only its parts and its `Cells`.
 - `LibcThreads`' lock and atomic types do not depend on its clock or kernel: `MutexOf<Host, T>`
   is `LibcMutex<T>`, and `AtomicOf<Host, V>` is std's atomic, for every `Host<C, K>` and `Parts`
@@ -186,16 +215,35 @@ Grouped by what they protect. Each names the lane or test that checks it, where 
 **What goes through `Kernel`** (chapter [01](01-worlds.md) section 3e)
 
 - `LibcOs` and `PosixShm` reach the kernel only through their `Kernel`, except the waits and a
-  ring's enters (each asks `Kernel::admits_real` first), `futex_wake`, the facts read once
-  (`page_size`, `cpu_features`), the fork guard and the workers, and the descriptor-identity
-  reads `fcntl_getfd_number` and `kcmp_file_number` (on `Linux` only).
+  ring's enters (each asks `Kernel::admits_real` first, and is told to `enter` and `leave`, once
+  per wait), `futex_wake` and the facts read once (`page_size`, `cpu_features`), which are told
+  and then go to the system, the fork guard and the workers, which are not told, and the
+  descriptor-identity reads `fcntl_getfd_number` and `kcmp_file_number` (on `Linux` only).
+- `LibcThreads` tells its kernel of every call: a lock, a park, a condition variable's wait or a
+  barrier's is one call, whose waits on its word are told to nobody else.
+- A resource's drop is told under its type's name (`LibcMapping::drop`, `LibcFd::drop`,
+  `PosixRegion::drop`, `LibcJoinHandle::drop`, `LibcRing::drop`, `LibcChild::drop`), as a call that
+  must run: `enter`'s answer is not read. A handle dropped in a forked child of the process that
+  made it tells no kernel: it releases the child's copy straight through the system, and a ring
+  or a child does nothing.
 - `LibcProcesses` reaches it for every call but its waits (each asks `admits_real` first), its
   search of `PATH` (`std::fs`, admitted as `StdFile`) and the fork server's request.
-- `StdFs` reaches its `Kernel` for the storage calls (positional I/O, `statx`, `fstat`,
-  `fstatfs`, `fallocate`, `ftruncate`, `renameat2`, the `ioctl` reads, `futimens`, `fsync`,
-  `fdatasync`, `sync_file_range`); its whole-file and path calls are `std::fs`'s, and its other
-  descriptor calls (locks, extended attributes, `open_by_handle_at`) the raw calls directly, each
-  admitted as `StdFile`.
+- `StdFs` tells its `Kernel` of every call (`enter` and `leave`). The storage calls (positional
+  I/O, `statx`, `fstat`, `fstatfs`, `fallocate`, `ftruncate`, `renameat2`, the `ioctl` reads,
+  `futimens`, `fsync`, `fdatasync`, `sync_file_range`) are then `Kernel` methods; the whole-file and
+  path calls are `std::fs`'s, and the other descriptor calls (locks, extended attributes,
+  `open_by_handle_at`) the raw calls directly, each admitted as `StdFile`.
+- `StdEnv` and `DlLoader` tell their `Kernel` of every call too. None is a `Kernel` method: the
+  environment's are `std::env`'s, admitted as `StdEnv`, and the loader's the dynamic linker's,
+  admitted as `DynamicLinker` (its read of the process's map as `StdFile`; the memory file of a
+  library set is made with `Kernel` methods). `env.current_dir`, `loader.open` and
+  `loader.open_set` can be refused; the others have no failure, so a refusal of one is a panic
+  that names it. `LibcProcesses` reads a child's variables from its own environment, inside
+  `processes.spawn`, and tells nobody of that read.
+- Each call is told once, at the program's line, with nothing told of what it is made of: a `_by`
+  form shares its plain call's body, below the telling. The
+  conformance check `told_once` reads what a world's hooks heard of a program that makes each call
+  at a site (world-tests' `told`).
 - `LibcSignals` reaches the kernel through its `Kernel` for every call but `recv_by`'s wait (which
   asks `admits_real` first) and the table's guard page, mapped once per process.
 
@@ -254,7 +302,7 @@ cargo xtask ci
 ```
 
 It runs, in order: `fmt`, `clippy` (every target and feature, warnings denied), `boundary`,
-`lint-list --check`, `onedep`, `test` (nextest over world-tests, then every doctest, this guide's
+`scope`, `lint-list --check`, `part-table --check`, `onedep`, `misuse`, `test` (nextest over world-tests, then every doctest, this guide's
 included), `doc` (warnings denied), `features` (each feature of each shipping crate on its own,
 with cargo-hack), `nostd` (a bare-metal target), the AArch64 check, `deny` (licences and
 advisories, with cargo-deny), `lines`, `package` and `release-scan`. Notice that the order puts
@@ -265,6 +313,7 @@ the cheap, likely failures first.
 | Lane | Checks |
 |---|---|
 | `boundary` | the contract's dependencies, and no name of its implementation in its sources or public API |
+| `scope` | no library but the C library: every manifest's dependencies against a list with a reason each, no binding crate (`*-sys`) or declared native library anywhere in the dependency tree, no `#[link]`, every foreign function one the C library defines, no build script that links (the loader tests' toy C libraries are allowed by their path), and no shared library's name in source outside tests but the C runtime's |
 | `lint-list` | writes the world-lint list; `--check` refuses a stale one and runs the probe |
 | `onedep` | the README's program alone, on the crates' default features, and its tests with `site_tables` |
 | `release-scan` | the release binary of `onedep` holds no site table and no fork handlers, and each planted mistake is caught |
@@ -288,6 +337,7 @@ default) in `crates/worldports/src/world/<part>`, its call marker in `site`, its
 **The lanes guarantee**, on every change that passes `ci`:
 
 - the contract's dependency list and its silence about its implementation;
+- that no crate depends on, declares, links or names a library other than the C library;
 - a world-lint list that matches the code and flags every probe line;
 - that every doc example, this guide's included, compiles and runs;
 - what each crate ships, and that its changelog and licences match the root's;
@@ -312,6 +362,8 @@ default) in `crates/worldports/src/world/<part>`, its call marker in `site`, its
 - Does a new system call go through `Kernel`, and is it in `RAW_CALLS`, so the lint list and a
   simulator's kernel learn of it?
 - Did you regenerate the world-lint list and the public-API snapshot, rather than edit them?
+- Does the kernel itself, or the C runtime, expose what you are adding? If a library does, it
+  belongs in a crate above worldports.
 - Does each new rule have a conformance case, so other worlds are held to it too?
 - Is every source file still under 750 lines, and does `lib.rs` still only re-export?
 - Did `cargo xtask ci` pass, and `hw` or `miri` where your change touches devices or `unsafe`?

@@ -6,16 +6,24 @@
 //! use worldports::world::World;
 //! ```
 
+mod booked;
 mod cells;
+mod crossing;
 mod descriptor;
 mod endpoint;
 mod env;
+mod errno;
+mod facts;
 mod flags;
 mod fork;
 mod fs;
 mod fs_io;
 mod hand_back;
+mod lend;
+mod library;
+mod library_table;
 mod loader;
+mod local;
 mod net;
 mod open_options;
 mod os;
@@ -23,6 +31,8 @@ mod processes;
 mod random;
 mod reach;
 mod ring;
+mod scheduled_os;
+mod seams;
 mod shm;
 mod signals;
 mod site;
@@ -30,6 +40,7 @@ mod stand_in;
 mod storage;
 mod tables;
 mod threads;
+mod typed_call;
 
 use core::any::Any;
 use std::{mem, net::SocketAddr};
@@ -37,40 +48,63 @@ use std::{mem, net::SocketAddr};
 pub(crate) use self::os::unsupported;
 pub use self::os::{Arch, CpuFeature, CpuFeatures, ForeignFeature, UnknownFeature};
 pub use self::{
+    booked::Booked,
     cells::{CellScope, Cells, MAX_NESTED_INITS, PerProcess, PerWorld, WorldCell, enter_forked_child, shares_process_values},
+    crossing::{IntoOwnedFd, IntoOwnedFdError, LendFd, ShareFds},
     descriptor::{AsDescriptor, AsPidfd, AsSocket, Descriptors, LibraryFd},
     endpoint::{CallError, Endpoint, LiveEndpoint, LiveStore, Port, Store, StoreError, Table},
     env::Env,
+    errno::{NO_CODE, errno, errno_of, set_errno},
     flags::{FallocateFlags, FileHandle, FlockOp, LoadFlags, LockKind, OfdLock, StatFlags, Statx, StatxMask, UnlinkFlags, XattrFlags, makedev},
     fork::{ChildSafe, ForkGuard, Forked},
     fs::{DirEntry, FileId, FileKind, Fs, Metadata, StatFs},
     fs_io::{FileReader, FileWriter},
     hand_back::{Discard, HandBackError},
+    lend::Lend,
+    library::{ByCode, CannotFail, Convention, Handle, LibraryCall, LibraryCallExt, MinusOneErrno, NegatedErrno, NullErrno, PreparedCall, Stateless, is_part_name},
+    library_table::{LibraryCalls, LibraryRow},
     loader::{Issuer, Library, LoadFailure, LoadedObject, Loader},
+    local::LocalOnly,
     net::{
-        Dcb, DcbApp, DcbEts, DcbPfc, Ecn, EthtoolChannels, EthtoolDrvInfo, EthtoolRingParam, EthtoolTsInfo, Interface, InterfaceAddr, IpFamily, Link, MtuDiscover, Net, NetAddr, NetStats, OperState,
-        PhcOffset, PhcTime, RdmaDev, RdmaPort, RdmaSys, RecvMeta, RecvMsg, SendMeta, SendMsg, Shutdown, SockInfo, SockOpt, SocketDomain, SocketKind, SocketView, TcpInfo, TimestampFlags, TxStamp,
+        Dcb, DcbApp, DcbEts, DcbPfc, DevlinkHandle, DevlinkInfo, DevlinkPort, DevlinkVersion, DevmemBinding, DevmemFragment, DevmemTokens, Ecn, EswitchMode, EthtoolChannels, EthtoolDrvInfo,
+        EthtoolFeature, EthtoolRingSizes, EthtoolRings, EthtoolTsInfo, Frame, Frames, Interface, InterfaceAddr, IpFamily, Link, MtuDiscover, Net, NetAddr, NetStats, NetdevQueue, NetlinkRefusal,
+        OperState, Outgoing, PeerCredentials, PhcOffset, PhcTime, PortFlavour, QueueBindings, QueueType, RdmaDev, RdmaPort, RdmaSys, Received, ReceivedFrame, RecvMeta, RecvMsg, SendFlags, SendMeta,
+        SendMsg, Shutdown, SockInfo, SockOpt, SocketDomain, SocketKind, SocketView, TcpDataSplit, TcpInfo, TimestampFlags, TxReport, TxStamp, XdpBind, XdpCaps, XdpChunkSize, XdpDesc, XdpFeatures,
+        XdpMode, XdpOptions, XdpRx, XdpRxMetadata, XdpStatistics, XdpTag, XdpTx, XdpUmem, XdpUmemConfig, XskFeatures, ZeroCopySends,
     },
     open_options::OpenOptions,
     os::{
-        AccessMode, Advice, Cap, CapSet, CloneVm, CpuSet, DiscardAdvice, Event, EventfdFlags, ExitStatus, Fd, FdsTruncated, GetrandomFlags, Interest, IoasMapFlags, IommuOption, IovaRanges, MapFlags,
-        Mapping, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags, MsyncFlags, NodeMask, Os, PageCategories, PageRegion, PageScan, PageScanReport, Pgid, Pid, PollEntry,
-        ProcessAdvice, Prot, Pthread, Readiness, Rlimit, RlimitResource, SchedPolicy, Seals, Signal, StatusFlag, StatusFlags, ThreadMemPolicy, ThreadStack, Tid, Token, Uname, UnknownSignal, Unmapped,
-        WaitEnd, Watched,
+        AccessMode, Advice, Cap, CapSet, CloneVm, CpuAccess, CpuSet, DescriptorKind, DeviceRegion, DflIrq, DflPortInfo, DiscardAdvice, DmaBuf, DmaBufInfo, Event, EventfdFlags, ExitStatus, Fd,
+        FdsTruncated, GetrandomFlags, Interest, IoasMapFlags, IommuOption, IovaRanges, MapFlags, Mapped, Mapping, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, MlockAllFlags, MoveFlags,
+        MsyncFlags, NodeMask, OpaqueFd, Os, PageCategories, PageRegion, PageScan, PageScanReport, Pgid, Pid, Pins, PollEntry, ProcessAdvice, ProcessIdentity, Prot, Pthread, Readiness, RegionFlags,
+        Register, RegisterWord, Rlimit, RlimitResource, SchedPolicy, Seals, Signal, StatusFlag, StatusFlags, SyncAccess, SyncFile, SyncFileInfo, Syncobj, ThreadMemPolicy, ThreadStack, Tid, Token,
+        UdmabufLimits, UdmabufRefusal, Uname, UnknownSignal, Unlabelled, Unmapped, VfioDeviceFlags, VfioDeviceInfo, VfioDmaFlags, VfioIrqFlags, VfioIrqInfo, Vma, WaitEnd, Watched,
     },
     processes::{ChildFd, ChildPipes, Command, CommandEnv, NoProcesses, ProcessGroup, Processes, Stdio, WorkerError, WorkerMain, WorkerRequest, WorkerStart},
     random::{NoRandom, Random, RandomStream},
     reach::{Reach, reaches_real_device},
-    ring::{Cns, Completion, FixedFile, Group, IdentifyPage, NvmeCmd, NvmeCompletion, NvmeNamespace, OpKind, RingConfig, RingIdentity, RingOp, RingStats, Slot, SyncKind},
+    ring::{
+        AnyThread, BufferIndex, BufferRelease, Cns, Completion, DioAlign, FixedFile, FixedSlice, Group, IdentifyPage, NvmeCmd, NvmeCompletion, NvmeNamespace, OpKind, OtherIssuer, Polled,
+        PolledRefusal, RingConfig, RingId, RingIdentity, RingIssuer, RingOp, RingStats, SingleIssuer, Slot, SqPoll, SyncKind, ZcrxBuf, ZcrxConfig, ZcrxQueue,
+    },
+    scheduled_os::ScheduledOs,
+    seams::{DevmemBuffer, DirectBuffer, XdpBuffer, ZcrxBuffer, ZeroCopyBuffer},
     shm::{PageSize, Shm, ShmRegion},
     signals::{AltStack, Disposition, MaskHow, NoSignals, SigAction, SigActionFlags, SigHandler, SignalSet, Signals},
     site::{
-        At, Call, Point, Site, Sites, env as env_calls, fs as fs_calls, loader as loader_calls, net as net_calls, os as os_calls, processes as processes_calls, random as random_calls,
+        At, Call, Point, Site, clock as clock_calls, env as env_calls, fs as fs_calls, loader as loader_calls, net as net_calls, os as os_calls, processes as processes_calls, random as random_calls,
         shm as shm_calls, signals as signals_calls, threads as threads_calls,
     },
     stand_in::{Never, NoEnv, NoFs, NoLoader, NoNet, NoOs, NoShm},
     storage::{EncryptionKey, EncryptionPolicy, FileFlags, FileTime, FileTimes, KeyStatus, RenameFlags, RwFlags, StatxAttributes, SyncRangeFlags},
+    tables::{Clash, Sites},
     threads::{AtomicFlag, AtomicPointer, AtomicWord, CellId, NoBarrier, NoCondvar, NoJoinHandle, NoMutex, NoThread, NoThreads, Scheduled, Scheduler, Threads, Word, scheduler, set_scheduler},
+    typed_call::{CallEnd, CallFacts, Code, SystemCall, TypedCall, Verdict, asking_convention},
+};
+#[doc(hidden)]
+pub use self::{
+    library::{check as __check_library_call, check_table as __check_library_table},
+    tables::Origin as __Origin,
 };
 use crate::{Clock, KernelTooOld, Timestamp};
 
@@ -104,8 +138,9 @@ pub type FdOf<W> = <<W as World>::Os as Os>::Fd;
 pub type RegionOf<W> = <<W as World>::Shm as Shm>::Region;
 /// A world's poller, from `Os::poller_create`.
 pub type PollerOf<W> = <<W as World>::Os as Os>::Poller;
-/// A world's completion ring, from `Os::ring_setup`.
-pub type RingOf<W> = <<W as World>::Os as Os>::Ring;
+/// A world's completion ring of issuer `I`: from `Os::ring_setup` ([`AnyThread`], the default),
+/// `Os::ring_setup_single_issuer` ([`SingleIssuer`]) or `Os::ring_setup_polled` ([`Polled`]).
+pub type RingOf<W, I = AnyThread> = <<W as World>::Os as Os>::Ring<I>;
 /// A world's process descriptor (a pidfd), from `Os::pidfd_open`.
 pub type PidfdOf<W> = <<W as World>::Os as Os>::Pidfd;
 /// A world's TCP connection.
@@ -126,6 +161,14 @@ pub type UnixSeqpacketListenerOf<W> = <<W as World>::Net as Net>::UnixSeqpacketL
 pub type ReceivedFdOf<W> = <<W as World>::Net as Net>::ReceivedFd;
 /// A world's received descriptor checked to be a socket.
 pub type ReceivedSocketOf<W> = <<W as World>::Net as Net>::ReceivedSocket;
+/// A world's name lookup, from `Net::resolve_start`.
+pub type LookupOf<W> = <<W as World>::Net as Net>::Lookup;
+/// A world's UMEM, from `Net::xdp_umem`.
+pub type XdpUmemOf<W> = <<W as World>::Net as Net>::XdpUmem;
+/// A world's receive half of an `AF_XDP` socket, from `Net::xdp_bind`.
+pub type XdpRxOf<W> = <<W as World>::Net as Net>::XdpRx;
+/// A world's transmit half of an `AF_XDP` socket, from `Net::xdp_bind`.
+pub type XdpTxOf<W> = <<W as World>::Net as Net>::XdpTx;
 /// A world's fork guard: what a long-lived object keeps to know it is in a forked child.
 pub type ForkGuardOf<W> = <<W as World>::Os as Os>::ForkGuard;
 /// A world's atomic integer: `AtomicOf<W, u64>` (on `Host`, `AtomicU64`).
@@ -204,8 +247,12 @@ pub trait World: Clone + Send + Sync + 'static {
     /// The environment variables.
     type Env: Env + Scheduled<Self::Threads>;
     /// The system calls: kernel objects other than file contents.
-    type Os: Os<Fd: AsDescriptor<Self::Fs> + AsDescriptor<Self::Net> + AsDescriptor<Self::Processes>, Pidfd: AsPidfd<Self::Signals> + AsDescriptor<Self::Fs> + AsDescriptor<Self::Net>>
-        + Scheduled<Self::Threads>;
+    type Os: Os<
+            Ring<AnyThread>: Send + Sync,
+            Ring<Polled>: Send + Sync,
+            Fd: AsDescriptor<Self::Fs> + AsDescriptor<Self::Net> + AsDescriptor<Self::Processes>,
+            Pidfd: AsPidfd<Self::Signals> + AsDescriptor<Self::Fs> + AsDescriptor<Self::Net>,
+        > + Scheduled<Self::Threads>;
     /// The network: sockets, the bytes they carry, their options, name lookups.
     type Net: Net<
             TcpStream: AsDescriptor<Self::Os> + AsDescriptor<Self::Processes>,
@@ -284,36 +331,30 @@ pub trait World: Clone + Send + Sync + 'static {
     /// holds: `w.store(Positions, url)`.
     fn store<T: Table>(&self, table: T, url: &str) -> Self::Store<T>;
 
-    /// Returns this world seen through `site`: `w.at(sites::SAVE).sync_all(&file)` is the call
-    /// `w.fs().sync_all(&file)`, labelled so a test can fault or count it. The view has only the
-    /// call the site was declared for; a world that ignores labels compiles it to the call itself.
-    #[inline]
-    fn at<C: Call>(&self, site: Site<C>) -> At<'_, Self, C> {
-        At::new(self, site)
-    }
-
-    /// Called before a labelled call `call` (`fs.sync_all`) at site `site` (`quotes.save`). The
-    /// default does nothing; a test world journals the call and fires a fault declared on the
-    /// site. It is `#[track_caller]`: `Location::caller()` in an override names the program's
-    /// line, not the contract's.
-    #[inline(always)]
+    /// Called before a library call is made ([`WorldExt::call`]); its answer decides whether it is.
+    /// A world with another inside forwards all five hooks to it; one with nothing inside answers
+    /// [`Verdict::Run`], and writes the others empty. The system calls are told to the parts' own
+    /// kernel, not here. Mark all five `#[track_caller]`, so that `Location::caller()` names the
+    /// program's line.
     #[track_caller]
-    fn enter_site(&self, site: &'static str, call: &'static str) {
-        let _ = (site, call);
-    }
+    fn enter_call(&self, call: &TypedCall<'_>) -> Verdict;
 
-    /// Called after the labelled call returns, or unwinds. The default does nothing.
-    #[inline(always)]
+    /// Called after a library call that was entered and not refused, also when it panicked. It
+    /// leaves `errno` as it found it.
     #[track_caller]
-    fn leave_site(&self) {}
+    fn leave_call(&self, call: &TypedCall<'_>, end: CallEnd<'_>);
 
-    /// Called when the program reaches point `point`, with its payload if it has one. The default
-    /// does nothing. It is `#[track_caller]`, as `enter_site` is.
-    #[inline(always)]
+    /// Called before a labelled call `call` (`fs.sync_all`) at site `site` (`quotes.save`).
     #[track_caller]
-    fn reach_point(&self, point: &'static str, payload: Option<&mut dyn Any>) {
-        let _ = (point, payload);
-    }
+    fn enter_site(&self, site: &'static str, call: &'static str);
+
+    /// Called after the labelled call returns, or unwinds.
+    #[track_caller]
+    fn leave_site(&self);
+
+    /// Called when the program reaches point `point`, with its payload if it has one.
+    #[track_caller]
+    fn reach_point(&self, point: &'static str, payload: Option<&mut dyn Any>);
 
     /// Returns `cell`'s value in this world, running `init` when the cell is empty: `None` only
     /// while another thread of the process is running `init` for that cell in this world. It
@@ -357,7 +398,9 @@ pub trait World: Clone + Send + Sync + 'static {
     /// is answered.
     ///
     /// The wait is the world's own [`Os::futex_wait_by`], so a simulated world's scheduler sees
-    /// it.
+    /// it. The wake that ends it is the world's [`Os::futex_wake`], made by whichever thread
+    /// ends the initialisation, and only when a thread is waiting: a cell nobody waited for
+    /// tells the world no wake.
     ///
     /// ```
     /// use worldports::{Timestamp, World, WorldCell};
@@ -376,6 +419,43 @@ pub trait World: Clone + Send + Sync + 'static {
     ///
     /// As [`World::cached`].
     fn cached_by<T: Send + Sync + 'static>(&self, cell: &'static WorldCell<T>, deadline: Timestamp, init: impl FnOnce() -> T) -> Option<&'static T>;
+
+    /// Calls `poll` until it answers `Some`, spinning between two polls, and returns that
+    /// answer: `None` once `deadline` passes on the world's clock. Like every `_by` form it
+    /// takes a last look at the deadline, so `poll` is always called at least once, and what
+    /// became ready as the time ran out is answered.
+    ///
+    /// For a condition only a call can read (a device library's "is it done" entry): a
+    /// condition that is a word in memory is [`Os::spin_wait_by`] or [`Os::spin_until_by`],
+    /// which a simulated world can wake exactly.
+    ///
+    /// It is not a call of its own, and it allocates nothing. Each pass that finds nothing is
+    /// one read of the world's clock, then [`Threads::idle_hint`] and [`Threads::spin_hint`]:
+    /// those three are what a simulated world sees and counts, the hints being where it runs
+    /// another thread or moves its clock. `poll` is the caller's, and is a world call when the
+    /// caller makes it one ([`WorldExt::call`]).
+    ///
+    /// ```
+    /// use worldports::{Timestamp, World};
+    ///
+    /// /// Waits for a device's completion flag, which only its library can read.
+    /// fn completed<W: World>(w: &W, deadline: Timestamp, is_done: impl Fn() -> bool) -> Option<()> {
+    ///     w.spin_poll_by(deadline, || is_done().then_some(()))
+    /// }
+    /// ```
+    fn spin_poll_by<T>(&self, deadline: Timestamp, mut poll: impl FnMut() -> Option<T>) -> Option<T> {
+        let (clock, threads) = (self.clock(), self.threads());
+        loop {
+            if let Some(found) = poll() {
+                return Some(found);
+            }
+            if clock.now() >= deadline {
+                return poll();
+            }
+            threads.idle_hint();
+            threads.spin_hint();
+        }
+    }
 
     /// Publishes `value` as `cell`'s value in this world unless one is published already, and
     /// returns the stored value.
@@ -400,3 +480,21 @@ pub trait World: Clone + Send + Sync + 'static {
         Ok(())
     }
 }
+
+/// Starts a call through a world: a library call, or a labelled one. Every [`World`] has it, and no
+/// world can replace it, so no world can skip a call a drop must make.
+pub trait WorldExt: World {
+    /// Returns this world seen through `site`: `w.at(sites::SAVE).sync_all(&file)` is the call
+    /// `w.fs().sync_all(&file)`, labelled so a test can fault or count it. The view has only the
+    /// call the site was declared for; a world that ignores labels compiles it to the call itself.
+    #[inline(always)]
+    fn at<C: Call>(&self, site: Site<C>) -> At<'_, Self, C> {
+        At::new(self, site)
+    }
+    /// Starts library call `C`, on `handle`: `.run(..)` makes it.
+    #[inline(always)]
+    fn call<C: LibraryCall>(&self, handle: C::Handle) -> PreparedCall<'_, Self, C> {
+        PreparedCall::new(self, None, handle)
+    }
+}
+impl<W: World> WorldExt for W {}

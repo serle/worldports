@@ -121,6 +121,14 @@ pub enum RingRegister<'a> {
         /// The entries.
         count: u32,
     },
+    /// Registered-buffer entry `at` emptied (`IORING_REGISTER_BUFFERS_UPDATE` with an empty
+    /// iovec): the pages it pinned are released once no operation holds them. Made on a world's
+    /// ring from outside its books, the entry stays counted as unpinning for good: the world
+    /// empties its entries itself (`Os::ring_unregister_buffer`).
+    EmptyBuffer {
+        /// The entry.
+        at: u32,
+    },
     /// Buffer group `group`'s ring given up (`IORING_UNREGISTER_PBUF_RING`): the kernel reads it
     /// no more.
     UnregisterBufferRing {
@@ -145,6 +153,21 @@ pub enum RingMemory {
         len: u32,
         /// How many.
         count: u32,
+    },
+    /// Registered buffer `at`, `len` bytes at `addr`, tagged `tag` (`IORING_REGISTER_BUFFERS_UPDATE`
+    /// with a tag): once the entry is replaced and no request holds the registration, the kernel
+    /// unpins its pages and posts a completion whose `user_data` is `tag`. The kernel pins the
+    /// pages for writing, so a read-only mapping is refused (`EFAULT`), and charges them to
+    /// `RLIMIT_MEMLOCK` (`ENOMEM` past it).
+    TaggedBuffer {
+        /// The entry.
+        at: u32,
+        /// The buffer's address.
+        addr: NonNull<u8>,
+        /// Its length, at most 1 GiB.
+        len: u32,
+        /// The tag, not 0.
+        tag: u64,
     },
     /// Buffer group `group`'s ring of `entries` entries at `addr`, from which the kernel picks a
     /// buffer per received message (`IORING_REGISTER_PBUF_RING`).
@@ -172,7 +195,7 @@ pub(crate) fn io_uring_setup(entries: u32, params: &mut RingParams) -> io::Resul
 ///
 /// `arg` is what `op` reads (or null where it reads nothing), live for the call; memory it names
 /// is the caller's to hand to the kernel.
-unsafe fn register(ring: BorrowedFd<'_>, op: c_uint, arg: *const c_void, nr: c_uint) -> io::Result<u32> {
+pub(super) unsafe fn register(ring: BorrowedFd<'_>, op: c_uint, arg: *const c_void, nr: c_uint) -> io::Result<u32> {
     // SAFETY: the caller's contract; the descriptor is borrowed, open for the call.
     let r = check_long(unsafe { libc::syscall(libc::SYS_io_uring_register, ring.as_raw_fd(), op, arg, nr) })?;
     Ok(u32::try_from(r).unwrap_or(u32::MAX))
@@ -271,6 +294,23 @@ pub(crate) fn io_uring_register(ring: BorrowedFd<'_>, op: RingRegister<'_>) -> i
             // to; `fd` is borrowed, open for the call.
             unsafe { register(ring, IORING_REGISTER_FILES_UPDATE2, (&raw const update).cast(), size_of_arg::<RsrcUpdate>()) }
         }
+        RingRegister::EmptyBuffer { at } => {
+            let empty = libc::iovec {
+                iov_base: ptr::null_mut(),
+                iov_len: 0,
+            };
+            let update = RsrcUpdate {
+                offset: at,
+                resv: 0,
+                data: (&raw const empty).addr() as u64,
+                tags: 0,
+                nr: 1,
+                resv2: 0,
+            };
+            // SAFETY: `update` is a live `io_uring_rsrc_update2` naming one live iovec, empty: it
+            // hands the kernel no memory.
+            unsafe { register(ring, IORING_REGISTER_BUFFERS_UPDATE, (&raw const update).cast(), size_of_arg::<RsrcUpdate>()) }
+        }
         RingRegister::UnregisterBufferRing { group } => {
             let reg = BufReg {
                 ring_addr: 0,
@@ -314,6 +354,23 @@ pub(crate) unsafe fn io_uring_register_memory(ring: BorrowedFd<'_>, op: RingMemo
             // hand over (this function's contract).
             unsafe { register(ring, IORING_REGISTER_BUFFERS_UPDATE, (&raw const update).cast(), size_of_arg::<RsrcUpdate>()) }
         }
+        RingMemory::TaggedBuffer { at, addr, len, tag } => {
+            let iovec = libc::iovec {
+                iov_base: addr.as_ptr().cast(),
+                iov_len: len as usize,
+            };
+            let update = RsrcUpdate {
+                offset: at,
+                resv: 0,
+                data: (&raw const iovec).addr() as u64,
+                tags: (&raw const tag).addr() as u64,
+                nr: 1,
+                resv2: 0,
+            };
+            // SAFETY: `update` names one live iovec and one live tag; the memory the iovec names
+            // is the caller's to hand over (this function's contract).
+            unsafe { register(ring, IORING_REGISTER_BUFFERS_UPDATE, (&raw const update).cast(), size_of_arg::<RsrcUpdate>()) }
+        }
         RingMemory::BufferRing { addr, entries, group } => {
             let reg = BufReg {
                 ring_addr: addr.as_ptr().addr() as u64,
@@ -344,10 +401,42 @@ const ENTER_GETEVENTS: c_uint = 1;
 /// `IORING_ENTER_EXT_ARG`.
 const ENTER_EXT_ARG: c_uint = 1 << 3;
 
+/// What an enter asks of a ring's submission thread; a ring without one is entered with
+/// [`SqThread::Leave`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SqThread {
+    /// Nothing.
+    Leave,
+    /// To wake (`IORING_ENTER_SQ_WAKEUP`).
+    Wake,
+    /// To wake, and the enter to wait until it has freed a submission entry
+    /// (`IORING_ENTER_SQ_WAIT`).
+    MakeRoom,
+}
+
+impl SqThread {
+    /// [`SqThread::Wake`] when `asleep`.
+    #[inline]
+    pub(crate) const fn woken(asleep: bool) -> Self {
+        if asleep { Self::Wake } else { Self::Leave }
+    }
+
+    /// The enter's flags.
+    #[inline]
+    const fn flags(self) -> c_uint {
+        match self {
+            Self::Leave => 0,
+            Self::Wake => 1 << 1,
+            Self::MakeRoom => (1 << 1) | (1 << 2),
+        }
+    }
+}
+
 /// `io_uring_enter(2)`: submits `to_submit` entries, runs the completions due to this thread,
 /// and waits until `wait_for` completions are ready or `timeout` passes (`ETIME` then). With
-/// `wait_for` 0 it never waits. Returns how many entries the kernel took.
-pub(crate) fn io_uring_enter(ring: BorrowedFd<'_>, to_submit: u32, wait_for: u32, timeout: Option<&libc::timespec>) -> io::Result<u32> {
+/// `wait_for` 0 it never waits. Returns how many entries the kernel took; `to_submit` itself on a
+/// ring with a submission thread, which takes them.
+pub(crate) fn io_uring_enter(ring: BorrowedFd<'_>, to_submit: u32, wait_for: u32, timeout: Option<&libc::timespec>, thread: SqThread) -> io::Result<u32> {
     let ts = timeout.copied().unwrap_or(libc::timespec { tv_sec: 0, tv_nsec: 0 });
     let arg = GeteventsArg {
         sigmask: 0,
@@ -363,7 +452,7 @@ pub(crate) fn io_uring_enter(ring: BorrowedFd<'_>, to_submit: u32, wait_for: u32
             ring.as_raw_fd(),
             c_long::from(to_submit),
             c_long::from(wait_for),
-            c_long::from(ENTER_GETEVENTS | ENTER_EXT_ARG),
+            c_long::from(ENTER_GETEVENTS | ENTER_EXT_ARG | thread.flags()),
             (&raw const arg).cast::<c_void>(),
             size_of::<GeteventsArg>(),
         )

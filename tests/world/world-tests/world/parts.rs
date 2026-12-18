@@ -1,11 +1,14 @@
 //! Composition: `parts!` fills each part not named with `Host`'s, and is the full literal.
 
-use std::{cell::RefCell, ffi::OsString, time::Duration};
+use std::{cell::RefCell, ffi::OsString, io, path::Path, time::Duration};
 
 use crate::mixed::MixFs;
 use outside::{MapEnv, MemLoader};
-use worldports::{Cells, Clock, Env, Fs, Issuer, Library, Loader, Scheduled, Threads, World, WorldCell};
-use worldports_host::{DlLoader, Host, LibcNet, LibcOs, LibcProcesses, LibcRandom, LibcSignals, LibcThreads, ManualClock, Parts, PosixShm, StdEnv, StdFs, SystemClock, parts};
+use worldports::{
+    Cells, Clock, Env, EventfdFlags, Fs, Issuer, Library, Loader, Net, NoEnv, NoFs, NoLoader, NoNet, NoOs, NoProcesses, NoRandom, NoShm, NoSignals, NoThreads, Os, Processes, Random, Scheduled, Shm,
+    Signal, Signals, Threads, World, WorldCell,
+};
+use worldports_host::{DlLoader, Host, LibcNet, LibcOs, LibcProcesses, LibcRandom, LibcSignals, LibcThreads, Linux, ManualClock, Parts, PosixShm, StdEnv, StdFs, SystemClock, parts};
 
 #[test]
 fn each_key_replaces_one_part_and_leaves_the_others_as_hosts() {
@@ -48,7 +51,7 @@ fn the_macro_writes_the_full_literal() {
         loader: DlLoader,
         random: LibcRandom,
         threads: LibcThreads::reading(clock),
-        sites: (),
+        kernel: Linux,
         cells: Cells::new(),
     };
     assert_eq!((by_macro.fs, by_macro.env), (by_literal.fs, by_literal.env));
@@ -121,4 +124,35 @@ fn a_composed_world_and_host_keep_their_own_cached_values() {
     assert_eq!(main_program(&parts! { cells: Cells::PROCESS }), host_lib);
     assert_eq!(main_program(&parts! {}.with_cells(Cells::PROCESS)), host_lib);
     assert_eq!(main_program(&Parts::host()), host_lib);
+}
+
+/// Each stand-in of the contract composes alone beside `Host`'s other parts, and answers
+/// `Unsupported` while the parts beside it are the real ones.
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn each_stand_in_composes_alone() {
+    let unsupported = |answer: io::Result<()>| answer.is_err_and(|e| e.kind() == io::ErrorKind::Unsupported);
+    let w = parts! { fs: NoFs };
+    assert!(unsupported(w.fs().metadata(Path::new("/")).map(drop)));
+    assert!(w.os().getpid().as_raw() > 0);
+    // The system's stand-in answers a wait at once, which is right only with no other thread.
+    let w = parts! { os: NoOs, threads: NoThreads };
+    assert!(unsupported(w.os().eventfd(0, EventfdFlags::empty()).map(drop)));
+    assert!(w.fs().metadata(Path::new("/")).is_ok());
+    let w = parts! { shm: NoShm };
+    assert!(unsupported(w.shm().open("/worldports-no-such-region").map(drop)));
+    let w = parts! { net: NoNet };
+    assert!(unsupported(w.net().interfaces().map(drop)));
+    let w = parts! { env: NoEnv };
+    assert_eq!(w.env().var_os("SPX_FEED_DIR"), None);
+    let w = parts! { loader: NoLoader };
+    assert!(w.loader().in_process(c"libc.so.6").is_none());
+    let w = parts! { processes: NoProcesses };
+    assert!(unsupported(w.processes().stdin().map(drop)));
+    let w = parts! { signals: NoSignals };
+    assert!(unsupported(w.signals().kill(w.os().getpid(), Signal::TERM)));
+    let w = parts! { random: NoRandom };
+    assert!(unsupported(w.random().fill(&mut [0; 8])));
+    let w = parts! { threads: NoThreads };
+    assert!(w.os().getpid().as_raw() > 0);
 }

@@ -21,6 +21,7 @@ use std::{
 use worldports::{Clock, TickRate, TickRateError, Ticks, Timestamp};
 
 use super::{ProcessClock, counter};
+use crate::linux::os::monotonic_now;
 
 /// The system's clock: what [`Host`](struct@crate::Host) reads by default. Zero-sized.
 ///
@@ -93,6 +94,17 @@ impl Clock for SystemClock {
         Sleep { at: instant(deadline), slot: None }
     }
 
+    /// Returns the instant at which `CLOCK_MONOTONIC` read `nanos`, or `None` for one before the
+    /// process first read this clock.
+    ///
+    /// `now` is that kernel clock too, less the process's anchor. The anchor's own reading of it
+    /// is taken once, at the first call, between two reads of this clock: every answer is off by
+    /// the same amount, at most half the time between those two.
+    #[inline]
+    fn at_monotonic(&self, nanos: u64) -> Option<Timestamp> {
+        nanos.checked_sub(anchor_monotonic()).map(Timestamp::from_nanos)
+    }
+
     #[inline(always)]
     fn ticks(&self) -> Ticks {
         counter::ticks()
@@ -121,6 +133,29 @@ impl ProcessClock for SystemClock {
 fn anchor() -> Instant {
     static ANCHOR: OnceLock<Instant> = OnceLock::new();
     *ANCHOR.get_or_init(Instant::now)
+}
+
+/// What `CLOCK_MONOTONIC` read at [`anchor`], in nanoseconds. `Instant` does not give up its
+/// reading, so one is taken between two reads of this clock, and the tightest of a few tries kept.
+#[inline]
+fn anchor_monotonic() -> u64 {
+    static READING: OnceLock<u64> = OnceLock::new();
+    *READING.get_or_init(|| {
+        let bracketed = || {
+            let before = SystemClock.now();
+            let reading = monotonic_nanos();
+            let width = SystemClock.now().saturating_since(before);
+            (width, reading.saturating_sub((before + width / 2).as_nanos()))
+        };
+        (0..16).map(|_| bracketed()).min().map_or(0, |(_, anchor)| anchor)
+    })
+}
+
+/// The kernel's `CLOCK_MONOTONIC` now, in nanoseconds.
+fn monotonic_nanos() -> u64 {
+    let now = monotonic_now();
+    let (secs, nanos) = (u64::try_from(now.tv_sec).unwrap_or(0), u64::try_from(now.tv_nsec).unwrap_or(0));
+    secs * 1_000_000_000 + nanos
 }
 
 /// The monotonic instant at which this clock reaches `t`. `Instant` counts seconds in an `i64`,

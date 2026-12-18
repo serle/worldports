@@ -2,13 +2,36 @@
 //! the shipped files, the history, and the names, messages and taggers of the refs that are
 //! pushed.
 
-use std::{env, fs, io, path::Path};
+use std::{
+    env, fs,
+    io::{self, Write as _},
+    path::Path,
+};
 
 use crate::{Failure, Lane, git, git_in, root};
 
 /// The environment variable holding the comma-separated words no shipped file or commit may
 /// contain. The list lives outside the repository, because the list itself would name them.
 const NAMES_VAR: &str = "WORLDPORTS_DENY_NAMES";
+
+/// The configuration key that says whose clone this is (`git config worldports.names
+/// contributor`). Without it the clone is the owner's, and the lane needs the list.
+const MODE_KEY: &str = "worldports.names";
+
+/// What GitHub commits as when it makes a commit itself (a merge, an edit on the site).
+const GITHUB: &str = "noreply@github.com";
+
+/// The paths of the owner's machine that nothing published names, whoever runs the lane. Built
+/// from pieces, so this file does not name them.
+fn local_paths() -> [String; 2] {
+    [format!("/{}/", "home"), format!("~/{}/", "projects")]
+}
+
+/// The private folder, which no shipped file names but the ignore file that keeps it out. The
+/// history is not held to it: releases already made cite it.
+fn private_folder() -> String {
+    format!(".{}/", "notes")
+}
 
 /// The one local path the history may hold: forktools' repository, which the workspace pinned by
 /// revision before forktools was published. Built from pieces, as the lane's own word for the
@@ -20,11 +43,15 @@ fn pinned_source() -> String {
 /// Scans what a push publishes: the shipped files, the history of `main`, of the branch `HEAD` is
 /// on, of every tag and of each branch in `also` (one pushed by name), and those refs' names,
 /// tag messages and tagger addresses.
+///
+/// The owner's clone fails without the list, an empty one included. A contributor's clone, which
+/// says so in its configuration, scans for local paths and addresses alone and says what it left.
 pub(crate) fn names(also: &[String]) -> Lane {
-    let words = env::var(NAMES_VAR).map_err(|_| Failure::Step(format!("set {NAMES_VAR} to the comma-separated words to refuse")))?;
-    let mut words: Vec<String> = words.split(',').map(|w| w.trim().to_lowercase()).filter(|w| !w.is_empty()).collect();
-    words.push(format!("/{}/", "home"));
     let root = root()?;
+    // A key that is not set fails the command: the clone is then the owner's.
+    let mode = git_in(&root, &["config", "--get", MODE_KEY]).unwrap_or_default();
+    let mut words = private_words(mode.trim(), env::var(NAMES_VAR).ok().as_deref())?;
+    words.extend(local_paths());
     let mut hits = Vec::new();
     for file in git(&["ls-files"])?.lines() {
         let bytes = match fs::read(root.join(file)) {
@@ -35,19 +62,93 @@ pub(crate) fn names(also: &[String]) -> Lane {
         };
         // Lossily, so a file that is not UTF-8 is scanned, not skipped.
         let text = String::from_utf8_lossy(&bytes);
-        hits.extend(words.iter().filter(|w| mentions(&text, w)).map(|w| format!("{file}: {w}")));
+        let read = plain(&text);
+        let named = |w: &String| mentions(&text, w) || mentions(&read, w);
+        hits.extend(words.iter().filter(|w| named(w)).map(|w| format!("{file}: {w}")));
+        if file != ".gitignore" && named(&private_folder()) {
+            hits.push(format!("{file}: {}", private_folder()));
+        }
     }
     let tips = published_tips(also);
     let tips: Vec<&str> = tips.iter().map(String::as_str).collect();
-    let history = git(&[&["log", "-p", "--format=%H %an <%ae> | %cn <%ce>%n%B"][..], &tips].concat())?.replace(&pinned_source(), "");
+    let history = git(&[&["log", "-p", "--diff-merges=separate", "--format=%H %an <%ae> | %cn <%ce>%n%B"][..], &tips].concat())?.replace(&pinned_source(), "");
     hits.extend(words.iter().filter(|w| mentions(&history, w)).map(|w| format!("history: {w}")));
     let refs = published_refs(&root, also)?;
     hits.extend(words.iter().filter(|w| mentions(&refs, w)).map(|w| format!("refs: {w}")));
     let addresses = git(&[&["log", "--format=%ae%n%ce"][..], &tips].concat())? + &taggers(&root)?;
-    hits.extend(addresses.lines().filter(|who| !who.ends_with("@users.noreply.github.com")).map(|who| format!("address {who}")));
+    hits.extend(addresses.lines().filter(|who| !is_public(who)).map(|who| format!("address {who}")));
     hits.sort();
     hits.dedup();
     if hits.is_empty() { Ok(()) } else { Err(Failure::Step(format!("refused words found: {hits:?}"))) }
+}
+
+/// The private words to refuse: the list's, or none in a contributor's clone. An owner's clone with
+/// no list, or an empty one (what an unset secret gives), is refused rather than passed unread.
+fn private_words(mode: &str, list: Option<&str>) -> Result<Vec<String>, Failure> {
+    let words: Vec<String> = list.unwrap_or_default().split(',').map(|w| w.trim().to_lowercase()).filter(|w| !w.is_empty()).collect();
+    match (mode, words.is_empty()) {
+        (_, false) => Ok(words),
+        ("contributor", true) => {
+            let _ = writeln!(io::stderr(), "xtask names: list scan skipped: contributor clone");
+            Ok(words)
+        }
+        _ => Err(Failure::Step(format!(
+            "set {NAMES_VAR} to the comma-separated words to refuse (a contributor's clone has none: `git config {MODE_KEY} contributor`)"
+        ))),
+    }
+}
+
+/// Whether a commit may carry address `who`: a GitHub no-reply address, or GitHub's own.
+fn is_public(who: &str) -> bool {
+    who.ends_with("@users.noreply.github.com") || who == GITHUB
+}
+
+/// Returns `text` as a reader of the rendered page or the compiled string sees it: with no
+/// invisible characters, and with each HTML, percent, `\\x` and `\\u` escape replaced by its
+/// character.
+fn plain(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        let (read, len) = escape(rest).unwrap_or((c, c.len_utf8()));
+        // The soft hyphen, the zero-width characters, the direction marks, the word joiner and the
+        // byte-order mark print nothing.
+        if !matches!(read, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{feff}') {
+            out.push(read);
+        }
+        rest = &rest[len..];
+    }
+    out
+}
+
+/// The character an escape at the start of `text` stands for, and the escape's length.
+fn escape(text: &str) -> Option<(char, usize)> {
+    let hex = |digits: &str| u32::from_str_radix(digits, 16).ok().and_then(char::from_u32);
+    let until = |from: usize, end: char| {
+        text.get(from..)
+            .and_then(|t| t.find(end))
+            .filter(|n| (1..=8).contains(n))
+            .map(|n| (&text[from..from + n], from + n + 1))
+    };
+    if let Some((digits, len)) = text.starts_with("&#").then(|| until(2, ';')).flatten() {
+        let read = digits.strip_prefix(['x', 'X']).map_or_else(|| digits.parse().ok().and_then(char::from_u32), hex);
+        return read.map(|c| (c, len));
+    }
+    if let Some((digits, len)) = text.starts_with("\\u{").then(|| until(3, '}')).flatten() {
+        return hex(digits).map(|c| (c, len));
+    }
+    let two = |from: usize| {
+        text.get(from..from + 2)
+            .filter(|d| d.bytes().all(|b| b.is_ascii_hexdigit()))
+            .and_then(hex)
+            .filter(char::is_ascii)
+            .map(|c| (c, from + 2))
+    };
+    match text.as_bytes() {
+        [b'%', ..] => two(1),
+        [b'\\', b'x', ..] => two(2),
+        _ => None,
+    }
 }
 
 /// The revisions whose history a push publishes: `main`, `HEAD`, every tag, and the branches
@@ -103,7 +204,7 @@ fn mentions(text: &str, word: &str) -> bool {
 mod tests {
     use std::{env, fs, path::PathBuf, process};
 
-    use super::{mentions, published_refs, published_tips, taggers};
+    use super::{is_public, mentions, plain, private_words, published_refs, published_tips, taggers};
     use crate::git_in;
 
     /// A fresh repository with one commit on `main`, removed on drop.
@@ -221,6 +322,32 @@ mod tests {
         for not in ["acmes", "Acmes", "nonacme", "ACMEs"] {
             assert!(!mentions(not, "acme"), "{not}");
         }
+    }
+
+    #[test]
+    fn an_owners_clone_needs_a_list_and_a_contributors_says_it_has_none() {
+        assert_eq!(private_words("", Some("Acme, globex,")).expect("a list"), ["acme", "globex"]);
+        for empty in [None, Some(""), Some(" , ")] {
+            assert!(private_words("", empty).is_err() && private_words("owner", empty).is_err(), "{empty:?}");
+            assert!(private_words("contributor", empty).expect("no list is asked for").is_empty());
+        }
+        assert_eq!(private_words("contributor", Some("acme")).expect("a list"), ["acme"], "a list that is there is read");
+    }
+
+    #[test]
+    fn a_word_is_found_through_an_escape_and_past_a_character_that_prints_nothing() {
+        for hidden in ["ac&#109;e", "ac&#x6d;e", "a%63me", r"ac\x6de", r"ac\u{6d}e", "ac\u{200b}me", "ac\u{ad}me", "\u{feff}acme"] {
+            assert!(mentions(&plain(hidden), "acme"), "{hidden}");
+        }
+        for same in ["100% sure", "&#; &amp;", r"\xzz \u{} \u{110000}", "50%é", "%", "SPX 5912.25"] {
+            assert_eq!(plain(same), same);
+        }
+    }
+
+    #[test]
+    fn a_public_address_is_a_no_reply_one() {
+        assert!(is_public("7+me@users.noreply.github.com") && is_public("noreply@github.com"));
+        assert!(!is_public("me@private.example") && !is_public("other-noreply@github.com"));
     }
 
     #[test]

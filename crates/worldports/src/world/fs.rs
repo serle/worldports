@@ -525,9 +525,8 @@ pub trait Fs: Clone + Send + Sync + Sized + Descriptors + 'static {
     /// Takes or releases a byte-range lock of the open file description (`F_OFD_SETLK`).
     ///
     /// # Errors
-    /// As `fcntl(F_OFD_SETLK)`: `EAGAIN` when another description holds a conflicting lock;
-    /// a waiting lock (`F_OFD_SETLKW`) interrupted by a signal returns `EINTR`, which the caller
-    /// retries.
+    /// As `fcntl(F_OFD_SETLK)`: `EAGAIN` when another description holds a conflicting lock. It never
+    /// waits for one.
     fn ofd_lock(&self, fd: &impl AsDescriptor<Self>, lock: &OfdLock) -> io::Result<()> {
         let _ = (fd, lock);
         Err(unsupported())

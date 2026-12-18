@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 
 use world_tests::SimThreads;
-use worldports::{Cells, NoEnv, NoFs, NoLoader, NoNet, NoOs, NoProcesses, NoRandom, NoShm, NoSignals, Port, Table, Timestamp, World, WorldCell};
+use worldports::{CallEnd, TypedCall, Verdict, Cells, NoEnv, NoFs, NoLoader, NoNet, NoOs, NoProcesses, NoRandom, NoShm, NoSignals, Port, Table, Timestamp, World, WorldCell};
 use worldports_host::{Host, ManualClock};
 
 /// A hand-written world under a simulator's threads, keeping its values in the process's cells.
@@ -22,6 +22,14 @@ impl World for Simulated {
     type Threads = SimThreads;
     type Endpoint<P: Port> = <Host as World>::Endpoint<P>;
     type Store<T: Table> = <Host as World>::Store<T>;
+
+    fn enter_call(&self, _: &TypedCall<'_>) -> Verdict {
+        Verdict::Run
+    }
+    fn leave_call(&self, _: &TypedCall<'_>, _: CallEnd<'_>) {}
+    fn enter_site(&self, _: &'static str, _: &'static str) {}
+    fn leave_site(&self) {}
+    fn reach_point(&self, _: &'static str, _: Option<&mut dyn core::any::Any>) {}
 
     fn clock(&self) -> ManualClock {
         ManualClock::at("2026-12-11T14:30:00Z")

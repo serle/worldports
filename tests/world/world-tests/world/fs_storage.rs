@@ -76,13 +76,17 @@ pub(crate) fn storage<W: World>(w: &W) {
     fs.rename_at(&d, "spx.log", &d, "spx.log.1", RenameFlags::NOREPLACE).expect("rename_at");
     let _ = fs.file_flags(&f);
     let _ = fs.encryption_policy(&d);
-    let policy = EncryptionPolicy {
+    let _ = fs.encryption_key_status(&d, &no_key());
+}
+
+/// A policy whose key no filesystem holds.
+pub(crate) const fn no_key() -> EncryptionPolicy {
+    EncryptionPolicy {
         contents_mode: 1,
         filenames_mode: 4,
         flags: 0,
         key: EncryptionKey::Identifier([0; 16]),
-    };
-    let _ = fs.encryption_key_status(&d, &policy);
+    }
 }
 
 /// The page cache of `path` dropped: written back, then advised away.

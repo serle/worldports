@@ -3,6 +3,7 @@
 
 mod device;
 mod device_rows;
+mod entered;
 mod fact_rows;
 mod file_rows;
 mod files;
@@ -15,12 +16,15 @@ mod raw_call;
 mod raw_calls;
 mod ring_rows;
 mod running;
+mod sharing_rows;
 mod signal_rows;
 mod spawn_rows;
+mod vfio_rows;
 
 use core::{
     cmp::Ordering,
     ffi::{CStr, c_int, c_void},
+    fmt,
     num::NonZeroUsize,
     ops::Range,
     ptr::NonNull,
@@ -29,22 +33,25 @@ use core::{
 use std::{
     io::{self, IoSlice, IoSliceMut},
     net::SocketAddr,
-    os::fd::{BorrowedFd, OwnedFd},
-    path::Path,
+    os::fd::{BorrowedFd, OwnedFd, RawFd},
+    path::{Path, PathBuf},
+    thread,
     vec::Vec,
 };
 
 use worldports::{
-    AltStack, CapSet, CloneVm, Cns, CpuSet, Dcb, EncryptionKey, EncryptionPolicy, EthtoolChannels, EthtoolDrvInfo, EthtoolRingParam, EthtoolTsInfo, EventfdFlags, ExitStatus, FallocateFlags,
-    FileFlags, FileTimes, GetrandomFlags, IdentifyPage, Interface, IoasMapFlags, IommuOption, IovaRanges, KernelVersion, KeyStatus, Link, MapFlags, MaskHow, MbindFlags, MemPolicy, MemPolicyFlags,
-    MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NetAddr, NodeMask, PageScan, PageScanReport, Pgid, PhcOffset, PhcTime, Pid, Prot, Pthread, RdmaDev, RdmaSys, Reach, RecvMsg,
+    AltStack, CallFacts, CapSet, CloneVm, Cns, CpuSet, Dcb, DeviceRegion, DevlinkHandle, DevlinkInfo, DevlinkPort, DevmemFragment, DevmemTokens, DflIrq, DflPortInfo, EncryptionKey, EncryptionPolicy,
+    EswitchMode, EthtoolChannels, EthtoolDrvInfo, EthtoolFeature, EthtoolRingSizes, EthtoolRings, EthtoolTsInfo, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileTimes, GetrandomFlags,
+    IdentifyPage, Interface, IoasMapFlags, IommuOption, IovaRanges, KernelVersion, KeyStatus, Link, MapFlags, MaskHow, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags,
+    MoveFlags, MsyncFlags, NetAddr, NetdevQueue, NodeMask, PageScan, PageScanReport, Pgid, PhcOffset, PhcTime, Pid, Prot, Pthread, QueueBindings, QueueType, RdmaDev, RdmaSys, Reach, RecvMsg,
     RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, SendMsg, Shutdown, SigAction, Signal, SignalSet, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags,
-    ThreadMemPolicy, ThreadStack, Tid, TxStamp, Uname, WallClockId, WallTime,
+    SystemCall, ThreadMemPolicy, ThreadStack, Tid, TxReport, Uname, VfioDeviceInfo, VfioDmaFlags, VfioIrqInfo, Vma, WallClockId, WallTime, XdpBind, XdpCaps,
 };
 
 pub use self::device::DeviceLinux;
 pub(crate) use self::device::has;
 use self::device_rows::device_rows;
+pub(crate) use self::entered::{Entered, Release, answer_of};
 use self::fact_rows::fact_rows;
 use self::file_rows::file_rows;
 pub use self::hooks::{Leaked, SiteObserver, TypedCall};
@@ -59,15 +66,17 @@ use self::ring_rows::ring_rows;
 pub use self::running::StartupError;
 pub use self::running::running_kernel;
 pub(crate) use self::running::{backstop, check_of, seeded_on};
+use self::sharing_rows::sharing_rows;
 use self::signal_rows::signal_rows;
 use self::spawn_rows::spawn_rows;
+use self::vfio_rows::vfio_rows;
 use crate::SpawnPlan;
 use crate::linux::{
     fs as raw_fs, net as raw_net,
-    net::NameLookup,
+    net::{NameLookup, XdpRing},
     os as raw,
     os::EpollCtl,
-    os::{RingMemory, RingParams, RingRegister},
+    os::{RingMemory, RingParams, RingRegister, ZcrxRegistered, ZcrxRequest},
     shm as raw_shm, signal as raw_signal, spawn as raw_spawn, storage as raw_storage,
 };
 pub use crate::linux::{fs::OfdCommand, os::Fcntl, os::Prctl};
@@ -90,6 +99,92 @@ pub(crate) fn refused(call: RawCall) -> io::Error {
 #[track_caller]
 pub(crate) fn refused_sure(call: RawCall) -> ! {
     panic!("the kernel refused the real `{call}`, and its caller has no error to be told: override the call that makes it")
+}
+
+/// Tells `kernel` that `call`, which cannot fail, starts.
+///
+/// # Panics
+///
+/// When the kernel refuses it: a call with no error has no answer for a refusal. On a thread
+/// that is already unwinding the refusal is dropped and the call is made, since a second panic
+/// would end the process.
+#[inline(always)]
+#[track_caller]
+pub(crate) fn enter_sure<K: Kernel>(kernel: &K, call: &TypedCall<'_>) {
+    if let Err(e) = kernel.enter(call)
+        && !thread::panicking()
+    {
+        panic!("`{}` cannot fail, and the kernel refused it: {e}", call.entry());
+    }
+}
+
+/// Makes the typed call `C`, which cannot fail, around `body`, between the kernel's `enter` and
+/// `leave`.
+///
+/// # Panics
+///
+/// As [`enter_sure`].
+#[inline(always)]
+#[track_caller]
+pub(crate) fn sure<K: Kernel, C: SystemCall, T>(kernel: &K, detail: &dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result, body: impl FnOnce() -> T) -> T {
+    let call = TypedCall::system::<C>(detail);
+    enter_sure(kernel, &call);
+    let entered = Entered::new(kernel, &call);
+    let answer = body();
+    entered.leave(Ok(()));
+    answer
+}
+
+/// Makes the typed call `C`, which cannot fail and whose `body` is the real `real`, a call with no
+/// `Kernel` method: between the kernel's `enter` and `leave`, if the kernel admits it.
+///
+/// # Panics
+///
+/// As [`enter_sure`], and through [`refused_sure`] when the kernel does not admit `real`: the
+/// call is then left as one that unwound.
+#[inline(always)]
+#[track_caller]
+pub(crate) fn sure_real<K: Kernel, C: SystemCall, T>(kernel: &K, real: RawCall, detail: &dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result, body: impl FnOnce() -> T) -> T {
+    let call = TypedCall::system::<C>(detail);
+    enter_sure(kernel, &call);
+    let entered = Entered::new(kernel, &call);
+    if !kernel.admits_real(real) {
+        refused_sure(real);
+    }
+    let answer = body();
+    entered.leave(Ok(()));
+    answer
+}
+
+/// Makes the release `entry` of a resource (a row of [`RAW_CALLS`]: `LibcFd::drop`) around `body`,
+/// between the kernel's `enter` and `leave`: a call that is made whatever `enter` answers, since a
+/// drop has nobody to give a refusal to. `may_wait` says whether the release waits for the kernel
+/// to finish with the resource.
+#[inline(always)]
+pub(crate) fn released<K: Kernel>(kernel: &K, entry: &'static str, may_wait: bool, detail: &dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result, body: impl FnOnce() -> io::Result<()>) {
+    let facts = CallFacts {
+        codes: &[],
+        may_wait,
+        moves_ownership: true,
+        scheduling_point: false,
+    };
+    let call = TypedCall::new(entry, facts, detail).always();
+    let release = Release::new(kernel, &call, body);
+    let _ = kernel.enter(&call);
+    drop(release);
+}
+
+/// Makes typed call `C`, a report that is made whatever `enter` answers, as a drop may make it:
+/// tells the kernel of `resource` between its `enter` and `leave`.
+#[cold]
+#[inline(never)]
+#[track_caller]
+pub(crate) fn reported<K: Kernel, C: SystemCall>(kernel: &K, detail: &dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result, resource: Leaked<'_>) {
+    let call = TypedCall::system::<C>(detail).always();
+    let _ = kernel.enter(&call);
+    let entered = Entered::new(kernel, &call);
+    kernel.leak(resource);
+    entered.leave(Ok(()));
 }
 
 /// Why a real call answered `Unsupported`: its kernel does not admit it.
@@ -137,10 +232,13 @@ fn wraps(addr: NonNull<u8>, len: usize) -> io::Result<()> {
 /// [`enter`](Self::enter) with its catalogue entry (`os.munmap`) before its first raw call, and
 /// [`leave`](Self::leave) after its last, so a fault fires by the typed call, whatever raw calls it
 /// makes. An `Err` from `enter` is returned by the typed call through its own error convention
-/// (a `HandBackError` gives the resource back), and the call has no effect. The waits
-/// (`futex_wait_by`, `poll_by`, the eventfd's and `waitpid_wall_by`'s, the spins), the fork guard
-/// and the workers are not kernel calls of this trait: a simulator models them in its own `Os`,
-/// and each asks [`admits_real`](Self::admits_real) before it waits for real.
+/// (a `HandBackError` gives the resource back), and the call has no effect.
+///
+/// **The waits.** A wait (on a descriptor or a ring: `os.poll_by`, `os.poller_wait_by`,
+/// `os.ring_enter_by`; on a word: `os.futex_wait_by`, the spins, the threads' locks) is one typed
+/// call, told once however many times it looks. It has no method here: a simulator models it in
+/// its own part, and it asks [`admits_real`](Self::admits_real) before it waits for real. The
+/// fork guard and the workers ask that only, and are told to nobody.
 ///
 /// **Signatures.** Descriptors are `BorrowedFd`/`OwnedFd`, buffers are slices, flags are the
 /// contract's flag types, and the lengths of `mmap` and `munmap` are `NonZeroUsize`. A method is
@@ -151,15 +249,28 @@ fn wraps(addr: NonNull<u8>, len: usize) -> io::Result<()> {
 /// implementation is a bug, not an errno.
 ///
 /// Every method is `#[track_caller]`, so a fault a wrapper fires names the program's line. A
-/// resource's `Drop` cannot carry it, so the `munmap` and `close` of a drop name this crate's line.
+/// resource's `Drop` cannot carry it, so a release, and its `munmap` and `close`, name this
+/// crate's line.
 ///
 /// **What each typed call makes.** A typed call may make more raw calls than the one it is
-/// named after, and a resource's drop releases it through `munmap`/`close` with no `enter`:
-/// [`RAW_CALLS`] lists, for every catalogue entry and every release, the methods it may call,
-/// so a simulator can check it overrides each one it must.
+/// named after, and a resource's drop releases it through `munmap`/`close`, told to `enter` and
+/// `leave` under its release's name (`LibcMapping::drop`) as a call that must run: [`RAW_CALLS`]
+/// lists, for every catalogue entry and every release, the methods it may call, so a simulator
+/// can check it overrides each one it must.
 ///
-/// A body that panics (a count beyond its buffer) unwinds past `leave`: a simulator that catches
-/// the panic sees one `enter` more than `leave`s.
+/// **Drops in another process.** Every handle whose drop tells its kernel remembers the process
+/// that made it (a descriptor, a mapping, a shared region, a poller, a thread's handle, a ring,
+/// a child). Dropped in any other process, which is a forked child of the maker, it tells no
+/// kernel: no `enter`, no `leave`, no [`leak`](Self::leak), and no raw call of this trait's. A
+/// descriptor, a mapping, a region, a poller and a thread's handle release the child's copy
+/// straight through the system (`close`, `munmap`); a ring and a child are left as they are,
+/// since what they hold is the maker's to finish. A kernel's own state in a forked child may be
+/// half-written (a lock another thread held at the fork), and the parent's handles are the
+/// parent's to account for. A handle the child makes itself tells its kernel as in any process.
+///
+/// A call that is entered and not refused is left exactly once. When its body panics (a count
+/// beyond its buffer, or a closure of the program's that runs inside the call), it is left
+/// through [`leave_unwound`](Self::leave_unwound) as the panic passes.
 ///
 /// # Safety
 ///
@@ -183,7 +294,7 @@ fn wraps(addr: NonNull<u8>, len: usize) -> io::Result<()> {
 ///   theirs, so a fault model may apply part of one and then fail it.
 /// - **Own descriptors:** every `OwnedFd` answered, by every row that answers one (`eventfd2`,
 ///   `epoll_create1`, `io_uring_setup`, `openat`, `memfd_create`, `memfd_secret`, `dup`, `dup_cloexec`,
-///   `pidfd_open`, `pidfd_spawn`, `pipe2`, `socket`, `socketpair`, `accept4`, `recv_fds`,
+///   `pidfd_open`, `pidfd_spawn`, `pipe2`, `socket`, `socketpair`, `accept4`, `recv_fds`, `recv_fds_into`,
 ///   `shm_open`, `phc_open`, among them), is a descriptor nothing else owns, and `close` closes
 ///   only the descriptor it is given.
 /// - **True facts:** `fstat` and `fstatfs` describe the descriptor they are given (a region is
@@ -200,6 +311,13 @@ fn wraps(addr: NonNull<u8>, len: usize) -> io::Result<()> {
 ///   descriptor at `IORING_OFF_SQ_RING` and `IORING_OFF_SQES`, and the kernel reads and writes
 ///   those regions only as `io_uring` does: entries it reads up to the tail the ring published,
 ///   completions it writes past the head the ring released.
+/// - **XDP rings:** `xdp_ring_size` answering `Ok` made a ring of the entries asked for, laid
+///   out at the offsets `getsockopt` of `XDP_MMAP_OFFSETS` answers inside the region `mmap` maps
+///   of the descriptor at that ring's offset, and after `xdp_umem_reg` and `xdp_bind` answer
+///   `Ok` the kernel reads and writes those regions and the registered memory only as `AF_XDP`
+///   does: it writes an rx or completion entry before it publishes it, never one the program
+///   has not released, and each names only a chunk the program gave it, which it leaves alone
+///   from then on.
 /// - **Ring memory:** `io_uring_register_memory` answering `Ok` hands the kernel the range it
 ///   names, which it then writes or reads only for an operation the ring submitted that names
 ///   it (a registered buffer's index, a receive pool's group), and `io_uring_register` giving a
@@ -230,7 +348,7 @@ fn wraps(addr: NonNull<u8>, len: usize) -> io::Result<()> {
 ///
 /// An implementation that forwards each call to [`Linux`] (or to the method's default), and
 /// refuses with an `Err` instead of making the call, keeps all of these: a refusal has no effect
-/// to trust. Counts (`getrandom`, `sendto`, `recvfrom`, `send_fds`, `recv_fds`, `getsockopt`,
+/// to trust. Counts (`getrandom`, `sendto`, `recvfrom`, `send_fds`, `recv_fds`, `recv_fds_into`, `getsockopt`,
 /// `process_madvise`) need no promise:
 /// the typed parts check them.
 ///
@@ -300,7 +418,8 @@ pub unsafe trait Kernel: SiteObserver + Clone + Send + Sync + 'static {
         KernelVersion::REQUIRED
     }
     /// Called by a typed call before its first raw call. An `Err` is that call's answer, and the
-    /// call has no effect. [`Linux`]: nothing.
+    /// call has no effect. A call that must run ([`TypedCall::must_run`]: a resource's release,
+    /// `processes.exit`) is made whatever is answered. [`Linux`]: nothing.
     ///
     /// # Errors
     ///
@@ -312,14 +431,26 @@ pub unsafe trait Kernel: SiteObserver + Clone + Send + Sync + 'static {
         Ok(())
     }
     /// Called by a typed call after its last raw call, with its outcome. It is not called when
-    /// `enter` refused the call. [`Linux`]: nothing.
+    /// `enter` refused the call, nor when the call unwinds, which
+    /// [`leave_unwound`](Self::leave_unwound) is told. [`Linux`]: nothing.
     #[inline(always)]
     #[track_caller]
     fn leave(&self, call: &TypedCall<'_>, outcome: Result<(), &io::Error>) {
         let _ = (call, outcome);
     }
+    /// Called in place of [`leave`](Self::leave) when a typed call unwinds: its body panicked, or
+    /// a closure of the program's that runs inside it did (a spin's predicate). A call that
+    /// cannot fail is also left this way when it was entered and then not made, because the
+    /// kernel does not admit the real call under it: "unwound" does not say the call ran. It
+    /// must not panic: the thread is unwinding. A kernel that wraps another forwards it. [`Linux`]:
+    /// nothing.
+    #[inline(always)]
+    fn leave_unwound(&self, call: &TypedCall<'_>) {
+        let _ = call;
+    }
     /// Called when a resource made over this kernel is kept for the rest of the process
-    /// (`Leak::leak`), before it is forgotten. [`Linux`]: nothing.
+    /// (`Leak::leak`), before it is forgotten, and when the program reports one the world did not
+    /// make (`Os::report_leak`). It may be called from a drop. [`Linux`]: nothing.
     #[inline(always)]
     #[track_caller]
     fn leak(&self, resource: Leaked<'_>) {
@@ -355,4 +486,6 @@ pub unsafe trait Kernel: SiteObserver + Clone + Send + Sync + 'static {
     spawn_rows!();
     signal_rows!();
     ring_rows!();
+    sharing_rows!();
+    vfio_rows!();
 }

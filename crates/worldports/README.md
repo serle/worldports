@@ -258,8 +258,8 @@ and only the program's `main` (through the default) names the real one.
 | `clock()` | `Clock` | the time, sleeps and deadlines, and the cycle counter |
 | `fs()` | `Fs` | whole files, file handles, positional and per-call-flagged I/O, directory descriptors, durability and writeback, renames without overwrite, file times, attributes and flags, encryption facts, locks, extended attributes |
 | `env()` | `Env` | environment variables, read only |
-| `os()` | `Os` | mappings and huge pages, memory policy, memfds and seals, descriptors, the process's own identity, limits, scheduling, futex waits and polls, a readiness poller, a completion ring with its slots, fixed files, operations and completions, NVMe passthrough, devices, and fork detection |
-| `net()` | `Net` | TCP, UDP and Unix sockets, the bytes and descriptors they carry, their options and facts, and readiness |
+| `os()` | `Os` | mappings and huge pages, memory policy, memfds and seals, descriptors, the process's own identity, limits, scheduling, futex waits and polls, a readiness poller, a completion ring with its slots, fixed files, operations and completions, NVMe passthrough, device facts, dma-bufs with their fences, DRM syncobjs, the requests and registers of a device handed to user space (VFIO, IOMMUFD, DFL), and fork detection |
+| `net()` | `Net` | TCP, UDP and Unix sockets, the bytes and descriptors they carry, their options and facts, AF_XDP, device-memory TCP, what a card offers, and readiness |
 | `processes()` | `Processes` | programs started as child processes, worker processes, their pipes and how they ended, the process's own standard input, and `exit` |
 | `signals()` | `Signals` | subscribing to a signal as a descriptor a wait can hold, and sending signals to a child, a process, a group or an own thread; the thread's mask and a program's own actions |
 | `shm()` | `Shm` | named shared-memory regions |
@@ -503,7 +503,9 @@ part; a deterministic simulator implements the whole world and answers every cal
   scheduled by every `Threads`: `impl<T: Threads> Scheduled<T> for MapEnv {}`.
 - **A stand-in** for each part a world does not have: `NoFs`, `NoEnv`, `NoOs`, `NoNet`, `NoShm`,
   `NoLoader`, `NoRandom`, `NoThreads`, `NoProcesses` and `NoSignals`, each refusing every call that can fail with
-  `Unsupported` and answering empty where a call cannot fail; their resources are `Never`.
+  `Unsupported` and answering empty where a call cannot fail; their resources are `Never`. A simulated
+  world whose threads take turns has `ScheduledOs` in place of `NoOs`: its waits block in the
+  scheduler.
 - **Every call that can fail has a default** that answers `ErrorKind::Unsupported`, so a double
   implements only the calls its tests reach. The calls that cannot fail are required: process
   identity, futex waits and wakes, and the fork guard.
@@ -533,6 +535,9 @@ part; a deterministic simulator implements the whole world and answers every cal
   `(site, call entry)`, when the feature `site_tables` is on: a simulator turns it on in its own
   dependency on worldports, and checks that a fault it is given names a declared site. A
   program's release build never turns it on, so it links no table and no site name.
+  `Sites::linked()` panics for the whole binary when two modules declare one name;
+  `Sites::tables()` returns the same tables unchecked, for a simulator that refuses only the
+  test naming the clashing site (`Sites::check`). `LibraryCalls` has the same pair.
 
 A part, with nothing but the contract:
 

@@ -325,6 +325,44 @@ answers the world's descriptor. Every world lets it cross to the files part, so
 writing), `EXEC` and `SEAL` (no more seals). `memfd_secret` makes a file whose pages the kernel
 removes from its own direct map; it answers `ENOSYS` where the host has secret memory off.
 
+**A memfd as a dma-buf.** A **dma-buf** is the kernel's descriptor for a buffer that devices
+share: one driver exports memory as a dma-buf, and another imports it by its descriptor (an RDMA
+card registering it as a memory region, a GPU importing it as external memory). Host memory
+becomes one through `/dev/udmabuf`:
+[`udmabuf_create(&memfd, range)`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.udmabuf_create)
+answers a [`DmaBuf`](https://docs.rs/worldports/0.3.0/worldports/struct.DmaBuf.html) over those
+pages of the memfd, close-on-exec. It is the one type a device library's import call takes, so
+the descriptor says what it is wherever it goes; a crate above lends its number
+(`buf.lend_fd()?`) or gives it away (`buf.into_owned_fd()`) as chapter
+[11](11-calls.md), section 3i, says. A dma-buf a device exported comes in through `adopt_fd`
+and `DmaBuf::from_exported`.
+
+```text
+   memfd (sealed SHRINK)                udmabuf_create(&fd, 4096..12288)        a device library
+   ┌──────┬──────┬──────┬──────┐        ┌─────────────┐                         ibv_reg_dmabuf_mr(
+   │ p0   │ p1   │ p2   │ p3   │ ─────► │ DmaBuf      │ ── lend_fd() ─────────►   .., fd, ..)
+   └──────┴──────┴──────┴──────┘        │ size 8192   │                         reads the number,
+            └── the same pages ──────── │ pages p1,p2 │                         keeps the pages
+                                        └─────────────┘                         registered
+```
+
+The rules, each measured on kernel 7.0 without privilege:
+
+| The memfd or the range | Answer |
+|---|---|
+| sealed `SHRINK`, not `WRITE` or `FUTURE_WRITE`; whole pages inside the file | a `DmaBuf`; a byte written through a mapping of the memfd is read through a mapping of the dma-buf, and the memfd can no longer shrink (`EPERM`) |
+| no `SHRINK` seal, or a write seal | `EINVAL` |
+| a range not of whole pages, empty, or past the file's end | `EINVAL` |
+| a file that is no memfd (a `/dev/shm` file, a tmpfile) | `EINVAL`; a secret memfd: `EBADFD` |
+| a hugetlb memfd | its pages are huge, and a range of any whole base pages inside them is taken; `ENOMEM` when the pool has no page to give |
+| more than the `udmabuf` module's `size_limit_mb` | `EINVAL`. The limit is 64 MiB by default; only root changes it, and it is readable in `/sys/module/udmabuf/parameters/size_limit_mb` |
+| a program with no access to `/dev/udmabuf` | `EACCES` (the node is root's and the `kvm` group's on most hosts) |
+
+The pages a dma-buf holds are not charged to `RLIMIT_MEMLOCK`: a limit of one page still made
+one of 64 MiB, and forty of them over one memfd. The dma-buf heaps (`/dev/dma_heap/*`, memory a
+heap allocates as a dma-buf with no memfd) are not in the contract: on the guide's machine only
+root may open them.
+
 ### 3f. Device memory: IOMMUFD and an FPGA port
 
 The contract has the calls a device layer needs to give a device memory, each `unsafe`:
@@ -337,6 +375,8 @@ The contract has the calls a device layer needs to give a device memory, each `u
 | `iommufd_option` | reads or sets an IOMMUFD option: how pinned pages are charged, whether an IOAS uses huge pages |
 | [`dfl_port_dma_map`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.dfl_port_dma_map) | maps a range for an FPGA's accelerator behind a DFL port (`/dev/dfl-port.N`), and answers the IOVA it gave it |
 | `dfl_port_dma_unmap` | removes it |
+| `vfio_map_dma`, `vfio_unmap_dma` | the same over a VFIO type 1 container |
+| `iommufd_map_file` | maps a range of a memfd or of a VFIO dma-buf, rather than of a mapping |
 
 They are `unsafe` for two reasons, stated in each call's `# Safety`. The descriptor must be the
 device the call is for: an `ioctl` request number means something else to another driver, which
@@ -345,8 +385,9 @@ at any moment, so no Rust reference may point into it until the unmap returns. *
 without it:* a `&[u8]` the compiler assumes is unchanging, read while a NIC writes, is undefined
 behaviour, and the optimiser may hoist or merge the reads.
 
-These calls have not run on hardware: the Threadripper machine the guide's numbers come from has
-no `/dev/iommu` and no DFL port, so there is no compiled example of them in this chapter.
+The VFIO maps have run over a real IOMMU group. The IOMMUFD and DFL calls have not run on hardware:
+on the Threadripper machine the guide's numbers come from, `/dev/iommu` is root's and there is no
+DFL port. So there is no compiled example of any of them in this chapter.
 
 ### 3g. The device-page rule
 
@@ -616,7 +657,7 @@ a printed seed replay a failing run.
   (`process_madvise_discard`, the IOMMU and DMA maps) is `unsafe` itself.
 - **Nothing is discovered for you.** The default huge page size, each pool, the THP mode, the
   online nodes and the lock limit are the host's; read them through the world at startup.
-- **The IOMMU and DFL calls are untested on hardware here.** They are typed `ioctl`s whose
+- **The IOMMUFD and DFL calls are untested on hardware here.** They are typed `ioctl`s whose
   argument layouts are checked at compile time against the kernel's sizes; they have not run
   against a real IOMMUFD or FPGA port yet.
 - **`RandomStream` is reproducible, not secret-keeping.** It is ChaCha8 and its `Debug` hides its
@@ -659,6 +700,7 @@ a printed seed replay a failing run.
   [`mbind(2)`](https://man7.org/linux/man-pages/man2/mbind.2.html),
   [`mlock(2)`](https://man7.org/linux/man-pages/man2/mlock.2.html),
   [`memfd_create(2)`](https://man7.org/linux/man-pages/man2/memfd_create.2.html),
+  [the kernel's dma-buf documentation](https://docs.kernel.org/driver-api/dma-buf.html),
   [`getrandom(2)`](https://man7.org/linux/man-pages/man2/getrandom.2.html).
 - Kernel docs: [HugeTLB pages](https://docs.kernel.org/admin-guide/mm/hugetlbpage.html),
   [transparent huge pages](https://docs.kernel.org/admin-guide/mm/transhuge.html),

@@ -25,7 +25,7 @@ pub fn clock_never_backwards<W: World>(w: &W) -> Result<(), Breach> {
     case.ensure(second >= first, "clock.now", || format!("answered {first} and then {second}"))?;
     let theirs = clock.clone();
     let mut h = case.setup("threads.spawn", w.threads().spawn("case-clock", move || theirs.now()))?;
-    let joined = w.threads().join_by(&mut h, case.after(SOON));
+    let joined = case.served("threads.join_by", w.threads().join_by(&mut h, case.after(SOON)))?;
     match joined {
         Ok(Some(Ok(later))) => case.ensure(later >= second, "clock.now", || format!("answered {later} in a thread started after this one read {second}")),
         other => Err(case.breach("threads.join_by", format!("answered {other:?} for a thread that reads the clock"))),

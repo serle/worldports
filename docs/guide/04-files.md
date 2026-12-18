@@ -110,16 +110,13 @@ program does not change.
                  for this one call (a sync too: below)       that a crash can revert
 ```
 
-**A faulting kernel reaches the syncs.** It reaches every call that goes through
-`Kernel::enter`: the positional reads and writes, `statx`, `fstat` and `fstatfs` (a file's
-metadata and its filesystem's, asked through an open descriptor), `fallocate`,
-`set_len`, `renameat2`, the syncs (`sync_all`, `sync_data`) and the rest of section 5's list. So
-the headline test of section 1, "the disk said `EIO` on the sync", is a kernel that answers `EIO`
+**A faulting kernel reaches the syncs.** It reaches every call of the files part, since each goes
+through `Kernel::enter` first. So the headline test of section 1, "the disk said `EIO` on the sync", is a kernel that answers `EIO`
 from `enter` when the call is `fs.sync_data`. To fault one sync and not every sync, the program
 labels it with a site (`w.at(sites::SYNC_CLOSE).sync_data(&tmp)`) and the kernel faults only
-inside that site. Chapter [11](11-calls.md), section 4a, builds that test in full. What a kernel
-does not reach (the whole-file and path calls, the locks, extended attributes) is listed in
-section 5; for those, chapter 11 (sections 3f and 4b) replaces the part instead.
+inside that site. Chapter [11](11-calls.md), section 4a, builds that test in full. For an answer that is no
+error, such as a read that gives back half a file, chapter 11 (sections 3f and 4b) replaces the
+part instead.
 
 ### 2c. Is this storage real?
 
@@ -501,14 +498,14 @@ never taken as a real zero.
   `StdFs` is zero-sized over the real kernel.
 - A positional call refuses the flags it does not take (`InvalidInput`), and a `NOWAIT` read
   answers `Ok(None)` rather than wait.
-- Every storage call on `Host` (positional I/O, `statx`, `fstat`, `fstatfs`, `fallocate`,
-  `set_len`, `renameat2`, the `ioctl` reads, `set_times`, `sync_file_range`, `sync_all`,
-  `sync_data`) goes through its `Kernel`, so a faulting kernel reaches it under `Host`'s own
-  logic and can make it answer any errno. The locks, extended attributes, `open_by_handle_at`
-  (which opens a file by an opaque key its filesystem handed out) and the whole-file and path calls (`read`, `write`, `rename`,
-  `create_dir_all`, …) do not: a kernel sees them only as `RawCall::StdFile`, through
-  `admits_real`, and can refuse them only as `Unsupported`. To make one of those answer `EIO`,
-  replace the part (chapter [11](11-calls.md), section 4b).
+- Every `Fs` call on `Host` is told to its `Kernel` before it is made, so a faulting kernel reaches
+  it under `Host`'s own logic and can make it answer any errno (chapter [11](11-calls.md), section
+  4a). A storage call (positional I/O, `statx`, `fstat`, `fstatfs`, `fallocate`, `set_len`,
+  `renameat2`, the `ioctl` reads, `set_times`, `sync_file_range`, `sync_all`, `sync_data`) is then a
+  `Kernel` method. The locks, extended attributes, `open_by_handle_at` (which opens a file by an
+  opaque key its filesystem handed out) and the whole-file and path calls (`read`, `write`,
+  `rename`, `create_dir_all`, …) have no method: a kernel admits or refuses the real call, as
+  `RawCall::StdFile`.
 - `reaches_real_device` answers real unless the files part itself made an `unsafe` claim of
   "simulated"; a copied claim answers real.
 - On a device floor, a call that needs a newer kernel answers `Unsupported` with `BelowFloor`

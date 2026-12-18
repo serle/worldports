@@ -239,7 +239,7 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
 }
 
 /// Reads a whole `/proc` file through `k`.
-fn read_proc<K: Kernel>(k: &K, path: &Path) -> io::Result<Vec<u8>> {
+pub(super) fn read_proc<K: Kernel>(k: &K, path: &Path) -> io::Result<Vec<u8>> {
     let file = LibcFd::new(k.openat(None, path, libc::O_RDONLY | libc::O_CLOEXEC, 0)?, k.clone());
     let mut bytes = Vec::new();
     let mut chunk = [0; 1024];
@@ -295,31 +295,31 @@ macro_rules! process_impl {
         #[inline]
         #[track_caller]
         fn fcntl_getfl(&self, fd: &(impl AsDescriptor<Self> + ?Sized)) -> io::Result<StatusFlags> {
-            typed!(self, FcntlGetfl, ("{}", fd.as_descriptor()), 'call: {
-                let fd = ok!('call, fd.as_descriptor().fd());
+            typed!(self, FcntlGetfl, ("{}", fd.as_descriptor()), {
+                let fd = fd.as_descriptor().fd()?;
                 self.kernel.fcntl(fd, Fcntl::GetFl).map(process::status_flags)
             })
         }
         #[inline]
         #[track_caller]
         fn fcntl_setfl(&self, fd: &(impl AsDescriptor<Self> + ?Sized), flag: StatusFlag, on: bool) -> io::Result<()> {
-            typed!(self, FcntlSetfl, ("{} {flag:?} {on}", fd.as_descriptor()), 'call: {
+            typed!(self, FcntlSetfl, ("{} {flag:?} {on}", fd.as_descriptor()), {
                 let d = fd.as_descriptor();
                 let clears_nonblocking = flag == StatusFlag::NonBlock && !on;
                 if clears_nonblocking && matches!(d.stays_nonblocking(), StaysNonblocking::Yes | StaysNonblocking::Eventfd) {
-                    break 'call Err(io::Error::new(io::ErrorKind::InvalidInput, process::KEPT_NONBLOCKING));
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, process::KEPT_NONBLOCKING));
                 }
-                let fd = ok!('call, d.fd());
-                let old = ok!('call, self.kernel.fcntl(fd, Fcntl::GetFl));
-                let bit = ok!('call, process::status_bit(flag));
+                let fd = d.fd()?;
+                let old = self.kernel.fcntl(fd, Fcntl::GetFl)?;
+                let bit = process::status_bit(flag)?;
                 let new = if on { old | bit } else { old & !bit };
                 if new == old {
-                    break 'call Ok(());
+                    return Ok(());
                 }
                 // A handle the world has not marked (a borrowed view, a duplicate, one received
                 // over a socket) is asked what it names; a socket, whether it listens now.
-                if clears_nonblocking && ok!('call, self.keeps_nonblocking(d, fd)) {
-                    break 'call Err(io::Error::new(io::ErrorKind::InvalidInput, process::KEPT_NONBLOCKING));
+                if clears_nonblocking && self.keeps_nonblocking(d, fd)? {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, process::KEPT_NONBLOCKING));
                 }
                 self.kernel.fcntl(fd, Fcntl::SetFl(new)).map(drop)
             })
@@ -332,16 +332,16 @@ macro_rules! process_impl {
         #[inline]
         #[track_caller]
         fn eventfd_read(&self, fd: &(impl AsDescriptor<Self> + ?Sized)) -> io::Result<Option<NonZeroU64>> {
-            typed!(self, EventfdRead, ("{}", fd.as_descriptor()), 'call: {
-                let fd = ok!('call, fd.as_descriptor().fd());
+            typed!(self, EventfdRead, ("{}", fd.as_descriptor()), {
+                let fd = fd.as_descriptor().fd()?;
                 self.eventfd_take(fd)
             })
         }
         #[inline]
         #[track_caller]
         fn eventfd_write(&self, fd: &(impl AsDescriptor<Self> + ?Sized), n: u64) -> io::Result<Option<()>> {
-            typed!(self, EventfdWrite, ("{} {n}", fd.as_descriptor()), 'call: {
-                let fd = ok!('call, self.eventfd_target(fd.as_descriptor()));
+            typed!(self, EventfdWrite, ("{} {n}", fd.as_descriptor()), {
+                let fd = self.eventfd_target(fd.as_descriptor())?;
                 self.eventfd_add(fd, n)
             })
         }
@@ -378,8 +378,8 @@ macro_rules! process_impl {
         #[inline]
         #[track_caller]
         fn prctl_set_name(&self, name: &CStr) -> io::Result<()> {
-            typed!(self, PrctlSetName, ("{name:?}"), 'call: {
-                let name = ok!('call, process::thread_name(name));
+            typed!(self, PrctlSetName, ("{name:?}"), {
+                let name = process::thread_name(name)?;
                 self.kernel.prctl(Prctl::SetName(name)).map(drop)
             })
         }
@@ -389,12 +389,23 @@ macro_rules! process_impl {
             typed!(self, Umask, (""), self.umask_body())
         }
         #[inline]
-        fn page_size(&self) -> NonZeroUsize {
-            process::page_size()
+        #[track_caller]
+        fn procmap_query(&self, address: usize) -> io::Result<Option<Vma>> {
+            typed!(self, ProcmapQuery, ("{address:#x}"), self.kernel.procmap_query(address))
         }
         #[inline]
+        #[track_caller]
+        fn page_size(&self) -> NonZeroUsize {
+            typed!(@sure self, PageSize, (""), process::page_size())
+        }
+        #[inline]
+        #[track_caller]
         fn cpu_features(&self) -> CpuFeatures {
-            process::cpu_features()
+            typed!(@sure self, CpuFeatures, (""), process::cpu_features())
+        }
+        #[track_caller]
+        fn report_leak(&self, what: &'static str, why: fmt::Arguments<'_>) {
+            reported::<K, os_calls::ReportLeak>(&self.kernel, &|f| write!(f, "{what}: {why}"), Leaked::Reported { what, why });
         }
         #[inline]
         #[track_caller]

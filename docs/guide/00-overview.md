@@ -127,7 +127,7 @@ Read it top to bottom.
 | `World` and the parts' traits | the **contract**: what a world must answer, and nothing about how | `worldports` |
 | `Host` | the production world: the real clock, files and system calls | `worldports-host` |
 | `parts!` | a world built from `Host` with some parts replaced | `worldports-host` |
-| [`Kernel`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.Kernel.html) | the layer under `Host`'s system calls, one method per call, which a test can wrap to fault one call: the system-call part's calls and the files part's storage calls, syncs included; for the rest (the waits, the whole-file calls) a test replaces the part ([11](11-calls.md)) | `worldports-host` |
+| [`Kernel`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.Kernel.html) | the layer under `Host`'s system calls, one method per call, which a test can wrap to fault one call: the system-call part's calls and the files part's storage calls, syncs included; every call, a wait or a whole-file read included, can be refused with an error, and for another answer a test replaces the part ([11](11-calls.md)) | `worldports-host` |
 | a simulated world | any crate's own `World` | anyone's |
 
 The contract crate, `worldports`, makes no system call and links no C library. The reference

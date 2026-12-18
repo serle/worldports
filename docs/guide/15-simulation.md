@@ -132,7 +132,7 @@ Code reaches the scheduler by one of two routes, depending on whether it knows i
      └─ no ─── it is shared by every world (the process's cells, ManualClock),
                written once, knowing no simulator:
                it asks the thread-local hook, scheduler(), and calls point / block /
-               wake_all on it. On Host there is no hook: one thread-local load, None.
+               advanced on it. On Host there is no hook: one thread-local load, None.
 ```
 
 *Why both exist.* The world types are the cheap route: they are resolved at compile time, so on
@@ -152,8 +152,8 @@ have default bodies that do nothing.
 | Method | Called when | What the scheduler does |
 |---|---|---|
 | `point(&self)` | the code reaches a scheduling point | may run other threads before it returns |
-| `block(&self, ready: &dyn Fn() -> bool)` | the thread must wait for a condition another thread will make true | blocks this thread, runs others, and returns once `ready()` holds |
-| `wake_all(&self)` | a hand-moved clock moved | each thread blocked in `block` evaluates its `ready` again |
+| `block(&self, until: Timestamp, ready: &dyn Fn() -> bool)` | the thread must wait for a condition another thread will make true; `until` is its deadline on the hand-moved clock | blocks this thread, runs others, and returns once `ready()` holds |
+| `advanced(&self, to)` | a hand-moved clock moved | each thread blocked in `block` evaluates its `ready` again |
 | `init_began(&self, cell: CellId)` | this thread has just claimed a cell and is about to run its `init` | records "this thread is making `cell`" |
 | `init_ended(&self, cell: CellId)` | that `init` ended: the cell is done, or empty again because `init` panicked | forgets the record |
 
@@ -174,7 +174,7 @@ simulator restores at a run's end; [`scheduler`](https://docs.rs/worldports/0.3.
 
 Two details carry reasons. `block` takes **no deadline**: the deadline it serves is a
 hand-moved clock's, which only the program moves, so the scheduler re-evaluates `ready` after
-each `wake_all` rather than watching a time. And the scheduler evaluates `ready` **only on the
+each `advanced` rather than watching a time. And the scheduler evaluates `ready` **only on the
 blocked thread**, so the closure need not be `Sync`.
 
 Who calls the hook today:
@@ -193,7 +193,7 @@ A [`ManualClock`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.M
 - **`now` is a scheduling point**, so other threads interleave with code that stamps its work;
 - **`sleep_by(deadline)` blocks in the scheduler**, on the condition "the clock has reached the
   deadline", not on the clock's own condition variable (which the scheduler could not see);
-- the clock **keeps the hook of each thread sleeping in it**, so **`advance` calls `wake_all`**
+- the clock **keeps the hook of each thread sleeping in it**, so **`advance` calls `advanced`**
   on each kept hook, even when the thread that advances has no hook of its own (a test harness).
 
 ```text
@@ -201,13 +201,13 @@ A [`ManualClock`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.M
   -------------------------                  ---------------------
   clock.sleep_by(t0 + 5 s)
     keeps S's hook in the clock
-    hook.block(|| clock.now >= t0 + 5 s)
+    hook.block(t0 + 5 s, || clock.now >= t0 + 5 s)
       ready? no: S blocked, others run
                                              clock.advance(2 s)    now = t0 + 2 s
-                                               hook.wake_all()
+                                               hook.advanced(t)
       ready? no: S stays blocked
                                              clock.advance(3 s)    now = t0 + 5 s
-                                               hook.wake_all()
+                                               hook.advanced(t)
       ready? yes: block returns
     gives the hook back
   sleep_by returns
@@ -232,6 +232,7 @@ each of `World`'s part types carries the bound `Scheduled<Self::Threads>` ([`Sch
 | every `Host` part (`StdFs`, `LibcNet`, `SystemClock`, ...) | real threads (`LibcThreads`) and `NoThreads` |
 | the stand-ins that never wait (`NoFs`, `NoNet`, `NoEnv`, ...) | every `Threads` |
 | `NoOs` | `NoThreads` only |
+| `ScheduledOs<C>` | a simulator that opts it in |
 | `ManualClock` | real threads, `NoThreads`, and a simulator that opts it in |
 | the process's cells, `Cells<PerProcess>` | real threads and `NoThreads` only |
 | a world's own cells, `Cells<PerWorld>` | every `Threads` |
@@ -242,7 +243,9 @@ current value, without sleeping. With one thread that is right: nobody else coul
 Beside a simulated `Threads` it is wrong even though only one thread runs at a time, because
 another thread runs between two turns and stores the word; a `cached_by` waiting for another
 thread's `init` would answer `None` before its deadline. A simulator gives its world an `Os`
-whose waits block in its scheduler.
+whose waits block in its scheduler: `ScheduledOs::new(clock)`, which is `NoOs` with such waits, or
+one of its own. A futex wait of `ScheduledOs` ends by a wake or at its deadline, never by the
+store alone, so a program that stores a word and forgets to wake is seen to hang.
 
 A real environment part beside a simulated `Threads` is refused where the world is used. The
 fourth usage example is this mistake, and here is the compiler's answer to it, from a real build
@@ -338,8 +341,8 @@ a thread in its own code or blocked outside the world. `unreplayable` says when 
 thread outside the run (a test harness's thread writing a world atomic) landed at a point no
 schedule records.
 
-The contract ships eight simulator-only cases. Between them they exercise every `RunEnd` variant,
-the input, both bounds, replay, and the trap's call names:
+The contract ships eighteen simulator-only cases. The first eight exercise, between them, every
+`RunEnd` variant, the input, both bounds, replay, and the trap's call names:
 
 | Case | What it checks |
 |---|---|
@@ -352,7 +355,23 @@ the input, both bounds, replay, and the trap's call names:
 | [`sim_inputs_replay`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.sim_inputs_replay.html) | a 64 KiB input arrives whole, and the inputs a simulator controls are a function of the seed and the input |
 | [`sim_trap_fault`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.sim_trap_fault.html) | a null dereference ends `Crashed` by `SIGSEGV`, with its seed and a schedule that reads back |
 
-Each runs several seeds. A run that has not returned `report_within()` plus 5 seconds after it
+The other ten are about waits and spins, and about when simulated time may move between them:
+
+| Case | What it checks |
+|---|---|
+| `threads_sim_cycle_backoff` | two threads that each hold one lock and ask for the other's with a deadline both answer `None` at it, back off and complete |
+| `threads_sim_lost_wake_timeout` | a park whose wake never comes answers `None` at its deadline, and the run goes on |
+| `threads_sim_spin_fair` | a thread spinning for a flag does not keep the thread that sets it from running |
+| `threads_sim_blocked_outside` | formatting a world value is no scheduling point: two threads that `println!` a world atomic finish |
+| `threads_sim_event` | a receive with a 10 s deadline answers when its bytes come, 250 ms in: time never passes a pending event |
+| `threads_sim_handshake` | a parked thread's deadline does not fire while two threads still hand a turn over by spinning |
+| `threads_sim_tas_spinner` | a sleeper wakes and releases its test-and-set lock while another thread spins on it |
+| `threads_sim_second_look` | a lock released to a thread that polls for it is found before a watchdog's deadline: time does not move past work no world atomic shows |
+| `threads_sim_livelock` | threads spinning for ever on flags nobody sets end `Stopped`, each named with its call, and the report replays |
+| `threads_sim_fork_refused` | a child started around the world, which forks, ends `Stopped` in a `trap.` call |
+
+Each runs several seeds, and the cases whose program must finish under every interleaving run two
+hundred. A run that has not returned `report_within()` plus 5 seconds after it
 began aborts the process with a report, since a hung run cannot be stopped from outside and a
 suite that hangs reports nothing.
 
@@ -369,7 +388,7 @@ over a world with a hand-moved clock:
 ```rust
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
-use worldports::{Scheduler, WorldCell, prelude::*, set_scheduler};
+use worldports::{Scheduler, Timestamp, WorldCell, prelude::*, set_scheduler};
 use worldports_host::{ManualClock, parts};
 
 /// Counts the scheduling points this thread makes.
@@ -379,12 +398,12 @@ impl Scheduler for Points {
     fn point(&self) {
         self.0.fetch_add(1, Relaxed);
     }
-    fn block(&self, ready: &dyn Fn() -> bool) {
+    fn block(&self, _until: Timestamp, ready: &dyn Fn() -> bool) {
         while !ready() {
             self.point();
         }
     }
-    fn wake_all(&self) {}
+    fn advanced(&self, _: Timestamp) {}
 }
 
 static POINTS: Points = Points(AtomicUsize::new(0));
@@ -430,7 +449,7 @@ use std::{
 use worldports::{Scheduler, Timestamp, prelude::*, set_scheduler};
 use worldports_host::ManualClock;
 
-/// Blocks a thread until its condition holds, re-checking it at each `wake_all`.
+/// Blocks a thread until its condition holds, re-checking it at each `advanced`.
 struct Blocking {
     moved: Mutex<()>,
     changed: Condvar,
@@ -439,14 +458,14 @@ struct Blocking {
 
 impl Scheduler for Blocking {
     fn point(&self) {}
-    fn block(&self, ready: &dyn Fn() -> bool) {
+    fn block(&self, _until: Timestamp, ready: &dyn Fn() -> bool) {
         let mut held = self.moved.lock().expect("not poisoned");
         self.blocked.fetch_add(1, SeqCst);
         while !ready() {
             held = self.changed.wait(held).expect("not poisoned");
         }
     }
-    fn wake_all(&self) {
+    fn advanced(&self, _: Timestamp) {
         let _held = self.moved.lock().expect("not poisoned"); // no wake between a check and a wait
         self.changed.notify_all();
     }
@@ -469,14 +488,14 @@ while HOOK.blocked.load(SeqCst) == 0 {
     thread::yield_now(); // until the sleeper is blocked in the hook
 }
 
-clock.advance(Duration::from_secs(2)); // wake_all: re-checked, still short of its deadline
+clock.advance(Duration::from_secs(2)); // advanced: re-checked, still short of its deadline
 assert!(!sleeper.is_finished());
-clock.advance(Duration::from_secs(3)); // wake_all: the deadline is reached
+clock.advance(Duration::from_secs(3)); // advanced: the deadline is reached
 assert_eq!(sleeper.join().expect("no panic"), Timestamp::ZERO + Duration::from_secs(5));
 ```
 
 Notice that the thread that advances has no hook: the clock kept the sleeper's, and called its
-`wake_all`.
+`advanced`.
 
 **The seam, with a simulator that schedules nothing.** A `Simulator` whose runs are a plain
 thread each still offers the seam: a program and its input, how a run ended, its printed
@@ -658,10 +677,11 @@ stated bound on simulated time (`Timestamp::MAX` always does) is reported as sto
   [`Program`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.Program.html),
   [`StoppedThread`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.StoppedThread.html),
   [`panic_text`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.panic_text.html),
-  [`CellId`](https://docs.rs/worldports/0.3.0/worldports/struct.CellId.html), and the eight
+  [`CellId`](https://docs.rs/worldports/0.3.0/worldports/struct.CellId.html), and the
   simulator-only cases in the [`conformance`](https://docs.rs/worldports/0.3.0/worldports/conformance/index.html)
   module, from [`threads_sim_cached_wait`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.threads_sim_cached_wait.html)
-  to [`sim_trap_fault`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.sim_trap_fault.html).
+  to [`sim_trap_fault`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.sim_trap_fault.html),
+  and the `threads_sim_` cases on waits and spins.
 - In this guide: [03 Time](03-time.md) for `ManualClock`; [13 Threads](13-threads.md);
   [14 Cells](14-cells.md) for the cells' points; [12 Staying in the world](12-staying-in-the-world.md)
   for the lints and the run-time trap; [17 Conformance](17-conformance.md) for running the cases.

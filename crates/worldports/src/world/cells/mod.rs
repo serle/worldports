@@ -135,7 +135,8 @@ impl CellScope for PerProcess {}
 /// **One mechanism for every world.** A cell's slot in a world is a state word (empty, running
 /// in a fork generation, or done) and a value pointer, with no lock. A look reads the pointer
 /// first: set, it is the answer. Empty, it claims the word, runs `init`, publishes by one
-/// compare-exchange from null, marks the word done and wakes the waiters. Running, by another
+/// compare-exchange from null, marks the word done and wakes the waiters, if a thread is
+/// counted as waiting: a cell no thread waited for makes no [`Os::futex_wake`]. Running, by another
 /// thread, it answers `None` ([`Cells::cached`]) or waits on the world's [`Os`] futex to its
 /// deadline ([`Cells::cached_by`]). A look from inside the cell's own `init` panics. A panicking
 /// `init` leaves the cell empty. A forked child takes a new generation, so a mark left by a
@@ -331,6 +332,10 @@ struct OsWaiter<'a, O> {
 }
 
 impl<O: Os> Waiter<Slot> for OsWaiter<'_, O> {
+    fn sleeps(&self) -> bool {
+        self.deadline.is_some()
+    }
+
     fn wait(&self, slot: &Slot, seen: u32) -> bool {
         self.deadline.is_some_and(|by| self.os.futex_wait_by(&slot.state, seen, by).is_some())
     }

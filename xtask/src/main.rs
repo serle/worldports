@@ -10,9 +10,15 @@ use std::{
 
 use thiserror::Error;
 
+mod misuse;
 mod names;
+mod part_table;
 mod release_scan;
+mod scope;
+#[cfg(test)]
+mod scope_tests;
 mod world_lint;
+mod world_scan;
 
 /// The files `cargo package` ships for the crate, in the order it lists them.
 const SHIPPED: &[&str] = &[
@@ -85,6 +91,7 @@ fn main() -> ExitCode {
         "test" => test(),
         "hw" => hw(),
         "onedep" => onedep(),
+        "misuse" => misuse::misuse(),
         "doc" => doc(),
         "features" => features(),
         "boundary" => boundary(),
@@ -98,7 +105,10 @@ fn main() -> ExitCode {
         "public-api" => public_api(bless),
         "names" => names::names(&args.iter().skip(1).filter(|a| !a.starts_with("--")).cloned().collect::<Vec<_>>()),
         "lint-list" => world_lint::lint_list(args.iter().any(|a| a == "--check")),
+        "world-scan" => world_scan::world_scan(&args[1..]),
+        "part-table" => part_table::part_table(args.iter().any(|a| a == "--check")),
         "release-scan" => release_scan::release_scan(),
+        "scope" => scope::scope(),
         _ => help(),
     };
     match outcome {
@@ -112,13 +122,17 @@ fn main() -> ExitCode {
 
 fn help() -> Lane {
     let text = "cargo xtask <lane>\n\
-        \n  ci          fmt, clippy, boundary, lint-list --check, onedep, test, doc, features, nostd (bare metal), deny, lines, package, release-scan\
+        \n  ci          fmt, clippy, boundary, scope, lint-list --check, part-table --check, onedep, misuse, test, doc, features, nostd (bare metal), deny, lines, package, release-scan, world-scan of a clean program\
+        \n  part-table  writes the rows of `Part::methods` (crates/worldports/src/part/rows.rs) from the parts' traits; --check refuses stale ones\
         \n  lint-list   writes the world-lint list (crates/worldports/world-lint.toml) from RAW_CALLS and its table; --check refuses a stale one and resolves every path\
+        \n  world-scan  `world-scan <path>..`: what code bound to a world reads behind it, in a source directory, an .rlib or a program; warnings, and no proof\
         \n  boundary    the contract's dependencies, and no name of its implementation in its sources\
+        \n  scope       the crates know the kernel and the C runtime and no other library: every dependency is on the lane's list, no binding crate, `#[link]` or linking build script, every foreign function is the C library's, and no source outside tests names another shared library\
+        \n  misuse      each program of tests/world/misuse ends as its first line says: refused by the compiler, stopped at its start, or run to the end\
         \n  onedep      the README's program alone, on the crates' default features, and its tests with `site_tables`\
         \n  release-scan  onedep's release binary holds no site table and no fork handlers, and each plant is caught\
         \n  msrv        builds on the minimum supported Rust (1.100.0)\
-        \n  hw          the world tests with the ones that read this machine's devices (`test_hw`)\
+        \n  hw          the world tests with the ones that read this machine's devices (`test_hw`), then VFIO over a bound function\
         \n  miri        the crates' unit tests under Miri (nightly), the store's races under 32 seeds\
         \n  docsrs      the docs as docs.rs builds them (nightly)\
         \n  public-api  diffs each crate's public items against its public-api.txt (nightly); --bless rewrites them\
@@ -131,8 +145,11 @@ fn ci() -> Lane {
     cargo(&["fmt", "--all", "--check"])?;
     cargo(&["clippy", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"])?;
     boundary()?;
+    scope::scope()?;
     world_lint::lint_list(true)?;
+    part_table::part_table(true)?;
     onedep()?;
+    misuse::misuse()?;
     test()?;
     doc()?;
     features()?;
@@ -141,7 +158,8 @@ fn ci() -> Lane {
     cargo(&["deny", "--all-features", "check"])?;
     lines()?;
     package()?;
-    release_scan::release_scan()
+    release_scan::release_scan()?;
+    world_scan::clean_fixture()
 }
 
 /// Builds the `no_std` fixture for a bare-metal target, where `std` does not exist, so any use of it
@@ -187,7 +205,8 @@ fn test() -> Lane {
 }
 
 /// The world tests with the ones that read the machine's devices (RDMA, a card's clock): run on
-/// a machine that has them.
+/// a machine that has them. The VFIO container test among them runs when `WORLDPORTS_VFIO_GROUP`
+/// names the node of a group whose functions are bound to `vfio-pci`.
 fn hw() -> Lane {
     cargo(&["nextest", "run", "--package", "world-tests", "--features", "test_hw"])
 }
@@ -230,7 +249,7 @@ fn boundary() -> Lane {
     // The public API, as the blessed snapshot records it, names no real descriptor: a double or a
     // simulator must be able to implement every signature without one.
     let api = fs::read_to_string(root()?.join("crates/worldports/public-api.txt"))?;
-    for line in api.lines().filter(|l| !borrows_a_library_descriptor(l)) {
+    for line in api.lines().filter(|l| !borrows_a_library_descriptor(l) && !crosses_to_a_library(l)) {
         refused.extend(DESCRIPTOR_TYPES.iter().filter(|t| names_word(line, t)).map(|t| format!("the public API names `{t}`: {line}")));
     }
     if refused.is_empty() {
@@ -245,6 +264,18 @@ fn boundary() -> Lane {
 /// answers without looking at it, so no implementation needs a real descriptor.
 fn borrows_a_library_descriptor(line: &str) -> bool {
     line.contains("worldports::LibraryFd<'_>::") || line.contains("for worldports::LibraryFd<'_>")
+}
+
+/// Whether `line` is one of the crossings of a descriptor to a library and back
+/// (`LendFd::lend_fd`, `IntoOwnedFd::into_owned_fd`, `Os::adopt_fd`, and for a number given up,
+/// `Os::kcmp_file_number`, `Os::adopt_fd_number` and `Os::dup_cloexec_from`): the signatures whose whole meaning is a
+/// real descriptor. Each has an answer that needs none (`Unsupported`, the resource given back,
+/// the `OwnedFd` handed back), so a double implements every one of them without a real
+/// descriptor, which is what the rule protects.
+fn crosses_to_a_library(line: &str) -> bool {
+    ["::lend_fd(", "::into_owned_fd(", "::adopt_fd(", "::kcmp_file_number(", "::adopt_fd_number(", "::dup_cloexec_from("]
+        .iter()
+        .any(|crossing| line.contains(crossing))
 }
 
 /// Whether `line` names `word` as a whole path segment (`OwnedFd`, not `OwnedFdError`).

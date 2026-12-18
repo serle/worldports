@@ -5,8 +5,8 @@ happen. It covers labelled calls (`sites!` and `w.at(site)`), the observer that 
 each labelled call and each point, and the `Kernel` seam under `Host` seen from the side of a
 test that injects faults: `Kernel::enter`, `TypedCall`, `admits_real` and `RawCall`. It builds
 the worked example chapter [04](04-files.md) asks for, a durable save whose sync fails with `EIO`
-and a service that refuses to report it as saved. It is honest about the calls that seam cannot
-reach, and shows the tool for those: a wrapper part, built piece by piece. Chapter [01](01-worlds.md) introduced
+and a service that refuses to report it as saved. It also shows the tool for an answer that is no
+error, such as a file read back torn: a wrapper part, built piece by piece. Chapter [01](01-worlds.md) introduced
 worlds, `parts!` and the `Kernel` seam; this one is about using them to fault a call.
 
 -----
@@ -81,7 +81,7 @@ library hands it.
 
 ### 2b. A labelled call, step by step
 
-A world has three hooks for labels, all of which do nothing unless the world says otherwise:
+A world has three hooks for labels, which every world writes, if only as empty bodies:
 `enter_site` (called just before a labelled call), `leave_site` (just after it returns, or
 unwinds) and `reach_point`. On `Host` with its default parts they are empty and inlined, so a
 labelled call compiles to the plain call.
@@ -107,26 +107,22 @@ labels its calls once, and each test decides what a label means to it.
 
 ### 2c. Who can make which call fail
 
-There are two places a fault can come from, and they reach different calls.
+There are two places a fault can come from. Which one a test needs depends on the answer it wants.
 
 ```text
-                      the call to fail
+                    the answer the test wants
                             |
-         does it go through Kernel::enter on Host?
-         (RAW_CALLS has a row for its catalogue entry)
               |                                  |
-             yes                                 no
-   (positional I/O, statx, the syncs,   (the whole-file and path calls,
-    set_len, renameat2, most Os calls)   locks, extended attributes)
+          an error                      anything else: bytes read back
+      (EIO, ENOSPC, ..)                 torn, a success that did nothing
               |                                  |
-   a Kernel: enter answers the        the kernel can only refuse the real call
-   chosen errno (EIO, ENOMEM),        through admits_real(RawCall::StdFile):
-   scoped to a site by the            an `Unsupported` error, never EIO
-   kernel's own observer                         |
-              |                       for a chosen errno: replace the part
-              v                       (parts! { fs: .. }) with a wrapper over
-   Host::with_kernel(k)               StdFs that answers it, scoped to a site
-                                      by the wrapper's own observer
+   a Kernel: enter answers the        replace the part (parts! { fs: .. })
+   chosen errno, and the call is      with a wrapper over StdFs that gives
+   not made; scoped to a site by      that answer, scoped to a site by the
+   the kernel's own observer          wrapper's own observer
+              |
+              v
+   Host::with_kernel(k)
 ```
 
 -----
@@ -163,10 +159,10 @@ Such an entry is `<library>.<entry>`; the prefixes `clock`, `fs`, `env`, `os`, `
 The macro checks each row where it is written, so a mistake is a compile error at the token that
 breaks the rule:
 
-- the part must be one of `fs`, `shm`, `env`, `os` and `loader`, and the call one of its methods
+- the part must be one of the world's eleven (`clock`, `fs`, `shm`, `env`, `os`, `net`,
+  `processes`, `signals`, `loader`, `random`, `threads`), and the call one of its methods
   (an unknown call lists the valid ones: ``error: `fsync` is not a call of fs; its calls: open,
-  read, …``). Only these five parts have labelled calls in 0.3.0; the clock, random, network,
-  threads, processes and signals parts have none;
+  read, …``);
 - the library's name is never a part's name (`fs.save` is refused), so a name always says
   whether it is a part's call or a library's site;
 - two sites ending in the same segment are refused, because they would name one constant.
@@ -181,6 +177,13 @@ itself only when worldports' feature `site_tables` is on; then
 returns every table linked into it, which a simulator uses to check that a fault it is given names
 a real site. A simulator turns the feature on in its own test build; a program's release build
 never should, and the repository's `release-scan` lane checks the release binary holds no table.
+
+`Sites::linked()` checks the tables once for the binary, and panics for every caller when two
+modules declare one name: a test binary links every fixture it has, so one clash fails every
+test that reads a site. `Sites::tables()` returns the same tables unchecked and never panics.
+A simulator that would refuse only the test naming the clashing site reads that, and checks
+with `Sites::check` or by its own rule. `LibraryCalls::linked()` and `LibraryCalls::tables()`
+are the same pair for a library's entries.
 
 ### 3b. `w.at(site)`: making the labelled call
 
@@ -214,30 +217,48 @@ unchanged.
 [`World::enter_site`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#method.enter_site),
 [`leave_site`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#method.leave_site)
 and [`reach_point`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#method.reach_point)
-are provided methods of `World` whose default does nothing. Each is `#[track_caller]`, so
+are required methods of `World`, and so are `enter_call` and `leave_call`, the two a library's
+own call is told through (section 3h), so a world cannot forget one and lose calls silently. On
+the host's side the same five are the methods of `SiteObserver`, which every `Kernel` is. Each is `#[track_caller]`, so
 `std::panic::Location::caller()` inside an override names the program's line, not worldports'.
 `leave_site` runs from a guard's drop, so it runs even when the call panics.
 
-A world written by hand overrides them. The two worlds of `worldports-host` forward them to a
-[`SiteObserver`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.SiteObserver.html), a
-trait with the same three methods, each defaulting to nothing:
+A world written by hand writes them, empty if it has nothing to tell. The two worlds of
+`worldports-host` forward them to the world's kernel. A test need not write a kernel to hear them:
+`observed!` puts one of worldports' own under the world, which makes every real call and tells an
+`Observer`, a safe trait of the test's. It needs the feature `test_util` of `worldports-host`, so it
+belongs under `[dev-dependencies]`:
 
 ```text
-   parts! { .., sites: obs }        --->  obs.enter_site / leave_site / reach_point
-   (default `sites: ()`, which observes nothing)
+   observed! { observer: obs, .. }  --->  obs.enter_site / leave_site / reach_point
+   (tests only; `observer:` comes first)  and obs.enter / leave, for the calls themselves
 
-   Host::with_kernel(k)             --->  k.enter_site / leave_site / reach_point
-   (every Kernel is a SiteObserver; Linux's methods do nothing)
+   parts! { kernel: k, .. }         --->  k.enter_site / leave_site / reach_point
+   Host::with_kernel(k)                   (every Kernel is a SiteObserver; Linux's do nothing)
 ```
+
+A test that only wants to keep code out of a part needs no observer: `parts! { kernel:
+Sandbox::denying(&["fs", "os.munmap"]) }` is the real kernel, panicking at a call of the files
+part or at an unmap, with the call's name and arguments in the message.
+
+A name denies the calls *told under that name*, not what a call of another name does underneath.
+The world tells each call once, as itself: with `"os.eventfd_read"` denied, `os.eventfd_read_by`
+still reads, and with `"fs.read"` denied, `fs.read_to_string` still does; with `"fs"`, `"env"`
+and `"os"` denied, `processes.spawn` still searches `PATH`, reads the environment and makes its
+pipes, because a part's own work for another part is told to nobody; with `"clock"` denied,
+`clock().now()` panics and every timed call (`os.spin_until_by`, `threads.park_by`) still reads
+the time for its deadline; with `"loader.open"` denied, `loader.open_set` still loads a set, which
+is its own entry; and a raw call of the kernel's (`os().kernel().getpid()`) is no typed
+call. `denying(&["fs"])` therefore says "this code makes no call of the `fs` part", not "this
+code causes no file access". A name that is no part, no library and no call of either is refused
+when the sandbox is made.
 
 **Why every `Kernel` is a `SiteObserver`.** The `enter_site` hook returns nothing: it cannot make
 a call fail. A fault needs two halves, one that knows *where* the program is (the observer) and
 one that can answer an error (the kernel's `enter`, or a part's method). Making the kernel its
 own observer puts both halves in one value with shared state, so a site's fault reaches the
-kernel once and at the right call. A world composed with `parts!` and a kernel-backed part names
-the same kernel twice: `os: LibcOs::with_kernel(clock, k.clone()), sites: k`, where
-`LibcOs::with_kernel` builds `Host`'s system-calls part over the clock its deadlines are read on
-and the kernel `k`.
+kernel once and at the right call. `parts! { kernel: k }` puts that one kernel under every part it
+fills itself. A part you give by hand carries a kernel of its own, or none, and tells that one.
 
 ### 3d. The `Kernel` seam, from a fault's point of view
 
@@ -250,7 +271,10 @@ fault.
   (`munmap(2)`, `pwrite(2)`). A typed call may make several raw calls.
   [`TypedCall`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.TypedCall.html) is
   what the kernel is told: `entry()` is its catalogue entry, and its `Display` writes the
-  arguments (`12 bytes at 0`), formatted only if the kernel asks.
+  arguments (`12 bytes at 0`), formatted only if the kernel asks. That text is for a person
+  reading a trace: it may name numbers of one run (a descriptor, an address, a process's id),
+  and its form may change in any release. A journal that must be the same on every run writes
+  its own detail and reads only `entry()`, `handle()` and `site()`.
 - **[`enter`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.Kernel.html#method.enter)**
   is called before the typed call's first raw call. An `Err` *is* the typed call's answer, and the
   call has no effect: no raw call is made. A refused `munmap` gives the mapping back through its
@@ -262,7 +286,10 @@ fault.
   [`RawCall`](https://docs.rs/worldports-host/0.3.0/worldports_host/enum.RawCall.html), may run for
   real. It is a yes or no: a "no" makes the call answer `ErrorKind::Unsupported` carrying a
   [`RefusedCall`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.RefusedCall.html)
-  that names the raw call. `RawCall::StdFile` stands for every `std::fs` call `StdFs` makes.
+  that names the raw call. `RawCall::StdFile` stands for every `std::fs` call `StdFs` makes,
+  `RawCall::StdEnv` for every `std::env` call of the environment, and `RawCall::DynamicLinker` for
+  every call of the loader into the C library. A call with no error to answer (`env.var`,
+  `loader.symbol`) stops the program instead, naming the raw call.
 
 A fault-injecting kernel is then an observer and a kernel sharing one flag:
 
@@ -277,50 +304,71 @@ Its `unsafe impl` is sound by the rule chapter [01](01-worlds.md) gives: a kerne
 to the real call, or refuses with an `Err` *instead of* making it, keeps every promise, because a
 refusal has no effect to trust.
 
-### 3e. The honest limit: calls that skip `enter`
+### 3e. What `enter` reaches, and what lies under it
 
-Not every call on `Host` passes through `Kernel::enter`. For the files part, `StdFs`:
+Every call of the files part passes through `Kernel::enter`, so a kernel can make any of them
+answer any error. What the kernel can do *below* `enter` differs:
 
-| Calls | Through `enter`? | What a kernel can do |
+| Calls | After `enter` | What a kernel can also do |
 |---|---|---|
-| storage calls: `read_at`, `write_at`, their `_with` forms, `statx`, `fstat`, `fstatfs`, `fallocate`, `set_len`, `rename_at`, `set_times`, `sync_file_range`, `sync_all`, `sync_data`, the `ioctl` reads | yes | answer any error from `enter` |
-| locks, extended attributes, `open_by_handle_at` | no: `admits_real(StdFile)`, then the raw call directly | refuse, as `Unsupported` |
-| whole-file and path calls (`read`, `read_to_string`, `write`, `open_dir`, `open_at`, `unlink_at`, …) | no: `admits_real(StdFile)`, then `std::fs` | refuse, as `Unsupported` |
+| storage calls: `read_at`, `write_at`, their `_with` forms, `statx`, `fstat`, `fstatfs`, `fallocate`, `set_len`, `rename_at`, `set_times`, `sync_file_range`, `sync_all`, `sync_data`, the `ioctl` reads | a `Kernel` method (`pread`, `fdatasync`, …) | override the method |
+| locks, extended attributes, `open_by_handle_at` | the raw call, if `admits_real(StdFile)` | refuse it, as `Unsupported` |
+| waits on a descriptor or a ring (`os.poll_by`, `os.poller_wait_by`, `os.ring_enter_by`, `net.poll_by`) | one wait, if `admits_real` admits it (`Ppoll`, `EpollWait`, `IoUringEnter`) | refuse it, as `Unsupported` |
+| whole-file and path calls (`read`, `read_to_string`, `write`, `open_dir`, `open_at`, `unlink_at`, …) | `std::fs`, if `admits_real(StdFile)` | refuse it, as `Unsupported` |
+| the environment (`env.var`, `env.vars`, `env.current_dir`, …) | `std::env`, if `admits_real(StdEnv)` | refuse it: `Unsupported` from `current_dir`, a panic from the rest |
+| the loader (`loader.open`, `loader.symbol`, `loader.link_map`, …) | the dynamic linker, if `admits_real(DynamicLinker)` | refuse it: a `LoadFailure` from `open` and `open_set`, a panic from the rest |
+| a library set's list object (`loader.open_set`) | `Kernel` methods (`memfd_create`, `write`, `fcntl`, `close`), then the dynamic linker | override the methods, or refuse the linker |
 
-Chapter [18](18-codebase.md), section 3d, lists the same boundary for every part: the waits, `futex_wake`,
-the once-per-process facts, the fork guard and the workers skip `enter` too, and each wait asks
-`admits_real` first. A program can ask the question itself:
-[`RAW_CALLS`](https://docs.rs/worldports-host/0.3.0/worldports_host/constant.RAW_CALLS.html) has
-one row per catalogue entry that reaches a kernel, so an entry with no row skips `enter`.
+[`RAW_CALLS`](https://docs.rs/worldports-host/0.3.0/worldports_host/constant.RAW_CALLS.html) says
+the same as data: one row per catalogue entry that reaches a kernel, with the `Kernel` methods the
+call may make, or the name a kernel admits or refuses where there is no method (`RawCall::StdFile`,
+`RawCall::StdEnv`, `RawCall::DynamicLinker`, `RawCall::Ppoll`).
 
-So on `Host` a kernel can make a sync answer `EIO`: `fs.sync_data` and `fs.sync_all` have rows,
-and section 4a does exactly that. For a call with no row, such as the whole-file
-`read_to_string`, the nearest a kernel comes is a refusal through `admits_real(RawCall::StdFile)`,
-scoped to a site, which fails the call with `Unsupported`. That does run the caller's error
-branch, but it is not the disk's answer, and code that treats `Unsupported` specially (a fallback
-for a filesystem without a feature) takes the wrong branch.
+Of the environment and the loader, `enter` can refuse the three calls that have a failure:
+`env.current_dir`, with an error of `getcwd(3)`, and `loader.open` and `loader.open_set`, with
+`ENOENT`, `EACCES`, `ENOMEM`, `EMFILE` or `ENFILE`. A refused `open` answers what the linker
+answers for a file it could not open: `LoadFailure::Absent` for `ENOENT`,
+`LoadFailure::NotLoaded` for the others. A refused `open_set` answers the same for the set's
+first member: the refusal is of the whole call, whose members the call's text lists (chapter
+[10](10-other-parts.md), section 3f). The lookups and the variables have no failure, so they are
+told, counted, and cannot be refused.
 
-### 3f. For the calls a kernel cannot reach: a wrapper part
+Every catalogue entry has a row and passes through `enter`. A call that cannot fail (a lock, a
+wait on a word, `os.page_size`, `net.stats`) is there to be counted: its row lists no failure, an
+observer cannot refuse it, and a kernel that answers `Err` for it stops the program with a panic
+that names the entry. Each wait asks `admits_real` first. A resource's drop passes through `enter`
+and `leave` too, under its type's name (`LibcFd::drop`, a row of `RAW_CALLS`): it is made whatever
+`enter` answers, and one made inside a call (a descriptor a failed connect closes) is told inside
+it. Only the fork guard and the workers skip `enter`. A call made
+of others (`net.recv_by`, `os.ring_push_or_submit`, `random.next_u64`) passes through `enter` once,
+as itself: a fault on `net.recv` does not reach a `net.recv_by`.
 
-To choose the errno of a call that skips `enter`, replace the part, not the kernel. A **wrapper
-part** is a part of the test's own that forwards each call to `Host`'s part, `StdFs`, and answers
-the fault itself where the test asks. It goes into a world with `parts! { fs: .. }`, and it is
-also the world's observer (`sites: ..`), so it knows which site the program is in.
+Answer a fault from `enter`, not from `admits_real`. `enter` gives the error the disk would give.
+A refusal by `admits_real` is always `Unsupported`, and code that treats `Unsupported` specially (a
+fallback for a filesystem without a feature) takes the wrong branch. `admits_real` is for a world
+that must never reach the real machine.
+
+### 3f. For an answer that is no error: a wrapper part
+
+`enter` can stop a call with an error. It cannot change what a call answers: a read that gives back
+half the file, or a write that says "done" and wrote nothing. For those, replace the part, not the
+kernel. A **wrapper part** is a part of the test's own that forwards each call to `Host`'s part,
+`StdFs`, and changes the answer where the test asks. It goes into a world with `parts! { fs: .. }`,
+and it is also the world's observer (`observer: ..`), so it knows which site the program is in.
 
 ```text
-   parts! { fs: wrapper.clone(), sites: wrapper }
+   observed! { observer: wrapper.clone(), fs: wrapper }
      w.at(sites::LOAD).read_to_string(&path)
         |-- enter_site  -> wrapper arms           (it is the observer)
         |-- wrapper.read_to_string(&path)
-        |      armed? -> Err(EIO), nothing read
-        |      else   -> StdFs.read_to_string: the real read
+        |      StdFs.read_to_string: the real read
+        |      armed? -> the first half of it
         '-- leave_site  -> wrapper disarms
      every other call: wrapper -> StdFs, the real one
 ```
 
 Reach for a kernel first: it keeps all of `Host`'s own code under the fault, and it is a dozen
-lines. A wrapper is for the calls in the last two rows of the table above, and it costs more
-plumbing, which section 3g takes apart.
+lines. A wrapper costs more plumbing, which section 3g takes apart.
 
 ### 3g. Anatomy of a wrapper part
 
@@ -360,7 +408,7 @@ a part can always name its own resources. The wrapper's files are a newtype over
 product the `World` bound asks for: every wrapper resource named to every `Host` part, and every
 `Host` resource named to the wrapper.
 [`foreign_part!`](https://docs.rs/worldports-host/0.3.0/worldports_host/macro.foreign_part.html)
-writes all of it from one line. For one resource, `foreign_part! { part: LoadFails, resources:
+writes all of it from one line. For one resource, `foreign_part! { part: TornLoad, resources:
 [WrappedFile, WrappedDir] }` expands to impls of this shape:
 
 ```text
@@ -371,7 +419,7 @@ writes all of it from one line. For one resource, `foreign_part! { part: LoadFai
    ... the same for StdFs, LibcNet, LibcProcesses, LibcSignals and PosixShm
 
    // each of Host's resources, named to the wrapper: "none of mine"
-   impl AsDescriptor<LoadFails> for std::fs::File {
+   impl AsDescriptor<TornLoad> for std::fs::File {
        fn as_descriptor(&self) -> Option<BorrowedFd<'_>> { Default::default() }   // None
    }
    ... the same for StdDir, LibcFd, every socket, pipe, child, pidfd, region and subscription
@@ -390,7 +438,7 @@ blocks inside a real system call would stop every other thread with it. The wrap
 real reads and syncs, so it is `Scheduled` only by `Host`'s threads, `LibcThreads`, and a world
 that put it beside a simulated `Threads` would not compile. A stand-in part that never waits is
 `Scheduled` by every `Threads`. `foreign_part!` writes no `Scheduled` impl, so the part states
-its own beside the macro: `impl<C: Clock, K: Kernel> Scheduled<LibcThreads<C, K>> for LoadFails
+its own beside the macro: `impl<C: Clock, K: Kernel> Scheduled<LibcThreads<C, K>> for TornLoad
 {}` for the wrapper, and `impl<T: Threads> Scheduled<T> for P {}` for a part that never waits.
 
 The last requirement is not a question but a marker: `Fs::File` and `Fs::Dir` must implement
@@ -408,6 +456,255 @@ default with an empty `impl Leak for WrappedFile {}`.
 ```
 
 -----
+
+### 3h. A library's own calls
+
+So far every call was one of the world's own: a file's sync, a clock's read. A library that binds
+a C library (a network card's driver, a GPU runtime) has calls of its own, which no part of the
+world knows: `ibv_post_send`, say. A test wants the same three things of them: to count them, to
+refuse one with the library's own failure, and to stop the program at one. A **library call** is
+how the library gets that: it declares the function once, and makes each call through the world.
+
+**Declaring an entry.** An entry is a type that says what a test needs to know of the function,
+and no more:
+
+```text
+   pub enum post_send {}                               the entry: a type with no value
+   impl Call for post_send        ENTRY  "ibverbs.post_send"   <library>.<name>, never a part's name
+   impl LibraryCall for post_send
+       Handle           u64       what the call is made on (a queue's number); () for nothing
+       Returned         c_int     what the C function returns
+       Fails            ByCode    its convention: how a failure is told apart from an answer
+       CODES            [("ENOMEM", 12)]   the failures a test may ask for, by name
+       MAY_WAIT         false     whether it may wait for something outside the thread
+       MOVES_OWNERSHIP  true      whether it creates, hands over or destroys something
+```
+
+**One handle per call.** A call is made on one handle: the thing whose lifetime the call belongs
+to. An observer reads it as one number (`TypedCall::handle`), by which it tells one queue or
+stream from another and counts each one's calls. A C function that takes a second thing is still
+a call on one of them, and the other is an ordinary argument, given in `.args(..)`:
+
+```text
+   stream_create(context)                 handle: the context   (no stream exists yet)
+   stream_write(context, stream, bytes)   handle: the stream    args: "context 0x7f001000, 512 bytes"
+   stream_destroy(context, stream)        handle: the stream    args: "context 0x7f001000"
+```
+
+The stream is created, written and destroyed, so its calls belong to it; the context it lives in
+is told as text. `Handle` is implemented for raw pointers, `NonNull`, the unsigned integers a C
+library hands out, and `()` for a call made on nothing; a library may write a handle type of its
+own (a newtype over its stream's pointer) and implement `Handle` for it.
+
+A **convention** is the rule by which a C function reports failure. worldports has the common
+ones, and a library writes its own `Convention` for any other:
+
+| Convention | The function fails by returning | Example |
+|---|---|---|
+| `ByCode` | the error number itself, 0 for success | `pthread_create`, `ibv_post_send` |
+| `NegatedErrno` | the error number, negated | `ibv_poll_cq`, most kernel-style APIs |
+| `MinusOneErrno` | -1, with the number in `errno` | `read(2)` and its kin |
+| `NullErrno` | a null pointer, with the number in `errno` | `ibv_create_qp` |
+| `CannotFail` | nothing: the function has no failure | a getter |
+
+`library_calls! { "libibverbs.so.1": [post_send, poll_cq] }` checks the entries where they are
+declared (a name that is a part's, a failure listed twice, a function that returns nothing and
+claims to fail: each is an error in `cargo check`), and links them into a test build for a
+simulator to read. The key is the file the functions are in, or `none` for the program's own code.
+
+**Making the call.** The library's wrapper makes the C call inside `run`:
+
+```rust
+use std::{ffi::c_int, io, num::NonZeroI32, sync::{Arc, Mutex}};
+
+use worldports::{ByCode, Call, Code, LibraryCall, Verdict, prelude::*};
+use worldports_host::{Ended, Host, Observer, TypedCall, observed};
+
+/// The entry of the card's send.
+#[expect(non_camel_case_types, reason = "named as the C function it declares")]
+pub enum post_send {}
+impl Call for post_send {
+    const ENTRY: &'static str = "card.post_send";
+}
+impl LibraryCall for post_send {
+    type Handle = u64;
+    type Returned = c_int;
+    type Fails = ByCode;
+    const CODES: &'static [Code] = &[("ENOMEM", NonZeroI32::new(12).unwrap())];
+    const MAY_WAIT: bool = false;
+    const MOVES_OWNERSHIP: bool = true;
+}
+worldports::library_calls! { none: [post_send] }
+
+/// Stands in for the C function: it always sends.
+fn card_post_send(_queue: u64, _quote: f64) -> c_int {
+    0
+}
+
+/// A queue of the card, opened in a world.
+struct Queue<W: World> {
+    w: W,
+    number: u64,
+}
+
+impl<W: World> Queue<W> {
+    /// Posts one SPX quote.
+    #[track_caller]
+    fn post(&self, quote: f64) -> io::Result<()> {
+        let answer = self.w.call::<post_send>(self.number).args(format_args!("{quote}")).run(
+            #[inline(always)]
+            || card_post_send(self.number, quote),
+        );
+        match answer {
+            0 => Ok(()),
+            code => Err(io::Error::from_raw_os_error(code)),
+        }
+    }
+}
+
+/// Refuses the second post, and keeps how each call ended.
+#[derive(Default)]
+struct SecondFails(Mutex<(u32, Vec<Ended>)>);
+
+impl Observer for SecondFails {
+    fn enter(&self, call: &TypedCall<'_>) -> Verdict {
+        if !call.is::<post_send>() {
+            return Verdict::Run;
+        }
+        let mut seen = self.0.lock().expect("never poisoned");
+        seen.0 += 1;
+        if seen.0 == 2 { call.refusal("ENOMEM") } else { Verdict::Run }
+    }
+    fn leave(&self, call: &TypedCall<'_>, end: Ended) {
+        if call.is::<post_send>() {
+            self.0.lock().expect("never poisoned").1.push(end);
+        }
+    }
+}
+
+fn main() {
+    let observer = Arc::new(SecondFails::default());
+    let queue = Queue { w: observed! { observer: Arc::clone(&observer) }, number: 7 };
+    let answers = [queue.post(5912.25), queue.post(5912.5), queue.post(5912.75)].map(|a| a.map_err(|e| e.raw_os_error()));
+    assert_eq!(answers, [Ok(()), Err(Some(12)), Ok(())]);
+    // The refused call was not made, so it was not left: two ends for three calls.
+    assert_eq!(observer.0.lock().expect("never poisoned").1, [Ended::Ok, Ended::Ok]);
+
+    // On `Host` nobody is asked: the call compiles to `card_post_send` itself.
+    let plain = Queue { w: Host, number: 7 };
+    assert!(plain.post(5913.0).is_ok());
+}
+```
+
+What happened to the second post: the observer answered `Verdict::Refuse(ENOMEM)`, so the closure
+never ran, and `run` returned what the entry's convention makes of `ENOMEM` (`ByCode`: 12). The
+wrapper read 12 as it reads any answer, and the program saw the card's own "no memory", with no
+card.
+
+**The rules a library keeps:**
+
+- **One call, one `run`.** Everything the C function does happens inside the closure. The closure
+  is marked `#[inline(always)]`, and so is a helper it is passed through: that is what makes the
+  call on `Host` the bare call, with no instruction added.
+- **`run` or `run_always`.** `run` may be refused, so its caller handles a failure it did not
+  cause. A call nobody can handle the failure of (one in a `Drop`, or one that undoes a
+  half-finished setup) is made with `run_always`: it is made whatever an observer answers, and a
+  verdict other than `Run` is reported by a panic after the call, so that a fault that never
+  happened does not pass for one that did.
+- **`MOVES_OWNERSHIP` is `true` for a call that creates, hands over or destroys.** Such a call can
+  be refused (nothing happened), and cannot be answered `RunThenReport` (made, then reported as
+  failed): the program would drop a thing that exists, or keep one that does not.
+- **`CODES` are a promise to tests.** A test may refuse the call only with a failure the entry
+  lists; any other verdict panics and names the entry. An entry that can fail and lists none is
+  told when it fails, and cannot be refused.
+- **A convention may be asked at any time.** worldports asks it for a failure's code after the
+  call, and to make a failed answer for a refusal. A world call made while it is asked is told to
+  nobody (`asking_convention()`), so a convention makes none, and reads only the answer it is
+  given and the thread's `errno`.
+- **`.args(format_args!(..))` is for a log.** It is formatted only when an observer asks, but
+  its argument expressions are evaluated on every call: pass values the wrapper already has.
+
+**Labelling one.** A site labels a library's call as it does a part's, by the library's alias:
+
+```text
+   use my_rdma_bindings as rdma;                        at module level
+   sites! { quotes.publish: rdma.post_send }            <alias>.<call>: `rdma::post_send`, an entry
+   w.at(sites::PUBLISH).call(queue).run(|| ..)          the labelled call
+```
+
+The alias is one word, and it stands at module level: `sites!` writes a module, and a module
+does not see a `use` made inside the function it is written in. A longer path is written
+`call(my::bindings::post_send)`.
+
+### 3i. A descriptor crossing to a library and back
+
+A device library does not only take numbers and pointers: it takes descriptors. An RDMA
+registration of a dma-buf *reads* a descriptor's number and keeps nothing. A GPU's
+external-memory import *takes* the descriptor and closes it itself. A GPU's export *hands one
+out*, which the program then owns. In code generic over the world none of the three can be
+written with `OwnedFd` and `AsFd`, because a world's descriptor is the world's own type
+(`FdOf<W>`), and a simulated world's is not a descriptor of the kernel at all. The contract has
+a word for each direction:
+
+```text
+   the world's resource                       a library
+   --------------------                       ---------
+   fd.lend_fd()?           BorrowedFd  ---->  reads the number, keeps nothing
+                                              (the world still closes it)
+
+   fd.into_owned_fd()      OwnedFd     ---->  keeps it and closes it
+                                              (the world closes nothing)
+
+   os.adopt_fd(owned)      FdOf<W>     <----  hands one out
+                                              (the world closes it from here on)
+```
+
+| Direction | Word | A world over the kernel | A simulated world | An observer sees |
+|---|---|---|---|---|
+| lend | `LendFd::lend_fd(&self) -> io::Result<BorrowedFd<'_>>` | the descriptor, always | the real descriptor behind the resource where it keeps one (an eventfd or socket it made for a library it serves from fakes); otherwise `Unsupported`: a number of its own table means nothing to real code | nothing: lending is not a call. The library call the number goes to is the world call |
+| give away | `IntoOwnedFd::into_owned_fd(self)` | asks `Kernel::hand_over`, then the `OwnedFd` | refuses, and hands the resource back (`IntoOwnedFdError::into_inner`): it journals the close and counts the descriptor at its end | `hand_over`, on `Host` |
+| adopt | `Os::adopt_fd(owned) -> Result<Self::Fd, HandBackError<OwnedFd>>` | its own handle over the descriptor, made non-blocking and marked by kind | keeps the real descriptor as an opaque resource it counts and closes at its end, or refuses with `Unsupported`; either way the `OwnedFd` has one owner | the call `os.adopt_fd`, with the number; its refusal hands the `OwnedFd` back |
+
+A crate above writes one bound, `W: ShareFds`, for "this world's descriptors and files are
+lent and given away"; adoption needs no bound, since it is a call every world has:
+
+```rust
+use std::os::fd::{AsRawFd, OwnedFd};
+
+use worldports::{FdOf, IntoOwnedFd, LendFd, MemfdFlags, ShareFds, prelude::*};
+use worldports_host::Host;
+
+/// What a block of memory does with its backing descriptor.
+fn crossings<W: ShareFds>(w: &W) -> std::io::Result<FdOf<W>> {
+    let fd = w.os().memfd_create(c"block", MemfdFlags::CLOEXEC)?;
+    // Lent: a registration call reads the number; the block keeps the descriptor.
+    let number = fd.lend_fd()?.as_raw_fd();
+    assert!(number >= 0);
+    // Given away: an import call takes it. A world that refuses hands the resource back.
+    let owned: OwnedFd = match fd.into_owned_fd() {
+        Ok(owned) => owned,
+        Err(refused) => return Ok(refused.into_inner()),
+    };
+    // Adopted: a descriptor from outside (here, the one just given away) becomes the world's.
+    w.os().adopt_fd(owned).map_err(|refused| refused.error)
+}
+
+crossings(&Host)?;
+# Ok::<(), std::io::Error>(())
+```
+
+**Whose descriptor is it?** A descriptor a library hands out is the library's, or the
+caller's `OwnedFd`, until it is adopted: the world does not know it, an observer has not seen
+it, and nothing of the world closes it. `LibraryFd` is the borrowed form of the same thing, for
+a descriptor the library keeps (a completion channel): it is named in calls and never owned.
+`adopt_fd` is the one way a descriptor from outside becomes a resource.
+
+**Fork.** A lent number names the same description in a forked child, as every descriptor
+does; a descriptor given away follows the library's fork rule, not the world's; an adopted one
+follows the world's, as one it made does. Adoption sets `O_NONBLOCK` on the description, which
+every holder of that description shares: adopt a descriptor the program alone holds.
+[`conformance::descriptor_crossing`](https://docs.rs/worldports/0.3.0/worldports/conformance/index.html)
+checks all three on any world with the bound.
 
 ## 4. Worked examples
 
@@ -523,12 +820,13 @@ place but whose name is not durable, which only a fault at exactly that step rea
 call of `Host`'s files part ran its own code under the fault: the kernel answered only at the
 `enter` of the one labelled sync.
 
-### 4b. A call no kernel reaches: the load whose read fails with `EIO`
+### 4b. An answer no refusal can give: the load that reads a torn file
 
-At start-up the service reads the last saved close. A missing file means "no close yet"; any
-other error must stop the start, never be taken as "no close". The read is the whole-file
-`read_to_string`, which has no row in `RAW_CALLS`, so the test replaces the files part with the
-wrapper of sections 3f and 3g.
+At start-up the service reads the last saved close. A missing file means "no close yet". A file cut
+short must stop the start: `5912.25` torn to `591` still parses as a number, and is the wrong one.
+So the service ends each close with a newline, and takes a close without one for torn. The test
+needs a read that *succeeds* with half the file, which no `Err` from `enter` can give, so it
+replaces the files part with the wrapper of sections 3f and 3g.
 
 ```rust
 use std::{
@@ -542,24 +840,27 @@ use std::{
 };
 
 use worldports::{AsDescriptor, Clock, Descriptors, Leak, LibraryFd, Reach, Scheduled, prelude::*};
-use worldports_host::{Host, Kernel, LibcThreads, SiteObserver, StdDir, StdFs, foreign_part, parts};
+use worldports_host::{Host, Kernel, LibcThreads, Observer, StdDir, StdFs, foreign_part, observed};
 
 worldports::sites! {
     closes.load: fs.read_to_string,
 }
 
-/// The last saved level, or `None` when none was ever saved. A disk error is an error.
+/// The last saved level, or `None` when none was ever saved. A torn close is an error.
 fn last_close<W: World>(w: &W, path: &Path) -> io::Result<Option<String>> {
     match w.at(sites::LOAD).read_to_string(path) {
-        Ok(level) => Ok(Some(level)),
+        Ok(text) => match text.strip_suffix('\n') {
+            Some(level) => Ok(Some(level.to_owned())),
+            None => Err(io::Error::new(io::ErrorKind::InvalidData, "the close is torn")),
+        },
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
     }
 }
 
-/// `Host`'s files, except that a read inside `closes.load` answers `EIO`.
+/// `Host`'s files, except that a read inside `closes.load` answers half of what it read.
 #[derive(Clone, Default)]
-struct LoadFails {
+struct TornLoad {
     armed: Arc<AtomicBool>,
 }
 
@@ -571,28 +872,28 @@ impl Leak for WrappedFile {}
 impl Leak for WrappedDir {}
 
 // Step 1: what it reads from a resource: a borrowed descriptor of its own, or `None`.
-impl Descriptors for LoadFails {
+impl Descriptors for TornLoad {
     type Descriptor<'a> = Option<BorrowedFd<'a>>;
     fn library_descriptor<'a>(fd: &'a LibraryFd<'_>) -> Option<BorrowedFd<'a>> {
         Some(fd.as_fd())
     }
 }
-impl AsDescriptor<LoadFails> for WrappedFile {
+impl AsDescriptor<TornLoad> for WrappedFile {
     fn as_descriptor(&self) -> Option<BorrowedFd<'_>> {
         Some(self.0.as_fd())
     }
 }
-impl AsDescriptor<LoadFails> for WrappedDir {
+impl AsDescriptor<TornLoad> for WrappedDir {
     fn as_descriptor(&self) -> Option<BorrowedFd<'_>> {
         Some(self.0.as_fd())
     }
 }
 // Step 3: how `Host`'s other parts see these resources, and how this part sees theirs.
-foreign_part! { part: LoadFails, resources: [WrappedFile, WrappedDir] }
+foreign_part! { part: TornLoad, resources: [WrappedFile, WrappedDir] }
 // Step 4: its calls block in the kernel, as `StdFs`'s do: it sits beside `Host`'s threads only.
-impl<C: Clock, K: Kernel> Scheduled<LibcThreads<C, K>> for LoadFails {}
+impl<C: Clock, K: Kernel> Scheduled<LibcThreads<C, K>> for TornLoad {}
 
-impl SiteObserver for LoadFails {
+impl Observer for TornLoad {
     fn enter_site(&self, site: &'static str, _call: &'static str) {
         self.armed.store(site == "closes.load", Ordering::Relaxed);
     }
@@ -601,17 +902,18 @@ impl SiteObserver for LoadFails {
     }
 }
 
-impl Fs for LoadFails {
+impl Fs for TornLoad {
     type File = WrappedFile;
     type Dir = WrappedDir;
     fn reach(&self) -> Reach {
         Reach::REAL // every call that is made is the real one
     }
     fn read_to_string(&self, path: impl AsRef<Path>) -> io::Result<String> {
+        let mut text = StdFs.read_to_string(path)?;
         if self.armed.load(Ordering::Relaxed) {
-            return Err(io::Error::from_raw_os_error(libc::EIO));
+            text.truncate(text.len() / 2);
         }
-        StdFs.read_to_string(path)
+        Ok(text)
     }
 }
 
@@ -621,14 +923,14 @@ fn main() -> io::Result<()> {
     // Nothing saved yet: "no close", on the real machine.
     assert_eq!(last_close(&Host, &path)?, None);
 
-    // The disk fails the read: an error, not "no close".
-    let fs = LoadFails::default();
-    let w = parts! { fs: fs.clone(), sites: fs };
-    assert_eq!(last_close(&w, &path).unwrap_err().raw_os_error(), Some(libc::EIO));
-
     // A saved close is read back.
-    Host.fs().write(&path, "5912.25")?;
+    Host.fs().write(&path, "5912.25\n")?;
     assert_eq!(last_close(&Host, &path)?.as_deref(), Some("5912.25"));
+
+    // The read answers half of it: an error, not the level 591.
+    let fs = TornLoad::default();
+    let w = observed! { observer: fs.clone(), fs: fs };
+    assert_eq!(last_close(&w, &path).unwrap_err().kind(), io::ErrorKind::InvalidData);
     Host.fs().remove_file(&path)
 }
 ```
@@ -637,20 +939,20 @@ Notice that the wrapper implements only the one call the service makes; any othe
 answers `Unsupported`, the `Fs` trait's default, so a test learns at once if the code under test
 grew a call the wrapper does not forward. And notice the price against 4a: a kernel is a dozen
 lines and keeps all of `Host`'s code under the fault, while a wrapper needs its own resource
-types and the four traits of section 3g. Use a wrapper only where `RAW_CALLS` has no row.
+types and the four traits of section 3g. Use a wrapper only for an answer that is no error.
 
 -----
 
 ## 5. Usage
 
-**Recording what a library did, with an observer.** A `parts!` world whose `sites` slot journals
-each labelled call and point; every other part is `Host`'s.
+**Recording what a library did, with an observer.** An `observed!` world whose observer journals
+each labelled call and point; every part is the real one.
 
 ```rust
 use std::{any::Any, io, sync::{Arc, Mutex}};
 
 use worldports::prelude::*;
-use worldports_host::{Host, SiteObserver, parts};
+use worldports_host::{Host, Observer, observed};
 
 worldports::sites! {
     feed.save_last: fs.write,
@@ -667,7 +969,7 @@ fn publish<W: World>(w: &W, path: &std::path::Path, level: f64) -> io::Result<()
 #[derive(Clone, Default)]
 struct Journal(Arc<Mutex<Vec<String>>>);
 
-impl SiteObserver for Journal {
+impl Observer for Journal {
     fn enter_site(&self, site: &'static str, call: &'static str) {
         self.0.lock().expect("never poisoned").push(format!("enter {site} {call}"));
     }
@@ -682,7 +984,7 @@ impl SiteObserver for Journal {
 fn main() -> io::Result<()> {
     let path = std::env::temp_dir().join(format!("guide-calls-journal-{}", std::process::id()));
     let journal = Journal::default();
-    publish(&parts! { sites: journal.clone() }, &path, 5912.25)?;
+    publish(&observed! { observer: journal.clone() }, &path, 5912.25)?;
     assert_eq!(*journal.0.lock().expect("never poisoned"), ["enter feed.save_last fs.write", "leave", "reach feed.published"]);
     publish(&Host, &path, 5912.5)?; // on Host the hooks do nothing
     Host.fs().remove_file(&path)
@@ -759,24 +1061,20 @@ fn main() -> io::Result<()> {
 ```
 
 Notice that the unlabelled `write_at` also passed through `enter` and was let through: the site,
-not the entry, picked the call. And `Host::with_kernel` needs no `sites:` slot, because `Host`
-tells its kernel of every site.
+not the entry, picked the call. `Host::with_kernel` tells its kernel of every site.
 
-**Asking which calls a kernel can fault, and what it can do to the rest.** `RAW_CALLS` answers
-the first question; for a call it has no row for, the kernel's only lever is `admits_real`.
+**Asking what a call is made of, and refusing the real one.** `RAW_CALLS` answers the first
+question. The second is `admits_real`'s: a refusal there is not the disk's error, but "this kernel
+does not let that call reach the machine".
 
 ```rust
 use std::{io, sync::{Arc, atomic::{AtomicBool, Ordering}}};
 
-use worldports::{Reach, prelude::*};
-use worldports_host::{Host, Kernel, RAW_CALLS, RawCall, RefusedCall, SiteObserver};
+use worldports::{Reach, fs_calls, prelude::*};
+use worldports_host::{Host, Kernel, RawCall, RawCalls, RefusedCall, SiteObserver};
 
 worldports::sites! {
     closes.load: fs.read_to_string,
-}
-
-fn through_enter(entry: &str) -> bool {
-    RAW_CALLS.iter().any(|row| row.entry == entry)
 }
 
 /// Refuses every `std::fs` call made inside `closes.load`.
@@ -800,8 +1098,10 @@ unsafe impl Kernel for NoLoadHere {
 }
 
 fn main() -> io::Result<()> {
-    assert!(through_enter("fs.sync_data") && through_enter("fs.sync_all") && through_enter("fs.set_len"));
-    assert!(!through_enter("fs.read_to_string") && !through_enter("fs.write"));
+    // A sync is a method a kernel can override; a whole-file read is `std::fs`'s, with none.
+    let made_of = |row: Option<&RawCalls>| row.expect("it reaches the kernel").calls;
+    assert_eq!(made_of(RawCalls::of::<fs_calls::SyncData>()), [RawCall::Fdatasync]);
+    assert_eq!(made_of(RawCalls::of::<fs_calls::ReadToString>()), [RawCall::StdFile]);
 
     let w = Host::with_kernel(NoLoadHere::default());
     let path = std::env::temp_dir().join(format!("guide-calls-refuse-{}", std::process::id()));
@@ -816,8 +1116,8 @@ fn main() -> io::Result<()> {
 }
 ```
 
-Notice the limit in the error itself: `Unsupported`, naming `std_file`. This is the most a
-kernel can do to a whole-file call on `Host`; for `EIO`, use the wrapper part of section 4b.
+Notice the error: `Unsupported`, naming `std_file`. It says who refused, which is what a simulator
+wants of a call it forgot to model. For `EIO`, answer from `enter`, as section 4a does.
 
 **Changing a library's data at a payload point.** A point with a payload hands the observer a
 `&mut dyn Any`; the test downcasts it and drives the library into a state its feed rarely
@@ -827,7 +1127,7 @@ produces.
 use std::any::Any;
 
 use worldports::prelude::*;
-use worldports_host::{Host, SiteObserver, parts};
+use worldports_host::{Host, Observer, observed};
 
 worldports::sites! {
     feed.before_send: point(Vec<f64>),
@@ -843,7 +1143,7 @@ fn last_quote<W: World>(w: &W, mut batch: Vec<f64>) -> Option<f64> {
 #[derive(Clone)]
 struct EmptyBatch;
 
-impl SiteObserver for EmptyBatch {
+impl Observer for EmptyBatch {
     fn reach_point(&self, point: &'static str, payload: Option<&mut dyn Any>) {
         if point == "feed.before_send" && let Some(batch) = payload.and_then(|p| p.downcast_mut::<Vec<f64>>()) {
             batch.clear();
@@ -853,7 +1153,7 @@ impl SiteObserver for EmptyBatch {
 
 fn main() {
     assert_eq!(last_quote(&Host, vec![5912.25, 5912.5]), Some(5912.5));
-    assert_eq!(last_quote(&parts! { sites: EmptyBatch }, vec![5912.25, 5912.5]), None);
+    assert_eq!(last_quote(&observed! { observer: EmptyBatch }, vec![5912.25, 5912.5]), None);
 }
 ```
 
@@ -868,31 +1168,54 @@ point of every library.
 **worldports promises:**
 
 - A labelled call is the part's own call: `w.at(site).call(..)` calls `w.<part>().call(..)` with
-  the same arguments, between `enter_site` and `leave_site`. On `Host` and on a `parts!` world
-  with `sites: ()`, the hooks are empty and inlined, and the view compiles to the call.
+  the same arguments, between `enter_site` and `leave_site`. On `Host`, and on a `parts!` world
+  given no `kernel:`, the hooks are empty and inlined, and the view compiles to the call.
 - A site labels only the call it was declared for (a compile error otherwise), and `sites!`
   refuses an unknown part or call, a library named as a part, and two sites with one constant.
 - `leave_site` runs after the call returns or unwinds.
 - A release build without `site_tables` carries no site table and no site name.
 - On `Host`, an `Err` from `Kernel::enter` is the typed call's answer and no raw call is made; a
   refusal through `admits_real` answers `Unsupported` carrying `RefusedCall`.
-- `Host::with_kernel(k)` tells `k` of every site and point; a `parts!` world tells its `sites`
-  slot.
+- `Host::with_kernel(k)` tells `k` of every site and point; a `parts!` world tells its `kernel:`.
+- A call that is entered and not refused is left exactly once, a library's and a system's alike.
+  One that unwinds (its closure panicked, or a spin's predicate did) is left as the panic passes:
+  an observer is told `Ended::Panicked`, a kernel `leave_unwound`.
+- An observer's hook is also called on a thread that is unwinding: `leave` for the call the panic
+  passes, and the hooks of each drop the unwinding runs. A panic of the observer's there (an
+  assertion, a poisoned lock) does not end the process: the observed world catches it, the test
+  sees the first panic, and the caught one is raised by the world's next call on a thread that is
+  not unwinding, or when the world is dropped.
+- A resource's drop is told under its type's name (`LibcFd::drop`), as a call that must run. It
+  releases through its kernel and is left even when the kernel's `enter` panics.
 
 **It does not promise:**
 
-- That every call can be faulted by a kernel. The locks, extended attributes,
-  `open_by_handle_at`, the whole-file and path calls, the waits and the once-per-process facts
-  skip `Kernel::enter`. `RAW_CALLS` says which reach it.
-- A chosen errno for a call that skips `enter`. A kernel can only refuse it, as `Unsupported`;
-  for `EIO` replace the part (sections 3f, 3g and 4b).
+- That every call can be faulted by a kernel. A call with no failure (a variable's read, a
+  symbol's lookup, a lock, a wait on a word) is told and cannot be refused, and neither can a
+  resource's drop. `CallFacts::system(entry)` lists the failures a call may be refused with.
+- A changed answer. A kernel can answer an error in a call's place; for a read that succeeds with
+  the wrong bytes, replace the part (sections 3f, 3g and 4b).
 - That an observer's state is per thread. `enter_site` and `leave_site` are called on the calling
   thread, but a flag shared behind an `Arc` is seen by every thread: a call another thread makes
   while the site is open is faulted too. A test with several threads keys the flag by thread
   (`std::thread::current().id()`) or runs the faulted code on one thread.
-- Labels on every part. Only `fs`, `shm`, `env`, `os` and `loader` calls can be labelled in 0.3.0.
-- That a label means anything to a world that ignores it: a world of your own that does not
-  override the hooks makes labelled calls as plain calls.
+- The inner calls of a call made of others. `net.recv_by` is told once, as itself, however many
+  times it looks: a kernel that counted `net.recv` under it in 0.3 now sees none. The same holds
+  for the other `_by` forms, `os.ring_push_or_submit`, `random.next_u64` and `random.stream`.
+- Facts for a drop. A release's entry has no part prefix (`LibcFd::drop`, not `os.close`), and
+  `CallFacts::system` answers `None` for it: a table keyed by `<part>.<call>` skips an entry
+  with no dot.
+- The drop, in a forked child, of a handle its parent made. Every handle whose drop tells its
+  kernel remembers the process that made it; dropped in any other, it tells no kernel, yours or
+  an observer's: no `enter`, no `leave`, no `leak`, no raw call. A descriptor, a mapping, a
+  shared region, a poller and a thread's handle release the child's copy straight through the
+  system; a ring and a child are left as they are. A handle the child makes itself tells its
+  kernel as in any process.
+- Anything else in a forked child of an observed world: the observer is told nothing there,
+  since a lock of its own that another thread held at the fork stays held.
+- A worker in an observed world: `fork_worker_by` answers `WorkerError::Unavailable` there.
+- That a label means anything to a world that ignores it: a world of your own whose hooks
+  are empty makes labelled calls as plain calls.
 
 -----
 
@@ -902,13 +1225,17 @@ point of every library.
   `<library>.<site>` after the library that makes it?
 - Is each place a test may need to stop or alter the program, with no call there, a `point` or
   `point(T)`?
-- To fault a call, did you check `RAW_CALLS` for its catalogue entry first? A row means a kernel
-  can answer any errno; no row means a wrapper part.
+- Does the test want an error? Answer it from a kernel's `enter`. Another answer, such as half a
+  file? Use a wrapper part.
 - Does your faulting kernel or wrapper arm in `enter_site` and disarm in `leave_site`, so it fires
   at the labelled call and nowhere else?
-- In a `parts!` world with a kernel-backed part, is the same kernel also the `sites` observer?
+- In a `parts!` world, is the faulting kernel given as `kernel:`, and to each part you build by hand?
 - Does the faulting code answer its error *before* any effect, never after it?
 - Does the code under test handle `Unsupported` and real I/O errors as different answers?
+- Does each C call of your library run inside one `run`, with the closure `#[inline(always)]`,
+  and each call in a `Drop` inside `run_always`?
+- Does each entry list in `CODES` every failure a test should be able to ask for, and say
+  `MOVES_OWNERSHIP` truthfully?
 
 -----
 

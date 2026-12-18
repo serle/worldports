@@ -4,11 +4,13 @@
 use std::{
     io,
     net::{IpAddr, Ipv4Addr, SocketAddr},
-    panic, thread,
+    panic,
+    sync::OnceLock,
+    thread,
     time::{Duration, Instant},
 };
 
-use worldports::{AsSocket, Ecn, Forked, RecvMsg, SendMeta, SendMsg, SockOpt, Timestamp, TimestampFlags, World, prelude::*};
+use worldports::{AsSocket, Ecn, Forked, LookupOf, RecvMsg, SendFlags, SendMeta, SendMsg, SockOpt, Timestamp, TimestampFlags, TxReport, World, prelude::*};
 use worldports_host::Host;
 
 use crate::net::{ip, soon};
@@ -24,6 +26,7 @@ fn quote(bytes: &[u8], to: SocketAddr) -> SendMsg<'_> {
             src: Some(LOOPBACK),
             ecn: Ecn::Ect0,
             segment: None,
+            ..SendMeta::default()
         },
     }
 }
@@ -59,7 +62,9 @@ pub(crate) fn messages<W: World>(w: &W) -> Vec<String> {
         meta.software_stamp.is_some(),
         meta.truncated
     ));
-    let sent = net.recv_errqueue_by(&tx, by).expect("recv_errqueue_by").expect("a stamp in time");
+    let Some(TxReport::Stamp(sent)) = net.recv_errqueue_by(&tx, by).expect("recv_errqueue_by") else {
+        panic!("a stamp in time")
+    };
     out.push(format!("transmit stamp {:?} stamped {}", sent.id, sent.software.is_some()));
 
     net.send_msg(&tx, &quote(b"SPX 5912.25", to)).expect("send_msg");
@@ -75,6 +80,14 @@ pub(crate) fn messages<W: World>(w: &W) -> Vec<String> {
     let batch = [quote(b"bid", to), quote(b"ask", to), quote(b"last", to)];
     out.push(format!("send_batch {:?}", net.send_batch(&tx, &batch)));
     out.push(format!("recv_batch {:?}", received(w, &rx, by)));
+
+    let zc = net.udp_bind(any, &[SockOpt::ZeroCopy(true)]).expect("udp_bind");
+    let mut zero_copy = quote(b"SPX 4500P", to);
+    zero_copy.meta.flags = SendFlags::ZEROCOPY;
+    out.push(format!("zero-copy {:?}", net.send_msg(&zc, &zero_copy)));
+    out.push(format!("done {:?}", net.recv_errqueue_by(&zc, by)));
+    let mixed = [zero_copy, quote(b"ask", to)];
+    out.push(format!("mixed batch {:?}", net.send_batch(&zc, &mixed).map_err(|e| e.kind())));
     out
 }
 
@@ -94,7 +107,19 @@ pub(crate) fn names<W: World>(w: &W) -> Vec<String> {
         .resolve_by("localhost", 5912, by)
         .map(|a| a.is_some_and(|a| a.contains(&"127.0.0.1:5912".parse().expect("an address"))));
     let passed = net.resolve_by("localhost", 5912, w.clock().now());
-    vec![format!("numeric {numeric:?}"), format!("localhost {local:?}"), format!("past its deadline {passed:?}")]
+    let lookup = net.resolve_start("127.0.0.1", 5912).expect("a lookup");
+    let started = loop {
+        match net.resolve(&lookup) {
+            Ok(None) if w.clock().now() < by => w.clock().sleep_by(w.clock().now() + Duration::from_millis(1)),
+            answer => break answer,
+        }
+    };
+    vec![
+        format!("numeric {numeric:?}"),
+        format!("localhost {local:?}"),
+        format!("past its deadline {passed:?}"),
+        format!("started {started:?}"),
+    ]
 }
 
 /// Doors: `net.send_msg`, `net.recv_msg`, `net.send_batch`, `net.recv_batch`,
@@ -115,6 +140,9 @@ fn messages_carry_their_metadata() {
         "as segments Ok(Some([1000, 1000, 1000]))",
         "send_batch Ok(Some(3))",
         "recv_batch Ok(Some([3, 3, 4]))",
+        "zero-copy Ok(Some(9))",
+        "done Ok(Some(ZeroCopyDone { sends: ZeroCopySends { first: 0, last: 0 }, copied: true }))",
+        "mixed batch Err(InvalidInput)",
     ] {
         assert!(host.contains(&expected.to_owned()), "{expected}: {host:?}");
     }
@@ -125,7 +153,15 @@ fn messages_carry_their_metadata() {
 #[cfg_attr(miri, ignore = "the system resolver")]
 fn names_resolve_and_free_their_lookups() {
     let host = names(&Host);
-    assert_eq!(host, ["numeric Ok(Some([127.0.0.1:5912]))", "localhost Ok(true)", "past its deadline Ok(None)"]);
+    assert_eq!(
+        host,
+        [
+            "numeric Ok(Some([127.0.0.1:5912]))",
+            "localhost Ok(true)",
+            "past its deadline Ok(None)",
+            "started Ok(Some([127.0.0.1:5912]))"
+        ]
+    );
     let unknown = Host.net().resolve_by("no-such-host.invalid", 5912, soon(&Host)).map_err(|e| e.kind());
     assert_eq!(unknown, Err(io::ErrorKind::NotFound));
     let started = Instant::now();
@@ -171,6 +207,9 @@ fn a_panicking_forked_child_reads_as_failure() {
     assert!(in_a_child(|| true));
 }
 
+/// The lookup the parent of [`a_lookup_after_fork_is_refused`]'s child started.
+static STARTED: OnceLock<LookupOf<Host>> = OnceLock::new();
+
 /// In a child forked from a process that has looked a name up, a lookup answers `Forked` at once.
 #[test]
 #[cfg_attr(miri, ignore = "fork")]
@@ -179,9 +218,14 @@ fn a_lookup_after_fork_is_refused() {
         return;
     }
     Host.net().resolve_by("127.0.0.1", 1, soon(&Host)).expect("a lookup in the parent");
+    let _ = STARTED.set(Host.net().resolve_start("127.0.0.1", 1).expect("a lookup in the parent"));
     assert!(in_a_child(|| {
-        let e = Host.net().resolve_by("127.0.0.1", 1, soon(&Host)).expect_err("refused");
-        e.get_ref().is_some_and(|e| e.is::<Forked>())
+        let asked = Host.net().resolve(STARTED.get().expect("set above")).map(drop);
+        let begun = Host.net().resolve_start("127.0.0.1", 1).map(drop);
+        let waited = Host.net().resolve_by("127.0.0.1", 1, soon(&Host)).map(drop);
+        [asked, begun, waited]
+            .iter()
+            .all(|answer| answer.as_ref().is_err_and(|e| e.get_ref().is_some_and(|e| e.is::<Forked>())))
     }));
 }
 

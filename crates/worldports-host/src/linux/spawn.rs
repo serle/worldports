@@ -1,11 +1,15 @@
 //! Starting a child and learning how it ended: `pidfd_spawn(3)`, the written-out `clone(2)` start
-//! a parent-death signal takes, `pipe2(2)`, `waitid(2)` on a pidfd, `PIDFD_GET_INFO`, and
-//! `pidfd_send_signal(2)`.
+//! that a parent-death signal, or a process that does not keep its ended children, takes,
+//! `pipe2(2)`, `waitid(2)` on a pidfd, `PIDFD_GET_INFO`, and `pidfd_send_signal(2)`.
 
 mod plan;
 mod vfork;
 
-use core::ffi::{c_char, c_int, c_long};
+use core::{
+    ffi::{c_char, c_int, c_long},
+    mem::MaybeUninit,
+    ptr,
+};
 use std::{
     io,
     os::fd::{AsRawFd, BorrowedFd, OwnedFd},
@@ -30,14 +34,34 @@ unsafe extern "C" {
     ) -> c_int;
 }
 
-/// Starts `plan`'s program and answers its pidfd, close-on-exec: through `pidfd_spawn(3)`, or,
-/// for a command with a parent-death signal, through the written-out start the signal needs.
-pub(crate) fn spawn(plan: &SpawnPlan<'_>) -> io::Result<OwnedFd> {
+/// Starts `plan`'s program and answers its pidfd, close-on-exec, and its PID where the start
+/// itself gives it: the written-out start does, and `pidfd_spawn(3)` does not.
+///
+/// The written-out start is taken for a command with a parent-death signal, which needs it, and
+/// when the kernel reaps this process's children itself ([`reaps_children`]): such a child may
+/// have ended and been reaped before its PID could be read from its pidfd, which then answers
+/// `ESRCH`.
+pub(crate) fn spawn(plan: &SpawnPlan<'_>) -> io::Result<(OwnedFd, Option<Pid>)> {
     let prepared = Prepared::new(plan)?;
-    match plan.command.parent_death_signal {
-        Some(signal) => vfork::spawn(&prepared, signal),
-        None => spawn_posix(&prepared),
+    let signal = plan.command.parent_death_signal;
+    if signal.is_some() || reaps_children()? {
+        vfork::spawn(&prepared, signal).map(|(pidfd, pid)| (pidfd, Some(pid)))
+    } else {
+        spawn_posix(&prepared).map(|pidfd| (pidfd, None))
     }
+}
+
+/// Returns whether the kernel reaps this process's children as they end, keeping no zombie:
+/// `SIGCHLD` is ignored, or its action has `SA_NOCLDWAIT`. The action is read when the start is
+/// made; a thread that changes it between the two is not seen, and can make the start answer
+/// `ESRCH` for a child that ran: `Processes::spawn` tells the program not to.
+fn reaps_children() -> io::Result<bool> {
+    let mut action = MaybeUninit::<libc::sigaction>::uninit();
+    // SAFETY: no new action is given, and `action` is live and writable for the old one.
+    check(unsafe { libc::sigaction(libc::SIGCHLD, ptr::null(), action.as_mut_ptr()) })?;
+    // SAFETY: a successful `sigaction` filled `action`.
+    let action = unsafe { action.assume_init() };
+    Ok(action.sa_sigaction == libc::SIG_IGN || action.sa_flags & libc::SA_NOCLDWAIT != 0)
 }
 
 /// `pidfd_spawn(3)` with `prepared`'s file actions and attributes.

@@ -9,9 +9,12 @@ use std::{
     path::Path,
 };
 
-use super::{LibcNet, nothing_yet};
+use super::{LibcNet, ip_domain, nothing_yet};
 use crate::{Kernel, LibcFd, linux::net::SO_DOMAIN, os::counted};
-use worldports::{Clock, NetAddr, SockInfo, SockOpt, SocketDomain, SocketKind, TcpInfo};
+use worldports::{Clock, Interest, NetAddr, PeerCredentials, Pid, SockInfo, SockOpt, SocketDomain, SocketKind, TcpInfo, Timestamp};
+
+/// How long a Unix connect to a full backlog waits before it tries again.
+const BACKLOG_RETRY: Duration = Duration::from_millis(1);
 
 /// `SO_INCOMING_CPU`.
 const SO_INCOMING_CPU: c_int = 49;
@@ -55,6 +58,51 @@ impl<C: Clock, K: Kernel> LibcNet<C, K> {
         Ok(nothing_yet(self.kernel().connect(fd.as_fd(), &NetAddr::Unix(path.to_path_buf())))?.map(|()| fd))
     }
 
+    /// Repeats a Unix connect that found the listener's backlog full, pausing between tries,
+    /// until it connects or `deadline`: `None` only when a try made once `deadline` had passed
+    /// found the backlog still full.
+    pub(super) fn retried<T>(&self, deadline: Timestamp, mut connect: impl FnMut() -> io::Result<Option<T>>) -> io::Result<Option<T>> {
+        loop {
+            let passed = self.os.passed(deadline);
+            if let Some(s) = connect()? {
+                return Ok(Some(s));
+            }
+            if passed {
+                return Ok(None);
+            }
+            self.os.pause(deadline, BACKLOG_RETRY)?;
+        }
+    }
+
+    /// A TCP socket with its connect to `addr` started.
+    pub(super) fn connecting(&self, addr: SocketAddr, opts: &[SockOpt]) -> io::Result<LibcFd<K>> {
+        self.made(ip_domain(addr.is_ipv6()), SocketKind::Stream, opts, |fd| match self.kernel().connect(fd, &NetAddr::Ip(addr)) {
+            Err(e) if e.raw_os_error() == Some(libc::EINPROGRESS) => Ok(()),
+            other => other,
+        })
+    }
+
+    /// A TCP socket connected to `addr`, or `None` at `deadline`, the half-made socket closed. A
+    /// wait that reaches the deadline is followed by one last look, so a handshake that ended as
+    /// the wait did is answered.
+    pub(super) fn connected(&self, addr: SocketAddr, opts: &[SockOpt], deadline: Timestamp) -> io::Result<Option<LibcFd<K>>> {
+        let fd = self.connecting(addr, opts)?;
+        let ready = |by| self.os.poll_one(fd.as_fd(), Interest::WRITABLE, by);
+        if ready(Some(deadline))?.is_none() && ready(None)?.is_none() {
+            return Ok(None);
+        }
+        match self.error_of(fd.as_fd())? {
+            Some(e) => Err(e),
+            None => Ok(Some(fd)),
+        }
+    }
+
+    /// Takes the socket's pending error (`SO_ERROR`).
+    pub(super) fn error_of(&self, fd: BorrowedFd<'_>) -> io::Result<Option<io::Error>> {
+        let e = self.int_opt(fd, libc::SOL_SOCKET, libc::SO_ERROR)?;
+        Ok((e != 0).then(|| io::Error::from_raw_os_error(e)))
+    }
+
     /// `sendto` of `buf` on `fd`, to `to` or the connected peer: the count, or `None` while the
     /// send buffer is full.
     pub(super) fn sent(&self, fd: BorrowedFd<'_>, buf: &[u8], to: Option<SocketAddr>) -> io::Result<Option<usize>> {
@@ -66,6 +114,11 @@ impl<C: Clock, K: Kernel> LibcNet<C, K> {
     pub(super) fn received(&self, fd: BorrowedFd<'_>, buf: &mut [u8]) -> io::Result<Option<(usize, NetAddr)>> {
         let room = buf.len();
         Ok(nothing_yet(self.kernel().recvfrom(fd, buf))?.map(|(n, from)| (counted("recvfrom", n, room), from)))
+    }
+
+    /// [`received`](Self::received), without the sender.
+    pub(super) fn read(&self, fd: BorrowedFd<'_>, buf: &mut [u8]) -> io::Result<Option<usize>> {
+        Ok(self.received(fd, buf)?.map(|(n, _)| n))
     }
 
     /// An `int` option of `fd`.
@@ -99,6 +152,24 @@ impl<C: Clock, K: Kernel> LibcNet<C, K> {
             libc::AF_UNIX => SocketDomain::Unix,
             other => SocketDomain::Other(other),
         })
+    }
+
+    /// The peer the kernel recorded for `fd` (`SO_PEERCRED`), or `ENODATA` for none: the kernel
+    /// then answers no error, but a user ID of -1, which no process runs as.
+    pub(super) fn credentials_of(&self, fd: BorrowedFd<'_>) -> io::Result<PeerCredentials> {
+        let mut raw = [0u8; size_of::<libc::ucred>()];
+        let n = self.kernel().getsockopt(fd, libc::SOL_SOCKET, libc::SO_PEERCRED, &mut raw)?;
+        let ([pid, uid, gid], []) = raw.as_chunks() else {
+            unreachable!("a `ucred` is three 4-byte numbers")
+        };
+        if n != raw.len() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "SO_PEERCRED answered part of the credentials"));
+        }
+        let (uid, gid) = (u32::from_ne_bytes(*uid), u32::from_ne_bytes(*gid));
+        if uid == u32::MAX {
+            return Err(io::Error::from_raw_os_error(libc::ENODATA));
+        }
+        Ok(PeerCredentials::new(Pid::from_raw(i32::from_ne_bytes(*pid)), uid, gid))
     }
 
     /// What the socket reports about itself: `TCP_INFO` for a TCP socket, and the receive queue's

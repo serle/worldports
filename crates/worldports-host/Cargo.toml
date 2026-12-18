@@ -21,6 +21,7 @@ targets = ["x86_64-unknown-linux-gnu"]
 rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
+test_util = []
 ## `TokioClock`: `Host<TokioClock>` sleeps on tokio's timer.
 tokio = ["dep:tokio"]
 

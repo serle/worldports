@@ -18,7 +18,7 @@ use std::{
     time::Instant,
 };
 
-use super::{SystemClock, instant, timers};
+use super::{SystemClock, instant, monotonic_nanos, timers};
 use worldports::{Clock, Timestamp};
 
 /// Wakes a parked thread: a minimal executor for one future.
@@ -55,6 +55,24 @@ fn now_is_the_monotonic_time_since_the_anchor() {
     let moved = after.saturating_since(before);
     assert!(moved >= Duration::from_millis(20) && moved <= real.elapsed() + Duration::from_millis(1), "{before} then {after}");
     assert_eq!(instant(before) + moved, instant(after));
+}
+
+// A reading of the kernel's monotonic clock lands where `now` was when it was taken: between the
+// reads around it, give or take the anchor's own reading. The spans between readings are exact,
+// and one from before the anchor has no instant.
+#[test]
+#[cfg_attr(miri, ignore = "reads the real clocks")]
+fn a_monotonic_reading_is_the_instant_it_was_taken() {
+    /// The most the anchor's reading may be off, on a machine that preempted each try at it.
+    const OFF: Duration = Duration::from_millis(1);
+    let clock = SystemClock;
+    let before = clock.now();
+    let reading = monotonic_nanos();
+    let after = clock.now();
+    let at = clock.at_monotonic(reading).expect("after the anchor");
+    assert!(at + OFF >= before && at <= after + OFF, "{before}, {at}, {after}");
+    assert_eq!(clock.at_monotonic(reading + 250), Some(at + Duration::from_nanos(250)));
+    assert_eq!(clock.at_monotonic(0), None, "the machine's boot");
 }
 
 // A deadline is an instant on the monotonic clock: a sleep to it lasts the time between now

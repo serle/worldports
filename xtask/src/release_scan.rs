@@ -71,7 +71,7 @@ fn expect(feature: &str, what: &str, held: bool, found: &Findings) -> Lane {
 
 /// Builds `onedep` in release, alone (`-p`, so no other member's features unify into it), and
 /// returns its binary's path.
-fn build(feature: Option<&str>) -> Result<String, Failure> {
+pub(crate) fn build(feature: Option<&str>) -> Result<String, Failure> {
     let mut args = vec!["build", "--release", "--package", "onedep", "--message-format=json-render-diagnostics"];
     if let Some(f) = feature {
         args.extend(["--features", f]);
@@ -203,7 +203,7 @@ fn hex(word: &str) -> Option<u64> {
 }
 
 /// Runs a binutils tool and returns what it printed.
-fn tool(name: &str, args: &[&str]) -> Result<String, Failure> {
+pub(crate) fn tool(name: &str, args: &[&str]) -> Result<String, Failure> {
     let out = Command::new(name).args(args).output()?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())

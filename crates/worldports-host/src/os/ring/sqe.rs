@@ -68,6 +68,8 @@ pub(crate) const OP_CONNECT: u8 = 16;
 pub(crate) const OP_SEND: u8 = 26;
 /// `IORING_OP_RECV`.
 pub(crate) const OP_RECV: u8 = 27;
+/// `IORING_OP_RECV_ZC`.
+pub(crate) const OP_RECV_ZC: u8 = 58;
 /// `IORING_OP_URING_CMD`.
 pub(crate) const OP_URING_CMD: u8 = 46;
 /// `NVME_URING_CMD_IO`: `_IOWR('N', 0x80, struct nvme_uring_cmd)`, a command's `cmd_op`.
@@ -76,6 +78,15 @@ pub(crate) const NVME_URING_CMD_IO: u64 = 0xC048_4E80;
 pub(crate) const CMD_AT: usize = 48;
 /// `IORING_OP_SHUTDOWN`.
 pub(crate) const OP_SHUTDOWN: u8 = 34;
+/// `IORING_OP_FUTEX_WAIT`.
+pub(crate) const OP_FUTEX_WAIT: u8 = 51;
+/// `IORING_OP_FUTEX_WAKE`.
+pub(crate) const OP_FUTEX_WAKE: u8 = 52;
+/// `FUTEX2_SIZE_U32`, a futex operation's `fd`: a 32-bit word, shared between processes as the
+/// waits of `Os::futex_wait_by` are.
+pub(crate) const FUTEX_U32: i32 = 2;
+/// `FUTEX_BITSET_MATCH_ANY`, a futex operation's mask, in its `addr3`.
+pub(crate) const FUTEX_ANY: u64 = 0xFFFF_FFFF;
 
 /// `IOSQE_FIXED_FILE`: `fd` is an index of the ring's fixed-file table.
 pub(crate) const F_FIXED_FILE: u8 = 1;

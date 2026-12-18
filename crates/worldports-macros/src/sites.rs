@@ -16,6 +16,8 @@ use crate::calls;
 enum Label {
     /// `fs.sync_all`.
     Call { part: Ident, call: Ident },
+    /// `call(quotes_ffi::post_send)`: a call a library declares.
+    Declared(Type),
     /// `point`: a bare point.
     Point,
     /// `point(T)`: a payload point, with its payload's type.
@@ -128,14 +130,34 @@ fn label(input: ParseStream<'_>, errors: &mut Option<Error>) -> syn::Result<Opti
             }
         };
     }
+    if input.fork().call(Ident::parse_any).is_ok_and(|i| i == "call") && input.peek2(token::Paren) {
+        input.call(Ident::parse_any)?;
+        let inner;
+        parenthesized!(inner in input);
+        let mut declared: Type = inner.parse()?;
+        // The table is a module of its own, so `super` there is one module further out.
+        if let Type::Path(named) = &mut declared
+            && named.qself.is_none()
+            && let Some(first) = named.path.segments.first().filter(|first| first.ident == "super").cloned()
+        {
+            named.path.segments.insert(0, first);
+        }
+        return Ok(Some(Label::Declared(declared)));
+    }
     let call = dotted(input)?;
     let [part, call] = <[Ident; 2]>::try_from(call).map_err(|c| {
         Error::new(
             c[0].span(),
-            "a site labels one call of a part, `<part>.<call>` (`fs.sync_all`), or is a point: `point`, or `point(T)` with a payload",
+            "a site labels one call, `<part>.<call>` for a part's (`fs.sync_all`) or `<alias>.<call>` for a library's (`rdma.post_send`, the alias one word; a longer path is `call(a::b::post_send)`), or is a point: `point`, or `point(T)` with a payload",
         )
     })?;
     let part_name = part.unraw().to_string();
+    if !calls::PART_NAMES.contains(&part_name.as_str()) {
+        // Not a part: a library's module in scope here, `rdma.post_send` as `rdma::post_send`.
+        // The table is a module of its own, so `super` there is one module further out.
+        let path = if part == "super" { quote!(super::super::#call) } else { quote!(#part::#call) };
+        return Ok(Some(Label::Declared(syn::parse2(path)?)));
+    }
     if !calls::PARTS.contains(&part_name.as_str()) {
         add_error(
             errors,
@@ -148,7 +170,16 @@ fn label(input: ParseStream<'_>, errors: &mut Option<Error>) -> syn::Result<Opti
     }
     let known = calls::of(&part_name);
     if !known.contains(&call.unraw().to_string().as_str()) {
-        add_error(errors, Error::new(call.span(), format!("`{call}` is not a call of {part}; its calls: {}", known.join(", "))));
+        add_error(
+            errors,
+            Error::new(
+                call.span(),
+                format!(
+                    "`{call}` is not a call of {part}, a part of the world; if `{part}` is your alias for a library, pick another alias. Its calls: {}",
+                    known.join(", ")
+                ),
+            ),
+        );
         return Ok(None);
     }
     Ok(Some(Label::Call { part, call }))
@@ -221,14 +252,18 @@ pub(crate) fn expand(input: TokenStream) -> TokenStream {
                 let marker = Ident::new(&camel(&call.to_string()), call.span());
                 (
                     format!("The site `{full}`: a labelled `{part}.{call}`, `w.at(sites::{name}).{call}(..)`."),
-                    format!("{part}.{call}"),
+                    {
+                        let e = format!("{part}.{call}");
+                        quote!(#e)
+                    },
                     quote!(#krate::#module::#marker),
                 )
             }
-            Label::Point => (format!("The point `{full}`: `w.at(sites::{name}).reach()`."), "point".to_owned(), quote!(#krate::Point)),
+            Label::Declared(ty) => (format!("The site `{full}`."), quote!(<#ty as #krate::Call>::ENTRY), quote!(#ty)),
+            Label::Point => (format!("The point `{full}`: `w.at(sites::{name}).reach()`."), quote!("point"), quote!(#krate::Point)),
             Label::Payload(ty) => (
                 format!("The payload point `{full}`: `w.at(sites::{name}).reach_with(&mut payload)`."),
-                "point".to_owned(),
+                quote!("point"),
                 quote!(#krate::Point<#ty>),
             ),
         };
@@ -247,7 +282,8 @@ pub(crate) fn expand(input: TokenStream) -> TokenStream {
     quote! {
         /// This library's sites: each a call of a world's part it labels, or a point
         /// (`w.at(sites::SAVE).sync_all(&file)`).
-        pub mod #module {
+        #[allow(unused_qualifications, reason = "a library's call is named by its alias, also where its name alone is in scope")]
+        mod #module {
             // A payload's type is written where the table is: it resolves as it would there.
             #[allow(unused_imports, reason = "only a payload point's type needs the parent's names")]
             use super::*;
@@ -256,7 +292,12 @@ pub(crate) fn expand(input: TokenStream) -> TokenStream {
             /// `site_tables` feature links it where `Sites::linked()` reads it; any other build
             /// carries none of it.
             #[allow(dead_code, reason = "a simulator reads the table; the library need not")]
-            pub const TABLE: #krate::Sites = #krate::Sites::__new(&[#(#rows_out),*]);
+            pub const TABLE: #krate::Sites = #krate::Sites::__new(&[#(#rows_out),*], #krate::__Origin {
+                module: ::core::module_path!(),
+                version: ::core::env!("CARGO_PKG_VERSION"),
+                file: ::core::file!(),
+                at: (::core::line!(), ::core::column!()),
+            });
             /// The table's site names, for a scan of the library's compiled crate: kept in its
             /// metadata, used by no code, so no binary links it.
             #[doc(hidden)]
@@ -299,17 +340,16 @@ mod tests {
     #[test]
     fn an_empty_table_has_no_rows() {
         let out = expanded(quote!());
-        assert!(out.contains(":: worldports :: Sites :: __new (& [])"), "{out}");
+        assert!(out.contains(":: worldports :: Sites :: __new (& [] ,"), "{out}");
         assert!(out.contains(r#""worldports-sites[]""#), "{out}");
     }
 
     #[test]
     fn every_bad_row_is_reported_and_the_good_ones_are_kept_out() {
-        let out = expanded(quote!(fs.save: fs.sync_all, quotes.save: fs.fsync, quotes.lock: shmem.open, quotes.ok: env.var));
+        let out = expanded(quote!(fs.save: fs.sync_all, quotes.save: fs.fsync, quotes.ok: env.var));
         assert!(out.contains("is a part of the world"), "{out}");
         assert!(out.contains("`fsync` is not a call of fs"), "{out}");
-        assert!(out.contains("`shmem` is not a part a site labels"), "{out}");
-        assert!(!out.contains("pub mod"), "{out}");
+        assert!(!out.contains("mod sites"), "{out}");
     }
 
     #[test]
@@ -321,16 +361,35 @@ mod tests {
     #[test]
     fn only_a_bare_point_is_a_point() {
         let out = expanded(quote!(quotes.save: sync_all));
-        assert!(out.contains("a site labels one call of a part"), "{out}");
-        let out = expanded(quote!(quotes.save: point.reach));
-        assert!(out.contains("`point` is not a part a site labels"), "{out}");
+        assert!(out.contains("a site labels one call, `<part>.<call>` for a part's"), "{out}");
+    }
+
+    #[test]
+    fn a_name_that_is_no_part_is_a_library_entry_in_scope() {
+        let out = expanded(quote!(quotes.publish: rdma.post_send));
+        assert!(out.contains("Site < rdma :: post_send >"), "{out}");
+        assert!(out.contains("< rdma :: post_send as :: worldports :: Call > :: ENTRY"), "{out}");
+    }
+
+    #[test]
+    fn super_names_the_module_the_table_is_written_in() {
+        let out = expanded(quote!(quotes.publish: super.post_send));
+        assert!(out.contains("Site < super :: super :: post_send >"), "{out}");
+    }
+
+    #[test]
+    fn super_in_a_written_out_path_names_the_same_module() {
+        let out = expanded(quote!(quotes.publish: call(super::verbs::post_send)));
+        assert!(out.contains("Site < super :: super :: verbs :: post_send >"), "{out}");
+        let out = expanded(quote!(quotes.publish: call(crate::verbs::post_send)));
+        assert!(out.contains("Site < crate :: verbs :: post_send >"), "{out}");
     }
 
     #[test]
     fn a_payload_point_names_one_type() {
         let out = expanded(quote!(quotes.before_swap: point(Vec<f64>, u32)));
         assert!(out.contains("a payload point names one type"), "{out}");
-        assert!(!out.contains("pub mod"), "{out}");
+        assert!(!out.contains("mod sites"), "{out}");
     }
 
     #[test]

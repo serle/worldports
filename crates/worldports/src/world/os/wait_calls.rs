@@ -37,6 +37,25 @@ macro_rules! wait_calls {
         fn spin_until_by<T>(&self, watch: &[Watched<'_>], deadline: Timestamp, done: impl FnMut() -> Option<T>) -> Option<T>;
 
         fallible! {
+            /// Waits as [`Os::futex_wait_by`] does, as a waiter of the bits `mask`
+            /// (`futex(FUTEX_WAIT_BITSET)`): a wake ends the wait only when its mask shares a bit
+            /// with `mask`. A plain [`Os::futex_wake`] wakes every waiter, masked or not, and a
+            /// waiter of [`Os::futex_wait_by`] is woken by any mask: the kernel gives it all 32 bits.
+            ///
+            /// One word then carries several conditions: a lock whose waiters for reading and for
+            /// writing sleep on one word, woken a kind at a time.
+            ///
+            /// # Errors
+            /// `Unsupported` from a world that does not serve masks; a world that does answers
+            /// no error, as [`Os::futex_wait_by`].
+            fn futex_wait_bitset_by(&self, word: &AtomicU32, expected: u32, mask: NonZeroU32, deadline: Timestamp) -> io::Result<Option<WaitEnd>>;
+            /// Wakes up to `n` waiters on `word` whose mask shares a bit with `mask`
+            /// (`futex(FUTEX_WAKE_BITSET)`); returns how many were woken.
+            ///
+            /// # Errors
+            /// As [`Os::futex_wait_bitset_by`].
+            fn futex_wake_bitset(&self, word: &AtomicU32, n: u32, mask: NonZeroU32) -> io::Result<u32>;
+
             // ------------------------------------------------------------------ poll
 
             /// Sets each entry's [`PollEntry::readiness`] and returns how many are ready; `Ok(None)`

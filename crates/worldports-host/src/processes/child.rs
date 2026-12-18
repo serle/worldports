@@ -16,7 +16,7 @@ use std::{
 use super::reap::{self, Claim, REAPED};
 use crate::{
     HostForkGuard, Kernel, Leaked, LibcFd, Linux,
-    kernel::{self, RawCall},
+    kernel::{self, RawCall, released},
     linux::os as raw,
     threads::Wake,
 };
@@ -161,14 +161,19 @@ impl<K: Kernel> Drop for LibcChild<K> {
         if self.guard.is_forked() {
             return;
         }
-        if self.state.load(Ordering::Acquire) == REAPED || self.end() {
-            // SAFETY: the field is dropped once, here, and never read after.
-            unsafe { ManuallyDrop::drop(&mut self.pidfd) };
-            return;
-        }
-        self.kernel().leak(Leaked::Child {
-            pid: self.pid,
-            pidfd: self.pidfd.as_fd(),
+        let kernel = self.kernel().clone();
+        let pid = self.pid;
+        released(&kernel, "LibcChild::drop", true, &|f| write!(f, "{pid:?}"), || {
+            if self.state.load(Ordering::Acquire) == REAPED || self.end() {
+                // SAFETY: the field is dropped once, here, and never read after.
+                unsafe { ManuallyDrop::drop(&mut self.pidfd) };
+                return Ok(());
+            }
+            self.kernel().leak(Leaked::Child {
+                pid: self.pid,
+                pidfd: self.pidfd.as_fd(),
+            });
+            Ok(())
         });
     }
 }

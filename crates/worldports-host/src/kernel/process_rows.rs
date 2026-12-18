@@ -45,12 +45,26 @@ macro_rules! process_rows {
             admit!(self, DupCloexec);
             raw::dup_cloexec(fd)
         }
+        /// `fcntl(2)` `F_DUPFD_CLOEXEC` to the lowest free number at or above `floor`.
+        #[inline]
+        #[track_caller]
+        fn dup_cloexec_from(&self, fd: BorrowedFd<'_>, floor: RawFd) -> io::Result<OwnedFd> {
+            admit!(self, DupCloexecFrom);
+            raw::dup_cloexec_from(fd, floor)
+        }
         /// `kcmp(2)` `KCMP_FILE` of two descriptors of this process.
         #[inline]
         #[track_caller]
         fn kcmp_file(&self, a: BorrowedFd<'_>, b: BorrowedFd<'_>) -> io::Result<Ordering> {
             admit!(self, KcmpFile);
             raw::kcmp_file(a, b)
+        }
+        /// `kcmp(2)` `KCMP_FILE` of a descriptor of this process and a number it may have closed.
+        #[inline]
+        #[track_caller]
+        fn kcmp_file_number(&self, a: BorrowedFd<'_>, b: RawFd) -> io::Result<Ordering> {
+            admit!(self, KcmpFileNumber);
+            raw::kcmp_file_number(a, b)
         }
         /// `close(2)`, its answer seen. The descriptor is released whatever it answers.
         #[inline]
@@ -87,6 +101,14 @@ macro_rules! process_rows {
         fn openat(&self, dir: Option<BorrowedFd<'_>>, path: &Path, flags: c_int, mode: u32) -> io::Result<OwnedFd> {
             admit!(self, Openat);
             raw_fs::openat(dir, path, flags, mode)
+        }
+        /// `readlinkat(2)` of `path` under `dir` (`None`: the working directory);
+        /// `ENAMETOOLONG` for a target that fills `PATH_MAX`, which `readlink` would cut.
+        #[inline]
+        #[track_caller]
+        fn readlinkat(&self, dir: Option<BorrowedFd<'_>>, path: &Path) -> io::Result<PathBuf> {
+            admit!(self, Readlinkat);
+            raw_fs::readlinkat(dir, path)
         }
 
         /// `clock_gettime(2)` of a wall clock, through the vDSO.

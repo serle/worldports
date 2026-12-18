@@ -35,7 +35,7 @@ use crate::alone;
 
 /// Forks this process for a case's check: the child runs it and exits 0 when it passes, 1 when it
 /// answers a breach (printed to the child's standard error) and 2 when it panics.
-struct RealFork;
+pub(crate) struct RealFork;
 
 impl Forker for RealFork {
     fn run_in_child(&self, check: &mut dyn FnMut() -> Result<(), Breach>) -> ChildEnd {
@@ -81,20 +81,25 @@ fn passes(answer: Result<(), Breach>, world: &str) {
 
 /// A test per case, running it on `Host` and `parts! {}`.
 macro_rules! on_both {
-    ($($case:ident),* $(,)?) => {$(
+    ($($case:ident),* $(,)?) => {
+        $(
         #[test]
         #[cfg_attr(miri, ignore = "real system calls")]
         fn $case() {
             passes(conformance::$case(&Host), "Host");
             passes(conformance::$case(&parts! {}), "parts! {}");
         }
-    )*};
+    )*
+        /// The cases run on `Host` and `parts! {}`.
+        pub(crate) const ON_BOTH: &[&str] = &[$(stringify!($case)),*];
+    };
 }
 
 /// A test per case that changes the process's signal dispositions or forks, so runs only in a
 /// process of its own (`alone`), on `Host` and `parts! {}`.
 macro_rules! on_both_alone {
-    ($($case:ident),* $(,)?) => {$(
+    ($($case:ident),* $(,)?) => {
+        $(
         #[test]
         #[cfg_attr(miri, ignore = "real system calls")]
         fn $case() {
@@ -104,12 +109,16 @@ macro_rules! on_both_alone {
             passes(conformance::$case(&Host), "Host");
             passes(conformance::$case(&parts! {}), "parts! {}");
         }
-    )*};
+    )*
+        /// The cases run in a process of their own.
+        pub(crate) const ALONE: &[&str] = &[$(stringify!($case)),*];
+    };
 }
 
 /// A test per case that forks, run through [`RealFork`] in a process of its own.
 macro_rules! forked {
-    ($($case:ident),* $(,)?) => {$(
+    ($($case:ident),* $(,)?) => {
+        $(
         #[test]
         #[cfg_attr(miri, ignore = "fork")]
         fn $case() {
@@ -119,12 +128,16 @@ macro_rules! forked {
             passes(conformance::$case(&Host, &RealFork), "Host");
             passes(conformance::$case(&parts! {}, &RealFork), "parts! {}");
         }
-    )*};
+    )*
+        /// The cases that fork.
+        pub(crate) const FORKED: &[&str] = &[$(stringify!($case)),*];
+    };
 }
 
 /// A test per case that the outside bench serves too, run on all three worlds.
 macro_rules! on_every_world {
-    ($($case:ident),* $(,)?) => {$(
+    ($($case:ident),* $(,)?) => {
+        $(
         #[test]
         #[cfg_attr(miri, ignore = "real system calls")]
         fn $case() {
@@ -132,7 +145,10 @@ macro_rules! on_every_world {
             passes(conformance::$case(&parts! {}), "parts! {}");
             passes(conformance::$case(&Bench::new()), "outside Bench");
         }
-    )*};
+    )*
+        /// The cases run on all three worlds.
+        pub(crate) const ON_EVERY_WORLD: &[&str] = &[$(stringify!($case)),*];
+    };
 }
 
 on_every_world!(
@@ -140,8 +156,15 @@ on_every_world!(
     fs_missing_is_not_found,
     fs_rename,
     random_fills,
+    loader_set_missing_member,
     push_hands_back,
     ring_foreign_claim,
+    leak_reported,
+    register_access,
+    ring_futex,
+    ring_closes,
+    ring_polled,
+    ring_sq_poll,
     threads_cached_reentrant
 );
 
@@ -152,12 +175,30 @@ on_both!(
     rename_noreplace,
     positional_shared,
     os_umask,
+    vma_at_an_address,
+    ring_readable,
+    udmabuf_over_memfd,
+    udmabuf_list,
+    descriptor_kinds,
+    dma_buf_fences,
+    syncobj_timeline,
+    fds_with_bytes,
+    stream_fds_reads,
+    stream_fds_edges,
+    stream_fds_nothing_yet,
+    peer_identity,
+    peer_credentials,
     os_page_size,
+    netdev_queues_read,
+    capabilities_read,
+    devmem_refusals,
     process_identity,
+    memory_pins_count_locks,
     eventfd_counter,
     setfl_nonblock,
     setfl_keeps_nonblocking,
     futex_deadline,
+    futex_bitset,
     spin_deadline,
     poll_shape,
     poller_level_and_edge,
@@ -170,6 +211,13 @@ on_both!(
     loopback_stream,
     unix_backlog_full,
     datagram_truncation,
+    busy_poll_options,
+    zero_copy_send,
+    zcrx_refusals,
+    spin_poll_by_polls_to_its_deadline,
+    xdp_umem_issues_once,
+    xdp_umem_over_takes_the_mapping,
+    xdp_reads_need_xdp_socket,
     net_nothing_yet_is_none,
     net_deadline_is_none,
     threads_spawn_join,
@@ -197,6 +245,8 @@ on_both!(
     ring_enter_deadline,
     ring_no_buffers,
     ring_registered_descriptor,
+    ring_fixed_buffers,
+    ring_single_issuer,
     ring_index_reuse,
     ring_cancel,
     threads_cached_look,
@@ -217,7 +267,16 @@ on_both_alone!(
     subscribe_race,
 );
 
-forked!(threads_fork_guarded, child_after_fork, subscription_after_fork, ring_forked, threads_cached_fork);
+forked!(
+    threads_fork_guarded,
+    child_after_fork,
+    subscription_after_fork,
+    ring_forked,
+    threads_cached_fork,
+    wipe_on_fork,
+    identity_after_fork,
+    peer_credentials_after_exit
+);
 
 /// Two composed worlds keep their own values; `Host` and a composed world given the process's
 /// cells share one, and `shares_process_values` says which worlds share.
@@ -299,4 +358,26 @@ fn a_world_without_a_network_is_refused_at_setup() {
 fn the_benchs_early_ring_wait_is_a_breach() {
     let answer = conformance::ring_enter_deadline(&Bench::new());
     assert!(matches!(&answer, Err(Breach::Answer { call: "os.ring_enter_by", .. })), "{answer:?}");
+}
+
+/// A world whose descriptors are no real ones lends none, gives none away, and hands back the
+/// resource it refused: the crossing case passes on the refusals alone.
+#[test]
+#[cfg_attr(miri, ignore = "real descriptors")]
+fn a_simulated_world_refuses_every_crossing() {
+    passes(conformance::descriptor_crossing(&Bench::new()), "the outside Bench");
+    passes(conformance::descriptor_crossing(&parts! {}), "parts! {}");
+}
+
+/// A world whose descriptors are no real ones cannot give one up as a number: the case is
+/// unserved there, and passes on a world of real parts.
+#[test]
+#[cfg_attr(miri, ignore = "real descriptors")]
+fn a_simulated_world_gives_up_no_number() {
+    let answer = conformance::descriptor_given_up(&Bench::new());
+    assert!(answer.as_ref().is_err_and(Breach::is_unserved), "{answer:?}");
+    passes(conformance::descriptor_given_up(&parts! {}), "parts! {}");
+    let answer = conformance::descriptor_duplicated_high(&Bench::new());
+    assert!(answer.as_ref().is_err_and(Breach::is_unserved), "{answer:?}");
+    passes(conformance::descriptor_duplicated_high(&parts! {}), "parts! {}");
 }

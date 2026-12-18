@@ -294,6 +294,7 @@ a name without a leading `/` gets one. The world-safe habits:
 | Call | Linux call | Answers |
 |---|---|---|
 | [`open(soname, flags)`](https://docs.rs/worldports/0.3.0/worldports/trait.Loader.html#method.open), `unsafe` | `dlopen` | a [`Library`](https://docs.rs/worldports/0.3.0/worldports/struct.Library.html) token, or a [`LoadFailure`](https://docs.rs/worldports/0.3.0/worldports/enum.LoadFailure.html): `Absent` or `NotLoaded`, with the linker's words |
+| `open_set(members, flags)`, `unsafe` | `dlopen` of a list of the members | the set's token, with every member loaded into one scope, or a `LoadFailure` that names a member (below, *Library sets*) |
 | `in_process(soname)` | `dlopen(RTLD_NOLOAD)` | the library if it is already loaded, loading nothing |
 | `main_program()` | `dlopen(NULL)` | the program itself |
 | [`symbol(lib, name)`](https://docs.rs/worldports/0.3.0/worldports/trait.Loader.html#method.symbol), `versioned_symbol`, `global_symbol` | `dlsym`, `dlvsym` | an address, or `None` |
@@ -316,14 +317,129 @@ Three design choices, each with its reason.
 `Loader` is itself an `unsafe trait`: a program casts the addresses it answers to function types
 and calls them, so an implementation promises each address is a real, live definition of that
 name. A test double may answer the address of a function of its own, as long as it has the type
-and ABI the library declares. Its eight coherence rules (one identity per object, the link map in
+and ABI the library declares. Its nine coherence rules (one identity per object, the link map in
 search order, …) are checked by
-[`conformance::loader_coherence`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.loader_coherence.html).
+[`conformance::loader_coherence`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.loader_coherence.html),
+and the ninth, about sets, by `conformance::loader_set_coherence`.
 
 `Host`'s part is [`DlLoader`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.DlLoader.html).
+It tells its kernel of every call, so a test counts each lookup and can refuse a load
+(`loader.open`, as a file the linker could not open; chapter [11](11-calls.md), section 3e).
 Its own records are kept without a lock, so a forked child binds symbols safely; the calls that
 walk the link map take glibc's lock, which a fork does not reset, so a child forked from a
 threaded parent should not call them (chapter [16](16-fork.md)).
+
+#### Library sets
+
+Three terms first. A shared library's **soname** is the name other files ask for it by
+(`libcrypto.so.3`). A **`DT_NEEDED` record** is a line inside a library file that says "to use me,
+load this soname too"; the dynamic linker reads them and loads each file named, and theirs, before
+`dlopen` returns. A library's **scope** is the list of files the linker searches when the library
+uses a name it does not define: the program and what it started with, then the file itself and
+the files its records name. A library opened `LOCAL` is in nobody else's scope.
+
+Some vendors leave records out. Their files are built for a program whose link line names all of
+them, so each file uses the others' functions without saying where they are. SPDK's libraries are
+the common example: `libspdk_nvme.so` uses dozens of symbols of `libspdk_env_dpdk.so` and of
+OpenSSL and records neither. Such a file cannot be opened alone:
+
+```text
+   open("libspdk_nvme.so.17.0")
+     -> NotLoaded: ".../libspdk_util.so.11.0: undefined symbol: spdk_realloc"
+```
+
+Opening the files one after another does not help either. Each was opened `LOCAL`, so none is in
+the next one's scope, and where two files use each other no order exists at all. Opening them
+`GLOBAL` works, and puts every name of every file, and of all their dependencies, where each
+library loaded later finds it before its own.
+
+A **library set** is the list of files that must be loaded together:
+
+```rust,ignore
+// SPDK's NVMe driver and its env layer, with two of the files they use and do not record.
+let members = [c"libspdk_nvme.so.17.0", c"libspdk_env_dpdk.so.16.1", c"librte_eal.so.26", c"libcrypto.so.3"];
+// SAFETY: the vendor builds these files to be linked into one program; their initialisers
+// are sound on any thread, and they are called at the types their headers declare.
+let set = unsafe { w.loader().open_set(&members, LoadFlags::standard()) }?;
+let nvme = w.loader().in_process(members[0]).expect("a member of an open set is loaded");
+let connect = w.loader().symbol(nvme, c"spdk_nvme_connect");
+```
+
+```text
+   members: [N, E, R, C]                       the dynamic linker
+        │                                           │
+        ▼                                           ▼
+   a list of the members  ───── opened once ────►  loads N, E, R, C and what each records,
+   (nothing else in it)                            resolves each against all of them
+        │
+        └──► the set's token              in_process(N) ──► N's own token (nothing is loaded)
+```
+
+The linker treats the set as one library that needs every member, in the order listed. That gives
+four rules, which are the linker's own and hold for every set:
+
+1. **One object per soname.** A member some other code already loaded joins as the object it
+   is, and a later `open` of a member answers the object the set loaded. So two crates that name
+   one file, one in a set and one alone, share one copy, in either order. Two sets may share a
+   member, and the other members of each do not see the other's.
+2. **The scope is mutual.** A set reads as "these files see those", and the linker gives "these
+   files all see each other". A member that was loaded before the set gains the set's list at
+   the end of its own scope: whatever it looks up from then on (a `dlsym` from its own code, a
+   function it bound lazily and has not called yet) can land in another member. The program
+   outside the set still sees nothing.
+3. **The first load wins.** A library's references are filled in when it is first loaded, and
+   joining a set does not fill them in again. A library that loads alone and *behaves differently
+   in company* (an optional, weak use of a name) keeps what it found alone. A library that
+   cannot load alone is never in that position.
+4. **The first member listed that defines a name wins,** for every member, including a later
+   member that defines the name itself; and a member's definition is found before any member's
+   own recorded dependency's. This is the rule of a linked program, one name and one winner,
+   confined to the set. List only what is needed, and a family's own files before the files
+   they borrow from.
+
+A set that fails loads nothing. Its failure names a member where it can:
+
+| The loader's text | Failure | `soname` |
+|---|---|---|
+| `libisal.so.2: cannot open shared object file: No such file or directory` | `Absent` | the member found nowhere |
+| `.../libspdk_util.so.11.0: undefined symbol: crc16_t10dif_copy` | `NotLoaded` | the set's first member; the list is a file short |
+| anything else, or a refusal of the call | `NotLoaded` (`Absent` for a refusal with `ENOENT`) | the set's first member |
+
+There are no optional members at this level. A caller that can do without a member opens the set,
+and on `Absent` naming that member opens it again without it: asking whether a file exists means
+loading it, so trying with it first costs nothing.
+
+**How `Host` opens one.** The linker makes a shared scope out of exactly one thing: the
+dependency tree of a single `dlopen`. So `DlLoader` writes the bytes of a shared object whose only
+content is one `DT_NEEDED` record per member (about 300 bytes and 17 a member, no code), puts
+them in a memory file (`memfd_create`), seals it, and opens it by its path `/proc/self/fd/<n>`.
+The set's own object is therefore in the link map, under that path: `object_of(set)` names it, and
+a listing of the process's libraries should skip it.
+
+What it costs, and the risks:
+
+- **One descriptor per distinct list, for the rest of the process.** The linker knows a loaded
+  object by its path, so the memory file's descriptor is never closed: a closed one would give
+  its number to the next set, which the linker would then take for the first. The kernel is told
+  of it as a resource kept (`Kernel::leak`), and a list asked for again is answered the set
+  already open.
+- **It needs `memfd_create` and `/proc`.** Where a system-call filter refuses the first or the
+  second is not mounted, the set is `NotLoaded`, saying which. Nothing else is tried: a list
+  object in a temporary file would need a writable directory, and could be swapped before the
+  linker reads it.
+- **It leans on glibc accepting a hand-written object.** Each part of it is standard ELF, and
+  the object carries the notes that mark it fit for shadow stacks and branch tracking, since a
+  process that enforces one refuses an object without its mark. A new protection would need its
+  bit added before a process enforcing it could open a set; the failure is then the linker's own
+  refusal, as `NotLoaded`. The form for 64-bit Arm is written and has not been loaded on one.
+- **A debugger or a profiler that walks the link map** meets a name it cannot open from outside
+  the process. The object holds no code, so no stack frame ever lands in it.
+- **A wrong list fails when it is opened, not when it is compiled:** a file too few is an
+  undefined symbol, a file too many is a file not installed.
+
+In a test, a set is one call, `loader.open_set`, told once with its members
+(`["libspdk_nvme.so.17.0", "libcrypto.so.3"], LoadFlags(NOW)`), so an observer can refuse a set
+by a member it lists. A refusal is of the whole call, and answers for the set's first member.
 
 ### 3g. `Env`
 
@@ -333,7 +449,7 @@ read only: [`args_os`](https://docs.rs/worldports/0.3.0/worldports/trait.Env.htm
 `vars`, which an implementation writes; and `var` (UTF-8, `None` when not), `temp_dir`
 (`TMPDIR`, else `/tmp`) and `current_dir`, which follow. `Host`'s part,
 [`StdEnv`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.StdEnv.html), is
-`std::env`. [`NoEnv`](https://docs.rs/worldports/0.3.0/worldports/struct.NoEnv.html) has no
+`std::env`, each call told to its kernel. [`NoEnv`](https://docs.rs/worldports/0.3.0/worldports/struct.NoEnv.html) has no
 variables and no arguments, and `/` as its working directory. Chapter [01](01-worlds.md)'s first
 usage example writes a test environment in fifteen lines.
 

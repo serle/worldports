@@ -103,6 +103,9 @@ impl Threads for NoThreads {
 
     fn yield_now(&self) {}
 
+    #[inline(always)]
+    fn idle_hint(&self) {}
+
     fn spin_hint(&self) {
         core::hint::spin_loop();
     }

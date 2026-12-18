@@ -12,6 +12,7 @@
 //!   flight.
 //! - **`CountExact`**: an entry's count is the operations naming it not yet ended.
 //! - **`ClosingEmpties`**: a closing entry empties once, at its last operation's end.
+//! - **`NoLostWake`**: a submission thread that sleeps on an entry is woken for it.
 
 use core::sync::atomic::Ordering;
 
@@ -20,14 +21,14 @@ use loom::{
     hint,
     sync::{
         Arc,
-        atomic::{AtomicU16, AtomicU32},
+        atomic::{AtomicU16, AtomicU32, fence},
     },
     thread,
 };
 
 use super::{
     ledger::{Ended, Ledger, OpBook, Owner, Unregistered},
-    queue::{Consumer, Producer, Shared},
+    queue::{Consumer, Producer, SQ_NEED_WAKEUP, Shared},
 };
 
 impl Shared<u32> for AtomicU32 {
@@ -333,5 +334,29 @@ fn a_closing_entry_empties_once_at_its_last_operations_end() {
         assert_eq!(emptied, 1);
         assert_eq!(l.vacant_entry(), Some(i));
         kernel.join().expect("the kernel");
+    });
+}
+
+/// `NoLostWake`: the submission thread says it sleeps, looks at the tail once more and sleeps if
+/// nothing is there, while the program pushes and looks at the flag. Either the thread sees the
+/// entry or the program sees that it must wake it.
+#[test]
+fn a_submission_thread_going_to_sleep_misses_no_entry() {
+    model(|| {
+        let m = Memory::new();
+        let flags = Arc::new(AtomicU32::new(0));
+        let kernel = {
+            let (m, flags) = (Arc::clone(&m), Arc::clone(&flags));
+            thread::spawn(move || {
+                flags.store(SQ_NEED_WAKEUP, Ordering::Relaxed);
+                fence(Ordering::SeqCst);
+                m.sq_tail.load(Ordering::Acquire) == 0
+            })
+        };
+        let mut sq = Producer::new(ENTRIES, 0);
+        m.push(&mut sq, 1);
+        let wakes = sq.asleep(&*flags);
+        let sleeps = kernel.join().expect("the kernel");
+        assert!(wakes || !sleeps, "the thread sleeps on an entry nobody wakes it for");
     });
 }

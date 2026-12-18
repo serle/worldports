@@ -2,7 +2,12 @@
 //! "at once" and "at the deadline", read on the world's own clock.
 
 use core::{fmt::Debug, time::Duration};
-use std::{format, io, string::String, sync::Arc};
+use std::{
+    format,
+    io::{self, ErrorKind},
+    string::String,
+    sync::Arc,
+};
 
 use super::Breach;
 use crate::{AsDescriptor, Clock, Forked, Os, StatusFlag, Threads, Timestamp, World};
@@ -26,20 +31,34 @@ pub(super) const SOON: Duration = Duration::from_secs(10);
 pub(super) const RESCUE: Duration = Duration::from_secs(1);
 
 /// An answer that can be "nothing yet": `None`, or `Ok(None)`.
-pub(super) trait Answer: Debug {
+pub(super) trait Answer: Debug + Sized {
     /// Returns whether the answer is "nothing yet".
     fn nothing_yet(&self) -> bool;
+
+    /// Returns the answer, or the refusal of a world that does not serve the call.
+    fn served(self) -> Result<Self, io::Error>;
 }
 
 impl<T: Debug> Answer for Option<T> {
     fn nothing_yet(&self) -> bool {
         self.is_none()
     }
+
+    fn served(self) -> Result<Self, io::Error> {
+        Ok(self)
+    }
 }
 
 impl<T: Debug> Answer for io::Result<Option<T>> {
     fn nothing_yet(&self) -> bool {
         matches!(self, Ok(None))
+    }
+
+    fn served(self) -> Result<Self, io::Error> {
+        match self {
+            Err(refusal) if refusal.kind() == ErrorKind::Unsupported => Err(refusal),
+            answer => Ok(answer),
+        }
     }
 }
 
@@ -58,6 +77,43 @@ impl<C: Clock> Case<C> {
     /// Returns the value of a call made to set the case up, or the breach that it failed.
     pub(super) fn setup<T>(&self, call: &'static str, r: io::Result<T>) -> Result<T, Breach> {
         r.map_err(|source| Breach::Setup { case: self.name, call, source })
+    }
+
+    /// Returns `answer` as the world gave it, or the set-up breach of a world that does not
+    /// serve `call`: a refusal of the kind `Unsupported`, which no rule of the contract asks for.
+    ///
+    /// Every answer a case goes on to check passes through here or through [`Case::setup`], so
+    /// that a call left to a stand-in or to the contract's default is never read as a wrong
+    /// answer.
+    pub(super) fn served<T>(&self, call: &'static str, answer: io::Result<T>) -> Result<io::Result<T>, Breach> {
+        match answer {
+            Err(source) if source.kind() == ErrorKind::Unsupported => Err(Breach::Setup { case: self.name, call, source }),
+            answer => Ok(answer),
+        }
+    }
+
+    /// Returns `answer`, an answer that can be "nothing yet", as [`Case::served`] does.
+    fn served_answer<T: Answer>(&self, call: &'static str, answer: T) -> Result<T, Breach> {
+        answer.served().map_err(|source| Breach::Setup { case: self.name, call, source })
+    }
+
+    /// Returns `kind` as it is, or the set-up breach of a world that does not serve `call`: for
+    /// an answer another thread gave, which hands on the kind of its error alone.
+    pub(super) fn served_kind<T>(&self, call: &'static str, answer: Result<T, ErrorKind>) -> Result<Result<T, ErrorKind>, Breach> {
+        match answer {
+            Err(ErrorKind::Unsupported) => Err(self.unserved(call)),
+            answer => Ok(answer),
+        }
+    }
+
+    /// Returns the set-up breach of a world that does not serve `call`, where the refusal
+    /// itself is out of reach.
+    pub(super) fn unserved(&self, call: &'static str) -> Breach {
+        Breach::Setup {
+            case: self.name,
+            call,
+            source: ErrorKind::Unsupported.into(),
+        }
     }
 
     /// Returns a breach of `call`, which answered `what`.
@@ -91,6 +147,7 @@ impl<C: Clock> Case<C> {
     /// Runs `call` with nothing to do, which must answer "nothing yet" at once.
     pub(super) fn nothing_yet<T: Answer>(&self, call: &'static str, f: impl FnOnce() -> T) -> Result<(), Breach> {
         let answer = self.at_once(call, f)?;
+        let answer = self.served_answer(call, answer)?;
         self.ensure(answer.nothing_yet(), call, || format!("answered {answer:?} with nothing to do, not \"nothing yet\""))
     }
 
@@ -99,7 +156,7 @@ impl<C: Clock> Case<C> {
     /// of it, the second at once.
     pub(super) fn nothing_by<T: Answer>(&self, call: &'static str, mut f: impl FnMut(Timestamp) -> T) -> Result<(), Breach> {
         let deadline = self.after(WAIT);
-        let answer = f(deadline);
+        let answer = self.served_answer(call, f(deadline))?;
         self.at_deadline(call, deadline, &answer)?;
         let passed = self.clock.now();
         self.nothing_yet(call, || f(passed))
@@ -146,6 +203,7 @@ pub(super) fn nothing_by_rescued<W: World, T: Answer, R: Fn() + Send + Sync + 's
     let deadline = case.after(WAIT);
     let again = Arc::clone(&rescue);
     let answer = rescued(w, case, deadline + LATE + RESCUE, move || again(), || f(deadline))?;
+    let answer = case.served_answer(call, answer)?;
     case.at_deadline(call, deadline, &answer)?;
     let passed = case.clock.now();
     rescued(w, case, case.after(RESCUE), move || rescue(), || case.nothing_yet(call, || f(passed)))?
@@ -165,7 +223,7 @@ fn rescued<W: World, T>(w: &W, case: &Case<W::Clock>, at: Timestamp, rescue: imp
     )?;
     let answer = f();
     w.threads().unpark(&w.threads().thread_of(&rescuer));
-    let joined = w.threads().join_by(&mut rescuer, case.after(SOON));
+    let joined = case.served("threads.join_by", w.threads().join_by(&mut rescuer, case.after(SOON)))?;
     case.ensure(matches!(joined, Ok(Some(Ok(())))), "threads.join_by", || format!("the rescuing thread ended {joined:?}"))?;
     Ok(answer)
 }

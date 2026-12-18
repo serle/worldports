@@ -2,13 +2,19 @@
 //! booked: every claim it carries checked before anything changes, so a refusal hands it back
 //! whole.
 
-use core::{ptr, ptr::NonNull, time::Duration};
+use core::{
+    ptr::{self, NonNull},
+    sync::atomic::AtomicU32,
+    time::Duration,
+};
 use std::{io, net::SocketAddr};
 
 use super::{
-    LibcRing,
+    RingCore,
+    buffers::{BufferRefusal, FixedOut},
     calls::refused,
     ledger::{OpBook, Owner, Tag},
+    polled::runs_polled,
     sqe::{self, Sqe},
 };
 use crate::{
@@ -20,7 +26,7 @@ use crate::{
     },
     os::waits::events_of,
 };
-use worldports::{FixedFile, IpFamily, NvmeNamespace, OpKind, RingOp, SendMeta, Shutdown, SyncKind, Timestamp};
+use worldports::{FixedFile, FixedSlice, IpFamily, NvmeNamespace, OpKind, PolledRefusal, RingIssuer, RingOp, SendFlags, SendMeta, Shutdown, SyncKind, Timestamp};
 
 /// The bytes of the ring's own memory each operation index has for what the kernel reads after
 /// the push (a peer's address, a timeout's time, a message's header) and, for a message
@@ -64,6 +70,8 @@ pub(crate) struct Prepared {
     scratch: Scratch,
     /// An NVMe command, for the second half of a 128-byte entry.
     cmd: Option<NvmePassthru>,
+    /// The slice of the caller's registered range a fixed read or write names.
+    fixed: Option<FixedOut>,
 }
 
 /// An `Unsupported` for an operation `Host`'s ring does not run.
@@ -80,6 +88,17 @@ fn invalid(why: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, why)
 }
 
+/// The refusal of a slice or claim of an entry the books do not hold at its generation, or of
+/// one a fixed operation still names.
+#[cold]
+#[inline(never)]
+pub(crate) fn stale_buffer(why: BufferRefusal) -> io::Error {
+    match why {
+        BufferRefusal::Stale => invalid("the registered range was given back, or is another ring's"),
+        BufferRefusal::Busy => io::Error::new(io::ErrorKind::ResourceBusy, "a fixed read or write of the registered range is out: reap it first"),
+    }
+}
+
 impl Prepared {
     /// An operation of entry `sqe` for `token`, holding and naming nothing.
     const fn new(sqe: Sqe, token: u64) -> Self {
@@ -88,6 +107,7 @@ impl Prepared {
             book: OpBook::new(Owner::Program(token)),
             scratch: Scratch::None,
             cmd: None,
+            fixed: None,
         }
     }
 
@@ -127,17 +147,37 @@ impl Prepared {
     }
 }
 
-impl<K: Kernel> LibcRing<K> {
+impl<K: Kernel> RingCore<K> {
     /// Returns `file`'s entry once it is checked: this ring's, open at its generation.
     #[inline]
-    fn entry_of(&self, file: &FixedFile) -> io::Result<u32> {
+    fn entry_of<I: RingIssuer>(&self, file: &FixedFile<I>) -> io::Result<u32> {
         let (i, generation, _) = self.identity.read_fixed_file(file)?;
         self.ledger.check_open(i, generation).map_err(refused)?;
         Ok(i)
     }
 
+    /// Returns what `slice` names once it is checked: this ring's, of an entry registered at its
+    /// generation, inside the entry's range, and read or written at an `offset` on its alignment.
+    fn fixed_out(&self, slice: &FixedSlice, offset: u64) -> io::Result<FixedOut> {
+        let (index, generation, at, len) = self.identity.read_fixed_slice(slice)?;
+        let (_, range) = self.buffers.live(index, generation).map_err(stale_buffer)?;
+        if at.checked_add(len as usize).is_none_or(|end| end > range) {
+            return Err(invalid("the fixed slice is past its entry's range"));
+        }
+        if !offset.is_multiple_of(u64::from(slice.offset_align())) {
+            return Err(invalid("the file offset is off the slice's direct-I/O alignment"));
+        }
+        Ok(FixedOut {
+            index,
+            generation,
+            offset: at,
+            len,
+            offset_align: slice.offset_align(),
+        })
+    }
+
     /// Returns `file`'s entry once it is checked open and holding `namespace`'s device.
-    fn nvme_entry(&self, file: &FixedFile, namespace: &NvmeNamespace) -> io::Result<u32> {
+    fn nvme_entry<I: RingIssuer>(&self, file: &FixedFile<I>, namespace: &NvmeNamespace) -> io::Result<u32> {
         let i = self.entry_of(file)?;
         if self.ledger.rdev(i) != Some(namespace.rdev()) {
             return Err(invalid("the namespace is another device's than the fixed file's"));
@@ -172,7 +212,10 @@ impl<K: Kernel> LibcRing<K> {
     /// Checks `op` against the books and encodes it, changing nothing; `left` reads the time left
     /// to a deadline on the world's clock.
     #[expect(clippy::too_many_lines, reason = "one arm per operation of the contract's table, each a few lines")]
-    pub(crate) fn prepare(&self, op: &RingOp<'_>, left: impl FnOnce(Timestamp) -> Duration) -> io::Result<Prepared> {
+    pub(crate) fn prepare<I: RingIssuer>(&self, op: &RingOp<'_, I>, left: impl FnOnce(Timestamp) -> Duration) -> io::Result<Prepared> {
+        if self.io_poll && !runs_polled(op.kind()) {
+            return Err(PolledRefusal::Operation.into());
+        }
         let token = op.token().0;
         let entry = |opcode| Sqe { opcode, ..sqe::ZERO };
         Ok(match *op.kind() {
@@ -196,6 +239,26 @@ impl<K: Kernel> LibcRing<K> {
                 .tagged(Tag::Recv);
                 p.book.group = Some(g);
                 p.book.multishot = multishot;
+                p
+            }
+            OpKind::RecvZc { file, queue, .. } => {
+                let q = self.zcrx_index(queue)?;
+                let mut p = Prepared::new(
+                    Sqe {
+                        opcode: sqe::OP_RECV_ZC,
+                        ioprio: sqe::RECV_MULTISHOT,
+                        // `zcrx_ifq_idx`, which shares the word with `file_index`.
+                        file_index: self.identity.read_zcrx_queue(queue)?,
+                        ..sqe::ZERO
+                    },
+                    token,
+                )
+                .on(self.entry_of(file)?)
+                .tagged(Tag::RecvZc);
+                // The registration keeps a ring's queue count below `u16::MAX`, so the index fits
+                // and never reads as the "no queue" `u16::MAX`.
+                p.book.group = Some(u16::try_from(q).unwrap_or(u16::MAX));
+                p.book.multishot = true;
                 p
             }
             OpKind::RecvMsg { file, group, .. } => {
@@ -226,6 +289,10 @@ impl<K: Kernel> LibcRing<K> {
                 let f = self.entry_of(file)?;
                 let i = self.lent(slot)?;
                 let meta = meta.unwrap_or_default();
+                if meta.flags.contains(SendFlags::ZEROCOPY) {
+                    // The ring's zero-copy send is its own operation, with its own notification.
+                    return Err(not_run("a zero-copy send on a ring"));
+                }
                 let mut p = Prepared::new(
                     Sqe {
                         opcode: sqe::OP_SENDMSG,
@@ -321,6 +388,27 @@ impl<K: Kernel> LibcRing<K> {
                 p.book.slot = Some(i);
                 p
             }
+            OpKind::ReadFixed { file, offset, ref slice, flags, .. } | OpKind::WriteFixed { file, offset, ref slice, flags, .. } => {
+                let fixed = self.fixed_out(slice, offset)?;
+                let (base, _) = self.buffers.live(fixed.index, fixed.generation).map_err(stale_buffer)?;
+                let read = matches!(op.kind(), OpKind::ReadFixed { .. });
+                let mut p = Prepared::new(
+                    Sqe {
+                        opcode: if read { sqe::OP_READ_FIXED } else { sqe::OP_WRITE_FIXED },
+                        off: offset,
+                        addr: base.wrapping_add(fixed.offset) as u64,
+                        len: fixed.len,
+                        op_flags: flags.bits().cast_unsigned(),
+                        #[expect(clippy::cast_possible_truncation, reason = "a caller entry's index is below 2^14 (`MAX_SLOTS`), the table's size")]
+                        buf_index: fixed.index as u16,
+                        ..sqe::ZERO
+                    },
+                    token,
+                )
+                .on(self.entry_of(file)?);
+                p.fixed = Some(fixed);
+                p
+            }
             OpKind::Fsync { file, kind, .. } => Prepared::new(
                 Sqe {
                     opcode: sqe::OP_FSYNC,
@@ -371,6 +459,9 @@ impl<K: Kernel> LibcRing<K> {
                 p.scratch = Scratch::At(after(raw::monotonic_now(), left(deadline)));
                 p
             }
+            OpKind::FutexWait { word, expected, .. } => Prepared::new(futex(sqe::OP_FUTEX_WAIT, word, expected), token),
+            // The kernel counts waiters in an `int`.
+            OpKind::FutexWake { word, n, .. } => Prepared::new(futex(sqe::OP_FUTEX_WAKE, word, n.min(i32::MAX.cast_unsigned())), token),
             OpKind::Cancel { target, .. } => {
                 // No operation of the program's has a `user_data` of 0 (a generation starts at
                 // 1), so a cancel of a token nothing carries answers `ENOENT`.
@@ -454,10 +545,13 @@ impl<K: Kernel> LibcRing<K> {
     /// Books `p` and writes its entry, linked to the next one with `link`; the caller checked
     /// there is room in the queue and the books.
     pub(crate) fn commit(&mut self, p: Prepared, link: bool) {
-        let Prepared { mut sqe, book, scratch, cmd } = p;
+        let Prepared { mut sqe, book, scratch, cmd, fixed } = p;
         let user_data = self.ledger.begin(book);
         #[expect(clippy::cast_possible_truncation, reason = "the low 32 bits are the operation's index")]
         let k = user_data as u32 as usize;
+        if let Some(fixed) = fixed {
+            self.buffers.pushed(k, fixed);
+        }
         let at = self.scratch_at(k);
         match scratch {
             Scratch::None => {}
@@ -497,6 +591,18 @@ impl<K: Kernel> LibcRing<K> {
         }
         let filled = self.fill(&sqe, cmd.as_ref());
         debug_assert!(filled, "room was checked");
+    }
+}
+
+/// A futex operation on `word`: the value waited against, or the count to wake, is `value`.
+fn futex(opcode: u8, word: &AtomicU32, value: u32) -> Sqe {
+    Sqe {
+        opcode,
+        fd: sqe::FUTEX_U32,
+        off: u64::from(value),
+        addr: word.as_ptr().expose_provenance() as u64,
+        addr3: sqe::FUTEX_ANY,
+        ..sqe::ZERO
     }
 }
 

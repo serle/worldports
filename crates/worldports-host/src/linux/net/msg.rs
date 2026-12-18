@@ -10,7 +10,7 @@ use std::{
 };
 
 use super::{Plain, RawAddr, count, getsockopt, opts::is_v6};
-use worldports::{Ecn, NetAddr, PhcTime, RecvMeta, RecvMsg, SendMeta, SendMsg, TxStamp, WallTime};
+use worldports::{Ecn, NetAddr, PhcTime, RecvMeta, RecvMsg, SendFlags, SendMeta, SendMsg, TxReport, TxStamp, WallTime, ZeroCopySends};
 
 /// The most messages one batch call carries; the count it answers says how many went.
 pub(crate) const BATCH: usize = 32;
@@ -20,6 +20,10 @@ pub(crate) const BATCH: usize = 32;
 const SCM_TIMESTAMPING: c_int = 37;
 /// `IP_RECVERR`'s control message on the error queue.
 const IP_RECVERR: c_int = 11;
+/// `SO_EE_ORIGIN_ZEROCOPY`: an error-queue entry reporting zero-copy sends done.
+const SO_EE_ORIGIN_ZEROCOPY: u8 = 5;
+/// `SO_EE_CODE_ZEROCOPY_COPIED`: the kernel copied the bytes after all.
+const SO_EE_CODE_ZEROCOPY_COPIED: u8 = 1;
 /// `IPV6_RECVERR`'s control message on the error queue.
 const IPV6_RECVERR: c_int = 25;
 
@@ -416,7 +420,12 @@ pub(crate) fn sendmsg(fd: BorrowedFd<'_>, msg: &SendMsg<'_>) -> io::Result<usize
     let h = out.header(&mut iov);
     // SAFETY: `h` names live buffers (`iov` over `msg.bytes`, `out`'s address and control),
     // which the kernel only reads.
-    count(unsafe { libc::sendmsg(fd.as_raw_fd(), &raw const h, libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL) })
+    count(unsafe { libc::sendmsg(fd.as_raw_fd(), &raw const h, libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL | send_flags(msg.meta.flags)) })
+}
+
+/// The `MSG_*` flags of `flags`.
+fn send_flags(flags: SendFlags) -> c_int {
+    if flags.contains(SendFlags::ZEROCOPY) { libc::MSG_ZEROCOPY } else { 0 }
 }
 
 /// `recvmsg(2)` into `msg.buf` on `fd`, filling `msg.meta`: the bytes written.
@@ -434,6 +443,11 @@ pub(crate) fn recvmsg(fd: BorrowedFd<'_>, msg: &mut RecvMsg<'_>) -> io::Result<u
 /// `sendmmsg(2)` of the first [`BATCH`] of `msgs` on `fd`: the count of messages sent.
 pub(crate) fn sendmmsg(fd: BorrowedFd<'_>, msgs: &[SendMsg<'_>]) -> io::Result<usize> {
     let msgs = &msgs[..msgs.len().min(BATCH)];
+    // One call takes one set of flags for every message.
+    let flags = msgs.first().map_or(SendFlags::empty(), |m| m.meta.flags);
+    if msgs.iter().any(|m| m.meta.flags != flags) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "a batch's messages differ in their send flags"));
+    }
     let mut out: [Option<Outgoing>; BATCH] = [const { None }; BATCH];
     let mut iovs: [IoSlice<'_>; BATCH] = [IoSlice::new(&[]); BATCH];
     // SAFETY: an all-zero `mmsghdr` is valid; each used one is set below.
@@ -450,7 +464,7 @@ pub(crate) fn sendmmsg(fd: BorrowedFd<'_>, msgs: &[SendMsg<'_>]) -> io::Result<u
     let n = u32::try_from(msgs.len()).expect("invariant: at most `BATCH` messages");
     // SAFETY: the first `n` headers name live buffers (the messages' bytes, `out`'s addresses and
     // controls), which the kernel only reads, and their counts it writes.
-    let sent = unsafe { libc::sendmmsg(fd.as_raw_fd(), hs.as_mut_ptr(), n, libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL) };
+    let sent = unsafe { libc::sendmmsg(fd.as_raw_fd(), hs.as_mut_ptr(), n, libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL | send_flags(flags)) };
     usize::try_from(sent).map_err(|_| io::Error::last_os_error())
 }
 
@@ -486,7 +500,7 @@ pub(crate) fn recvmmsg(fd: BorrowedFd<'_>, msgs: &mut [RecvMsg<'_>]) -> io::Resu
 /// An entry that is not a stamp (an ICMP error, with `IP_RECVERR` on) answers its error, and a
 /// socket of a family with no error queue (a Unix socket) `InvalidInput`. With the queue empty, a pending socket error answers that error, read and cleared as `SO_ERROR`
 /// reads it, so a wait for a stamp ends on a socket whose error would keep it ready.
-pub(crate) fn recv_errqueue(fd: BorrowedFd<'_>) -> io::Result<TxStamp> {
+pub(crate) fn recv_errqueue(fd: BorrowedFd<'_>) -> io::Result<TxReport> {
     // A family with no error queue reads `MSG_ERRQUEUE` as an ordinary receive, and would take
     // the next datagram.
     let mut domain = [0u8; size_of::<c_int>()];
@@ -514,6 +528,15 @@ pub(crate) fn recv_errqueue(fd: BorrowedFd<'_>) -> io::Result<TxStamp> {
             }
             (libc::IPPROTO_IP, IP_RECVERR) | (libc::IPPROTO_IPV6, IPV6_RECVERR) => {
                 let err: libc::sock_extended_err = read(data);
+                if err.ee_origin == SO_EE_ORIGIN_ZEROCOPY {
+                    return Ok(TxReport::ZeroCopyDone {
+                        sends: ZeroCopySends {
+                            first: err.ee_info,
+                            last: err.ee_data,
+                        },
+                        copied: err.ee_code & SO_EE_CODE_ZEROCOPY_COPIED != 0,
+                    });
+                }
                 if err.ee_origin != libc::SO_EE_ORIGIN_TIMESTAMPING {
                     let errno = c_int::try_from(err.ee_errno).unwrap_or(libc::EIO);
                     return Err(io::Error::from_raw_os_error(errno));
@@ -524,7 +547,7 @@ pub(crate) fn recv_errqueue(fd: BorrowedFd<'_>) -> io::Result<TxStamp> {
             _ => {}
         }
     }
-    Ok(stamp)
+    Ok(TxReport::Stamp(stamp))
 }
 
 /// `getsockopt(SO_ERROR)`, which reads and clears the socket's pending error: `None` when there

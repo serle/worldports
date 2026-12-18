@@ -413,11 +413,13 @@ fn fixed_flags_and_huge_lengths_answer_alike() {
 }
 
 /// A mapping's `smaps` entry: found by its address, its size, page size and flags as the kernel
-/// writes them (a memory manager reads `KernelPageSize` and `VmFlags` there).
+/// writes them (a memory manager reads `KernelPageSize` and `VmFlags` there). The entry lies between
+/// two pages with no access: the kernel merges neighbours of one protection into one entry.
 fn smaps_entry<W: World>(w: &W) -> Vec<String> {
-    let m = w.os().mmap_anon(4 * PAGE, Prot::READ_WRITE, MapFlags::PRIVATE).expect("mmap_anon");
+    let m = w.os().mmap_anon(6 * PAGE, Prot::NONE, MapFlags::PRIVATE).expect("mmap_anon");
+    w.os().mprotect(&m, PAGE..5 * PAGE, Prot::READ_WRITE).expect("mprotect");
     let text = w.fs().read_to_string("/proc/self/smaps").expect("smaps");
-    let head = format!("{:x}-", m.as_ptr().addr());
+    let head = format!("{:x}-", m.as_ptr().addr() + PAGE);
     let entry: Vec<&str> = text.lines().skip_while(|l| !l.starts_with(&head)).take_while(|l| !l.starts_with("VmFlags")).collect();
     let field = |k: &str| entry.iter().find(|l| l.starts_with(k)).map(|l| l.split_whitespace().skip(1).collect::<Vec<_>>().join(" "));
     let flags = text.lines().skip_while(|l| !l.starts_with(&head)).find(|l| l.starts_with("VmFlags")).unwrap_or_default();
@@ -432,7 +434,7 @@ fn smaps_entry<W: World>(w: &W) -> Vec<String> {
 
 /// Runs only with its process to itself (see [`alone`]): a sibling thread's mapping could merge with this one, changing its smaps entry between the two sides.
 ///
-/// Doors: `os.mmap_anon`, `fs.read_to_string`.
+/// Doors: `os.mmap_anon`, `os.mprotect`, `fs.read_to_string`.
 #[test]
 #[cfg_attr(miri, ignore = "real mappings and /proc")]
 fn a_mappings_smaps_entry_answers_alike() {

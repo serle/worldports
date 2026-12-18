@@ -4,50 +4,13 @@
 
 use core::{any::Any, fmt, num::NonZeroUsize, ptr::NonNull};
 use std::{io, os::fd::BorrowedFd};
-use worldports::{Pid, Signal};
+use worldports::{CallEnd, Pid, Signal, Verdict};
 
-/// The typed call a part is making, as [`Kernel::enter`](super::Kernel::enter) and
-/// [`Kernel::leave`](super::Kernel::leave) see it: its catalogue entry and a description of its
-/// arguments, written only when asked for.
-///
-/// The entry is the contract's (`<os_calls::Munmap as Call>::ENTRY`, `os.munmap`), so a fault
-/// declared on a site's call and a fault declared on the kernel's name the same thing.
-#[derive(Clone, Copy)]
-pub struct TypedCall<'a> {
-    entry: &'static str,
-    detail: &'a dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result,
-}
-
-impl<'a> TypedCall<'a> {
-    /// Returns the call `entry` whose arguments `detail` writes.
-    #[inline(always)]
-    #[must_use]
-    pub const fn new(entry: &'static str, detail: &'a dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result) -> Self {
-        Self { entry, detail }
-    }
-    /// Returns the call's catalogue entry (`os.munmap`).
-    #[inline(always)]
-    #[must_use]
-    pub const fn entry(&self) -> &'static str {
-        self.entry
-    }
-}
-
-/// Writes the call's arguments (`0x7f…+0x2000 0..4096`), the work done only now.
-impl fmt::Display for TypedCall<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        (self.detail)(f)
-    }
-}
-
-impl fmt::Debug for TypedCall<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} {self}", self.entry)
-    }
-}
+pub use worldports::TypedCall;
 
 /// A resource made over a [`Kernel`](super::Kernel) that its owner keeps for the rest of the
-/// process (`Leak::leak`), as [`Kernel::leak`](super::Kernel::leak) is told of it.
+/// process (`Leak::leak`), or one its owner reports (`Os::report_leak`), as
+/// [`Kernel::leak`](super::Kernel::leak) is told of it.
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub enum Leaked<'a> {
@@ -69,7 +32,8 @@ pub enum Leaked<'a> {
         /// The `munmap`'s answer.
         error: &'a io::Error,
     },
-    /// A descriptor (`LibcFd`).
+    /// A descriptor (`LibcFd`), or the memory file of a library set, which `DlLoader` keeps open
+    /// once the set is loaded.
     Fd(BorrowedFd<'a>),
     /// A socket (`LibcTcpStream`, `LibcUnixSeqpacket`, and the other sockets of `LibcNet`).
     Socket(BorrowedFd<'a>),
@@ -106,6 +70,13 @@ pub enum Leaked<'a> {
         /// The operations still in flight.
         in_flight: u32,
     },
+    /// A resource the world did not make, which its owner reported by `Os::report_leak`.
+    Reported {
+        /// The resource's type.
+        what: &'a str,
+        /// Which one it was, and what stopped its release.
+        why: fmt::Arguments<'a>,
+    },
     /// A thread whose handle (`LibcJoinHandle`) was kept: the thread runs on, detached.
     Thread {
         /// The thread's name.
@@ -121,13 +92,24 @@ pub enum Leaked<'a> {
 
 /// What a world is told of the program's labelled sites and points.
 ///
-/// It is the `sites` slot of [`Parts`](crate::Parts), to which its `World::enter_site`,
-/// `leave_site` and `reach_point` forward. Every method defaults to nothing, as `()` does.
-///
-/// Every [`Kernel`](super::Kernel) is one, so a test that fault-injects a kernel-backed part
-/// names the same kernel as the observer, and a fault declared on a site reaches it once:
-/// `parts! { clock: c.clone(), os: LibcOs::with_kernel(c, k.clone()), sites: k }`.
+/// Every [`Kernel`](super::Kernel) is one: the world's kernel hears the sites, the points and the
+/// library calls (`parts! { kernel: k }`). Every method defaults to nothing. A kernel that wraps
+/// another forwards all five.
 pub trait SiteObserver: Clone + Send + Sync + 'static {
+    /// Called before a library call is made. Its answer decides whether it is. Keeps `errno`.
+    #[inline(always)]
+    #[track_caller]
+    fn enter_call(&self, call: &TypedCall<'_>) -> Verdict {
+        let _ = call;
+        Verdict::Run
+    }
+    /// Called after a library call that was entered and not refused. Keeps `errno`; ask
+    /// `end.failure()` first.
+    #[inline(always)]
+    #[track_caller]
+    fn leave_call(&self, call: &TypedCall<'_>, end: CallEnd<'_>) {
+        let _ = (call, end);
+    }
     /// Called before a labelled call `call` (`fs.sync_all`) at site `site` (`quotes.save`).
     #[inline(always)]
     #[track_caller]
@@ -145,6 +127,3 @@ pub trait SiteObserver: Clone + Send + Sync + 'static {
         let _ = (point, payload);
     }
 }
-
-/// No observer: every site and point passes unseen.
-impl SiteObserver for () {}

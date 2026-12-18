@@ -23,10 +23,10 @@ use worldports_host::Parts;
 use crate::simulator::{Ends, Unscheduled, seed_of};
 
 /// The ends a script gives, by input; `None` runs the program.
-type Script = fn(&str) -> Option<Scripted>;
+pub(crate) type Script = fn(&str) -> Option<Scripted>;
 
 /// A scripted end: a run's threads, or how it panicked or crashed.
-enum Scripted {
+pub(crate) enum Scripted {
     Stopped(&'static [(&'static str, &'static str)]),
     Panicked(&'static str),
     Crashed(Signal, &'static [(&'static str, &'static str)]),
@@ -34,7 +34,7 @@ enum Scripted {
 
 /// A simulator that answers a conforming simulator's ends: scripted, or run once on
 /// `Unscheduled` and kept.
-struct Conforming {
+pub(crate) struct Conforming {
     script: Script,
     kept: Mutex<HashMap<(u64, String), RunEnd>>,
     /// Whether a replay answers a run of another seed: a simulator that departs from its schedule.
@@ -42,7 +42,7 @@ struct Conforming {
 }
 
 impl Conforming {
-    fn new(script: Script) -> Self {
+    pub(crate) fn new(script: Script) -> Self {
         Self {
             script,
             kept: Mutex::new(HashMap::new()),
@@ -120,12 +120,12 @@ impl Simulator for Conforming {
 
 /// Asserts `answer` is a breach of `call` whose text contains `said`.
 #[track_caller]
-fn refused(answer: &Result<(), Breach>, call: &str, said: &str) {
+pub(crate) fn refused(answer: &Result<(), Breach>, call: &str, said: &str) {
     assert!(matches!(answer, Err(Breach::Answer { call: c, what, .. }) if *c == call && what.contains(said)), "{answer:?}");
 }
 
 /// An end of `seed` 0 with an empty schedule.
-fn finished(output: &str) -> RunEnd {
+pub(crate) fn finished(output: &str) -> RunEnd {
     RunEnd::Finished {
         seed: 0,
         schedule: Schedule::new(0_u64.to_be_bytes().to_vec()),

@@ -27,7 +27,9 @@ pub(crate) fn small() -> RingConfig {
         slot_len: 4096,
         files: 2,
         big_entries: false,
+        buffers: 0,
         drop_within: Duration::from_secs(1),
+        sq_poll: None,
     }
 }
 
@@ -224,6 +226,51 @@ fn a_ring_dropped_with_a_receive_in_flight_drains_or_is_kept() {
     let (unmaps, kept) = dropped_with_a_receive(&Draining::default(), true);
     assert_eq!(unmaps, 0, "a ring whose operation may still write a slot unmaps nothing");
     assert_eq!(kept, [1], "and is reported kept, its receive in flight");
+}
+
+/// A single-issuer ring sent to another thread against its type.
+struct Sent<R>(R);
+
+impl<R> Sent<R> {
+    /// Drops the ring. A method, so that a closure calling it captures the whole wrapper.
+    fn dropped(self) {
+        drop(self.0);
+    }
+}
+
+// SAFETY: the one thread it goes to only drops it, while the maker waits; the ring's drop off its
+// maker's thread enters nothing, the rule under test.
+unsafe impl<R> Send for Sent<R> {}
+
+/// A single-issuer ring dropped on a thread other than its maker's cannot enter itself to drain:
+/// idle, it is released (its memory unmapped); with a receive in flight it unmaps nothing and is
+/// reported kept, for good.
+#[test]
+#[cfg_attr(miri, ignore = "real system calls")]
+fn a_single_issuer_ring_dropped_elsewhere_is_released_idle_or_kept_busy() {
+    for busy in [false, true] {
+        let k = Draining::default();
+        let w: Host<SystemClock, Draining> = Host::with_kernel(k.clone());
+        let os = w.os();
+        let (mine, _theirs) = UnixStream::pair().expect("socketpair");
+        let mut ring = os.ring_setup_single_issuer(small()).expect("ring_setup_single_issuer");
+        if busy {
+            let sock = os.ring_register(&mut ring, &mine.as_fd()).expect("ring_register");
+            let group = os.ring_recv_group(&ring).expect("ring_recv_group");
+            os.ring_push(&mut ring, RingOp::recv_multishot(&sock, group, Token(1))).map_err(|e| e.error).expect("ring_push");
+            os.ring_submit(&mut ring).expect("ring_submit");
+            core::mem::forget(sock);
+        }
+        let before = k.unmaps.load(Relaxed);
+        let sent = Sent(ring);
+        std::thread::spawn(move || sent.dropped()).join().expect("the dropping thread");
+        let (unmaps, kept) = (k.unmaps.load(Relaxed) - before, k.kept.lock().unwrap_or_else(PoisonError::into_inner).clone());
+        if busy {
+            assert_eq!((unmaps, kept), (0, vec![1]), "busy: nothing unmapped, kept with its receive");
+        } else {
+            assert!(unmaps > 0 && kept.is_empty(), "idle: released, not kept ({unmaps} unmaps, {kept:?})");
+        }
+    }
 }
 
 /// A ring the parent made, for [`a_forked_child_is_refused_the_parents_operations`].

@@ -14,23 +14,27 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     io::{self, IoSlice, IoSliceMut},
     net::SocketAddr,
-    os::fd::{BorrowedFd, OwnedFd},
+    os::fd::{BorrowedFd, OwnedFd, RawFd},
     panic,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering::Relaxed},
     },
 };
 
+use super::{tracing_sharing::sharing_overrides, tracing_vfio::vfio_overrides};
 use worldports::{
-    AltStack, CapSet, CloneVm, Cns, CpuSet, Dcb, EncryptionKey, EncryptionPolicy, EthtoolChannels, EthtoolDrvInfo, EthtoolRingParam, EthtoolTsInfo, EventfdFlags, ExitStatus, FallocateFlags,
-    FileFlags, FileTimes, GetrandomFlags, IdentifyPage, Interface, IoasMapFlags, IommuOption, IovaRanges, KeyStatus, Link, MapFlags, MaskHow, MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags,
-    Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NetAddr, NodeMask, PageScan, PageScanReport, Pgid, PhcOffset, PhcTime, Pid, Prot, Pthread, RdmaDev, RdmaSys, Reach, RecvMsg, RenameFlags, Rlimit,
-    RlimitResource, RwFlags, SchedPolicy, SendMsg, Shutdown, SigAction, Signal, SignalSet, SockOpt, SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack,
-    Tid, TxStamp, Uname, WallClockId, WallTime,
+    AltStack, CapSet, CloneVm, Cns, CpuSet, Dcb, DeviceRegion, DevmemFragment, DevmemTokens, DflIrq, DflPortInfo, EncryptionKey, EncryptionPolicy, EthtoolChannels, EthtoolDrvInfo, EthtoolRingSizes,
+    EthtoolTsInfo, EventfdFlags, ExitStatus, FallocateFlags, FileFlags, FileTimes, GetrandomFlags, IdentifyPage, Interface, IoasMapFlags, IommuOption, IovaRanges, KeyStatus, Link, MapFlags, MaskHow,
+    MbindFlags, MemPolicy, MemPolicyFlags, MemfdFlags, Metadata, MlockAllFlags, MoveFlags, MsyncFlags, NetAddr, NetdevQueue, NodeMask, PageScan, PageScanReport, Pgid, PhcOffset, PhcTime, Pid, Prot,
+    Pthread, QueueBindings, QueueType, RdmaDev, RdmaSys, Reach, RecvMsg, RenameFlags, Rlimit, RlimitResource, RwFlags, SchedPolicy, SendMsg, Shutdown, SigAction, Signal, SignalSet, SockOpt,
+    SocketDomain, SocketKind, StatFs, Statx, StatxMask, SyncRangeFlags, ThreadMemPolicy, ThreadStack, Tid, TxReport, Uname, VfioDeviceInfo, VfioDmaFlags, VfioIrqInfo, Vma, WallClockId, WallTime,
+    XdpBind,
 };
-use worldports_host::{EpollCtl, Fcntl, Kernel, Leaked, Linux, NameLookup, Prctl, RawCall, RingMemory, RingParams, RingRegister, SiteObserver, SpawnPlan, TypedCall};
+use worldports_host::{
+    EpollCtl, Fcntl, Kernel, Leaked, Linux, NameLookup, Prctl, RawCall, RingMemory, RingParams, RingRegister, SiteObserver, SpawnPlan, TypedCall, XdpRing, ZcrxRegistered, ZcrxRequest,
+};
 
 thread_local! {
     /// The typed calls under way on this thread, innermost last.
@@ -90,11 +94,17 @@ impl SiteObserver for Tracing {}
 // SAFETY: every call is `Linux`'s, after it is filed, or refused with an `Err` instead of the call.
 unsafe impl Kernel for Tracing {
     const REACH: Reach = Reach::REAL;
-    fn admits_real(&self, _: RawCall) -> bool {
-        true
+    fn admits_real(&self, call: RawCall) -> bool {
+        // The other calls are asked about before their own method files them.
+        let filed_here = matches!(
+            call,
+            RawCall::StdFile | RawCall::StdEnv | RawCall::DynamicLinker | RawCall::Ppoll | RawCall::EpollWait | RawCall::IoUringEnter | RawCall::FutexWait | RawCall::Spin | RawCall::Clone3
+        );
+        !filed_here || self.call(call).is_ok()
     }
     fn enter(&self, call: &TypedCall<'_>) -> io::Result<()> {
-        UNDER_WAY.with_borrow_mut(|u| u.push(call.entry()));
+        // A release inside a typed call is that call's own: what it makes is filed under the call.
+        UNDER_WAY.with_borrow_mut(|u| if u.is_empty() || !call.must_run() { u.push(call.entry()) } else { u.push(u[u.len() - 1]) });
         Ok(())
     }
     fn leave(&self, call: &TypedCall<'_>, _: Result<(), &io::Error>) {
@@ -219,6 +229,14 @@ unsafe impl Kernel for Tracing {
         self.call(RawCall::KcmpFile)?;
         Linux.kcmp_file(a, b)
     }
+    fn dup_cloexec_from(&self, fd: BorrowedFd<'_>, floor: RawFd) -> io::Result<OwnedFd> {
+        self.call(RawCall::DupCloexecFrom)?;
+        Linux.dup_cloexec_from(fd, floor)
+    }
+    fn kcmp_file_number(&self, a: BorrowedFd<'_>, b: RawFd) -> io::Result<Ordering> {
+        self.call(RawCall::KcmpFileNumber)?;
+        Linux.kcmp_file_number(a, b)
+    }
     fn close(&self, fd: OwnedFd) -> io::Result<()> {
         self.call(RawCall::Close)?;
         Linux.close(fd)
@@ -304,7 +322,7 @@ unsafe impl Kernel for Tracing {
         self.call(RawCall::Wait4)?;
         Linux.wait4(pid)
     }
-    fn pidfd_spawn(&self, plan: &SpawnPlan<'_>) -> io::Result<OwnedFd> {
+    fn pidfd_spawn(&self, plan: &SpawnPlan<'_>) -> io::Result<(OwnedFd, Option<Pid>)> {
         self.call(RawCall::PidfdSpawn)?;
         Linux.pidfd_spawn(plan)
     }
@@ -421,6 +439,17 @@ unsafe impl Kernel for Tracing {
         // SAFETY: the caller's contract, passed on to `Linux`.
         unsafe { Linux.iommufd_map(iommufd, ioas_id, user_va, length, iova, flags) }
     }
+    unsafe fn udmabuf_create(&self, dev: BorrowedFd<'_>, memfd: BorrowedFd<'_>, offset: u64, size: u64) -> io::Result<OwnedFd> {
+        self.call(RawCall::UdmabufCreate)?;
+        // SAFETY: the caller's contract, passed on to `Linux`.
+        unsafe { Linux.udmabuf_create(dev, memfd, offset, size) }
+    }
+    unsafe fn udmabuf_create_list(&self, dev: BorrowedFd<'_>, items: &[(BorrowedFd<'_>, u64, u64)]) -> io::Result<OwnedFd> {
+        self.call(RawCall::UdmabufCreateList)?;
+        // SAFETY: the caller's contract, passed on to `Linux`.
+        unsafe { Linux.udmabuf_create_list(dev, items) }
+    }
+    sharing_overrides!();
     unsafe fn iommufd_unmap(&self, iommufd: BorrowedFd<'_>, ioas_id: u32, iova: u64, length: u64) -> io::Result<u64> {
         self.call(RawCall::IommufdUnmap)?;
         // SAFETY: the caller's contract, passed on to `Linux`.
@@ -436,6 +465,7 @@ unsafe impl Kernel for Tracing {
         // SAFETY: the caller's contract, passed on to `Linux`.
         unsafe { Linux.dfl_port_dma_unmap(port, iova) }
     }
+    vfio_overrides!();
     fn socket(&self, domain: SocketDomain, kind: SocketKind) -> io::Result<OwnedFd> {
         self.call(RawCall::Socket)?;
         Linux.socket(domain, kind)
@@ -484,7 +514,7 @@ unsafe impl Kernel for Tracing {
         self.call(RawCall::Recvmmsg)?;
         Linux.recvmmsg(fd, msgs)
     }
-    fn recv_errqueue(&self, fd: BorrowedFd<'_>) -> io::Result<TxStamp> {
+    fn recv_errqueue(&self, fd: BorrowedFd<'_>) -> io::Result<TxReport> {
         self.call(RawCall::RecvErrqueue)?;
         Linux.recv_errqueue(fd)
     }
@@ -520,9 +550,9 @@ unsafe impl Kernel for Tracing {
         self.call(RawCall::EthtoolChannels)?;
         Linux.ethtool_channels(ifname)
     }
-    fn ethtool_ringparam(&self, ifname: &str) -> io::Result<EthtoolRingParam> {
-        self.call(RawCall::EthtoolRingparam)?;
-        Linux.ethtool_ringparam(ifname)
+    fn ethtool_ring_sizes(&self, ifname: &str) -> io::Result<EthtoolRingSizes> {
+        self.call(RawCall::EthtoolRingSizes)?;
+        Linux.ethtool_ring_sizes(ifname)
     }
     fn ethtool_ts_info(&self, ifname: &str) -> io::Result<EthtoolTsInfo> {
         self.call(RawCall::EthtoolTsInfo)?;
@@ -602,6 +632,23 @@ unsafe impl Kernel for Tracing {
         self.call(RawCall::Getsockopt)?;
         Linux.getsockopt(fd, level, name, value)
     }
+    fn xdp_socket(&self) -> io::Result<OwnedFd> {
+        self.call(RawCall::XdpSocket)?;
+        Linux.xdp_socket()
+    }
+    unsafe fn xdp_umem_reg(&self, fd: BorrowedFd<'_>, addr: NonNull<u8>, len: usize, chunk_size: u32, headroom: u32) -> io::Result<()> {
+        self.call(RawCall::XdpUmemReg)?;
+        // SAFETY: the caller's contract, passed on to `Linux`.
+        unsafe { Linux.xdp_umem_reg(fd, addr, len, chunk_size, headroom) }
+    }
+    fn xdp_ring_size(&self, fd: BorrowedFd<'_>, ring: XdpRing, entries: u32) -> io::Result<()> {
+        self.call(RawCall::XdpRingSize)?;
+        Linux.xdp_ring_size(fd, ring, entries)
+    }
+    fn xdp_bind(&self, fd: BorrowedFd<'_>, bind: &XdpBind, shared: Option<BorrowedFd<'_>>) -> io::Result<()> {
+        self.call(RawCall::XdpBind)?;
+        Linux.xdp_bind(fd, bind, shared)
+    }
     fn send_fds(&self, socket: BorrowedFd<'_>, fds: &[BorrowedFd<'_>], bytes: &[u8]) -> io::Result<usize> {
         self.call(RawCall::SendFds)?;
         Linux.send_fds(socket, fds, bytes)
@@ -609,6 +656,10 @@ unsafe impl Kernel for Tracing {
     fn recv_fds(&self, socket: BorrowedFd<'_>, buf: &mut [u8], max_fds: usize) -> io::Result<(usize, Vec<OwnedFd>)> {
         self.call(RawCall::RecvFds)?;
         Linux.recv_fds(socket, buf, max_fds)
+    }
+    fn recv_fds_into(&self, socket: BorrowedFd<'_>, buf: &mut [u8], max_fds: usize, take: impl FnMut(OwnedFd)) -> io::Result<usize> {
+        self.call(RawCall::RecvFdsInto)?;
+        Linux.recv_fds_into(socket, buf, max_fds, take)
     }
     fn shm_open(&self, name: &CStr, create: bool) -> io::Result<OwnedFd> {
         self.call(RawCall::ShmOpen)?;

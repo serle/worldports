@@ -20,9 +20,12 @@ use std::{
 };
 
 pub use self::subscription::LibcSubscription;
-use crate::{HostForkGuard, Kernel, LibcOs, Linux, SystemClock, TypedCall, kernel::RawCall};
+use crate::{
+    HostForkGuard, Kernel, LibcOs, Linux, SystemClock, TypedCall,
+    kernel::{Entered, RawCall},
+};
 use worldports::{
-    AltStack, AsPidfd, Call, Clock, Disposition, EventfdFlags, MaskHow, Pgid, Pid, RwFlags, SigAction, SigActionFlags, SigHandler, Signal, SignalSet, Signals, Tid, Timestamp, signals_calls,
+    AltStack, AsPidfd, Clock, Disposition, EventfdFlags, MaskHow, Pgid, Pid, RwFlags, SigAction, SigActionFlags, SigHandler, Signal, SignalSet, Signals, SystemCall, Tid, Timestamp, signals_calls,
 };
 
 /// [`Host`](struct@crate::Host)'s signals over kernel `K` ([`Linux`] by default), with the
@@ -143,11 +146,12 @@ impl<C: Clock, K: Kernel> LibcSignals<C, K> {
     /// the kernel how it ended. The detail is written only when the kernel asks.
     #[inline(always)]
     #[track_caller]
-    fn typed<M: Call, T>(&self, detail: &dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result, body: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
-        let info = TypedCall::new(M::ENTRY, detail);
+    fn typed<M: SystemCall, T>(&self, detail: &dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result, body: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+        let info = TypedCall::system::<M>(detail);
         self.kernel().enter(&info)?;
+        let entered = Entered::new(self.kernel(), &info);
         let answer = body();
-        self.kernel().leave(&info, answer.as_ref().map(drop));
+        entered.leave(answer.as_ref().map(drop));
         answer
     }
 

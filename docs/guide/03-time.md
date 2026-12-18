@@ -102,6 +102,7 @@ reads time through:
 | `now()` | the current `Timestamp` |
 | `sleep_by(deadline)` | blocks the thread until the clock reaches `deadline`; only a wait, so no plain form |
 | `sleep_by_async(deadline)` | a future that ends at `deadline` |
+| `at_monotonic(nanos)` | the `Timestamp` at which the kernel's `CLOCK_MONOTONIC` read `nanos`, for a stamp a device or another process hands over; `None` from a clock that does not follow the kernel's |
 | `ticks()` | the cycle counter, unordered |
 | `ticks_ordered()` | the cycle counter, after every earlier instruction has finished |
 | `tick_rate()` | the counter's rate, or why it has none |
@@ -302,11 +303,14 @@ with a simulator's scheduler installed, `now` becomes a **scheduling point** (a 
 simulator may switch to another thread; chapter [15](15-simulation.md) defines it) and
 `sleep_by` blocks in the scheduler.
 
-**With real parts beside it,** `Host`'s system-call waits read their deadlines on the manual clock
-and wait the time left in real time (chapter [02](02-waiting.md), section 3e): 100 ms ahead on the manual clock is
-100 ms of real waiting. The program of section 3e measured a `futex_wait_by` (a wait for a
-word in memory to change, chapter [13](13-threads.md)) 100 ms ahead on a
-manual clock at 100.05 to 100.07 ms of real time, in four runs.
+**With real parts beside it,** `Host`'s system-call waits read their deadlines on the manual
+clock, and answer "nothing yet" only once that clock has passed the deadline (chapter
+[02](02-waiting.md), section 3e). Each sleeps in the kernel for the time left on the clock, in
+real time, then reads the clock again and waits again if the deadline is still ahead. So a wait
+100 ms ahead on a manual clock that nothing moves does not end after 100 ms: it is held until
+its event comes or the test advances the clock. A test that wants such waits to time out moves
+the clock from another thread while they wait (a *pump*: a loop that sleeps a little and calls
+`advance`), at whatever pace it likes.
 
 [`TokioClock`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.TokioClock.html)
 (feature `tokio`) is tokio's clock, for an async program on tokio. Under tokio's paused time it
@@ -465,7 +469,8 @@ time it jumped to.
   `RateUnavailable`). The paired-read rate carries about a part per million of noise.
 - **The AArch64 counter path has not yet run on AArch64 hardware**; it is compiled and linted for
   that target.
-- **`ManualClock` does not track threads,** and `Host`'s real waits beside it wait real time.
+- **`ManualClock` does not track threads,** and `Host`'s real waits beside it sleep in real time
+  between two reads of it, so an advance is seen when the current sleep ends, not at once.
   Fully virtual time needs a simulator.
 - **`SystemClock`'s `sleep_by_async`** is served by one timer thread per process, which does not
   survive `fork` and is not tokio's timer (its paused time neither moves nor waits for it).

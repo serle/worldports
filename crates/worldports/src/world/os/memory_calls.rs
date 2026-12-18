@@ -197,6 +197,18 @@ macro_rules! memory_calls {
             /// As `PAGEMAP_SCAN(2const)`: `EINVAL` for a range whose start is not page-aligned, or that
             /// passes the end of the address space.
             fn pagemap_scan_addresses(&self, addresses: Range<usize>, scan: &PageScan) -> io::Result<PageScanReport>;
+            /// Returns the area of this process's address space that `address` lies in, with the size
+            /// of its pages; `Ok(None)` where nothing is mapped (`PROCMAP_QUERY` on
+            /// `/proc/self/maps`).
+            ///
+            /// It answers for any address, a library's or a driver's mapping included, and costs an
+            /// open and one look-up where reading `/proc/self/smaps` walks every page table. The
+            /// answer is true when it is made: another thread may map or unmap the next moment.
+            ///
+            /// # Errors
+            /// As the open of `/proc/self/maps`: `ENOENT` without `/proc`, `EMFILE` past
+            /// `RLIMIT_NOFILE`.
+            fn procmap_query(&self, address: usize) -> io::Result<Option<Vma>>;
             /// Locks `range` of the run in memory (`mlock(2)`).
             ///
             /// # Errors
@@ -301,6 +313,47 @@ macro_rules! memory_calls {
             /// # Errors
             /// As `memfd_secret(2)`: `ENOSYS` when the kernel has secret memory off.
             fn memfd_secret(&self) -> io::Result<Self::Fd>;
+            /// Makes a dma-buf of `range` of a memfd's pages (`/dev/udmabuf`, `UDMABUF_CREATE`),
+            /// close-on-exec, for a device library's import call to take: host memory a device
+            /// reaches as it reaches another device's exported buffer.
+            ///
+            /// The memfd must be sealed against shrinking ([`Seals::SHRINK`]) and not against
+            /// writing (`WRITE`, `FUTURE_WRITE`), so its pages stay while the dma-buf lives, and
+            /// `range` must be whole base pages inside the file (inside a hugetlb memfd's huge
+            /// pages too). The dma-buf holds the pages: the memfd may be closed, and what is
+            /// written through a mapping of either is seen through the other.
+            ///
+            /// The device node belongs to root and the `kvm` group on most systems; the program
+            /// needs read and write access to it. The kernel's `udmabuf` module caps one dma-buf
+            /// at its `size_limit_mb` parameter (64 MiB unless the machine's owner set another,
+            /// readable in `/sys/module/udmabuf/parameters/size_limit_mb`).
+            ///
+            /// # Errors
+            /// `EACCES` or `ENOENT` opening `/dev/udmabuf` (no access, no module); `EINVAL` for
+            /// a memfd without `SHRINK` or with a write seal, a range not of whole pages, empty,
+            /// past the file's end or past the size limit, or a file that is no memfd; `EBADFD`
+            /// for a descriptor of no memory file (a secret memfd); `ENOMEM` when a hugetlb
+            /// memfd's pool has no pages left.
+            fn udmabuf_create(&self, memfd: &impl AsDescriptor<Self>, range: Range<usize>) -> io::Result<DmaBuf<Self::Fd>>;
+            /// Makes one dma-buf of several ranges, of one memfd or several, in the list's order
+            /// (`/dev/udmabuf`'s `UDMABUF_CREATE_LIST`), as [`Os::udmabuf_create`] makes one of
+            /// one range, close-on-exec.
+            ///
+            /// What the world can see is checked before the kernel is asked
+            /// ([`UdmabufRefusal::check`]): each memfd's seals, each range's pages, and the
+            /// module's limits ([`Os::udmabuf_limits`]) where they are readable.
+            ///
+            /// # Errors
+            /// `InvalidInput` carrying a [`UdmabufRefusal`] for what is checked first; then as
+            /// [`Os::udmabuf_create`]: `EACCES` or `ENOENT` opening `/dev/udmabuf`, `EINVAL` for
+            /// a range past its file's end.
+            fn udmabuf_create_list(&self, ranges: &[(&Self::Fd, Range<usize>)]) -> io::Result<DmaBuf<Self::Fd>>;
+            /// Returns the `udmabuf` module's limits (`/sys/module/udmabuf/parameters/`).
+            ///
+            /// # Errors
+            /// `ENOENT` when the module is not loaded; as `open(2)` and `read(2)`;
+            /// `InvalidData` for a parameter that is no number.
+            fn udmabuf_limits(&self) -> io::Result<UdmabufLimits>;
         }
     };
 }

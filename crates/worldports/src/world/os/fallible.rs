@@ -13,17 +13,17 @@ pub(crate) fn unsupported() -> io::Error {
 /// calls its programs reach (one rule, written once, instead of a body per call).
 macro_rules! fallible {
     () => {};
-    ($(#[$attr:meta])* fn $name:ident(&self $(, $arg:ident: $ty:ty)* $(,)?) -> $ret:ty; $($rest:tt)*) => {
+    ($(#[$attr:meta])* fn $name:ident $(<$($g:ident $(: $b:path)?),*>)? (&self $(, $arg:ident: $ty:ty)* $(,)?) -> $ret:ty; $($rest:tt)*) => {
         $(#[$attr])*
-        fn $name(&self $(, $arg: $ty)*) -> $ret {
+        fn $name $(<$($g $(: $b)?),*>)? (&self $(, $arg: $ty)*) -> $ret {
             let _ = ($($arg,)*);
             Err(unsupported())
         }
         fallible!($($rest)*);
     };
-    ($(#[$attr:meta])* unsafe fn $name:ident(&self $(, $arg:ident: $ty:ty)* $(,)?) -> $ret:ty; $($rest:tt)*) => {
+    ($(#[$attr:meta])* unsafe fn $name:ident $(<$($g:ident $(: $b:path)?),*>)? (&self $(, $arg:ident: $ty:ty)* $(,)?) -> $ret:ty; $($rest:tt)*) => {
         $(#[$attr])*
-        unsafe fn $name(&self $(, $arg: $ty)*) -> $ret {
+        unsafe fn $name $(<$($g $(: $b)?),*>)? (&self $(, $arg: $ty)*) -> $ret {
             let _ = ($($arg,)*);
             Err(unsupported())
         }

@@ -19,8 +19,8 @@ const NOW: libc::timespec = libc::timespec { tv_sec: 0, tv_nsec: 0 };
 
 /// A poller [`LibcOs`] made: an `epoll` descriptor and the fork guard of the process that made it.
 ///
-/// In a forked child each call on it answers `Forked`, and its drop leaves the descriptor open, so
-/// the child never changes its parent's interest list.
+/// In a forked child each call on it answers `Forked`, so the child never changes its parent's
+/// interest list, and its drop closes the child's copy of the descriptor and tells no kernel.
 pub struct LibcPoller<K: Kernel = Linux> {
     fd: ManuallyDrop<LibcFd<K>>,
     guard: HostForkGuard,
@@ -65,12 +65,11 @@ impl<K: Kernel> Leak for LibcPoller<K> {
 }
 
 impl<K: Kernel> Drop for LibcPoller<K> {
-    /// Closes the descriptor through its kernel; in a forked child, keeps it open, as
-    /// [`Leak::leak`] does.
+    /// Closes the descriptor as [`LibcFd`]'s drop does: through its kernel, or in a forked
+    /// child straight through the system, telling no kernel.
     fn drop(&mut self) {
         // SAFETY: `drop` runs once, and nothing reads `fd` after it.
-        let fd = unsafe { ManuallyDrop::take(&mut self.fd) };
-        if self.guard.is_forked() { fd.leak() } else { drop(fd) }
+        drop(unsafe { ManuallyDrop::take(&mut self.fd) });
     }
 }
 
@@ -129,8 +128,8 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
     }
 
     /// `poller_wait` (`deadline` `None`: a look) and `poller_wait_by`: the ready descriptors in the
-    /// front of `events`. A signal during a wait (`EINTR`) is the caller's to see, as `epoll_wait`
-    /// reports it.
+    /// front of `events`, or `None` once `deadline` has passed on this part's clock. A signal
+    /// during a wait (`EINTR`) is the caller's to see, as `epoll_wait` reports it.
     pub(super) fn poller_waited<'e>(&self, p: &LibcPoller<K>, events: &'e mut [Event], deadline: Option<Timestamp>) -> io::Result<Option<&'e [Event]>> {
         let epfd = p.live()?;
         if events.is_empty() {
@@ -139,8 +138,14 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         self.admit_wait(RawCall::EpollWait)?;
         let mut raw_events = [UNWRITTEN; EVENTS_ON_STACK];
         let room = events.len().min(EVENTS_ON_STACK);
-        let timeout = deadline.map_or(NOW, |d| self.timeout_to(d));
-        let n = raw::epoll_pwait2(epfd, &mut raw_events[..room], Some(&timeout))?;
+        let n = loop {
+            let timeout = deadline.map_or(NOW, |d| self.timeout_to(d));
+            let n = raw::epoll_pwait2(epfd, &mut raw_events[..room], Some(&timeout))?;
+            // A timeout the kernel ends before this part's clock reaches the deadline waits again.
+            if n > 0 || deadline.is_none_or(|d| self.passed(d)) {
+                break n;
+            }
+        };
         for (event, raw) in events.iter_mut().zip(&raw_events[..n]) {
             *event = Event::new(Token(raw.u64), readiness(raw.events));
         }

@@ -73,7 +73,7 @@ impl<W: World, T: Send + Sync + 'static> InInit<W, T> {
         self.release.store(true, SeqCst);
         let t = w.threads();
         t.unpark(&t.thread_of(&self.handle));
-        match t.join_by(&mut self.handle, case.after(SOON)) {
+        match case.served("threads.join_by", t.join_by(&mut self.handle, case.after(SOON)))? {
             Ok(Some(Ok(answer))) => Ok(answer),
             other => Err(case.breach("threads.join_by", format!("answered {:?} for the thread in `init`", other.map(|j| j.map(|r| r.is_ok()))))),
         }
@@ -125,7 +125,7 @@ pub fn threads_cached_look<W: World>(w: &W) -> Result<(), Breach> {
         handles.push(h);
     }
     for mut h in handles {
-        let missed = w.threads().join_by(&mut h, case.after(SOON));
+        let missed = case.served("threads.join_by", w.threads().join_by(&mut h, case.after(SOON)))?;
         case.ensure(matches!(missed, Ok(Some(Ok(0)))), "World::cached", || {
             format!("answered other than the value on a thread's own cells: {missed:?} misses")
         })?;
@@ -248,9 +248,9 @@ pub fn threads_cached_panic<W: World>(w: &W) -> Result<(), Breach> {
     w.clock().sleep_by(case.after(WAIT));
     release.store(true, SeqCst);
     w.threads().unpark(&w.threads().thread_of(&panicking));
-    let _ = w.threads().join_by(&mut panicking, case.after(SOON));
+    let _ = case.served("threads.join_by", w.threads().join_by(&mut panicking, case.after(SOON)))?;
     case.ensure(caught.load(SeqCst), "World::cached", || "the panicking `init` did not reach its caller".into())?;
-    let woke = w.threads().join_by(&mut waiter, case.after(SOON));
+    let woke = case.served("threads.join_by", w.threads().join_by(&mut waiter, case.after(SOON)))?;
     case.ensure(matches!(woke, Ok(Some(Ok(Some(2))))), "World::cached_by", || {
         format!("the waiter answered {woke:?} after the `init` it waited on panicked, not its own value")
     })?;
@@ -277,7 +277,7 @@ pub fn threads_cached_tls_destructor<W: World>(w: &W) -> Result<(), Breach> {
             let _ = theirs.cached(fresh::<u8>(), || 1);
         }),
     )?;
-    let joined = w.threads().join_by(&mut h, case.after(SOON)).map(|j| j.map(|r| r.is_ok()));
+    let joined = case.served("threads.join_by", w.threads().join_by(&mut h, case.after(SOON)))?.map(|j| j.map(|r| r.is_ok()));
     case.ensure(matches!(joined, Ok(Some(true))), "threads.join_by", || format!("answered {joined:?} for the thread"))?;
     let got = seen.load(SeqCst);
     case.ensure(got == 9, "World::cached", || format!("from a thread-local destructor answered {got}, not 9 (1 is `None`)"))?;
@@ -314,7 +314,7 @@ pub fn threads_cached_fork<W: World>(w: &W, forker: &impl Forker) -> Result<(), 
         forked = in_child(case.name, forker, || {
             let theirs = w.clone();
             let mut h = case.setup("threads.spawn", w.threads().spawn("case-child-look", move || theirs.cached(own, || 3).copied()))?;
-            let looked = w.threads().join_by(&mut h, case.after(SOON)).map(|j| j.map(Result::ok));
+            let looked = case.served("threads.join_by", w.threads().join_by(&mut h, case.after(SOON)))?.map(|j| j.map(Result::ok));
             case.ensure(matches!(looked, Ok(Some(Some(None)))), "World::cached", || {
                 format!("a thread of a child forked inside `init` answered {looked:?}, not `None`: the forking thread's claim is the child's")
             })
@@ -448,7 +448,7 @@ fn cached_wait<W: World>(w: &W) -> Result<(), Breach> {
     )?;
     w.clock().sleep_by(case.after(WAIT));
     let first = running.finish(w, &case)?.copied();
-    let second = w.threads().join_by(&mut waiter, case.after(SOON));
+    let second = case.served("threads.join_by", w.threads().join_by(&mut waiter, case.after(SOON)))?;
     case.ensure(first == Some(7) && matches!(second, Ok(Some(Ok(Some(7))))), "World::cached_by", || {
         format!("the thread in `init` answered {first:?} and the one waiting on it {second:?}, not 7 to both")
     })?;

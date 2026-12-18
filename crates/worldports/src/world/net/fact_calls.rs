@@ -20,6 +20,9 @@ macro_rules! fact_calls {
             ///
             /// # Errors
             /// `NotFound` for an interface this namespace cannot see.
+            /// A netlink refusal: the code is read with [`errno_of`](crate::errno_of), and the
+            /// kernel's words, when it gives any, are a [`NetlinkRefusal`](crate::NetlinkRefusal)
+            /// inside.
             fn rtnl_getlink(&self, ifname: &str) -> io::Result<Link>;
             /// Returns the driver of interface `ifname` (`ETHTOOL_GDRVINFO`).
             ///
@@ -37,7 +40,7 @@ macro_rules! fact_calls {
             /// # Errors
             /// `NotFound` for an interface this namespace cannot see; `Unsupported` for a driver
             /// without rings.
-            fn ethtool_ringparam(&self, ifname: &str) -> io::Result<EthtoolRingParam>;
+            fn ethtool_ring_sizes(&self, ifname: &str) -> io::Result<EthtoolRingSizes>;
             /// Returns the stamps interface `ifname` can make and its hardware clock
             /// (`ETHTOOL_GET_TS_INFO`).
             ///
@@ -48,19 +51,48 @@ macro_rules! fact_calls {
             ///
             /// # Errors
             /// As the netlink request: `Unsupported` where the kernel has no RDMA core.
+            /// A netlink refusal: the code is read with [`errno_of`](crate::errno_of), and the
+            /// kernel's words, when it gives any, are a [`NetlinkRefusal`](crate::NetlinkRefusal)
+            /// inside.
             fn rdma_sys_get(&self) -> io::Result<RdmaSys>;
             /// Returns RDMA device `rdma_dev` and its ports (`RDMA_NLDEV_CMD_GET`,
             /// `RDMA_NLDEV_CMD_PORT_GET`).
             ///
             /// # Errors
             /// `NotFound` for a device this namespace cannot see.
+            /// A netlink refusal: the code is read with [`errno_of`](crate::errno_of), and the
+            /// kernel's words, when it gives any, are a [`NetlinkRefusal`](crate::NetlinkRefusal)
+            /// inside.
             fn rdma_dev_get(&self, rdma_dev: &str) -> io::Result<RdmaDev>;
+            /// Returns what is bound to queue `queue` of type `kind` on the interface with index
+            /// `ifindex` (`NETDEV_CMD_QUEUE_GET`): an `AF_XDP` socket, a devmem binding, an `io_uring`
+            /// zero-copy area.
+            ///
+            /// # Errors
+            /// `NotFound` for an interface this namespace cannot see; `InvalidInput` for a queue
+            /// past the interface's count of that type.
+            /// A netlink refusal: the code is read with [`errno_of`](crate::errno_of), and the
+            /// kernel's words, when it gives any, are a [`NetlinkRefusal`](crate::NetlinkRefusal)
+            /// inside.
+            fn netdev_queue_get(&self, ifindex: u32, queue: u32, kind: QueueType) -> io::Result<QueueBindings>;
+            /// Lists the queues of the interface with index `ifindex` and what is bound to each
+            /// (`NETDEV_CMD_QUEUE_GET`, dumped): its receive queues, then its transmit queues.
+            ///
+            /// # Errors
+            /// `NotFound` for an interface this namespace cannot see.
+            /// A netlink refusal: the code is read with [`errno_of`](crate::errno_of), and the
+            /// kernel's words, when it gives any, are a [`NetlinkRefusal`](crate::NetlinkRefusal)
+            /// inside.
+            fn netdev_queues(&self, ifindex: u32) -> io::Result<Vec<NetdevQueue>>;
             /// Returns the data-centre bridging settings of interface `ifname` (`RTM_GETDCB`,
             /// `DCB_CMD_IEEE_GET` and `DCB_CMD_GDCBX`).
             ///
             /// # Errors
             /// `NotFound` for an interface this namespace cannot see; `Unsupported` for a driver
             /// without DCB.
+            /// A netlink refusal: the code is read with [`errno_of`](crate::errno_of), and the
+            /// kernel's words, when it gives any, are a [`NetlinkRefusal`](crate::NetlinkRefusal)
+            /// inside.
             fn dcb_get(&self, ifname: &str) -> io::Result<Dcb>;
             /// Opens the hardware clock of interface `ifname`, read-only: the clock
             /// [`Net::ethtool_ts_info`] names.

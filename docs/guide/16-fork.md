@@ -143,12 +143,17 @@ instead of dropping it, since the child's copy stands for the parent's resources
 | Handle | Danger in a child | In a forked child |
 |---|---|---|
 | `LibcRing`, and each completion it lends | its queues are shared with the parent and the kernel | every call answers `Forked`; the ring's drop does nothing (its mappings stay mapped); a completion's drop does nothing, so the parent's fixed files stay registered |
-| `LibcPoller` | the epoll instance is shared | every call answers `Forked`; its drop leaves the descriptor open, as `leak` does |
+| `LibcPoller` | the epoll instance is shared | every call answers `Forked`; its drop closes the child's copy of the descriptor and tells no kernel |
 | `LibcChild` | its pidfd names the parent's process | `wait` and the other calls answer `Forked`; its drop neither kills nor reaps |
 | `LibcSubscription`, and the signal table | the eventfds are shared, and the handler stays installed | the subscription answers `Forked`; its drop leaves the slot (the parent's); the handler ignores the inherited slots until the child first uses `Signals`, which clears them without closing the inherited numbers |
-| `LibcJoinHandle` | the thread is not in the child | `join` and `join_by` answer `Forked`; its drop makes no leak report |
+| `LibcJoinHandle` | the thread is not in the child | `join` and `join_by` answer `Forked`; its drop makes no leak report and tells no kernel |
+| `LibcFd` and the handles built on it, `LibcMapping`, `PosixRegion` | the world's kernel may hold a lock another thread took before the fork, and counts the parent's handles | their calls work on the child's copy; the drop of one the parent made closes or unmaps the child's copy straight through the system and tells no kernel; one the child makes tells its kernel as usual |
 | `LibcNet::resolve_by` | glibc's resolver lock has no fork handler, and may be held by a lookup thread that is not in the child | in a child of a process that has started a lookup, it answers `Forked` at once rather than wait for ever ([05](05-net.md), section 3e) |
 | `DlLoader`'s link-map calls (not guarded) | they take glibc's loader lock, which a fork does not reset | a child of a threaded parent must not call them; binding symbols through its own records is safe ([10](10-other-parts.md), section 3f) |
+
+One rule covers every drop: a handle remembers the process that made it, and its drop in any
+other process tells no kernel (no `enter`, no `leave`, no `leak`). Each handle carries the
+4-byte guard for it, and its drop reads the guard's word once.
 
 `Forked` arrives as an `io::Error` whose payload is the [`Forked`](https://docs.rs/worldports/0.3.0/worldports/struct.Forked.html) value, so a caller tells it
 from any other error with `e.get_ref().is_some_and(|e| e.is::<Forked>())`.

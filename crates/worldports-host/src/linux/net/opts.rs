@@ -17,6 +17,10 @@ pub(crate) const SO_DOMAIN: c_int = 39;
 const SO_BUSY_POLL: c_int = 46;
 /// `SO_PREFER_BUSY_POLL` (Linux 5.11).
 const SO_PREFER_BUSY_POLL: c_int = 69;
+/// `SO_BUSY_POLL_BUDGET` (Linux 5.11).
+const SO_BUSY_POLL_BUDGET: c_int = 70;
+/// `SO_ZEROCOPY` (Linux 4.14).
+const SO_ZEROCOPY: c_int = 60;
 /// `SO_TIMESTAMPING` (`SO_TIMESTAMPING_OLD`, whose times are already 64-bit on 64-bit targets).
 const SO_TIMESTAMPING: c_int = 37;
 
@@ -41,6 +45,7 @@ pub(crate) fn setsockopt(fd: BorrowedFd<'_>, opt: SockOpt) -> io::Result<()> {
         SockOpt::TcpUserTimeout(d) => set(fd, libc::IPPROTO_TCP, libc::TCP_USER_TIMEOUT, &u32::try_from(d.as_millis()).unwrap_or(u32::MAX)),
         SockOpt::BusyPoll(d) => set(fd, libc::SOL_SOCKET, SO_BUSY_POLL, &c_int::try_from(d.as_micros()).unwrap_or(c_int::MAX)),
         SockOpt::PreferBusyPoll(on) => set(fd, libc::SOL_SOCKET, SO_PREFER_BUSY_POLL, &int(on)),
+        SockOpt::BusyPollBudget(packets) => set(fd, libc::SOL_SOCKET, SO_BUSY_POLL_BUDGET, &c_int::from(packets)),
         SockOpt::Timestamping(flags) => set(fd, libc::SOL_SOCKET, SO_TIMESTAMPING, &flags.bits()),
         SockOpt::Tos(tos) => by_family(fd, (libc::IP_TOS, libc::IPV6_TCLASS), &c_int::from(tos)),
         SockOpt::RecvTos(on) => by_family(fd, (libc::IP_RECVTOS, libc::IPV6_RECVTCLASS), &int(on)),
@@ -60,6 +65,7 @@ pub(crate) fn setsockopt(fd: BorrowedFd<'_>, opt: SockOpt) -> io::Result<()> {
         SockOpt::MulticastTtl(n) => by_family(fd, (libc::IP_MULTICAST_TTL, libc::IPV6_MULTICAST_HOPS), &saturating(n)),
         SockOpt::UdpSegment(n) => set(fd, libc::SOL_UDP, libc::UDP_SEGMENT, &c_int::from(n)),
         SockOpt::UdpGro(on) => set(fd, libc::SOL_UDP, libc::UDP_GRO, &int(on)),
+        SockOpt::ZeroCopy(on) => set(fd, libc::SOL_SOCKET, SO_ZEROCOPY, &int(on)),
         _ => Err(io::Error::from_raw_os_error(libc::ENOPROTOOPT)),
     }
 }

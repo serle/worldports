@@ -11,10 +11,10 @@ use super::{
 use crate::{Clock, Fs, Interest, Net, RecvMsg, Shutdown, World};
 
 /// Fills `s`'s send buffer until a send answers `Ok(None)`.
-fn fill<N: Net, C: Clock>(net: &N, case: &Case<C>, s: &N::UnixStream) -> Result<(), Breach> {
+pub(super) fn fill<N: Net, C: Clock>(net: &N, case: &Case<C>, s: &N::UnixStream) -> Result<(), Breach> {
     let chunk = [0u8; 4096];
     for _ in 0..100_000 {
-        match case.at_once("net.send", || net.send(s, &chunk))? {
+        match case.served("net.send", case.at_once("net.send", || net.send(s, &chunk))?)? {
             Ok(Some(_)) => {}
             Ok(None) => return Ok(()),
             Err(e) => return Err(case.breach("net.send", format!("answered {e} filling a stream nobody reads"))),
@@ -167,13 +167,18 @@ pub fn net_deadline_is_none<W: World>(w: &W) -> Result<(), Breach> {
     let l = case.setup("net.unix_stream_listen", net.unix_stream_listen(&path, 0, &[]))?;
     let accepts = case.nothing_by("net.unix_stream_accept_by", |by| net.unix_stream_accept_by(&l, by).map(|r| r.map(|(_, from)| from)));
     let mut held = Vec::new();
-    while let Ok(Some(c)) = net.unix_stream_connect(&path, &[]) {
-        held.push(c);
-        if held.len() > 64 {
-            break;
+    let mut filled = Ok(());
+    while held.len() <= 64 {
+        match case.served("net.unix_stream_connect", net.unix_stream_connect(&path, &[])) {
+            Ok(Ok(Some(c))) => held.push(c),
+            Ok(_) => break,
+            Err(unserved) => {
+                filled = Err(unserved);
+                break;
+            }
         }
     }
-    let connects = case.nothing_by("net.unix_stream_connect_by", |by| net.unix_stream_connect_by(&path, &[], by).map(|r| r.map(drop)));
+    let connects = filled.and_then(|()| case.nothing_by("net.unix_stream_connect_by", |by| net.unix_stream_connect_by(&path, &[], by).map(|r| r.map(drop))));
     let _ = w.fs().remove_file(&path);
     accepts?;
     connects?;

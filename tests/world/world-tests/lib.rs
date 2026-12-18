@@ -110,7 +110,7 @@ pub struct GuideCodebase;
 
 use std::{io, num::NonZeroUsize, thread};
 
-use worldports::{NoOs, NoThreads, Scheduled, Threads, Timestamp, Word};
+use worldports::{NoOs, NoThreads, Scheduled, ScheduledOs, Threads, Timestamp, Word};
 use worldports_host::ManualClock;
 
 /// A simulated `Threads` as the compile-fail cases need one: a type of its own, scheduling only
@@ -158,6 +158,9 @@ impl Threads for SimThreads {
     fn spin_hint(&self) {
         NoThreads.spin_hint();
     }
+    fn idle_hint(&self) {
+        self.spin_hint();
+    }
     fn mutex<T: Send>(&self, value: T) -> Self::Mutex<T> {
         NoThreads.mutex(value)
     }
@@ -194,5 +197,6 @@ impl Scheduled<SimThreads> for ManualClock {}
 // `NoOs` answers a futex wait at once from the word, which is right only where no other thread
 // can store it. It is right here: `SimThreads` runs the single-threaded stand-in's calls, so no
 // second thread ever exists to store the word. A simulator whose threads take turns gives its
-// world an `Os` whose waits block in its scheduler instead.
+// world `ScheduledOs`, or an `Os` of its own whose waits block in its scheduler.
 impl Scheduled<SimThreads> for NoOs {}
+impl Scheduled<SimThreads> for ScheduledOs<ManualClock> {}

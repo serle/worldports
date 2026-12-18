@@ -20,7 +20,7 @@ use std::{
 use super::{
     Cells, WorldCell,
     fork::{CLAIMS, ProcessGeneration},
-    slot::{EMPTY, Generation, running},
+    slot::{Atoms, EMPTY, Generation, running},
     tests::{fresh, shared},
 };
 use crate::{
@@ -60,8 +60,8 @@ impl Scheduler for Recording {
     fn point(&self) {
         record(Seen::Point);
     }
-    fn block(&self, _ready: &dyn Fn() -> bool) {}
-    fn wake_all(&self) {}
+    fn block(&self, _: Timestamp, _ready: &dyn Fn() -> bool) {}
+    fn advanced(&self, _: Timestamp) {}
     fn init_began(&self, cell: CellId) {
         record(Seen::Began(cell));
         assert!(!self.fails, "the scheduler's graph is borrowed already");
@@ -104,8 +104,8 @@ impl Os for RecordingOs {
     type Fd = Never;
     type Pidfd = Never;
     type Poller = Never;
-    type Ring = Never;
-    type Completion<'r> = Never;
+    type Ring<I: crate::RingIssuer> = Never;
+    type Completion<'r, I: crate::RingIssuer> = Never;
     type ForkGuard = Self;
 
     fn clock_gettime(&self, clock: WallClockId) -> WallTime {
@@ -181,7 +181,7 @@ fn began(seen: &[Seen]) -> CellId {
 }
 
 #[test]
-fn a_look_at_an_empty_cell_tells_the_hook_around_init_between_its_points_and_before_the_wake() {
+fn a_look_at_an_empty_cell_tells_the_hook_around_init_between_its_points_and_wakes_no_one() {
     let _g = shared();
     let cell = fresh::<u32>();
     let (got, seen) = under(&RECORDING, || {
@@ -195,11 +195,38 @@ fn a_look_at_an_empty_cell_tells_the_hook_around_init_between_its_points_and_bef
     assert_eq!(got, Some(&1));
     let id = began(&seen);
     let w = word_of(cell);
-    assert_eq!(seen, [Seen::Point, Seen::Began(id), Seen::Point, Seen::Ended(id), Seen::Wake(w), Seen::Point]);
+    assert_eq!(seen, [Seen::Point, Seen::Began(id), Seen::Point, Seen::Ended(id), Seen::Point], "no thread waited: no wake");
     assert_eq!(id.word_addr(), w);
     assert_eq!(id.value_type(), any::type_name::<u32>());
     let (again, seen) = under(&RECORDING, || look(cell, None, || 2));
     assert_eq!((again, seen), (Some(&1), Vec::new()), "a look that finds the value tells nothing");
+}
+
+/// With a thread counted as waiting on the cell, each move of the word off a running mark is
+/// followed by a wake, after the hook is told `init` ended: the end of `init`, a panicking
+/// `init`, and an install.
+#[test]
+fn a_counted_waiter_is_woken_after_the_hook_is_told_init_ended() {
+    let _g = shared();
+    let (cell, panicking, installed) = (fresh::<u32>(), fresh::<u32>(), fresh::<u32>());
+    for counted in [cell, panicking, installed] {
+        counted.slot.add_waiter(); // a thread about to sleep on the word
+    }
+    let (got, seen) = under(&RECORDING, || look(cell, None, || 1));
+    let id = began(&seen);
+    assert_eq!(got, Some(&1));
+    assert_eq!(seen, [Seen::Point, Seen::Began(id), Seen::Ended(id), Seen::Wake(word_of(cell)), Seen::Point]);
+
+    let (caught, seen) = under(&RECORDING, || catch_unwind(AssertUnwindSafe(|| look(panicking, None, || panic!("no SPX quote")))));
+    let id = began(&seen);
+    assert!(caught.is_err());
+    assert_eq!(seen, [Seen::Point, Seen::Began(id), Seen::Ended(id), Seen::Wake(word_of(panicking))], "no point while it unwinds");
+
+    let (stored, seen) = under(&RECORDING, || *Cells::PROCESS.put(&RecordingOs, installed, 5));
+    assert_eq!((stored, seen), (5, vec![Seen::Point, Seen::Wake(word_of(installed))]));
+    for counted in [cell, panicking, installed] {
+        counted.slot.remove_waiter();
+    }
 }
 
 #[test]
@@ -210,19 +237,22 @@ fn the_id_is_the_word_the_waiters_futex_is_handed() {
     let (got, waited) = under(&RECORDING, || look(cell, Some(Timestamp::ZERO), || 3));
     assert_eq!(got, None);
     assert_eq!(waited, [Seen::Wait(word_of(cell)), Seen::Point]);
+    assert!(!cell.slot.has_waiters(), "a wait that ended is off the count");
+    let (got, looked) = under(&RECORDING, || look(cell, None, || 3));
+    assert_eq!((got, looked), (None, vec![Seen::Point]), "a look that never waits is never counted and never sleeps");
     cell.slot.state.store(EMPTY, SeqCst);
     let (_, seen) = under(&RECORDING, || look(cell, None, || 4));
     assert_eq!(began(&seen).word_addr(), word_of(cell));
 }
 
 #[test]
-fn an_init_that_panics_tells_the_hook_it_ended_before_the_wake() {
+fn an_init_that_panics_tells_the_hook_it_ended_and_wakes_no_one() {
     let _g = shared();
     let cell = fresh::<u32>();
     let (caught, seen) = under(&RECORDING, || catch_unwind(AssertUnwindSafe(|| look(cell, None, || panic!("no SPX quote")))));
     assert!(caught.is_err());
     let id = began(&seen);
-    assert_eq!(seen, [Seen::Point, Seen::Began(id), Seen::Ended(id), Seen::Wake(word_of(cell))], "no point while it unwinds");
+    assert_eq!(seen, [Seen::Point, Seen::Began(id), Seen::Ended(id)], "no point while it unwinds, and no wake with no waiter");
     assert_eq!(cell.slot.state.load(SeqCst), EMPTY);
 }
 
@@ -232,7 +262,7 @@ fn an_install_tells_the_hook_nothing() {
     let cell = fresh::<u32>();
     let (stored, seen) = under(&RECORDING, || *Cells::PROCESS.put(&RecordingOs, cell, 5));
     assert_eq!(stored, 5);
-    assert_eq!(seen, [Seen::Point, Seen::Wake(word_of(cell))]);
+    assert_eq!(seen, [Seen::Point], "its point, and no wake with no waiter");
 }
 
 #[test]
@@ -242,7 +272,7 @@ fn a_hook_that_unwinds_as_init_begins_leaves_the_cell_empty_and_names_it_ended()
     let (caught, seen) = under(&FAILING, || catch_unwind(AssertUnwindSafe(|| look(cell, None, || 6))));
     assert!(caught.is_err(), "the hook's panic reaches the caller");
     let id = began(&seen);
-    assert_eq!(seen, [Seen::Point, Seen::Began(id), Seen::Ended(id), Seen::Wake(word_of(cell))]);
+    assert_eq!(seen, [Seen::Point, Seen::Began(id), Seen::Ended(id)]);
     let claims = CLAIMS.with(|claims| {
         let mut n = 0;
         claims.each(|_| n += 1);

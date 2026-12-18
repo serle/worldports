@@ -13,8 +13,8 @@ use std::{
     string::String,
 };
 
-use crate::{Kernel, Leaked, Linux, TypedCall};
-use worldports::{Call, Leak, MapFlags, MemfdFlags, PageSize, Prot, Shm, ShmRegion, shm_calls};
+use crate::{HostForkGuard, Kernel, Leaked, Linux, TypedCall, kernel::released};
+use worldports::{ForkGuard, Leak, MapFlags, MemfdFlags, PageSize, Prot, Shm, ShmRegion, shm_calls};
 
 /// [`Host`](struct@crate::Host)'s shared memory, over kernel `K` ([`Linux`] by default).
 ///
@@ -69,10 +69,14 @@ impl<K: Kernel> fmt::Debug for PosixShm<K> {
 
 /// A region [`PosixShm`](struct@PosixShm) mapped: the mapping and its descriptor, both released through its
 /// kernel when dropped.
+///
+/// It remembers the process that made it. Dropped in any other (a forked child), it unmaps and
+/// closes the child's copy and tells no kernel: see [`Kernel`], *Drops in another process*.
 pub struct PosixRegion<K: Kernel = Linux> {
     ptr: NonNull<u8>,
     len: NonZeroUsize,
     fd: ManuallyDrop<OwnedFd>,
+    guard: HostForkGuard,
     kernel: K,
 }
 impl<K: Kernel> fmt::Debug for PosixRegion<K> {
@@ -124,13 +128,23 @@ impl<K: Kernel> ShmRegion for PosixRegion<K> {
 }
 impl<K: Kernel> Drop for PosixRegion<K> {
     fn drop(&mut self) {
-        // SAFETY: `ptr`/`len` are the mapping `map_over` made (`Kernel`'s *Mapped*), which this
-        // region owns, unmapped once here. Its `Err` can only name a bad range, which `map_over`
-        // rules out, and `drop` has no caller to report to.
-        let _ = unsafe { self.kernel.munmap(self.ptr, self.len) };
         // SAFETY: `drop` runs once, and the descriptor is not used after it.
         let fd = unsafe { ManuallyDrop::take(&mut self.fd) };
-        let _ = self.kernel.close(fd);
+        let (ptr, len, kernel) = (self.ptr, self.len, &self.kernel);
+        if self.guard.is_forked() {
+            // SAFETY: the mapping this region owns, as below, in this process's copy of the
+            // address space: unmapped once here, straight through the system.
+            let _ = unsafe { Linux.munmap(ptr, len) };
+            drop(fd);
+            return;
+        }
+        released(kernel, "PosixRegion::drop", false, &|f| write!(f, "{ptr:p}+{len:#x}"), || {
+            // SAFETY: `ptr`/`len` are the mapping `map_over` made (`Kernel`'s *Mapped*), which
+            // this region owns, unmapped once here. Its `Err` can only name a bad range, which
+            // `map_over` rules out, and `drop` has no caller to report to.
+            let unmapped = unsafe { kernel.munmap(ptr, len) };
+            kernel.close(fd).and(unmapped)
+        });
     }
 }
 
@@ -152,6 +166,7 @@ fn map_over<K: Kernel>(kernel: &K, fd: OwnedFd, len: usize) -> io::Result<PosixR
             ptr,
             len: n,
             fd: ManuallyDrop::new(fd),
+            guard: HostForkGuard::new(),
             kernel: kernel.clone(),
         }),
         Err(e) => closing(e, fd),
@@ -178,10 +193,11 @@ fn huge(pages: PageSize) -> io::Result<MemfdFlags> {
 macro_rules! typed {
     ($shm:expr, $marker:ident, $name:expr, $body:expr) => {{
         let detail = |f: &mut fmt::Formatter<'_>| f.write_str($name);
-        let info = TypedCall::new(<shm_calls::$marker as Call>::ENTRY, &detail);
+        let info = TypedCall::system::<shm_calls::$marker>(&detail);
         $shm.kernel.enter(&info)?;
-        let answer = $body;
-        $shm.kernel.leave(&info, answer.as_ref().map(drop));
+        let entered = $crate::kernel::Entered::new(&$shm.kernel, &info);
+        let answer = $crate::kernel::answer_of(|| $body);
+        entered.leave(answer.as_ref().map(drop));
         answer
     }};
 }
@@ -190,22 +206,25 @@ impl<K: Kernel> PosixShm<K> {
     #[track_caller]
     fn create_body(&self, name: &str, len: usize, pages: PageSize) -> io::Result<PosixRegion<K>> {
         let c = shm_name(name)?;
-        let fd = match pages {
-            PageSize::Base => self.kernel.shm_open(&c, true)?,
-            _ => self.kernel.memfd_create(&c, huge(pages)?)?,
+        let named = matches!(pages, PageSize::Base);
+        let fd = if named { self.kernel.shm_open(&c, true)? } else { self.kernel.memfd_create(&c, huge(pages)?)? };
+        let sized = match u64::try_from(len) {
+            Ok(size) => self.kernel.ftruncate(fd.as_fd(), size),
+            Err(_) => Err(io::Error::from_raw_os_error(libc::EFBIG)),
         };
-        let size = match u64::try_from(len) {
-            Ok(size) => size,
-            Err(_) => {
+        let made = match sized {
+            Ok(()) => map_over(&self.kernel, fd, len),
+            Err(e) => {
                 let _ = self.kernel.close(fd);
-                return Err(io::Error::from_raw_os_error(libc::EFBIG));
+                Err(e)
             }
         };
-        if let Err(e) = self.kernel.ftruncate(fd.as_fd(), size) {
-            let _ = self.kernel.close(fd);
-            return Err(e);
+        // A region that could not be made leaves no name behind: the next `create` of it would
+        // answer `EEXIST` for a region nobody has.
+        if made.is_err() && named {
+            let _ = self.kernel.shm_unlink(&c);
         }
-        map_over(&self.kernel, fd, len)
+        made
     }
 
     #[track_caller]
@@ -238,12 +257,6 @@ impl<K: Kernel> Shm for PosixShm<K> {
     }
     #[track_caller]
     fn unlink(&self, name: &str) -> io::Result<()> {
-        typed!(self, Unlink, name, 'call: {
-            let c = match shm_name(name) {
-                Ok(c) => c,
-                Err(e) => break 'call Err(e),
-            };
-            self.kernel.shm_unlink(&c)
-        })
+        typed!(self, Unlink, name, self.kernel.shm_unlink(&shm_name(name)?))
     }
 }

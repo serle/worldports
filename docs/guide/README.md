@@ -9,7 +9,8 @@ the guarantees and limits, and a checklist. It assumes you write Rust; it assume
 worldports, simulation testing or the Linux interfaces it covers, and defines each term where it
 first appears.
 
-The guide documents worldports 0.3.0. Every `rust` block in it is compiled and run as a doctest of
+The guide documents worldports 0.4, in development; its links to docs.rs lead to 0.3, the
+release there, until 0.4 is out. Every `rust` block in it is compiled and run as a doctest of
 the repository, so the examples match the release, and every number in it names the run it came
 from. A line in a `rust` block that starts with `#` (such as `# Ok::<(), io::Error>(())`) is
 doctest scaffolding: rustdoc hides it, but GitHub shows it.
@@ -68,6 +69,7 @@ fall into three groups, numbered in reading order. The arrows below are the real
 | [16 Fork](16-fork.md) | why `fork` is dangerous in a threaded program, every guard worldports uses, and what a program must still do |
 | [17 Conformance](17-conformance.md) | writing a part or a whole world, and checking it against the contract's cases |
 | [18 How the code is laid out](18-codebase.md) | the crates and their modules, which may depend on which, the invariants, and the lanes that check them |
+| [19 AF_XDP](19-af-xdp.md) | frames between a card's queue and the program through shared memory: the UMEM, its chunks, the four rings, and a token per frame |
 
 ## Start here
 

@@ -21,7 +21,7 @@ use worldports::{
     AccessMode, AsDescriptor, Clock, EventfdFlags, FileHandle, Interest, MapFlags, MemfdFlags, OpenOptions, Pid, PollEntry, Prot, Rlimit, RlimitResource, RwFlags, SchedPolicy, Signal, StatusFlag,
     StatusFlags, WaitEnd, Watched, World, prelude::*,
 };
-use worldports_host::{Host, Kernel, LibcFd, LibcOs, Linux, parts};
+use worldports_host::{Host, Kernel, LibcOs, Linux, parts};
 
 use crate::{alike, kernel::counted, shape};
 
@@ -437,7 +437,7 @@ fn an_eventfd_counts_alike() {
 /// signal, and (on x86-64) the processor's base features.
 pub(crate) fn facts<W: World>(w: &W) -> Vec<String> {
     let os = w.os();
-    let mut out = vec![
+    let common = [
         format!("page {}", os.page_size()),
         format!("umask {:?}", os.umask().map(|m| m & !0o777 == 0)),
         format!("name {}", shape(&os.prctl_set_name(c"spx-quotes"))),
@@ -445,8 +445,10 @@ pub(crate) fn facts<W: World>(w: &W) -> Vec<String> {
         format!("death signal {}", shape(&os.prctl_set_pdeathsig(None))),
     ];
     #[cfg(target_arch = "x86_64")]
-    out.push(format!("sse2 {}", os.cpu_features().has(worldports::CpuFeature::Sse2)));
-    out
+    let arch = Some(format!("sse2 {}", os.cpu_features().has(worldports::CpuFeature::Sse2)));
+    #[cfg(not(target_arch = "x86_64"))]
+    let arch = None;
+    common.into_iter().chain(arch).collect()
 }
 
 /// Doors: `os.page_size`, `os.umask`, `os.prctl_set_name`, `os.prctl_set_pdeathsig`,
@@ -523,13 +525,13 @@ fn an_eventfd_write_has_no_per_call_no_wait_flag() {
     assert_eq!(refused.map_err(|e| e.raw_os_error()), Err(Some(libc::EOPNOTSUPP)));
 }
 
-/// A descriptor adopted from outside (`LibcFd::from`) is made non-blocking: a blocking eventfd
+/// A descriptor adopted from outside (`Os::adopt_fd`) is made non-blocking: a blocking eventfd
 /// adopted this way never makes `eventfd_write` wait.
 #[test]
 #[cfg_attr(miri, ignore = "real system calls")]
 fn an_adopted_descriptor_is_made_nonblocking() {
     let os = Host.os();
-    let fd = LibcFd::from(blocking_eventfd());
+    let fd = os.adopt_fd(blocking_eventfd()).unwrap_or_else(|back| panic!("adopt_fd: {}", back.error));
     assert!(os.fcntl_getfl(&fd).expect("fcntl_getfl").contains(StatusFlags::NONBLOCK));
     assert_eq!(os.eventfd_write(&fd, u64::MAX - 1).expect("write"), Some(()));
     assert_eq!(os.eventfd_write(&fd, 1).expect("a full count"), None, "nothing yet, at once");

@@ -67,6 +67,11 @@ pub(in crate::os) fn readiness_of(revents: i16) -> Readiness {
 
 impl<C: Clock, K: Kernel> LibcOs<C, K> {
     /// The relative timeout to `deadline` on this part's clock: zero once it has passed.
+    ///
+    /// The kernel counts it in real time, and this part's clock need not move with real time. So
+    /// a wait the kernel ends as timed out reads the clock again ([`passed`](Self::passed)), and
+    /// waits again for the time then left unless the deadline has passed: "nothing yet" is
+    /// answered only once the world's own clock says so.
     pub(super) fn timeout_to(&self, deadline: Timestamp) -> libc::timespec {
         timespec(deadline - self.clock.now())
     }
@@ -134,13 +139,21 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         self.poll_entries(entries, || NOW)
     }
 
-    /// `poll_by`: waits until an entry is ready or `deadline`.
+    /// `poll_by`: waits until an entry is ready or `deadline` has passed on this part's clock,
+    /// again for the time left when the kernel's timeout ends sooner than the clock gets there.
     pub(super) fn poll_until(&self, entries: &mut [PollEntry<'_, Self>], deadline: Timestamp) -> io::Result<Option<NonZeroUsize>> {
-        self.poll_entries(entries, || self.timeout_to(deadline))
+        loop {
+            match self.poll_entries(entries, || self.timeout_to(deadline))? {
+                None if !self.passed(deadline) => {}
+                answer => return Ok(answer),
+            }
+        }
     }
 
-    /// Waits until `fd` is ready for `events` or `deadline`: whether it is. A signal handled
-    /// during the wait (`EINTR`, which `ppoll` never restarts) waits again for the time left.
+    /// Waits until `fd` is ready for `events` or `deadline` has passed on this part's clock:
+    /// whether it is. A signal handled during the wait (`EINTR`, which `ppoll` never restarts)
+    /// and a timeout the kernel ends before the clock reaches `deadline` wait again for the time
+    /// left.
     pub(crate) fn wait_ready(&self, fd: BorrowedFd<'_>, events: i16, deadline: Timestamp) -> io::Result<bool> {
         self.admit_wait(RawCall::Ppoll)?;
         let mut one = [libc::pollfd {
@@ -150,6 +163,7 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         }];
         loop {
             match raw::poll(&mut one, Some(&self.timeout_to(deadline))) {
+                Ok(0) if !self.passed(deadline) => {}
                 Ok(n) => return Ok(n > 0),
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
                 Err(e) => return Err(e),
@@ -158,7 +172,8 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
     }
 
     /// `ppoll(2)` of one descriptor for `interest`: a look when `deadline` is `None`, else a wait
-    /// until it is ready or `deadline`, again for the time left after a signal (`EINTR`). `None`
+    /// until it is ready or `deadline` has passed on this part's clock, again for the time left
+    /// after a signal (`EINTR`) or a timeout the kernel ends before the clock gets there. `None`
     /// when it is ready for nothing asked and reports no error or hang-up.
     pub(crate) fn poll_one(&self, fd: BorrowedFd<'_>, interest: Interest, deadline: Option<Timestamp>) -> io::Result<Option<Readiness>> {
         self.admit_wait(RawCall::Ppoll)?;
@@ -170,6 +185,7 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         loop {
             let timeout = deadline.map_or(NOW, |d| self.timeout_to(d));
             match raw::poll(&mut one, Some(&timeout)) {
+                Ok(0) if deadline.is_some_and(|d| !self.passed(d)) => {}
                 Ok(0) => return Ok(None),
                 Ok(_) => return Ok(Some(readiness_of(one[0].revents))),
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
@@ -204,17 +220,41 @@ impl<C: Clock, K: Kernel> LibcOs<C, K> {
         }
     }
 
-    /// `futex(FUTEX_WAIT)` until `deadline` on the world's clock.
+    /// `futex(FUTEX_WAIT)` until `deadline` on the world's clock: `None` only once that clock
+    /// has passed it, the wait made again for the time left when the kernel's timeout ends
+    /// sooner.
     #[track_caller]
     pub(crate) fn futex_until(&self, word: &AtomicU32, expected: u32, deadline: Timestamp) -> Option<WaitEnd> {
         self.admit_sure(RawCall::FutexWait);
-        match raw::futex_wait(word, expected, Some(&self.timeout_to(deadline))) {
-            Ok(()) => Some(WaitEnd::Woken),
-            Err(e) => match e.raw_os_error() {
-                Some(libc::EAGAIN) => Some(WaitEnd::Changed),
-                Some(libc::ETIMEDOUT) => None,
-                _ => Some(WaitEnd::Interrupted),
-            },
+        loop {
+            match raw::futex_wait(word, expected, Some(&self.timeout_to(deadline))) {
+                Ok(()) => return Some(WaitEnd::Woken),
+                Err(e) => match e.raw_os_error() {
+                    Some(libc::EAGAIN) => return Some(WaitEnd::Changed),
+                    Some(libc::ETIMEDOUT) if self.passed(deadline) => return None,
+                    Some(libc::ETIMEDOUT) => {}
+                    _ => return Some(WaitEnd::Interrupted),
+                },
+            }
+        }
+    }
+
+    /// `futex(FUTEX_WAIT_BITSET)` as a waiter of `mask` until `deadline` on the world's clock,
+    /// as [`futex_until`](Self::futex_until) waits: the kernel's absolute timeout is set again
+    /// from the time left on that clock each time it ends sooner.
+    #[track_caller]
+    pub(super) fn futex_bitset_until(&self, word: &AtomicU32, expected: u32, mask: u32, deadline: Timestamp) -> io::Result<Option<WaitEnd>> {
+        self.admit_wait(RawCall::FutexWait)?;
+        loop {
+            match raw::futex_wait_bitset(word, expected, mask, Some(&raw::monotonic_after(self.left(deadline)))) {
+                Ok(()) => return Ok(Some(WaitEnd::Woken)),
+                Err(e) => match e.raw_os_error() {
+                    Some(libc::EAGAIN) => return Ok(Some(WaitEnd::Changed)),
+                    Some(libc::ETIMEDOUT) if self.passed(deadline) => return Ok(None),
+                    Some(libc::ETIMEDOUT) => {}
+                    _ => return Ok(Some(WaitEnd::Interrupted)),
+                },
+            }
         }
     }
 
@@ -243,56 +283,99 @@ macro_rules! wait_impl {
         #[inline]
         #[track_caller]
         fn futex_wait_by(&self, word: &AtomicU32, expected: u32, deadline: Timestamp) -> Option<WaitEnd> {
-            self.futex_until(word, expected, deadline)
+            typed!(@sure self, FutexWaitBy, ("while {expected} by {deadline}"), self.futex_until(word, expected, deadline))
         }
         #[inline]
+        #[track_caller]
         fn futex_wake(&self, word: &AtomicU32, n: u32) -> u32 {
-            raw::futex_wake(word, n)
+            typed!(@sure self, FutexWake, ("{n}"), raw::futex_wake(word, n))
+        }
+        #[inline]
+        #[track_caller]
+        fn futex_wait_bitset_by(&self, word: &AtomicU32, expected: u32, mask: NonZeroU32, deadline: Timestamp) -> io::Result<Option<WaitEnd>> {
+            typed!(self, FutexWaitBitsetBy, ("while {expected} mask {mask:#x} by {deadline}"), self.futex_bitset_until(word, expected, mask.get(), deadline))
+        }
+        #[inline]
+        #[track_caller]
+        fn futex_wake_bitset(&self, word: &AtomicU32, n: u32, mask: NonZeroU32) -> io::Result<u32> {
+            typed!(self, FutexWakeBitset, ("{n} mask {mask:#x}"), Ok(raw::futex_wake_bitset(word, n, mask.get())))
         }
         #[inline]
         #[track_caller]
         fn spin_wait_by(&self, word: &AtomicU32, expected: u32, deadline: Timestamp) -> Option<u32> {
-            self.spin(deadline, || Some(word.load(atomic::Ordering::Acquire)).filter(|v| *v != expected))
+            typed!(@sure self, SpinWaitBy, ("while {expected} by {deadline}"), self.spin(deadline, || Some(word.load(atomic::Ordering::Acquire)).filter(|v| *v != expected)))
         }
         #[inline]
         #[track_caller]
         fn spin_wait64_by(&self, word: &AtomicU64, expected: u64, deadline: Timestamp) -> Option<u64> {
-            self.spin(deadline, || Some(word.load(atomic::Ordering::Acquire)).filter(|v| *v != expected))
+            typed!(@sure self, SpinWait64By, ("while {expected} by {deadline}"), self.spin(deadline, || Some(word.load(atomic::Ordering::Acquire)).filter(|v| *v != expected)))
         }
         #[inline]
         #[track_caller]
         fn spin_until_by<T>(&self, _watch: &[Watched<'_>], deadline: Timestamp, done: impl FnMut() -> Option<T>) -> Option<T> {
-            self.spin(deadline, done)
+            typed!(@sure self, SpinUntilBy, ("by {deadline}"), self.spin(deadline, done))
         }
         #[inline]
+        #[track_caller]
+        fn mmio_read32(&self, register: Register<'_, u32>) -> u32 {
+            // SAFETY: `Register::new`'s contract: an aligned word, mapped while the register lives,
+            // with no reference to it.
+            typed!(@sure self, MmioRead32, ("{register:?}"), unsafe { register.as_ptr().read_volatile() })
+        }
+        #[inline]
+        #[track_caller]
+        fn mmio_read64(&self, register: Register<'_, u64>) -> u64 {
+            // SAFETY: `Register::new`'s contract: an aligned word, mapped while the register lives,
+            // with no reference to it.
+            typed!(@sure self, MmioRead64, ("{register:?}"), unsafe { register.as_ptr().read_volatile() })
+        }
+        #[inline]
+        #[track_caller]
+        fn mmio_write32(&self, register: Register<'_, u32>, value: u32) {
+            // SAFETY: as `mmio_read32`, for a word its maker promised is writable.
+            typed!(@sure self, MmioWrite32, ("{register:?} {value:#x}"), unsafe { register.as_ptr().write_volatile(value) });
+        }
+        #[inline]
+        #[track_caller]
+        fn mmio_write64(&self, register: Register<'_, u64>, value: u64) {
+            // SAFETY: as `mmio_read64`, for a word its maker promised is writable.
+            typed!(@sure self, MmioWrite64, ("{register:?} {value:#x}"), unsafe { register.as_ptr().write_volatile(value) });
+        }
+        #[inline]
+        #[track_caller]
         fn poll(&self, entries: &mut [PollEntry<'_, Self>]) -> io::Result<Option<NonZeroUsize>> {
-            self.poll_look(entries)
+            let n = entries.len();
+            typed!(self, Poll, ("{n} entries"), self.poll_look(entries))
         }
         #[inline]
+        #[track_caller]
         fn poll_by(&self, entries: &mut [PollEntry<'_, Self>], deadline: Timestamp) -> io::Result<Option<NonZeroUsize>> {
-            self.poll_until(entries, deadline)
+            let n = entries.len();
+            typed!(self, PollBy, ("{n} entries by {deadline}"), self.poll_until(entries, deadline))
         }
         #[inline]
+        #[track_caller]
         fn poller_wait<'e>(&self, p: &LibcPoller<K>, events: &'e mut [Event]) -> io::Result<Option<&'e [Event]>> {
-            self.poller_waited(p, events, None)
+            typed!(self, PollerWait, ("{p:?}"), self.poller_waited(p, events, None))
         }
         #[inline]
+        #[track_caller]
         fn poller_wait_by<'e>(&self, p: &LibcPoller<K>, events: &'e mut [Event], deadline: Timestamp) -> io::Result<Option<&'e [Event]>> {
-            self.poller_waited(p, events, Some(deadline))
+            typed!(self, PollerWaitBy, ("{p:?} by {deadline}"), self.poller_waited(p, events, Some(deadline)))
         }
         #[inline]
         #[track_caller]
         fn eventfd_read_by(&self, fd: &(impl AsDescriptor<Self> + ?Sized), deadline: Timestamp) -> io::Result<Option<NonZeroU64>> {
-            typed!(self, EventfdReadBy, ("{} by {deadline}", fd.as_descriptor()), 'call: {
-                let fd = ok!('call, fd.as_descriptor().fd());
+            typed!(self, EventfdReadBy, ("{} by {deadline}", fd.as_descriptor()), {
+                let fd = fd.as_descriptor().fd()?;
                 self.look_until(fd, libc::POLLIN, deadline, || self.eventfd_take(fd))
             })
         }
         #[inline]
         #[track_caller]
         fn eventfd_write_by(&self, fd: &(impl AsDescriptor<Self> + ?Sized), n: u64, deadline: Timestamp) -> io::Result<Option<()>> {
-            typed!(self, EventfdWriteBy, ("{} {n} by {deadline}", fd.as_descriptor()), 'call: {
-                let fd = ok!('call, self.eventfd_target(fd.as_descriptor()));
+            typed!(self, EventfdWriteBy, ("{} {n} by {deadline}", fd.as_descriptor()), {
+                let fd = self.eventfd_target(fd.as_descriptor())?;
                 self.look_until(fd, libc::POLLOUT, deadline, || self.eventfd_add(fd, n))
             })
         }

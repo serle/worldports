@@ -3,7 +3,7 @@
 //! `uname`, and a count the kernel overstates refused.
 //!
 //! Doors: `Kernel::enter`, `Kernel::leave`, `Kernel::leak`, `Kernel::hand_over`,
-//! `Kernel::for_worker`, `SiteObserver`, `Host::checked_with`, `Parts::sites`.
+//! `Kernel::for_worker`, `SiteObserver`, `Host::checked_with`, `Parts::kernel`.
 
 use core::ffi::c_int;
 use std::{
@@ -26,12 +26,16 @@ use std::{
 };
 
 use worldports::{
-    Cells, Clock, DiscardAdvice, GetrandomFlags, HandBackError, IoasMapFlags, IommuOption, Leak, MapFlags, Mapping, MemfdFlags, MlockAllFlags, Net, Os, PageSize, Point, ProcessAdvice, Processes,
-    Prot, Random, Reach, Rlimit, RlimitResource, Shm, ShmRegion, Site, SocketKind, Uname, WallClockId, WorkerError, WorkerMain, WorkerRequest, WorkerStart, World, os_calls,
+    Cells, Clock, DiscardAdvice, GetrandomFlags, HandBackError, IntoOwnedFd, IoasMapFlags, IommuOption, Leak, MapFlags, Mapping, MemfdFlags, MlockAllFlags, Net, Os, PageSize, Point, ProcessAdvice,
+    Processes, Prot, Random, Reach, Rlimit, RlimitResource, Shm, ShmRegion, Site, SocketKind, Threads, Uname, VfioDmaFlags, WallClockId, WorkerError, WorkerMain, WorkerRequest, WorkerStart, World,
+    WorldExt, os_calls,
 };
-use worldports_host::{Host, IntoOwnedFd, Kernel, Leaked, LibcOs, LibcProcesses, Linux, ManualClock, PosixShm, RawCall, SiteObserver, SystemClock, TypedCall, parts};
+use worldports_host::{Host, Kernel, Leaked, LibcOs, LibcProcesses, Linux, ManualClock, PosixShm, RAW_CALLS, RawCall, RawCalls, SiteObserver, SystemClock, TypedCall, parts};
 
-use crate::{every_part, fs_storage, net, net_facts, os_memory, os_poller, os_process, os_ring, os_ring_ops, processes, random, raw_calls::catalogue, signals, threads};
+use crate::{
+    every_part, fs_storage, net, net_facts, os_memory, os_poller, os_process, os_ring, os_ring_fixed, os_ring_ops, os_ring_polls, os_sharing, os_vfio, processes, random, raw_calls::catalogue,
+    signals, threads, told,
+};
 
 const PAGE: usize = 4096;
 
@@ -119,38 +123,6 @@ pub(crate) fn counted() -> Host<SystemClock, Counting> {
     Host::with_kernel(Counting::default())
 }
 
-/// The calls that do not reach a [`Kernel`] method of their own: the draws derived from
-/// `random.fill`, the threads' locks, park and barrier, the waits and spins (each asks `Kernel::admits_real` first), the machine's
-/// facts read once, and the workers.
-pub(crate) const NOT_KERNEL_CALLS: [&str; 26] = [
-    "processes.pid",
-    "random.next_u64",
-    "random.stream",
-    "threads.park_by",
-    "threads.unpark",
-    "threads.lock",
-    "threads.lock_by",
-    "threads.condvar_wait_by",
-    "threads.condvar_notify_one",
-    "threads.condvar_notify_all",
-    "threads.barrier_wait_by",
-    "os.futex_wait_by",
-    "os.poller_wait",
-    "os.poller_wait_by",
-    "os.ring_push_or_submit",
-    "os.ring_submit",
-    "os.ring_enter_by",
-    "os.futex_wake",
-    "os.spin_wait_by",
-    "os.spin_wait64_by",
-    "os.spin_until_by",
-    "os.poll",
-    "os.poll_by",
-    "os.page_size",
-    "os.cpu_features",
-    "os.fork_worker",
-];
-
 /// Makes the calls no conformance case makes, each for its announcement: the device calls on a
 /// descriptor that is no device, which the kernel refuses, and the whole-process lock undone.
 fn the_rest<W: World>(w: &W)
@@ -174,6 +146,14 @@ where
     let _ = unsafe { os.dfl_port_dma_map(&not_a_device, &m, 0..PAGE) };
     // SAFETY: refused by the kernel, as above.
     let _ = unsafe { os.dfl_port_dma_unmap(&not_a_device, 0) };
+    // SAFETY: refused by the kernel, as above: a memfd is no VFIO container or device either.
+    let _ = unsafe { os.vfio_map_dma(&not_a_device, &m, 0..PAGE, 0, VfioDmaFlags::READ) };
+    // SAFETY: refused by the kernel, as above.
+    let _ = unsafe { os.vfio_unmap_dma(&not_a_device, 0, PAGE as u64) };
+    // SAFETY: refused by the kernel, as above.
+    let _ = unsafe { os.iommufd_map_file(&not_a_device, 0, &not_a_device, 0..PAGE as u64, 0, IoasMapFlags::READABLE) };
+    // SAFETY: refused by the kernel, as above.
+    let _ = unsafe { os.vfio_device_dma_buf(&not_a_device, 0, &[0..PAGE as u64, PAGE as u64..2 * PAGE as u64]) };
     if os.mlockall(MlockAllFlags::FUTURE).is_ok() {
         os.munlockall().expect("munlockall");
     }
@@ -186,6 +166,7 @@ where
     let _ = os.madvise_guard_install(&m, 0..PAGE);
     let _ = os.mseal(&m, 0..PAGE);
     let _ = os.memfd_secret();
+    let _ = os.adopt_fd(OwnedFd::from(fs::File::open("/dev/null").expect("/dev/null")));
     if let Ok(at) = os.mmap_anon_at(0x7e00_0000_0000, PAGE, Prot::READ_WRITE, MapFlags::PRIVATE) {
         drop(at);
     }
@@ -202,6 +183,9 @@ where
         let _ = shm.open(&name);
     }
     let _ = shm.unlink(&name);
+    let _ = Host.shm().unlink(&name); // where `w` refused it
+    // A handle dropped unjoined: its thread runs on, and the handle's release is told.
+    drop(w.threads().spawn("spx-idle", || ()).expect("spawn"));
 }
 
 /// Every typed call of `LibcOs` and `PosixShm` over a kernel announces itself with its catalogue
@@ -219,13 +203,17 @@ fn every_typed_call_announces_itself_and_closes() {
     }
     let missing: Vec<_> = catalogue()
         .into_iter()
-        .filter(|e| !net::not_a_kernel_call(e) && !net_facts::NEEDS_A_CLOCK.contains(e) && *e != processes::ENDS_THE_PROCESS && !calls.contains_key(e))
+        .filter(|e| !net_facts::NEEDS_A_CLOCK.contains(e) && !net_facts::NEEDS_A_CAPABILITY.contains(e) && *e != processes::ENDS_THE_PROCESS && !calls.contains_key(e))
         .collect();
     assert!(missing.is_empty(), "never announced: {missing:?}");
-    let strays: Vec<_> = calls.keys().filter(|e| !catalogue().contains(e)).collect();
+    // Besides the catalogue's: `ToldClock`'s calls, and the releases, told under their rows' names.
+    let strays: Vec<_> = calls
+        .keys()
+        .filter(|e| !catalogue().contains(e) && !e.starts_with("clock.") && RawCalls::of_release(e).is_none())
+        .collect();
     assert!(strays.is_empty(), "announced, and not in the catalogue: {strays:?}");
-    for e in NOT_KERNEL_CALLS.iter().chain(&net::NOT_KERNEL_CALLS) {
-        assert!(!calls.contains_key(e), "{e} reached the kernel");
+    for release in RAW_CALLS.iter().map(|row| row.entry).filter(|entry| entry.ends_with("::drop")) {
+        assert!(calls.contains_key(release), "{release} was told to nobody");
     }
 }
 
@@ -241,6 +229,8 @@ pub(crate) fn every_call<K: Kernel + Default>(w: &Host<SystemClock, K>) {
     os_memory::fixed_and_huge(w);
     os_process::identity(w);
     os_process::descriptors(w);
+    worldports::conformance::descriptor_given_up(w).expect("a number given up");
+    worldports::conformance::descriptor_duplicated_high(w).expect("a duplicate made high");
     os_process::knobs(w);
     os_process::scheduling(w);
     os_process::helpers(w);
@@ -252,6 +242,7 @@ pub(crate) fn every_call<K: Kernel + Default>(w: &Host<SystemClock, K>) {
     random::fills(w);
     threads::spawns(w);
     fs_storage::storage(w);
+    told::programs(w);
     every_part::every_part(w);
     processes::calls(w);
     signals::calls(w);
@@ -261,9 +252,14 @@ pub(crate) fn every_call<K: Kernel + Default>(w: &Host<SystemClock, K>) {
     let _ = fs::remove_dir_all(&dir);
     net::sockets(w, &dir);
     net_facts::facts(w);
+    net_facts::xdp(w);
     os_poller::poller(w);
     os_ring::ring(w);
     os_ring_ops::ops(w);
+    os_ring_fixed::fixed(w);
+    os_ring_polls::looks(w);
+    os_vfio::refused(w);
+    os_sharing::sharing(w);
     fs::remove_dir_all(&dir).expect("clean up");
     the_rest(w);
 }
@@ -347,6 +343,7 @@ fn a_refused_call_answers_the_kernels_errno_and_has_no_effect() {
     refused("net.unix_seqpacket_pair", |w| w.net().unix_seqpacket_pair().map(drop));
     refused("shm.create", |w| w.shm().create("worldports-refused", PAGE, PageSize::Base).map(drop));
     refused("shm.open", |w| w.shm().open("worldports-refused").map(drop));
+    refused("os.poll_by", |w| w.os().poll_by(&mut [], w.clock().now()));
     let k = Faulty::on("os.dup");
     let w = Host::with_kernel(k.clone());
     k.armed.store(false, Ordering::Relaxed);
@@ -502,7 +499,7 @@ fn a_fault_on_a_site_reaches_a_kernel_backed_part_once() {
         clock: clock.clone(),
         os: LibcOs::with_kernel(clock, k.clone()),
         shm: PosixShm::with_kernel(k.clone()),
-        sites: k.clone(),
+        kernel: k.clone(),
     };
     let release: Site<os_calls::Munmap> = Site::__new("quotes.release");
     let m = w.os().mmap_anon(PAGE, Prot::READ_WRITE, MapFlags::PRIVATE).expect("mmap_anon");
@@ -645,7 +642,7 @@ fn the_values_describe_themselves() {
     assert!(format!("{:?}", Cells::new()).starts_with("Cells(world "));
     assert_eq!(format!("{:?}", Cells::PROCESS), "Cells::PROCESS");
     let detail = |f: &mut std::fmt::Formatter<'_>| f.write_str("0..4096");
-    let call = TypedCall::new("os.munmap", &detail);
+    let call = TypedCall::system::<os_calls::Munmap>(&detail);
     assert_eq!((call.to_string(), format!("{call:?}")), ("0..4096".to_owned(), "os.munmap 0..4096".to_owned()));
 }
 

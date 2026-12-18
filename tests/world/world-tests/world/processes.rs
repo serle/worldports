@@ -209,7 +209,10 @@ fn a_child_dropped_while_it_runs_is_ended_within_its_bound() {
 #[test]
 fn a_leaked_child_is_left_running() {
     let p = Host.processes();
-    let (child, _) = p.spawn(&sh("exec sleep 0.2"), &[]).expect("spawn");
+    // It outlives the test, so it holds none of the test's streams.
+    let mut cmd = sh("exec sleep 0.2");
+    (cmd.stdin, cmd.stdout, cmd.stderr) = (Stdio::Null, Stdio::Null, Stdio::Null);
+    let (child, _) = p.spawn(&cmd, &[]).expect("spawn");
     let pid = p.pid(&child).expect("pid");
     child.leak();
     // SAFETY: signal 0 only asks whether the number names a process.

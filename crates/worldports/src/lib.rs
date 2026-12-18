@@ -40,6 +40,7 @@ mod clock;
 pub mod conformance;
 #[cfg(feature = "std")]
 mod kernel;
+mod part;
 pub mod prelude;
 #[cfg(feature = "std")]
 mod world;
@@ -47,5 +48,6 @@ mod world;
 pub use clock::{Clock, ParseWallTimeError, TickRate, TickRateError, Ticks, Timestamp, WallClockId, WallTime};
 #[cfg(feature = "std")]
 pub use kernel::{BelowFloor, DeviceFloor, KernelFeature, KernelTooOld, KernelVersion};
+pub use part::{MethodBody, Part, PartMethod, Resource, ResourceMethod};
 #[cfg(feature = "std")]
 pub use world::*;

@@ -7,7 +7,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use worldports::{AsDescriptor, DirEntry, FileId, FileKind, Fs, Leak, Metadata, OpenOptions, Reach};
+use worldports::{AsDescriptor, DirEntry, FileId, FileKind, Fs, IntoOwnedFd, IntoOwnedFdError, Leak, LendFd, Metadata, OpenOptions, Reach};
 
 use crate::{Token, descriptor::Open};
 
@@ -104,6 +104,20 @@ impl MemFile {
 }
 
 impl Leak for MemFile {}
+
+/// A file of the bench is no real descriptor: it lends none.
+impl LendFd for MemFile {
+    fn lend_fd(&self) -> io::Result<std::os::fd::BorrowedFd<'_>> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+/// The bench counts its files at its end: it gives none away.
+impl IntoOwnedFd for MemFile {
+    fn into_owned_fd(self) -> Result<std::os::fd::OwnedFd, IntoOwnedFdError<Self>> {
+        Err(IntoOwnedFdError::new(self))
+    }
+}
 
 impl Drop for MemFile {
     fn drop(&mut self) {

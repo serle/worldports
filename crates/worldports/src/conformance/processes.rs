@@ -50,7 +50,7 @@ pub fn child_status<W: World>(w: &W) -> Result<(), Breach> {
     let (child, _) = spawn(w, &case, &sh("exit 3", Stdio::Null, Stdio::Null))?;
     let status = ended(w, &case, &child)?;
     case.ensure(status == ExitStatus::Exited(3), "processes.wait_by", || format!("answered {status:?} for `exit 3`"))?;
-    let again = p.wait(&child);
+    let again = case.served("processes.wait", p.wait(&child))?;
     case.ensure(matches!(again, Ok(Some(ExitStatus::Exited(3)))), "processes.wait", || {
         format!("answered {again:?} for a child already reaped, not its kept status")
     })?;
@@ -64,7 +64,8 @@ pub fn child_status<W: World>(w: &W) -> Result<(), Breach> {
             .spawn("case-wait", move || theirs.processes().wait_by(&mine, theirs.clock().now() + SOON).map_err(|e| e.kind())),
     )?;
     let here = p.wait_by(&child, case.after(SOON)).map_err(|e| e.kind());
-    let there = w.threads().join_by(&mut other, case.after(SOON));
+    let there = case.served("threads.join_by", w.threads().join_by(&mut other, case.after(SOON)))?;
+    let here = case.served_kind("processes.wait_by", here)?;
     let both = matches!(here, Ok(Some(ExitStatus::Exited(3)))) && matches!(&there, Ok(Some(Ok(Ok(Some(ExitStatus::Exited(3)))))));
     case.ensure(both, "processes.wait_by", || format!("two waiters answered {here:?} and {there:?}, not both `Exited(3)`"))?;
 
@@ -93,7 +94,7 @@ fn killing<W: World>(w: &W, pid: Pid) -> impl Fn() + Send + Sync + 'static {
 /// The first rule broken, as a [`Breach`].
 pub fn processes_nothing_yet_is_none<W: World>(w: &W) -> Result<(), Breach> {
     let (case, p) = (Case::new("nothing_yet_is_none", w.clock()), w.processes());
-    let (child, pipes) = spawn(w, &case, &sh("sleep 2; echo late", Stdio::Pipe, Stdio::Pipe))?;
+    let (child, pipes) = spawn(w, &case, &sh("exec sleep 30", Stdio::Pipe, Stdio::Pipe))?;
     let (input, out) = (pipes.stdin, pipes.stdout);
     let (Some(input), Some(out)) = (input, out) else {
         return Err(case.breach("processes.spawn", "answered no pipe for a stream set to `Pipe`"));
@@ -105,7 +106,7 @@ pub fn processes_nothing_yet_is_none<W: World>(w: &W) -> Result<(), Breach> {
     let chunk = [0u8; 4096];
     let mut filled = false;
     for _ in 0..1024 {
-        match case.at_once("processes.write", || p.write(&input, &chunk))? {
+        match case.served("processes.write", case.at_once("processes.write", || p.write(&input, &chunk))?)? {
             Ok(Some(_)) => {}
             Ok(None) => {
                 filled = true;
@@ -142,7 +143,7 @@ pub fn wait_deadline<W: World>(w: &W) -> Result<(), Breach> {
     blocking(w, &case, &out)?;
     nothing_by_rescued(w, &case, "processes.read_by", |by| p.read_by(&out, &mut [0u8; 16], by), killing(w, pid))?;
     let chunk = [0u8; 4096];
-    while let Ok(Some(_)) = p.write(&input, &chunk) {}
+    while let Ok(Some(_)) = case.served("processes.write", p.write(&input, &chunk))? {}
     blocking(w, &case, &input)?;
     nothing_by_rescued(w, &case, "processes.write_by", |by| p.write_by(&input, &chunk, by), killing(w, pid))?;
     case.nothing_yet("processes.wait", || p.wait(&child))?;
@@ -162,7 +163,7 @@ pub fn missing_program<W: World>(w: &W) -> Result<(), Breach> {
         for program in ["worldports-no-such-program", "/nonexistent/worldports"] {
             let mut cmd = Command::new(program);
             cmd.parent_death_signal = death;
-            let answer = w.processes().spawn(&cmd, &[]).map(drop).map_err(|e| e.kind());
+            let answer = case.served("processes.spawn", w.processes().spawn(&cmd, &[]))?.map(drop).map_err(|e| e.kind());
             case.ensure(answer == Err(ErrorKind::NotFound), "processes.spawn", || {
                 format!("answered {answer:?} for {program:?} (parent-death signal {death:?}), not `NotFound`")
             })?;
@@ -188,7 +189,10 @@ pub fn command_path<W: World>(w: &W) -> Result<(), Breach> {
         };
         cmd
     };
-    let missing = w.processes().spawn(&with_path("/nonexistent/worldports"), &[]).map(drop).map_err(|e| e.kind());
+    let missing = case
+        .served("processes.spawn", w.processes().spawn(&with_path("/nonexistent/worldports"), &[]))?
+        .map(drop)
+        .map_err(|e| e.kind());
     case.ensure(missing == Err(ErrorKind::NotFound), "processes.spawn", || {
         format!("answered {missing:?} for `sh` on a `PATH` of one missing directory: it searched the parent's")
     })?;
@@ -211,12 +215,12 @@ pub fn pipe_round_trip<W: World>(w: &W) -> Result<(), Breach> {
     };
     let mut buf = [0u8; 64];
     case.nothing_yet("processes.read", || p.read(&out, &mut buf))?;
-    let sent = p.write_by(&input, b"SPX 6050.25", case.after(SOON));
+    let sent = case.served("processes.write_by", p.write_by(&input, b"SPX 6050.25", case.after(SOON)))?;
     case.ensure(matches!(sent, Ok(Some(11))), "processes.write_by", || format!("answered {sent:?} for 11 bytes into an empty pipe"))?;
     drop(input);
     let mut got = Vec::new();
     loop {
-        match p.read_by(&out, &mut buf, case.after(SOON)) {
+        match case.served("processes.read_by", p.read_by(&out, &mut buf, case.after(SOON)))? {
             Ok(Some(0)) => break,
             Ok(Some(n)) => got.extend_from_slice(&buf[..n]),
             other => return Err(case.breach("processes.read_by", format!("answered {other:?} before `cat` ended its stdout"))),
@@ -237,7 +241,7 @@ pub fn pipe_broken<W: World>(w: &W) -> Result<(), Breach> {
     let input = pipes.stdin.ok_or_else(|| case.breach("processes.spawn", "answered no pipe for a stream set to `Pipe`"))?;
     ended(w, &case, &child)?;
     let answer: io::Result<_> = p.write(&input, b"SPX");
-    let kind = answer.map_err(|e| e.kind());
+    let kind = case.served("processes.write", answer)?.map_err(|e| e.kind());
     case.ensure(kind == Err(ErrorKind::BrokenPipe), "processes.write", || {
         format!("answered {kind:?} with the reader gone, not `BrokenPipe`")
     })
@@ -255,8 +259,8 @@ pub fn readable_on_exit<W: World>(w: &W) -> Result<(), Breach> {
     case.setup("os.poller_add", os.poller_add(&poller, &child, Interest::READABLE, Token(7)))?;
     let mut events = [Event::EMPTY; 2];
     case.nothing_yet("os.poller_wait", || os.poller_wait(&poller, &mut events).map(|e| e.map(<[Event]>::len)))?;
-    let ready = os
-        .poller_wait_by(&poller, &mut events, case.after(SOON))
+    let ready = case
+        .served("os.poller_wait_by", os.poller_wait_by(&poller, &mut events, case.after(SOON)))?
         .map(|e| e.map(|e| e.iter().map(|e| e.token()).collect::<Vec<_>>()));
     case.ensure(matches!(&ready, Ok(Some(t)) if t == &[Token(7)]), "os.poller_wait_by", || {
         format!("answered {ready:?} for a child that ended, not its token")
@@ -279,7 +283,7 @@ pub fn process_group<W: World>(w: &W) -> Result<(), Breach> {
     cmd.process_group = ProcessGroup::Join(group);
     let (member, _) = spawn(w, &case, &cmd)?;
     let member_pid = case.setup("processes.pid", p.pid(&member))?;
-    let joined = os.getpgid(member_pid);
+    let joined = case.served("os.getpgid", os.getpgid(member_pid))?;
     case.ensure(matches!(joined, Ok(g) if g == group), "os.getpgid", || {
         format!("answered {joined:?} for a child that joined group {group:?}")
     })?;
@@ -291,7 +295,7 @@ pub fn process_group<W: World>(w: &W) -> Result<(), Breach> {
     let mut events = [Event::EMPTY; 4];
     let end = case.after(SOON);
     while seen.len() < 2 && w.clock().now() < end {
-        if let Ok(Some(got)) = os.poller_wait_by(&poller, &mut events, end) {
+        if let Ok(Some(got)) = case.served("os.poller_wait_by", os.poller_wait_by(&poller, &mut events, end))? {
             for e in got {
                 if !seen.contains(&e.token()) {
                     seen.push(e.token());
@@ -324,7 +328,7 @@ pub fn child_after_fork<W: World>(w: &W, forker: &impl Forker) -> Result<(), Bre
         let Some(child) = held.take() else {
             return Err(case.breach("processes.wait", "the check ran twice"));
         };
-        let answer = p.wait(&child);
+        let answer = case.served("processes.wait", p.wait(&child))?;
         case.ensure(answer.as_ref().is_err_and(is_forked), "processes.wait", || {
             format!("answered {answer:?} in a forked child, not `Forked`")
         })?;

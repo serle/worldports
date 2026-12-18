@@ -18,7 +18,7 @@ use crate::{Clock, Command, Event, ExitStatus, Interest, Os, Processes, Signal, 
 
 /// Receives at least one delivery on `sub` by the deadline [`SOON`] ahead.
 fn received<W: World>(w: &W, case: &Case<W::Clock>, sub: &<W::Signals as Signals>::Subscription, what: &str) -> Result<(), Breach> {
-    let got: io::Result<Option<NonZeroU32>> = w.signals().recv_by(sub, case.after(SOON));
+    let got: io::Result<Option<NonZeroU32>> = case.served("signals.recv_by", w.signals().recv_by(sub, case.after(SOON)))?;
     case.ensure(matches!(got, Ok(Some(_))), "signals.recv_by", || format!("answered {got:?} {what}"))
 }
 
@@ -64,13 +64,13 @@ pub fn signals_poller_first<W: World>(w: &W) -> Result<(), Breach> {
     case.setup("os.poller_add", os.poller_add(&poller, &sub, Interest::READABLE, Token(3)))?;
     case.setup("signals.raise", s.raise(Signal::USR1))?;
     let mut events = [Event::EMPTY; 2];
-    let woke = os
-        .poller_wait_by(&poller, &mut events, case.after(SOON))
+    let woke = case
+        .served("os.poller_wait_by", os.poller_wait_by(&poller, &mut events, case.after(SOON)))?
         .map(|e| e.map(|e| e.iter().map(|e| e.token()).collect::<Vec<_>>()));
     case.ensure(matches!(&woke, Ok(Some(t)) if t == &[Token(3)]), "os.poller_wait_by", || {
         format!("answered {woke:?} after a delivery, not the subscription's token")
     })?;
-    let got = s.recv(&sub);
+    let got = case.served("signals.recv", s.recv(&sub))?;
     case.ensure(matches!(got, Ok(Some(_))), "signals.recv", || format!("answered {got:?} after the poller reported the subscription"))?;
     case.nothing_yet("os.poller_wait", || os.poller_wait(&poller, &mut events).map(|e| e.map(<[Event]>::len)))
 }
@@ -125,7 +125,7 @@ pub fn signals_coalesce<W: World>(w: &W) -> Result<(), Breach> {
 pub fn refused_signals<W: World>(w: &W) -> Result<(), Breach> {
     let (case, s) = (Case::new("refused_signals", w.clock()), w.signals());
     for sig in [Signal::KILL, Signal::STOP, Signal::SEGV] {
-        let answer = s.subscribe(sig).map(drop).map_err(|e| e.kind());
+        let answer = case.served("signals.subscribe", s.subscribe(sig))?.map(drop).map_err(|e| e.kind());
         case.ensure(answer == Err(ErrorKind::InvalidInput), "signals.subscribe", || {
             format!("answered {answer:?} for {sig:?}, not `InvalidInput`")
         })?;
@@ -171,7 +171,11 @@ pub fn subscribe_race<W: World>(w: &W) -> Result<(), Breach> {
         )?;
         t.barrier_wait_by(&barrier, case.after(SOON));
         let mine = case.setup("signals.subscribe", s.subscribe(Signal::USR1))?;
-        let theirs = match t.join_by(&mut other, case.after(SOON)) {
+        let theirs = match case.served("threads.join_by", t.join_by(&mut other, case.after(SOON)))? {
+            Ok(Some(Ok(theirs))) => Ok(Some(Ok(case.served("signals.subscribe", theirs)?))),
+            other => other,
+        };
+        let theirs = match theirs {
             Ok(Some(Ok(Ok(sub)))) => sub,
             other => {
                 let other = other.map(|j| j.map(|r| r.map(drop)));
@@ -195,7 +199,7 @@ pub fn subscription_after_fork<W: World>(w: &W, forker: &impl Forker) -> Result<
     let (case, s) = (Case::new("subscription_after_fork", w.clock()), w.signals());
     let sub = case.setup("signals.subscribe", s.subscribe(Signal::USR1))?;
     in_child(case.name, forker, || {
-        let inherited = s.recv(&sub);
+        let inherited = case.served("signals.recv", s.recv(&sub))?;
         case.ensure(inherited.as_ref().is_err_and(is_forked), "signals.recv", || {
             format!("answered {inherited:?} in a forked child, not `Forked`")
         })?;

@@ -3,12 +3,15 @@
 /// Expands to `Kernel`'s rows for child processes.
 macro_rules! spawn_rows {
     () => {
-        /// `pidfd_spawn(3)` of `plan`, answering the child's pidfd; a command with a parent-death
+        /// `pidfd_spawn(3)` of `plan`, answering the child's pidfd. A command with a parent-death
         /// signal takes the written-out `clone(2)` start instead, which sets the signal in the
-        /// child before `execve`.
+        /// child before `execve`; so does every command while the kernel reaps this process's
+        /// children itself (`SIGCHLD` ignored, or `SA_NOCLDWAIT`). That start answers the child's
+        /// PID too. `None` leaves it to [`pidfd_getpid`](Self::pidfd_getpid), which a child
+        /// already reaped answers `ESRCH`.
         #[inline]
         #[track_caller]
-        fn pidfd_spawn(&self, plan: &SpawnPlan<'_>) -> io::Result<OwnedFd> {
+        fn pidfd_spawn(&self, plan: &SpawnPlan<'_>) -> io::Result<(OwnedFd, Option<Pid>)> {
             admit!(self, PidfdSpawn);
             raw_spawn::spawn(plan)
         }

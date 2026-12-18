@@ -1,7 +1,8 @@
-//! `Host`'s loader: `dlopen`, `dlsym` and the link map, through the C library.
+//! `Host`'s loader: `dlopen`, `dlsym` and the link map, through the C library, over a `Kernel`.
 
 use core::{
     ffi::{CStr, c_int, c_void},
+    fmt,
     ptr::{self, NonNull},
 };
 
@@ -9,18 +10,57 @@ use std::{
     borrow::ToOwned,
     boxed::Box,
     ffi::{CString, OsStr},
-    fs,
+    format, fs, io,
     os::unix::ffi::OsStrExt,
     path::PathBuf,
     string::String,
     vec::Vec,
 };
 
-use crate::kept::Kept;
-use crate::linux::loader as raw;
-use worldports::{Issuer, Library, LoadFailure, LoadFlags, LoadedObject, Loader};
+use crate::{
+    Kernel, Linux, TypedCall,
+    kept::Kept,
+    kernel::{Entered, RawCall, refused, sure, sure_real},
+    linux::loader as raw,
+};
+use worldports::{Issuer, Library, LoadFailure, LoadFlags, LoadedObject, Loader, SystemCall, loader_calls};
 
-/// [`Host`]'s loader: the real dynamic linker.
+mod list_object;
+mod set;
+
+/// [`Host`]'s loader: the real dynamic linker, each call told to its kernel. Zero-sized over
+/// [`Linux`].
+///
+/// No call of the dynamic linker is a `Kernel` method: a kernel admits or refuses them all as
+/// [`RawCall::DynamicLinker`], and a simulator answers them in a loader of its own. A refused
+/// [`open`](Loader::open) answers as a file the linker could not open: [`LoadFailure::Absent`] for
+/// `ENOENT`, [`LoadFailure::NotLoaded`] for any other error, and a refused
+/// [`open_set`](Loader::open_set) as a refused `open` of the set's first member. No other call
+/// can be refused.
+///
+/// **A set** ([`open_set`](Loader::open_set)) is opened through a list object: the bytes of a
+/// shared object with no code that needs each member, written to a memory file
+/// (`memfd_create`), sealed, and opened by the file's path under `/proc/self/fd`. So a set needs
+/// `memfd_create` allowed and `/proc` mounted, and answers [`LoadFailure::NotLoaded`], saying
+/// which was refused, where either is not; nothing else is tried. The memory file's descriptor
+/// stays open for the rest of the process, one for each distinct list of members: the list
+/// object is in the link map under that path, and a list asked for again is answered the set
+/// already open. The kernel is told of the descriptor as a resource kept
+/// ([`Leaked::Fd`](crate::Leaked::Fd)).
+///
+/// ```
+/// use worldports::{LoadFailure, LoadFlags, prelude::*};
+/// use worldports_host::Host;
+///
+/// let loader = Host.loader();
+/// // SAFETY: both are the C library's own files, already in this process or built to be
+/// // loaded into any; a set's list object holds no code.
+/// let set = unsafe { loader.open_set(&[c"libm.so.6", c"libc.so.6"], LoadFlags::standard()) }?;
+/// let maths = loader.in_process(c"libm.so.6").expect("a member of an open set is loaded");
+/// let cos = loader.symbol(maths, c"cos").expect("the maths library defines cos");
+/// assert_eq!(loader.symbol(set, c"cos"), Some(cos)); // the set finds what its members define
+/// # Ok::<(), LoadFailure>(())
+/// ```
 ///
 /// **After `fork`.** Its own state (the issuer, the handles it handed out, the names it copied)
 /// is kept without a lock, so a forked child of a threaded program binds symbols safely, as with
@@ -31,8 +71,17 @@ use worldports::{Issuer, Library, LoadFailure, LoadFlags, LoadedObject, Loader};
 /// thread, or `exec`s.
 ///
 /// [`Host`]: struct@crate::Host
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct DlLoader;
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(transparent)]
+pub struct DlLoader<K: Kernel = Linux> {
+    kernel: K,
+}
+
+/// [`DlLoader`](struct@DlLoader) over [`Linux`], as a value: `loader: DlLoader`.
+#[expect(non_upper_case_globals, reason = "the value reads as the type it is: `loader: DlLoader`")]
+pub const DlLoader: DlLoader = DlLoader { kernel: Linux };
+
+const _: () = assert!(size_of::<DlLoader>() == 0, "`DlLoader` is zero-sized over Linux");
 
 /// The id `DlLoader` puts on its tokens: one [`Issuer::fresh`], taken on first use and kept
 /// for the process (every `DlLoader` is the one real linker).
@@ -45,8 +94,8 @@ fn issuer() -> Issuer {
     *ISSUER.find_or_add(|_| true, Issuer::fresh)
 }
 
-/// Every handle `DlLoader` has handed out in a [`Library`]: those of `open`, `in_process` and
-/// `main_program`. A `Library` is made by safe code from any number, so the issuer alone does
+/// Every handle `DlLoader` has handed out in a [`Library`]: those of `open`, `open_set`, `in_process`
+/// and `main_program`. A `Library` is made by safe code from any number, so the issuer alone does
 /// not prove a token's handle is real; `dlsym` and `dlinfo` read through it, so a handle not in
 /// this set never reaches them. A handle is never closed, so the set only grows, by one entry
 /// per library the process loads; it is read when a symbol is bound, not on a hot path.
@@ -94,7 +143,7 @@ fn handle(lib: Library, call: &str) -> NonNull<c_void> {
     let issued = ISSUED.find(|h| *h == lib.raw()).is_some();
     assert!(
         issued,
-        "`Host.loader().{call}(..)` was given a library this loader did not hand out ({lib:?}): only a token from `open`, `in_process` or `main_program` names a handle"
+        "`Host.loader().{call}(..)` was given a library this loader did not hand out ({lib:?}): only a token from `open`, `open_set`, `in_process` or `main_program` names a handle"
     );
     NonNull::new(ptr::with_exposed_provenance_mut(lib.raw())).unwrap_or_else(|| unreachable!("a handle the loader handed out is non-null"))
 }
@@ -108,6 +157,27 @@ fn library(h: NonNull<c_void>) -> Library {
 
 /// The marker glibc's `dlerror()` puts after the name of a file it found on no search path.
 const NOT_FOUND: &str = ": cannot open shared object file: No such file or directory";
+
+/// The failure a refused `open(soname)` answers: the linker's own for a file it could not open,
+/// with the refusal's error as its cause.
+fn refusal(soname: &CStr, e: &io::Error) -> LoadFailure {
+    let reason = format!("{}: cannot open shared object file: {e}", soname.to_string_lossy());
+    let soname = soname.to_owned();
+    if e.raw_os_error() == Some(libc::ENOENT) {
+        LoadFailure::Absent { soname, reason }
+    } else {
+        LoadFailure::NotLoaded { soname, reason }
+    }
+}
+
+/// A failed `open` as [`Kernel::leave`] is told of it: `ENOENT` for a file found nowhere, and no
+/// code for one that did not load.
+fn told_failure(failure: &LoadFailure) -> io::Error {
+    match failure {
+        LoadFailure::Absent { .. } => io::Error::from_raw_os_error(libc::ENOENT),
+        _ => io::Error::from(io::ErrorKind::Other),
+    }
+}
 
 /// Sorts a failed `dlopen(soname)` by the loader's text: [`LoadFailure::Absent`] when the file
 /// `soname` itself was found nowhere, [`LoadFailure::NotLoaded`] for anything else, including a
@@ -162,94 +232,206 @@ impl Drop for Pinned {
     }
 }
 
-impl DlLoader {
-    /// `dlopen(soname, flags)`.
-    ///
-    /// # Safety
-    ///
-    /// As [`Loader::open`]'s, for whatever `flags` lets it load (with `RTLD_NOLOAD`, nothing).
-    unsafe fn dlopen(soname: &CStr, flags: c_int) -> Result<Library, LoadFailure> {
-        // SAFETY: what a load runs is this fn's caller's to vouch for (`# Safety`).
-        unsafe { raw::dlopen(Some(soname), flags) }.map(library).map_err(|reason| failure(soname, reason))
+impl<K: Kernel> DlLoader<K> {
+    /// Returns the loader over `kernel`.
+    #[inline]
+    #[must_use]
+    pub const fn with_kernel(kernel: K) -> Self {
+        Self { kernel }
     }
+
+    /// Returns the kernel this part calls.
+    #[inline]
+    #[must_use]
+    pub const fn kernel(&self) -> &K {
+        &self.kernel
+    }
+
+    /// Lends `kernel` as the loader over it, for as long as the kernel lives.
+    #[inline]
+    pub(crate) const fn lend(kernel: &K) -> &Self {
+        // SAFETY: `DlLoader<K>` is `#[repr(transparent)]` over its one field, a `K`, so a valid,
+        // aligned reference to a `K` is one to a `DlLoader<K>`, for the same lifetime.
+        unsafe { &*ptr::from_ref(kernel).cast::<Self>() }
+    }
+
+    /// Makes the typed call `C`, which cannot fail, around the dynamic linker's `body`.
+    ///
+    /// # Panics
+    ///
+    /// When the kernel refuses the call, or does not admit [`RawCall::DynamicLinker`].
+    #[inline]
+    #[track_caller]
+    fn linked<C: SystemCall, T>(&self, detail: &dyn Fn(&mut fmt::Formatter<'_>) -> fmt::Result, body: impl FnOnce() -> T) -> T {
+        sure_real::<K, C, T>(&self.kernel, RawCall::DynamicLinker, detail, body)
+    }
+}
+
+impl<K: Kernel> fmt::Debug for DlLoader<K> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("DlLoader")
+    }
+}
+
+/// `dlopen(soname, flags)`.
+///
+/// # Safety
+///
+/// As [`Loader::open`]'s, for whatever `flags` lets it load (with `RTLD_NOLOAD`, nothing).
+unsafe fn dlopen(soname: &CStr, flags: c_int) -> Result<Library, LoadFailure> {
+    // SAFETY: what a load runs is this fn's caller's to vouch for (`# Safety`).
+    unsafe { raw::dlopen(Some(soname), flags) }.map(library).map_err(|reason| failure(soname, reason))
 }
 
 // SAFETY: every lookup is `dlsym`/`dlvsym` on a handle this loader handed out (or on
 // `RTLD_DEFAULT`), so each address it answers is the dynamic linker's own definition of the name,
 // and no handle is ever closed, so it stays live; `in_process` and `open` answer only handles
-// `dlopen` returned.
-unsafe impl Loader for DlLoader {
+// `dlopen` returned. A kernel only refuses a call or lets it run.
+unsafe impl<K: Kernel> Loader for DlLoader<K> {
     #[inline]
     fn issuer(&self) -> Issuer {
         issuer()
     }
 
     #[inline]
+    #[track_caller]
     fn in_process(&self, soname: &CStr) -> Option<Library> {
-        // SAFETY: `RTLD_NOLOAD` loads nothing, so no initialiser runs and no new symbol arrives:
-        // the call only finds a library already in the link map.
-        unsafe { Self::dlopen(soname, libc::RTLD_NOW | libc::RTLD_LOCAL | libc::RTLD_NOLOAD) }.ok()
+        self.linked::<loader_calls::InProcess, _>(&|f| write!(f, "{soname:?}"), || {
+            // SAFETY: `RTLD_NOLOAD` loads nothing, so no initialiser runs and no new symbol
+            // arrives: the call only finds a library already in the link map.
+            unsafe { dlopen(soname, libc::RTLD_NOW | libc::RTLD_LOCAL | libc::RTLD_NOLOAD) }.ok()
+        })
     }
     #[inline]
+    #[track_caller]
     unsafe fn open(&self, soname: &CStr, flags: LoadFlags) -> Result<Library, LoadFailure> {
-        // SAFETY: this fn's caller upholds `Loader::open`'s `# Safety`, which `dlopen`'s repeats.
-        unsafe { Self::dlopen(soname, flags.bits()) }
+        let detail = |f: &mut fmt::Formatter<'_>| write!(f, "{soname:?}, {flags:?}");
+        let call = TypedCall::system::<loader_calls::Open>(&detail);
+        if let Err(e) = self.kernel.enter(&call) {
+            return Err(refusal(soname, &e));
+        }
+        let entered = Entered::new(&self.kernel, &call);
+        let answer = if self.kernel.admits_real(RawCall::DynamicLinker) {
+            // SAFETY: this fn's caller upholds `Loader::open`'s `# Safety`, which `dlopen`'s repeats.
+            unsafe { dlopen(soname, flags.bits()) }
+        } else {
+            Err(refusal(soname, &refused(RawCall::DynamicLinker)))
+        };
+        match &answer {
+            Ok(_) => entered.leave(Ok(())),
+            Err(failure) => entered.leave(Err(&told_failure(failure))),
+        }
+        answer
+    }
+    #[track_caller]
+    unsafe fn open_set(&self, members: &[&CStr], flags: LoadFlags) -> Result<Library, LoadFailure> {
+        let detail = |f: &mut fmt::Formatter<'_>| write!(f, "{members:?}, {flags:?}");
+        let call = TypedCall::system::<loader_calls::OpenSet>(&detail);
+        if let Err(e) = self.kernel.enter(&call) {
+            return Err(set::refusal(members, &e));
+        }
+        let entered = Entered::new(&self.kernel, &call);
+        let answer = if self.kernel.admits_real(RawCall::DynamicLinker) {
+            // SAFETY: this fn's caller upholds `Loader::open_set`'s `# Safety`, which `set::open`'s repeats.
+            unsafe { set::open(&self.kernel, members, flags.bits()) }
+        } else {
+            Err(set::refusal(members, &refused(RawCall::DynamicLinker)))
+        };
+        match &answer {
+            Ok(_) => entered.leave(Ok(())),
+            Err(failure) => entered.leave(Err(&told_failure(failure))),
+        }
+        answer
     }
     #[inline]
+    #[track_caller]
     fn main_program(&self) -> Library {
-        // SAFETY: the main program is loaded already, so nothing is loaded and no initialiser runs.
-        library(unsafe { raw::dlopen(None, libc::RTLD_NOW) }.unwrap_or_else(|e| unreachable!("dlopen(NULL) answers the main program: {e}")))
+        self.linked::<loader_calls::MainProgram, _>(&|_| Ok(()), || {
+            // SAFETY: the main program is loaded already, so nothing is loaded and no initialiser runs.
+            library(unsafe { raw::dlopen(None, libc::RTLD_NOW) }.unwrap_or_else(|e| unreachable!("dlopen(NULL) answers the main program: {e}")))
+        })
     }
     #[inline]
+    #[track_caller]
     fn symbol(&self, lib: Library, name: &CStr) -> Option<NonNull<c_void>> {
-        // SAFETY: `handle` refuses any token whose handle this loader's `dlopen` did not return;
-        // a returned handle is never closed.
-        unsafe { raw::dlsym(Some(handle(lib, "symbol")), name, None) }
+        let handle = handle(lib, "symbol");
+        self.linked::<loader_calls::Symbol, _>(&|f| write!(f, "{lib:?}, {name:?}"), || {
+            // SAFETY: `handle` refuses any token whose handle this loader's `dlopen` did not
+            // return; a returned handle is never closed.
+            unsafe { raw::dlsym(Some(handle), name, None) }
+        })
     }
     #[inline]
+    #[track_caller]
     fn versioned_symbol(&self, lib: Library, name: &CStr, version: &CStr) -> Option<NonNull<c_void>> {
-        // SAFETY: as `symbol`.
-        unsafe { raw::dlsym(Some(handle(lib, "versioned_symbol")), name, Some(version)) }
+        let handle = handle(lib, "versioned_symbol");
+        self.linked::<loader_calls::VersionedSymbol, _>(&|f| write!(f, "{lib:?}, {name:?}, {version:?}"), || {
+            // SAFETY: as `symbol`.
+            unsafe { raw::dlsym(Some(handle), name, Some(version)) }
+        })
     }
     #[inline]
+    #[track_caller]
     fn global_symbol(&self, name: &CStr) -> Option<NonNull<c_void>> {
-        // SAFETY: the global scope needs no handle.
-        unsafe { raw::dlsym(None, name, None) }
+        self.linked::<loader_calls::GlobalSymbol, _>(&|f| write!(f, "{name:?}"), || {
+            // SAFETY: the global scope needs no handle.
+            unsafe { raw::dlsym(None, name, None) }
+        })
     }
     #[inline]
+    #[track_caller]
     fn global_versioned_symbol(&self, name: &CStr, version: &CStr) -> Option<NonNull<c_void>> {
-        // SAFETY: as `global_symbol`.
-        unsafe { raw::dlsym(None, name, Some(version)) }
+        self.linked::<loader_calls::GlobalVersionedSymbol, _>(&|f| write!(f, "{name:?}, {version:?}"), || {
+            // SAFETY: as `global_symbol`.
+            unsafe { raw::dlsym(None, name, Some(version)) }
+        })
     }
+    #[track_caller]
     fn object_of(&self, lib: Library) -> LoadedObject {
-        // SAFETY: as `symbol`: a handle this loader's `dlopen` returned, never closed.
-        let (dynamic, name) = unsafe { raw::link_map(handle(lib, "object_of")) }.unwrap_or_else(|| unreachable!("dlinfo(RTLD_DI_LINKMAP) answers a live handle"));
-        token(dynamic, &name)
+        let handle = handle(lib, "object_of");
+        self.linked::<loader_calls::ObjectOf, _>(&|f| write!(f, "{lib:?}"), || {
+            // SAFETY: as `symbol`: a handle this loader's `dlopen` returned, never closed.
+            let (dynamic, name) = unsafe { raw::link_map(handle) }.unwrap_or_else(|| unreachable!("dlinfo(RTLD_DI_LINKMAP) answers a live handle"));
+            token(dynamic, &name)
+        })
     }
+    #[track_caller]
     fn object_at(&self, addr: NonNull<c_void>) -> Option<LoadedObject> {
-        raw::holding_object(addr).map(|(dynamic, name)| token(dynamic, &name))
+        self.linked::<loader_calls::ObjectAt, _>(&|f| write!(f, "{addr:p}"), || raw::holding_object(addr).map(|(dynamic, name)| token(dynamic, &name)))
     }
+    #[track_caller]
     fn is_undefined_at(&self, addr: NonNull<c_void>) -> bool {
-        // Held to the end of the read; its drop (`dlclose`) ends what `addr` is known to mean.
-        let Some(_held) = Pinned::at(addr) else { return false };
-        // SAFETY: `_held` keeps the object holding `addr` loaded for the call.
-        unsafe { raw::is_undefined_at(addr) }
+        self.linked::<loader_calls::IsUndefinedAt, _>(&|f| write!(f, "{addr:p}"), || {
+            // Held to the end of the read; its drop (`dlclose`) ends what `addr` is known to mean.
+            let Some(_held) = Pinned::at(addr) else { return false };
+            // SAFETY: `_held` keeps the object holding `addr` loaded for the call.
+            unsafe { raw::is_undefined_at(addr) }
+        })
     }
+    #[track_caller]
     fn file_of(&self, obj: LoadedObject) -> Option<PathBuf> {
         own(obj.issuer(), "file_of");
-        obj.name().map(|name| PathBuf::from(OsStr::from_bytes(name.to_bytes())))
+        // The token holds its name: no call is made.
+        sure::<K, loader_calls::FileOf, _>(&self.kernel, &|f| write!(f, "{obj:?}"), || obj.name().map(|name| PathBuf::from(OsStr::from_bytes(name.to_bytes()))))
     }
+    #[track_caller]
     fn mapped_file_at(&self, addr: NonNull<c_void>) -> Option<PathBuf> {
-        mapping_at(&fs::read("/proc/self/maps").ok()?, addr.as_ptr().addr())
+        sure_real::<K, loader_calls::MappedFileAt, _>(&self.kernel, RawCall::StdFile, &|f| write!(f, "{addr:p}"), || {
+            mapping_at(&fs::read("/proc/self/maps").ok()?, addr.as_ptr().addr())
+        })
     }
+    #[track_caller]
     fn symbol_at(&self, addr: NonNull<c_void>) -> Option<CString> {
-        // Held until the name is copied; its drop (`dlclose`) ends what `addr` is known to mean.
-        let _held = Pinned::at(addr)?;
-        // SAFETY: `_held` keeps the object holding `addr` loaded for the call.
-        unsafe { raw::symbol_at(addr) }
+        self.linked::<loader_calls::SymbolAt, _>(&|f| write!(f, "{addr:p}"), || {
+            // Held until the name is copied; its drop (`dlclose`) ends what `addr` is known to mean.
+            let _held = Pinned::at(addr)?;
+            // SAFETY: `_held` keeps the object holding `addr` loaded for the call.
+            unsafe { raw::symbol_at(addr) }
+        })
     }
+    #[track_caller]
     fn link_map(&self) -> Vec<LoadedObject> {
-        raw::objects().iter().map(|(dynamic, name)| token(*dynamic, name)).collect()
+        self.linked::<loader_calls::LinkMap, _>(&|_| Ok(()), || raw::objects().iter().map(|(dynamic, name)| token(*dynamic, name)).collect())
     }
 }
 

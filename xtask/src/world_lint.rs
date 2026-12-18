@@ -20,7 +20,7 @@ use crate::{Failure, Lane, root};
 pub(crate) const LIST: &str = "crates/worldports/world-lint.toml";
 
 /// The raw calls that are waits or admissions, with no `Kernel` method of their name.
-const NO_KERNEL_METHOD: &[&str] = &["io_uring_enter", "epoll_wait", "ppoll", "futex_wait", "spin", "clone3", "std_file"];
+const NO_KERNEL_METHOD: &[&str] = &["io_uring_enter", "epoll_wait", "ppoll", "futex_wait", "spin", "clone3", "std_file", "std_env", "dynamic_linker"];
 
 /// The raw calls the `libc` crate has no function for (a raw `syscall`, an `ioctl` or a netlink
 /// request inside worldports): their `libc` path is not listed.
@@ -32,10 +32,13 @@ const NOT_IN_LIBC: &[&str] = &[
     "get_mempolicy",
     "move_pages",
     "pagemap_scan",
+    "procmap_query",
     "default_huge_page",
     "memfd_secret",
     "dup_cloexec",
+    "dup_cloexec_from",
     "kcmp_file",
+    "kcmp_file_number",
     "eventfd2",
     "pidfd_open",
     "pidfd_open_thread",
@@ -45,22 +48,74 @@ const NOT_IN_LIBC: &[&str] = &[
     "iommufd_iova_ranges",
     "iommufd_map",
     "iommufd_unmap",
+    "udmabuf_create",
+    "udmabuf_create_list",
+    "dma_buf_sync",
+    "dma_buf_export_sync_file",
+    "dma_buf_import_sync_file",
+    "sync_file_merge",
+    "sync_file_info",
+    "syncobj_create",
+    "syncobj_destroy",
+    "syncobj_handle_to_fd",
+    "syncobj_fd_to_handle",
+    "syncobj_timeline_signal",
+    "syncobj_query",
+    "syncobj_timeline_wait",
+    "syncobj_transfer",
+    "syncobj_eventfd",
     "dfl_port_dma_map",
     "dfl_port_dma_unmap",
+    "vfio_map_dma",
+    "vfio_unmap_dma",
+    "iommufd_map_file",
+    "vfio_device_dma_buf",
+    "iommufd_ioas_alloc",
+    "vfio_bind_iommufd",
+    "vfio_attach_iommufd",
+    "vfio_device_info",
+    "vfio_region_info",
+    "vfio_irq_info",
+    "vfio_set_irqs",
+    "vfio_unmask_irqs",
+    "vfio_device_reset",
+    "dfl_port_info",
+    "dfl_port_region_info",
+    "dfl_port_reset",
+    "dfl_port_set_irqs",
+    "dfl_fme_port_pr",
     "send_fds",
     "recv_fds",
+    "recv_fds_into",
     "recv_errqueue",
     "rtnl_getlink",
     "ethtool_drvinfo",
     "ethtool_channels",
-    "ethtool_ringparam",
+    "ethtool_ring_sizes",
     "ethtool_ts_info",
     "rdma_sys_get",
     "rdma_dev_get",
+    "netdev_queue_get",
+    "netdev_queues",
+    "devmem_bind_rx",
+    "devmem_bind_tx",
+    "send_devmem",
+    "recv_devmem",
+    "devmem_dontneed",
     "dcb_get",
+    "xdp_features",
+    "ethtool_rings",
+    "ethtool_features",
+    "devlink_ports",
+    "devlink_eswitch_mode",
+    "devlink_info",
     "phc_open",
     "phc_gettime",
     "phc_offset",
+    "xdp_socket",
+    "xdp_umem_reg",
+    "xdp_ring_size",
+    "xdp_bind",
     "getaddrinfo_a",
     "gai_suspend",
     "gai_cancel",
@@ -74,6 +129,7 @@ const NOT_IN_LIBC: &[&str] = &[
     "io_uring_setup",
     "io_uring_register",
     "io_uring_register_memory",
+    "io_uring_register_zcrx",
     "nvme_ns_id",
     "nvme_identify",
     "io_uring_enter",
@@ -81,6 +137,8 @@ const NOT_IN_LIBC: &[&str] = &[
     "spin",
     "clone3",
     "std_file",
+    "std_env",
+    "dynamic_linker",
 ];
 
 /// What clippy list a row's paths go in.
@@ -355,7 +413,7 @@ const TABLE: &[Row] = &[
             "libloading::os::unix::Library::open",
             "libloading::os::unix::Library::this",
         ],
-        "the dynamic linker: `loader.open`, `loader.in_process`, `loader.symbol`, `loader.versioned_symbol`, `loader.global_symbol`, `loader.object_at`, `loader.link_map`",
+        "the dynamic linker: `loader.open`, `loader.open_set`, `loader.in_process`, `loader.symbol`, `loader.versioned_symbol`, `loader.global_symbol`, `loader.object_at`, `loader.link_map`",
     ),
     types(&["libloading::Library", "libloading::os::unix::Library"], "the dynamic linker: `loader.open` and its tokens"),
 ];
@@ -406,13 +464,6 @@ pub(crate) fn generate() -> String {
     render(&entries)
 }
 
-/// The waits: no `RAW_CALLS` row lists them, since each is asked of `admits_real` before it
-/// waits, so their doors are named here.
-const WAITS: &[(&str, &str)] = &[
-    ("ppoll", "`os.poll_by`, `net.poll_by`, the waits of `os.futex_wait_by` and the spins"),
-    ("epoll_wait", "`os.poller_wait`, `os.poller_wait_by`"),
-];
-
 /// The typed calls shown in one reason; the rest are counted.
 const SHOWN: usize = 6;
 
@@ -427,9 +478,6 @@ fn raw_reason(call: RawCall) -> String {
     let mut named: Vec<String> = doors.iter().take(SHOWN).map(|d| format!("`{d}`")).collect();
     if doors.len() > SHOWN {
         named.push(format!("and {} more", doors.len() - SHOWN));
-    }
-    if let Some((_, wait)) = WAITS.iter().find(|(name, _)| *name == call.name()) {
-        named.push((*wait).to_owned());
     }
     if rows().any(|r| r.entry.ends_with("::drop")) {
         named.push("a resource's drop".to_owned());
@@ -618,7 +666,7 @@ mod tests {
 
     use worldports_host::RawCall;
 
-    use super::{LIST, NO_KERNEL_METHOD, NOT_IN_LIBC, TABLE, WAITS, about_the_list, checked_here, generate};
+    use super::{LIST, NO_KERNEL_METHOD, NOT_IN_LIBC, TABLE, about_the_list, checked_here, generate};
     use crate::root;
 
     #[test]
@@ -630,7 +678,7 @@ mod tests {
     #[test]
     fn every_exception_names_a_raw_call() {
         let names: BTreeSet<&str> = RawCall::ALL.iter().map(|c| c.name()).collect();
-        for name in NO_KERNEL_METHOD.iter().chain(NOT_IN_LIBC).chain(WAITS.iter().map(|(n, _)| n)) {
+        for name in NO_KERNEL_METHOD.iter().chain(NOT_IN_LIBC) {
             assert!(names.contains(name), "`{name}` is no raw call: drop it from the exceptions");
         }
     }
@@ -646,12 +694,12 @@ mod tests {
         assert_eq!(named.len(), named.iter().collect::<BTreeSet<_>>().len(), "the table names a path twice");
         assert!(text.contains(r#"{ path = "libc::getpid", reason = "`os.getpid()`""#), "the table's reason wins over the raw call's");
         assert!(text.contains(r#"{ path = "std::time::Instant::now", reason = "deadlines and durations: `clock.now()`"#));
-        assert!(text.contains(r#"{ path = "worldports_host::Kernel::mmap", reason = "a raw call outside the world: what makes it is `os.mmap_"#));
-        assert!(text.contains(r#"{ path = "libc::munmap", reason = "a raw call outside the world: what makes it is `os.munmap`"#));
+        assert!(text.contains(r#"{ path = "worldports_host::Kernel::mmap", reason = "a raw call outside the world: what makes it is `net.xdp_bind`, `net.xdp_umem`, `os.mmap_"#));
+        assert!(text.contains(r#"{ path = "libc::munmap", reason = "a raw call outside the world: what makes it is `net.xdp_bind`, `net.xdp_umem`, `os.munmap`"#));
         let reason = |path: &str| text.lines().find(|l| l.contains(&format!("\"{path}\""))).expect("listed").to_owned();
         assert!(reason("libc::munmap").ends_with("a resource's drop\", allow-invalid = true },"), "a release names the drop");
         assert!(reason("worldports_host::Kernel::pidfd_open_thread").contains("`threads.spawn`"));
-        assert!(reason("libc::ppoll").contains("`os.poll_by`"), "a wait names its door");
+        assert!(reason("libc::epoll_wait").contains("`os.poller_wait_by`"), "a wait names its door");
         assert!(reason("libc::close").contains("and "), "a long list is counted");
         assert!(!reason("libc::mmap").contains("::drop"), "a release is no typed call");
         assert!(!text.contains("worldports_host::Kernel::ppoll"), "a wait has no `Kernel` method");

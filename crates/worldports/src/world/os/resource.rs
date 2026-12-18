@@ -28,9 +28,9 @@ use crate::world::Leak;
 /// A mapping of a device's registers (an `mmap_file` of a PCI BAR's `resource` file, a UIO or
 /// VFIO region) is not memory: a register may clear on read, toggle on write, or act on each
 /// write of one value, so every access must reach it, once, as written. On such a mapping:
-/// - access it only by volatile reads and writes (`ptr::read_volatile`, `ptr::write_volatile`) of
-///   the register's own width, one aligned access per call, never torn into narrower ones and
-///   never merged with a neighbour's;
+/// - access it only as a [`Register`](crate::Register), through `Os::mmio_read32`,
+///   `mmio_write32` and their 64-bit forms: one aligned volatile access of the register's own
+///   width per call, never torn into narrower ones and never merged with a neighbour's;
 /// - never [`zero`](Mapping::zero) it, never `madvise` or `mlock` its range, and never copy it as
 ///   bytes: the kernel refuses most advice on such a mapping and a lock of it has no effect (no
 ///   error, nothing locked), and a bulk store or copy reaches each register in an order and width
@@ -68,15 +68,41 @@ pub trait Mapping: fmt::Debug + Send + Sync + Leak {
     unsafe fn zero(&self, range: Range<usize>);
 }
 
+/// A [`Mapping`] a device can be given to hold: its run stays mapped where it is, as it is, for
+/// as long as the value lives.
+///
+/// A part's own mapping is one ([`Os::Mapping`](crate::Os::Mapping) is bounded on it). So is a **share** of one: a handle of the caller's (a counted
+/// reference to a block, say) that keeps the block mapped while any share lives and frees
+/// nothing of its own when dropped. A call that registers memory with a device takes any
+/// `Mapped` value and keeps it ([`Net::xdp_umem_over`](crate::Net::xdp_umem_over)), so a caller
+/// passes one share and keeps another, to register the same block with a second device.
+///
+/// # Safety
+///
+/// For as long as a value lives:
+/// - `as_ptr()` and `len()` answer the same run, which stays mapped with the protection it has
+///   and whose pages are not replaced. A value that is the mapping's one owner has this from
+///   being held: every call that could break it takes the mapping. A share has it by promise:
+///   no `munmap`, `mmap_fixed`, `mprotect`, `madvise` that drops pages, or guard region reaches
+///   the run through any other handle to the same mapping;
+/// - no Rust reference into the run is made from another handle. A holder's safe routes to the
+///   bytes (an `AF_XDP` UMEM's frames) are then the only references there are;
+/// - a device the run is also registered with (through another share) reads and writes the
+///   pages by the rules of that device's own registration call, where its promise is made.
+#[expect(unsafe_code, reason = "a contract: the `# Safety` section states what the implementer upholds")]
+pub unsafe trait Mapped: Mapping {}
+
 /// A descriptor `Os` made (a memfd, a pidfd, a duplicate), `Os::Fd`: closed when dropped.
 pub trait Fd: fmt::Debug + Send + Sync + Leak + 'static {}
 
-/// The error [`Net::recv_fds`](crate::Net::recv_fds) answers for a message with more than `max_fds`
-/// descriptors.
+/// The error [`Net::recv_fds`](crate::Net::recv_fds) answers for a message cut short: one with
+/// more than `max_fds` descriptors, or more bytes than the buffer holds, or both.
 ///
-/// `recvmsg(2)` flags it `MSG_CTRUNC`: the kernel closed the descriptors past the room, so the
-/// sender's set arrived incomplete. It holds what did arrive, so nothing is dropped unseen: it is
-/// the `io::Error`'s inner error,
+/// `recvmsg(2)` flags the first `MSG_CTRUNC` (the kernel closed the descriptors past the room, so
+/// the sender's set arrived incomplete) and the second `MSG_TRUNC` (a sequenced-packet socket
+/// drops the bytes past the buffer). Either way the message is not what was sent, so it is
+/// refused, and the refusal holds what did arrive, so no descriptor is dropped unseen: it is the
+/// `io::Error`'s inner error,
 /// `e.get_ref().and_then(|e| e.downcast_ref::<FdsTruncated<FdOf<W>>>())`, and `e.into_inner()`
 /// takes the descriptors.
 ///
@@ -111,28 +137,63 @@ pub trait Fd: fmt::Debug + Send + Sync + Leak + 'static {}
 ///
 /// [`FdOf<W>`]: crate::FdOf
 #[derive(Debug, Error)]
-#[error("recvmsg: the message's descriptors were cut to the {} there was room for (MSG_CTRUNC)", .fds.len())]
+#[error(
+    "recvmsg: a message cut short, {bytes} bytes and {} descriptors kept{}{}",
+    .fds.len(),
+    if *.bytes_cut { "; its bytes cut to the buffer (MSG_TRUNC)" } else { "" },
+    if *.fds_cut { "; its descriptors cut to the room given (MSG_CTRUNC)" } else { "" }
+)]
 #[non_exhaustive]
 pub struct FdsTruncated<F: fmt::Debug> {
     /// The data bytes received into the caller's buffer.
     pub bytes: usize,
     /// The descriptors that arrived, close-on-exec.
     pub fds: Vec<F>,
+    /// Whether the message's bytes were cut to the buffer (`MSG_TRUNC`).
+    pub bytes_cut: bool,
+    /// Whether the message's descriptors were cut to the room given (`MSG_CTRUNC`).
+    pub fds_cut: bool,
 }
 
 impl<F: fmt::Debug> FdsTruncated<F> {
     /// Returns the error for a message of `bytes` bytes whose descriptors were cut to `fds`.
     #[must_use]
     pub const fn new(bytes: usize, fds: Vec<F>) -> Self {
-        Self { bytes, fds }
+        Self {
+            bytes,
+            fds,
+            bytes_cut: false,
+            fds_cut: true,
+        }
     }
 
-    /// Returns the cut with each descriptor made a `G` by `f`, in order, and the same byte count.
+    /// Returns the error for a message whose bytes were cut to the `bytes` the buffer held, and
+    /// whose descriptors `fds` arrived whole.
+    #[must_use]
+    pub const fn bytes_cut(bytes: usize, fds: Vec<F>) -> Self {
+        Self {
+            bytes,
+            fds,
+            bytes_cut: true,
+            fds_cut: false,
+        }
+    }
+
+    /// Returns the same error, with the descriptors also cut (`fds_cut`) as `cut` says.
+    #[must_use]
+    pub const fn with_fds_cut(mut self, cut: bool) -> Self {
+        self.fds_cut = cut;
+        self
+    }
+
+    /// Returns the cut with each descriptor made a `G` by `f`, in order, and the same counts.
     #[must_use]
     pub fn map<G: fmt::Debug>(self, f: impl FnMut(F) -> G) -> FdsTruncated<G> {
         FdsTruncated {
             bytes: self.bytes,
             fds: self.fds.into_iter().map(f).collect(),
+            bytes_cut: self.bytes_cut,
+            fds_cut: self.fds_cut,
         }
     }
 }

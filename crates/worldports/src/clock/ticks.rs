@@ -1,7 +1,7 @@
 //! The cycle counter: `Ticks`, a reading; `TickRate`, its conversion to time; `TickRateError`.
 
 use alloc::string::String;
-use core::time::Duration;
+use core::{num::NonZeroI32, time::Duration};
 
 use thiserror::Error;
 
@@ -113,4 +113,7 @@ pub enum TickRateError {
     /// No source of the rate answered within its bound.
     #[error("no source of the cycle counter's rate is available")]
     RateUnavailable,
+    /// A test's observer refused the call, with this code.
+    #[error("the call was refused with code {0}")]
+    Refused(NonZeroI32),
 }

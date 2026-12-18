@@ -4,11 +4,12 @@
 
 use core::{
     fmt,
-    sync::atomic::{AtomicU32, AtomicU64, Ordering},
+    sync::atomic::{AtomicU32, AtomicU64, Ordering, fence},
 };
 use std::{string::String, vec::Vec};
 
 use crate::world::flags::flag_set;
+use crate::world::os::Register;
 
 flag_set! {
     /// A mapping's protection (`mmap(2)`'s `prot`).
@@ -537,9 +538,10 @@ flag_set! {
     }
 }
 
-/// A word `spin_until_by` watches: a 32-bit or a 64-bit atomic.
+/// A word `spin_until_by` watches: a 32-bit or a 64-bit atomic, or a device register of either
+/// width.
 ///
-/// More kinds of word may be added (a device register). A part reads a watched word through
+/// More kinds of word may be added. A part reads a watched word through
 /// [`load`](Self::load), never by matching on the kind, so a new kind needs no change there.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug)]
@@ -548,6 +550,21 @@ pub enum Watched<'a> {
     U32(&'a AtomicU32),
     /// A 64-bit word.
     U64(&'a AtomicU64),
+    /// A 32-bit device register.
+    Register32(Register<'a, u32>),
+    /// A 64-bit device register.
+    Register64(Register<'a, u64>),
+}
+
+impl<'a> From<Register<'a, u32>> for Watched<'a> {
+    fn from(r: Register<'a, u32>) -> Self {
+        Self::Register32(r)
+    }
+}
+impl<'a> From<Register<'a, u64>> for Watched<'a> {
+    fn from(r: Register<'a, u64>) -> Self {
+        Self::Register64(r)
+    }
 }
 
 impl<'a> From<&'a AtomicU32> for Watched<'a> {
@@ -563,13 +580,24 @@ impl<'a> From<&'a AtomicU64> for Watched<'a> {
 
 impl Watched<'_> {
     /// Loads the word's value now (`Acquire`), widened.
+    ///
+    /// A register is read by one access of its width, which a register that clears on read acts
+    /// on: a part that reads what it watches reads such a register for its caller.
     #[must_use]
     pub fn load(self) -> u64 {
         match self {
             Self::U32(w) => u64::from(w.load(Ordering::Acquire)),
             Self::U64(w) => w.load(Ordering::Acquire),
+            Self::Register32(r) => ordered(u64::from(r.read())),
+            Self::Register64(r) => ordered(r.read()),
         }
     }
+}
+
+/// Orders what follows after the register read that answered `value`, as an `Acquire` load would.
+fn ordered(value: u64) -> u64 {
+    fence(Ordering::Acquire);
+    value
 }
 
 /// The bounds of the calling thread's stack (`pthread_getattr_np(3)` and

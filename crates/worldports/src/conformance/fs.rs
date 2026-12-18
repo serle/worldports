@@ -80,7 +80,7 @@ pub fn fs_round_trip<W: World>(w: &W) -> Result<(), Breach> {
     case.ensure(d.id != meta.id, "fs.metadata", || format!("answered one id, {:?}, for a file and its directory", d.id))?;
     let raw = dir.join("raw");
     case.setup("fs.write", fs.write(&raw, [0xff, 0xfe]))?;
-    let text = fs.read_to_string(&raw).map_err(|e| e.kind());
+    let text = case.served("fs.read_to_string", fs.read_to_string(&raw))?.map_err(|e| e.kind());
     case.ensure(text == Err(ErrorKind::InvalidData), "fs.read_to_string", || {
         format!("answered {text:?} for bytes that are not UTF-8, not `InvalidData`")
     })
@@ -104,7 +104,7 @@ pub fn fs_missing_is_not_found<W: World>(w: &W) -> Result<(), Breach> {
         ("fs.write", fs.write(nowhere.join("spx.last"), "x")),
     ];
     for (call, answer) in answers {
-        let kind = answer.map_err(|e| e.kind());
+        let kind = case.served(call, answer)?.map_err(|e| e.kind());
         case.ensure(kind == Err(ErrorKind::NotFound), call, || format!("answered {kind:?} for a missing path, not `NotFound`"))?;
     }
     Ok(())
@@ -130,7 +130,7 @@ pub fn fs_rename<W: World>(w: &W) -> Result<(), Breach> {
     case.setup("fs.rename", fs.rename(&next, &last))?;
     let moved = case.setup("fs.read_to_string", fs.read_to_string(&last))?;
     case.ensure(moved == "new", "fs.rename", || format!("left {moved:?} at the target, not the moved file's text"))?;
-    let gone = fs.metadata(&next).map(drop).map_err(|e| e.kind());
+    let gone = case.served("fs.metadata", fs.metadata(&next))?.map(drop).map_err(|e| e.kind());
     case.ensure(gone == Err(ErrorKind::NotFound), "fs.rename", || format!("left the source: `metadata` answers {gone:?}"))
 }
 
@@ -147,11 +147,14 @@ pub fn rename_noreplace<W: World>(w: &W) -> Result<(), Breach> {
     case.setup("fs.write", fs.write(&last, "old"))?;
     case.setup("fs.write", fs.write(&next, "new"))?;
     let d = case.setup("fs.open_dir", fs.open_dir(&*dir))?;
-    let refused = fs.rename_at(&d, "spx.next", &d, "spx.last", RenameFlags::NOREPLACE).map_err(|e| e.kind());
+    let refused = case.served("fs.rename_at", fs.rename_at(&d, "spx.next", &d, "spx.last", RenameFlags::NOREPLACE))?.map_err(|e| e.kind());
     case.ensure(refused == Err(ErrorKind::AlreadyExists), "fs.rename_at", || {
         format!("answered {refused:?} for `NOREPLACE` onto an existing name")
     })?;
-    let kept = (fs.read_to_string(&last).ok(), fs.read_to_string(&next).ok());
+    let kept = (
+        case.served("fs.read_to_string", fs.read_to_string(&last))?.ok(),
+        case.served("fs.read_to_string", fs.read_to_string(&next))?.ok(),
+    );
     case.ensure(kept.0.as_deref() == Some("old") && kept.1.as_deref() == Some("new"), "fs.rename_at", || {
         format!("left {kept:?}, not both files")
     })
@@ -177,11 +180,14 @@ pub fn positional_shared<W: World>(w: &W) -> Result<(), Breach> {
         writers.push(case.setup("threads.spawn", h)?);
     }
     for mut h in writers {
-        let joined = w.threads().join_by(&mut h, case.after(SOON));
+        let joined = case.served("threads.join_by", w.threads().join_by(&mut h, case.after(SOON)))?;
+        if matches!(joined, Ok(Some(Ok(Err(ErrorKind::Unsupported))))) {
+            return Err(case.unserved("fs.write_at"));
+        }
         case.ensure(matches!(joined, Ok(Some(Ok(Ok(4))))), "fs.write_at", || format!("a writer answered {joined:?}, not 4 bytes"))?;
     }
     let mut back = [0u8; 8];
-    let read = fs.read_at(&file, &mut back, 0);
+    let read = case.served("fs.read_at", fs.read_at(&file, &mut back, 0))?;
     case.ensure(matches!(read, Ok(8)) && &back == b"aaaabbbb", "fs.read_at", || {
         format!("answered {read:?} and {back:?}, not both halves")
     })?;

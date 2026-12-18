@@ -24,7 +24,8 @@ impl ProcessClock for TokioClock {
 /// never steps, as [`SystemClock`]'s does not; `sleep_by_async` is `tokio::time::sleep_until`
 /// (tokio's timer wheel, no thread of its own), and `sleep_by` sleeps the thread (a sync wait has
 /// no runtime to yield to). Its cycle counter is its nanosecond reading, so under paused time a
-/// count moves only as the paused clock does.
+/// count moves only as the paused clock does. For the same reason `at_monotonic` answers `None`: a
+/// reading of the kernel's clock is no instant of one that may be paused.
 ///
 /// Under `#[tokio::test(start_paused = true)]` the same clock is paused time: **it auto-advances
 /// when the runtime is idle, so it is not strictly test-driven**. [`ManualClock`](crate::ManualClock)

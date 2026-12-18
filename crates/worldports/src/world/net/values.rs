@@ -8,7 +8,7 @@ use std::{
     vec::Vec,
 };
 
-use crate::{WallTime, world::flags::flag_set};
+use crate::{Pid, WallTime, world::flags::flag_set};
 
 /// A socket's address, whatever its family: every address a socket reports.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -81,6 +81,25 @@ pub struct SendMeta {
     pub ecn: Ecn,
     /// GSO: send the bytes as datagrams of this size (`UDP_SEGMENT`).
     pub segment: Option<u16>,
+    /// How the kernel takes the bytes.
+    pub flags: SendFlags,
+}
+
+flag_set! {
+    /// How the kernel takes a send's bytes.
+    #[derive(Default)]
+    SendFlags(u32) {
+        /// Send from the caller's pages without copying them (`MSG_ZEROCOPY`, on a socket with
+        /// [`SockOpt::ZeroCopy`] on): the kernel holds the pages until the error queue reports
+        /// the send done ([`TxReport::ZeroCopyDone`]). Bytes written there before that report may
+        /// be the ones sent, whatever they then hold; the pages themselves stay valid, held by
+        /// the kernel.
+        ///
+        /// On a socket without [`SockOpt::ZeroCopy`] the kernel ignores the flag: it copies the
+        /// bytes and no report ever comes, so a caller that waits for one waits for good. The
+        /// kernel numbers each message it takes (each of a batch's), and a refused send none.
+        ZEROCOPY = 1;
+    }
 }
 
 /// One message to send: its bytes and what goes beside them.
@@ -136,6 +155,57 @@ impl<'a> RecvMsg<'a> {
     #[must_use]
     pub fn new(buf: &'a mut [u8]) -> Self {
         Self { buf, meta: RecvMeta::default() }
+    }
+}
+
+/// What a socket's error queue reports of its sends.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum TxReport {
+    /// A transmit timestamp (with [`SockOpt::Timestamping`]).
+    Stamp(TxStamp),
+    /// The zero-copy sends numbered `sends` are done: the kernel holds their pages no more
+    /// (`SO_EE_ORIGIN_ZEROCOPY`). Each socket numbers its zero-copy sends from 0, one number per
+    /// message the kernel took (a batch numbers each of its messages; a refused send takes
+    /// none); the numbers wrap at `u32::MAX`, and one report can straddle the wrap.
+    ZeroCopyDone {
+        /// The sends' numbers, first to last.
+        sends: ZeroCopySends,
+        /// The kernel copied the bytes after all (`SO_EE_CODE_ZEROCOPY_COPIED`): on loopback,
+        /// and on a card that cannot send from the pages, so zero-copy saves nothing there.
+        copied: bool,
+    },
+}
+
+/// The numbers of the zero-copy sends one report says are done: `first` to `last`, counted
+/// modulo 2^32, so `last` is below `first` in a report that straddles the wrap.
+///
+/// ```
+/// use worldports::ZeroCopySends;
+///
+/// let wrapped = ZeroCopySends { first: u32::MAX - 1, last: 1 };
+/// assert!(wrapped.covers(u32::MAX) && wrapped.covers(0) && !wrapped.covers(2));
+/// assert_eq!(wrapped.count(), 4);
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ZeroCopySends {
+    /// The first send's number.
+    pub first: u32,
+    /// The last send's number.
+    pub last: u32,
+}
+
+impl ZeroCopySends {
+    /// Returns whether send `n` is one of these.
+    #[must_use]
+    pub const fn covers(&self, n: u32) -> bool {
+        n.wrapping_sub(self.first) <= self.last.wrapping_sub(self.first)
+    }
+
+    /// Returns how many sends these are.
+    #[must_use]
+    pub const fn count(&self) -> u64 {
+        self.last.wrapping_sub(self.first) as u64 + 1
     }
 }
 
@@ -208,10 +278,18 @@ pub enum SockOpt {
     KeepAliveCount(u32),
     /// How long sent data may stay unacknowledged before the connection fails (`TCP_USER_TIMEOUT`).
     TcpUserTimeout(Duration),
-    /// `SO_BUSY_POLL`.
+    /// How long a receive with nothing queued polls the card's receive queue itself, in place
+    /// of sleeping until the card's interrupt (`SO_BUSY_POLL`, in microseconds). Any process
+    /// may set it.
     BusyPoll(Duration),
-    /// `SO_PREFER_BUSY_POLL`.
+    /// Prefer busy polling to the card's interrupts: while the program keeps polling, the
+    /// kernel leaves the queue's interrupt off (`SO_PREFER_BUSY_POLL`). Turning it on needs
+    /// `CAP_NET_ADMIN`, and is `EPERM` without it; turning it off needs nothing.
     PreferBusyPoll(bool),
+    /// The most packets one busy poll takes from the queue (`SO_BUSY_POLL_BUDGET`). Raising it
+    /// above the socket's present budget, which starts at 0 (the kernel's own default of 8
+    /// packets), needs `CAP_NET_ADMIN`, and is `EPERM` without it. The kernel has no read of it.
+    BusyPollBudget(u16),
     /// `SO_TIMESTAMPING`.
     Timestamping(TimestampFlags),
     /// The traffic class sent (`IP_TOS`, `IPV6_TCLASS`).
@@ -242,6 +320,8 @@ pub enum SockOpt {
     MulticastLoop(bool),
     /// The multicast hop limit (`IP_MULTICAST_TTL`, `IPV6_MULTICAST_HOPS`).
     MulticastTtl(u32),
+    /// Let sends with [`SendFlags::ZEROCOPY`] go without a copy (`SO_ZEROCOPY`).
+    ZeroCopy(bool),
     /// GSO's segment size for every send (`UDP_SEGMENT`).
     UdpSegment(u16),
     /// Coalesce arriving datagrams (`UDP_GRO`).
@@ -309,10 +389,56 @@ pub enum SocketDomain {
     Other(i32),
 }
 
+/// The process and the user at the other end of a Unix socket, as the kernel recorded them when
+/// the connection was made ([`Net::peer_credentials`](crate::Net::peer_credentials)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub struct PeerCredentials {
+    /// Its process ID, in the caller's PID namespace: `None` for a process that namespace cannot
+    /// see, one outside the caller's container.
+    pub pid: Option<Pid>,
+    /// Its effective user ID, as the caller's user namespace maps it.
+    pub uid: u32,
+    /// Its effective group ID, mapped the same way.
+    pub gid: u32,
+}
+
+impl PeerCredentials {
+    /// Returns the credentials of process `pid`, run by user `uid` and group `gid`.
+    #[must_use]
+    pub const fn new(pid: Option<Pid>, uid: u32, gid: u32) -> Self {
+        Self { pid, uid, gid }
+    }
+}
+
 /// Counts a `Net` keeps for the whole process.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct NetStats {
     /// Name lookups abandoned at their deadline that the C library still runs. Each is freed
     /// once it ends; one that never ends (a kernel that did not start it) is counted for good.
     pub resolve_leaks: u64,
+}
+
+/// A netlink request the kernel refused with words of its own.
+///
+/// The words are the extended acknowledgement's `NLMSGERR_ATTR_MSG`; the refusal sits inside an
+/// `io::Error` of the kind its `errno` reads as. The `errno` is kept here, as
+/// [`errno_of`](crate::errno_of) reads it; [`std::io::Error::raw_os_error`] answers `None` for
+/// such an error.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{message} (os error {errno})")]
+#[non_exhaustive]
+pub struct NetlinkRefusal {
+    /// The kernel's `errno`.
+    pub errno: i32,
+    /// The kernel's words: what in the request it refused.
+    pub message: String,
+}
+
+impl NetlinkRefusal {
+    /// Returns the refusal of `errno`, with the kernel's words `message`.
+    #[must_use]
+    pub const fn new(errno: i32, message: String) -> Self {
+        Self { errno, message }
+    }
 }

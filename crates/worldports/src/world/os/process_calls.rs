@@ -25,6 +25,42 @@ macro_rules! process_calls {
             /// # Errors
             /// As `pidfd_open(2)`: `ESRCH` for a process that is gone.
             fn pidfd_open(&self, pid: Pid) -> io::Result<Self::Pidfd>;
+            /// Opens a pidfd of the process at the other end of the Unix socket `socket`, as the
+            /// kernel recorded it when the connection was made (`SO_PEERPIDFD`).
+            ///
+            /// For a pair made with `socketpair(2)` that is the process that made the pair, at
+            /// both ends: a pair made before a `fork` names the parent to the child and to the
+            /// parent alike. A handshake that must know its peer exchanges pidfds over the socket
+            /// instead, and checks this answer is not its own identity.
+            ///
+            /// The pidfd may name a process that has exited, and been reaped: the kernel records
+            /// the peer at connect and hands its pidfd out after, and the pidfd's identity stays
+            /// the peer's. A caller that must know the peer is alive polls the pidfd (readable
+            /// once the process has exited).
+            ///
+            /// # Errors
+            /// As `getsockopt(2)`: `ENOTSOCK` for a descriptor that is not a socket, `ENODATA` for
+            /// a socket with no peer recorded.
+            fn peer_pidfd(&self, socket: &impl AsDescriptor<Self>) -> io::Result<Self::Pidfd>;
+            /// Returns the identity of the process `pidfd` names: its pidfs inode (`statx(2)` of
+            /// the pidfd), which no other process gets while the system runs.
+            ///
+            /// # Errors
+            /// As `statx(2)`.
+            fn process_identity(&self, pidfd: &Self::Pidfd) -> io::Result<ProcessIdentity>;
+            /// Returns this process's identity: [`Os::process_identity`] of a pidfd of itself,
+            /// read at each call, so a forked child answers its own.
+            ///
+            /// # Errors
+            /// As `pidfd_open(2)` and `statx(2)`.
+            fn self_identity(&self) -> io::Result<ProcessIdentity>;
+            /// Returns the process's pinned and locked memory and its `RLIMIT_MEMLOCK`
+            /// (`/proc/self/status` `VmPin` and `VmLck`, and `getrlimit(2)`).
+            ///
+            /// # Errors
+            /// As `open(2)` and `read(2)` of `/proc/self/status`; `InvalidData` for a report
+            /// without the two lines.
+            fn memory_pins(&self) -> io::Result<Pins>;
             /// Returns `pid`'s process group (`getpgid(2)`).
             ///
             /// # Errors
@@ -205,6 +241,39 @@ macro_rules! process_calls {
         /// Returns the processor's features a program may use: those it has and the kernel
         /// enabled, as std's detection answers them.
         fn cpu_features(&self) -> CpuFeatures;
+        /// Reports a resource `what` that its owner could not release and leaves behind: an object
+        /// of a library or a device that the world did not make, dropped in a forked child or out
+        /// of order. A resource of the world's own is reported by [`Leak::leak`] instead.
+        ///
+        /// It records and never fails, so a `Drop` may call it, on an unwinding thread too. A test
+        /// world keeps each report, with the place of the call, and fails a test that did not
+        /// expect one. The default records nothing.
+        ///
+        /// `what` is the resource's type (`"ibv_pd"`), by which a test names the leaks it expects;
+        /// `why` says which one it was and what stopped its release, and is formatted only by a
+        /// world that keeps it.
+        ///
+        /// ```
+        /// use worldports::{Os, World};
+        ///
+        /// /// A protection domain counted by the blocks registered in it.
+        /// struct Domain<W: World> {
+        ///     world: W,
+        ///     blocks: u32,
+        /// }
+        ///
+        /// impl<W: World> Drop for Domain<W> {
+        ///     fn drop(&mut self) {
+        ///         if self.blocks > 0 {
+        ///             let why = format_args!("dropped with {} blocks registered", self.blocks);
+        ///             self.world.os().report_leak("ibv_pd", why);
+        ///         }
+        ///     }
+        /// }
+        /// ```
+        fn report_leak(&self, what: &'static str, why: fmt::Arguments<'_>) {
+            let _ = (what, why);
+        }
     };
 }
 

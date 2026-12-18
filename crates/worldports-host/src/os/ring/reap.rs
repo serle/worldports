@@ -6,7 +6,8 @@ use core::{ptr, time::Duration};
 use std::{io, os::fd::AsFd, time::Instant};
 
 use super::{
-    LibcRing,
+    RingCore,
+    buffers::FixedOut,
     ledger::{Ended, OpBook, Owner, Tag},
     sqe::{self, CQE_F_BUFFER, CQE_F_MORE, Cqe},
 };
@@ -31,9 +32,11 @@ pub(crate) struct Reaped {
     pub(crate) picked: Option<u32>,
     /// A 32-byte completion's first extra word (an NVMe command's result), else 0.
     pub(crate) extra: u64,
+    /// A fixed read's or write's slice, counted out at its final completion.
+    pub(crate) fixed: Option<FixedOut>,
 }
 
-impl<K: Kernel> LibcRing<K> {
+impl<K: Kernel> RingCore<K> {
     /// Returns the `user_data` of the posted completion `n` past the next one to read: `None`
     /// when no more than `n` are posted.
     #[expect(clippy::cast_ptr_alignment, reason = "the completion entries start 16-aligned (`Layout::of`) and each is 16 or 32 bytes")]
@@ -60,9 +63,10 @@ impl<K: Kernel> LibcRing<K> {
     /// many completions are posted and how many of them are the program's: a wait counts only
     /// those, so the ring's own cancels never end it.
     pub(crate) fn ready_for_program(&mut self) -> (u32, u32) {
-        // The ring's own operations are cancels of a closing entry, which counts them: with no
-        // entry closing, every posted completion is the program's.
-        if self.ledger.counts().1 == 0 {
+        // The ring's own completions are cancels of a closing entry, which counts them, and the
+        // tags of emptied caller entries: with no entry closing or unpinning, every posted
+        // completion is the program's.
+        if self.ledger.counts().1 == 0 && self.buffers.unpinning() == 0 {
             let posted = self.cq_ready();
             return (posted, posted);
         }
@@ -94,6 +98,17 @@ impl<K: Kernel> LibcRing<K> {
         // SAFETY: as `sq_head`.
         self.cq.release(unsafe { self.words.cq_head.as_ref() });
         let user_data = cqe.user_data;
+        if self.buffers.unpinned(user_data) {
+            return Some(Reaped {
+                book: None,
+                last: true,
+                res: cqe.res,
+                flags: cqe.flags,
+                picked: None,
+                extra,
+                fixed: None,
+            });
+        }
         let more = cqe.flags & CQE_F_MORE != 0;
         let book = self.ledger.op(user_data).copied();
         let group = book.and_then(|op| op.group);
@@ -122,6 +137,8 @@ impl<K: Kernel> LibcRing<K> {
         if progress {
             self.ledger.progressed();
         }
+        #[expect(clippy::cast_possible_truncation, reason = "the low 32 bits are the operation's index")]
+        let fixed = if more || book.is_none() { None } else { self.buffers.ended(user_data as u32 as usize) };
         let last = !more
             && self.ledger.end(user_data).is_some_and(|(op, ended)| {
                 if let (Some(i), Ended::EmptyNow) = (op.file, ended) {
@@ -145,6 +162,7 @@ impl<K: Kernel> LibcRing<K> {
             flags: cqe.flags,
             picked,
             extra,
+            fixed,
         })
     }
 
@@ -160,6 +178,9 @@ impl<K: Kernel> LibcRing<K> {
     /// watched operation naming it has not ended, at once if another completion was reaped
     /// since it was pushed, else (parked) once one is or the program enters to wait.
     fn settle_own(&mut self, op: &OpBook) {
+        if op.owner == Owner::CancelAll {
+            self.cancelled_to = None;
+        }
         if op.owner == Owner::Recancel
             && let Some(i) = op.file
             && self.ledger.recancels(i)
@@ -223,16 +244,36 @@ impl<K: Kernel> LibcRing<K> {
 
     /// Submits what is pushed and waits for one completion at most `within`, never past it:
     /// `Ok` once the kernel returned, the wait's `ETIME` and `EINTR` included.
-    fn enter_within(&mut self, within: Duration) -> io::Result<()> {
+    pub(super) fn enter_within(&mut self, within: Duration) -> io::Result<()> {
         let timeout = libc::timespec {
             tv_sec: libc::time_t::try_from(within.as_secs()).unwrap_or(libc::time_t::MAX),
             tv_nsec: libc::c_long::from(within.subsec_nanos().cast_signed()),
         };
-        match raw::io_uring_enter(self.regions.fd.as_fd(), self.sq_pending(), 1, Some(&timeout)) {
+        // A polled ring's enter would spin in the kernel with no timeout: one look at the device.
+        let wait = u32::from(!self.polls_itself());
+        match raw::io_uring_enter(self.regions.fd.as_fd(), self.sq_pending(), wait, Some(&timeout), raw::SqThread::woken(self.sq_asleep())) {
             Ok(_) => Ok(()),
             Err(e) if matches!(e.raw_os_error(), Some(libc::ETIME | libc::EINTR | libc::EBUSY)) => Ok(()),
             Err(e) => Err(e),
         }
+    }
+
+    /// Pushes the ring's own cancel of everything in flight, unsubmitted, unless one is already
+    /// out with nothing pushed after it; `false` when the submission queue or the books have no
+    /// room for it.
+    pub(super) fn push_cancel_all(&mut self) -> bool {
+        if self.cancelled_to == Some(self.sq.filled()) {
+            return true;
+        }
+        if !self.ledger.room_for(1) || self.sq_vacant() == 0 {
+            return false;
+        }
+        let user_data = self.ledger.begin(OpBook::new(Owner::CancelAll));
+        let pushed = self.fill(&sqe::cancel_all(user_data), None);
+        debug_assert!(pushed, "room was checked");
+        self.publish();
+        self.cancelled_to = Some(self.sq.filled());
+        true
     }
 
     /// The drop's drain: cancels everything in flight, then submits and reaps until nothing is,
@@ -247,15 +288,10 @@ impl<K: Kernel> LibcRing<K> {
             return self.ledger.in_flight();
         }
         let started = Instant::now();
-        let mut cancelled = false;
+        // A polled ring runs no cancel: its operations are a drive's, which end by themselves.
+        let mut cancelled = self.io_poll;
         while self.ledger.in_flight() > 0 {
-            if !cancelled && self.ledger.room_for(1) && self.sq_vacant() > 0 {
-                let user_data = self.ledger.begin(OpBook::new(Owner::CancelAll));
-                let pushed = self.fill(&sqe::cancel_all(user_data), None);
-                debug_assert!(pushed, "room was checked");
-                self.publish();
-                cancelled = true;
-            }
+            cancelled = cancelled || self.push_cancel_all();
             let left = self.drop_within.saturating_sub(started.elapsed());
             if left.is_zero() || self.enter_within(left).is_err() {
                 break;

@@ -7,7 +7,7 @@ use std::{
     ffi::c_int,
     io::{self, ErrorKind, Read as _, Write as _},
     net::{TcpListener, TcpStream},
-    os::fd::{AsFd, BorrowedFd, OwnedFd},
+    os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd},
     path::Path,
     sync::{Arc, Mutex, PoisonError, mpsc},
     thread,
@@ -172,7 +172,7 @@ fn a_write_through_a_marked_eventfd_is_one_system_call() {
     let os = w.os();
     let write = |fd: &dyn AsDescriptor<_>| k.made(|| os.eventfd_write(fd, 1).expect("eventfd_write").expect("room"));
     let made = os.eventfd(0, EventfdFlags::empty()).expect("eventfd");
-    let adopted = LibcFd::from(OwnedFd::from(Host.os().eventfd(0, EventfdFlags::empty()).expect("eventfd")));
+    let adopted = adopt(OwnedFd::from(Host.os().eventfd(0, EventfdFlags::empty()).expect("eventfd")));
     assert_eq!([write(&made), write(&adopted)], [vec![RawCall::Write], vec![RawCall::Write]], "made, and adopted: marked once");
     let unmarked = os.dup(&made.as_fd()).expect("a duplicate of a borrowed view");
     assert_eq!([write(&unmarked), write(&unmarked)], [CHECKED_WRITE.to_vec(), vec![RawCall::Write]], "checked at the first write only");
@@ -228,7 +228,7 @@ fn start_listening(fd: BorrowedFd<'_>) {
 #[test]
 #[cfg_attr(miri, ignore = "real sockets")]
 fn an_adopted_socket_that_starts_listening_stays_non_blocking() {
-    let adopted = LibcFd::from(bound_socket());
+    let adopted = adopt(bound_socket());
     start_listening(adopted.as_fd());
     assert_eq!(try_blocking(&adopted), (Err(ErrorKind::InvalidInput), true), "adopted, then listens");
 }
@@ -246,4 +246,42 @@ fn a_checked_socket_that_starts_listening_stays_non_blocking() {
     // Listening now: the mark can't answer, so the clear asks again and is refused.
     start_listening(unmarked.as_fd());
     assert_eq!(try_blocking(&unmarked), (Err(ErrorKind::InvalidInput), true), "listens now");
+}
+
+/// Adopts `fd` into `Host` (`Os::adopt_fd`).
+fn adopt(fd: OwnedFd) -> LibcFd {
+    Host.os().adopt_fd(fd).unwrap_or_else(|back| panic!("adopt_fd: {}", back.error))
+}
+
+/// A descriptor crosses to a library and back on `Host`: lent, given away, adopted.
+#[test]
+#[cfg_attr(miri, ignore = "real descriptors")]
+fn a_descriptor_crosses_to_a_library_and_back() {
+    worldports::conformance::descriptor_crossing(&Host).expect("Host lends, gives away and adopts");
+    worldports::conformance::descriptor_given_up(&Host).expect("Host looks at a number given up, and adopts it");
+    worldports::conformance::descriptor_duplicated_high(&Host).expect("Host duplicates to a number near its limit");
+}
+
+/// An observer that refuses the adoption gets the descriptor handed back, the same one, open.
+#[test]
+#[cfg_attr(miri, ignore = "real descriptors")]
+fn a_refused_adoption_hands_the_descriptor_back() {
+    #[derive(Clone, Copy, Debug)]
+    struct NoAdoption;
+    impl SiteObserver for NoAdoption {}
+    // SAFETY: it refuses one call and makes every other as `Linux` does.
+    unsafe impl Kernel for NoAdoption {
+        const REACH: Reach = Reach::REAL;
+        fn admits_real(&self, _: RawCall) -> bool {
+            true
+        }
+        fn enter(&self, call: &worldports_host::TypedCall<'_>) -> io::Result<()> {
+            if call.entry() == "os.adopt_fd" { Err(io::Error::from_raw_os_error(libc::EPERM)) } else { Ok(()) }
+        }
+    }
+    let outside = OwnedFd::from(Host.os().eventfd(0, EventfdFlags::empty()).expect("eventfd"));
+    let number = outside.as_raw_fd();
+    let back = Host::with_kernel(NoAdoption).os().adopt_fd(outside).expect_err("refused");
+    assert_eq!((back.error.raw_os_error(), back.value.as_raw_fd()), (Some(libc::EPERM), number));
+    assert!(back.value.try_clone().is_ok(), "handed back open");
 }

@@ -1,4 +1,4 @@
-use worldports::World;
+use worldports::{World, WorldExt};
 
 worldports::sites! {
     quotes.save: fs.sync_all,
