@@ -103,7 +103,9 @@ fn past_the_memlock_limit() -> bool {
     let os = Host.os();
     let mut ring = os.ring_setup(RingConfig { buffers: 1, ..small() }).expect("ring_setup");
     let map = os.mmap_anon(4 << 20, Prot::READ | Prot::WRITE, MapFlags::PRIVATE).expect("mmap_anon");
-    let limit = Rlimit { soft: Some(64 << 10), hard: None };
+    // The hard limit stays the machine's: only a privileged process may raise it.
+    let hard = os.getrlimit(RlimitResource::Memlock).expect("getrlimit").hard;
+    let limit = Rlimit { soft: Some(64 << 10), hard };
     if os.setrlimit(RlimitResource::Memlock, limit).is_err() {
         return false;
     }

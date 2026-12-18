@@ -199,8 +199,8 @@ fn onedep() -> Lane {
 
 /// The tests of every crate with every feature, but the tests that read the machine's devices.
 fn test() -> Lane {
-    cargo(&["nextest", "run", "--workspace", "--all-features", "--exclude", "world-tests"])?;
-    cargo(&["nextest", "run", "--package", "world-tests"])?;
+    cargo(&["nextest", "run", "--no-fail-fast", "--workspace", "--all-features", "--exclude", "world-tests"])?;
+    cargo(&["nextest", "run", "--no-fail-fast", "--package", "world-tests"])?;
     cargo(&["test", "--workspace", "--all-features", "--doc"])
 }
 
