@@ -19,6 +19,8 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest,cargo-hack,cargo-deny
+      # The lanes ask cargo for nothing from the network, so what they build from is fetched first.
+      - run: cargo fetch --locked
       - run: cargo xtask ci
 
   msrv:
