@@ -1,86 +1,69 @@
 # worldports
 
-Make the outside world a value. A program stores one `W: World` at its root and calls its parts
-(`w.clock()`, `w.fs()`, `w.net()`, `w.os()`, …) instead of `std` and the system calls. In
-production `W` is `Host`, the real Linux machine at zero cost; in a test it is any other world,
-and the program does not change.
+Every call a program makes to its machine, behind one value that a test can replace. The program calls
+`w.fs()`, `w.clock()` and `w.net()` in place of `std` and the system calls. In production `w` is `Host`, the
+real Linux machine; in a test it is any other world, and the program does not change.
 
-> **Status: experimental.** worldports is under active development, and its API changes often.
-> Expect breaking changes in any 0.x release until 1.0.
+> **Status: 0.4, experimental,** taken from GitHub. [devlib](https://github.com/serle/devlib) and
+> [cleantest](https://github.com/serle/cleantest) build on it. Expect breaking changes in any 0.x release.
 
-## Why
+## Why it exists
 
-Code that touches the operating system is hard to test deterministically. Time moves on its own,
-the disk and the network answer whatever the machine says, and the paths that matter most when
-things go wrong (an `fsync` that fails, a peer that resets, a signal mid-save, a missing device)
-cannot be reached from a unit test. So the code that handles failure is the code least tested.
+worldports was born out of low-latency and high-performance computing, where one program drives files,
+threads, sockets and `io_uring` beside GPUs, network cards and NVMe drives. The code that handles their
+failures matters most, and it is tested least, because a test cannot make the machine fail when asked:
 
-worldports puts every one of those doors behind one value, the world, so a test can stand in for
-any of them, fault a single call, and, with a deterministic simulator, replay a failing run
-exactly. That holds for an ordinary service that reads files, talks to peers and runs threads.
-It also reaches as far as a heterogeneous-compute host needs (memory maps and pinning,
-`io_uring`, device facts, vendor libraries' descriptors), which is the machine it was built
-for.
+- The disk answers `EIO` to the one sync that makes a file durable. Do we still say "saved"?
+- No quote has arrived for a minute. Must a test wait a minute to see what happens?
+- Somewhere below us, a library reads the clock or opens a file. Can a test control that too?
+- A run failed once, last night. Can it be made to fail again?
 
-Its scope is the operating system as a process sees it: the kernel's interfaces, and the C
-runtime every process already has. It knows no other library, none of its functions and none
-of its types; loading a library and recording a call into one are mechanisms that hold for any
-library, and they are how a crate above worldports makes a library's calls world calls.
+**What your program gains:**
 
-## The world, in one picture
+- **The code you test is the code you ship.** A test changes one argument. There is no mock, and no trait of
+  your own for the clock or the disk.
+- **One place to stand, for every library.** A program and the libraries it uses take the same `w`, so one test
+  controls the time, the files and the threads of them all.
+- **Tests that do not share.** A test can have a clock and an environment of its own, with no process-wide
+  variable to set and put back, so such tests run side by side.
+- **Nothing to pay at run time.** `Host` is a type with no size, and most of its calls are the `std` or system
+  call that they replace, inlined. Its locks and atomics are the same machine code as `std`'s.
+- **Modern Linux, typed.** `io_uring`, AF_XDP, huge pages, NUMA, DMA maps, pidfds and signals as readable
+  events come as safe types where they can be, with handles that close themselves. That is worth having before you
+  write a single test.
+- **No hidden waits.** A plain call never blocks on another party, and every wait has a
+  [deadline](#guarantees). There is no runtime and no reactor: your loop decides when to look.
+
+## Why it is possible
+
+A program meets its machine only through calls. worldports has one method for each, so there is a place
+between the program and the kernel where none was:
 
 ```text
-                       your program, generic over  W: World
-                                       |
-                  w.clock()  w.os()  w.fs()  w.net()  w.threads()  ...
-                                       |
-  +------------------------------------v-------------------------------------+
-  |                                  World                                   |
-  |                                                                          |
-  |   Clock      Os           Fs     Net     Threads   Random                |
-  |              +- Ring                                                     |
-  |                 (io_uring)       Processes         Signals               |
-  |                                                                          |
-  |   and Env, Shm, Loader; the program's own Endpoint and Store             |
-  +------------------^-----------------------^-----------------------^-------+
-                     |                       |                       |
-         +-----------+---------+   +---------+---------+   +---------+---------+
-         | Host                |   | parts! { ... }    |   | a simulated world |
-         | the real machine,   |   | Host, with the    |   | every call        |
-         | zero-sized          |   | parts a test      |   | answered from a   |
-         +---------------------+   | names replaced:   |   | model; seeded,    |
-         | Kernel              |   | a ManualClock,    |   | faultable,        |
-         | one method per      |   | an in-memory Fs   |   | replayable        |
-         | system call: where  |   +-------------------+   +-------------------+
-         | a test faults most  |
-         +----------+----------+
-                    |
-         Linux 7.0+ and its devices: GPUs, RDMA NICs, DPUs, FPGAs, NVMe
+   without a world                        with a world
+
+   your program                           your program, generic over  W: World
+     │  Instant::now()                      │  w.clock().now()
+     │  std::fs::write(p, ..)               │  w.fs().write(p, ..)
+     │  libc::mmap(..)                      │  w.os().mmap_anon(..)
+     │                                      ▼
+     │                                    enter(call) ──► the call ──► leave(call, how it ended)
+     │                                      │
+     │                                      └─► or refuse it: the call is not made, and fails as told
+     ▼
+   the machine, always                    the world decides who answers
 ```
 
-The contract (`World` and its parts' traits) is the crate `worldports`; it makes no system call.
-`Host`, `parts!` and the `Kernel` seam are the crate `worldports-host`. A simulated world is
-anyone's: every trait is open.
+The two hooks are the heart of it. `enter` is told of a call before it is made, and may refuse it; `leave` is
+told how it ended. On `Host` they are empty. In another world they can record a call, count it, time it or make
+it fail.
 
-## Usage
+The next three sections use that place in three ways: to replace a part, to fail a call, and to forbid one.
 
-```toml
-[dependencies]
-worldports = "0.3"
-worldports-host = "0.3"
-```
+## Replace a part
 
-This branch is 0.4 in development, not on crates.io yet, and its calls still change. To build on it
-as it is, take both crates from here, and let your `Cargo.lock` hold the commit:
-
-```toml
-[dependencies]
-worldports = { git = "https://github.com/serle/worldports" }
-worldports-host = { git = "https://github.com/serle/worldports" }
-```
-
-Write the code once, generic over the world, with `Host` as the default so production never
-names it:
+A feed is stale when no quote has arrived for a minute. The code is written once, with `Host` as the default,
+so production never names it, and the test does not wait a minute:
 
 ```rust
 use std::time::Duration;
@@ -125,48 +108,244 @@ watch.quote_arrived();
 assert!(!watch.stale());
 ```
 
-`parts!` takes a part by key (`clock`, `fs`, `os`, `net`, `threads`, …) and fills the rest with
-`Host`'s. To fault one call under `Host`'s real code paths, wrap its `Kernel`
-(`Host::with_kernel`): that reaches the calls `RAW_CALLS` lists, every file call and the system
-calls among them. For an answer that is no error, such as a file read back torn, replace the part.
-Either way, `sites!` names the one call of a library to fault. A simulator implements
-`World` itself and answers every call.
+`parts!` takes a part by key (`clock`, `fs`, `os`, `net`, `threads`, …) and fills the rest with `Host`'s.
 
-## What's in the guide
+## Fail a call
 
-[The guide](https://github.com/serle/worldports/blob/main/docs/guide/README.md) teaches the world
-area by area: each chapter starts from the problem its area solves, draws the mechanism, and ends
-with short compiled examples, the guarantees and limits, and a checklist. It assumes Rust and
-nothing else.
+Here the disk dies at the moment that matters. The files are real, every call but one is the real one, and
+the program is the one that ships:
 
-**Start here:**
+```rust
+use std::{io, num::NonZeroI32, path::Path};
 
-- **Evaluating worldports:** [00](https://github.com/serle/worldports/blob/main/docs/guide/00-overview.md), [01](https://github.com/serle/worldports/blob/main/docs/guide/01-worlds.md) and [02](https://github.com/serle/worldports/blob/main/docs/guide/02-waiting.md), then the guarantees and limits of the chapter for your area.
-- **Writing code against `World`:** 00 to 03 in order, then the chapter for each part your code touches, and [11](https://github.com/serle/worldports/blob/main/docs/guide/11-calls.md) to fault one call in a test.
-- **Writing a world or a simulator:** 01 to 03, then [13](https://github.com/serle/worldports/blob/main/docs/guide/13-threads.md) to [17](https://github.com/serle/worldports/blob/main/docs/guide/17-conformance.md).
+use worldports::{OpenOptions, Verdict, prelude::*};
+use worldports_host::{Host, Observer, TypedCall, observed};
 
-| Chapter | What you learn |
-|---|---|
-| [00 The world idea](https://github.com/serle/worldports/blob/main/docs/guide/00-overview.md) | why code that touches the operating system is hard to test, and the one idea worldports is built on |
-| [01 Worlds and their parts](https://github.com/serle/worldports/blob/main/docs/guide/01-worlds.md) | `World` and its parts; `Host`, `parts!`, the stand-ins, a world of your own, and the `Kernel` seam |
-| [02 The waiting rule](https://github.com/serle/worldports/blob/main/docs/guide/02-waiting.md) | a plain call never blocks; every wait has a deadline; one wait over many descriptors |
-| [03 Time](https://github.com/serle/worldports/blob/main/docs/guide/03-time.md) | deadlines against calendar time, the cycle counter, and a clock a test moves |
-| [04 Files](https://github.com/serle/worldports/blob/main/docs/guide/04-files.md) | durable writes, no-wait reads, `statx`, and whether storage is real |
-| [05 Net](https://github.com/serle/worldports/blob/main/docs/guide/05-net.md) | sockets, a datagram's metadata, batches, name lookups with a deadline, device facts |
-| [06 The ring](https://github.com/serle/worldports/blob/main/docs/guide/06-ring.md) | `io_uring` from first principles, and a drop that never frees what the kernel may write |
-| [07 Processes and signals](https://github.com/serle/worldports/blob/main/docs/guide/07-processes-signals.md) | children as pidfds, pipes, workers, and signals as readable events |
-| [08 Heterogeneous hosts](https://github.com/serle/worldports/blob/main/docs/guide/08-heterogeneous.md) | device floors, CPU features, vendor libraries' descriptors and blocking calls |
-| [09 Memory and randomness](https://github.com/serle/worldports/blob/main/docs/guide/09-memory-random.md) | mappings, huge pages, NUMA, DMA maps, and seeded random streams |
-| [10 The other parts](https://github.com/serle/worldports/blob/main/docs/guide/10-other-parts.md) | the program's own services and stores, shared memory, loaded libraries, the environment |
-| [11 Labelled calls and faults](https://github.com/serle/worldports/blob/main/docs/guide/11-calls.md) | naming one call with `sites!` and making exactly that call fail |
-| [12 Staying in the world](https://github.com/serle/worldports/blob/main/docs/guide/12-staying-in-the-world.md) | the lint list that catches calls around `w` |
-| [13 Threads](https://github.com/serle/worldports/blob/main/docs/guide/13-threads.md) | threads, locks and atomics with deadlines, at no cost on `Host` |
-| [14 Cells](https://github.com/serle/worldports/blob/main/docs/guide/14-cells.md) | values made once per world, and why not `OnceLock` |
-| [15 Simulation](https://github.com/serle/worldports/blob/main/docs/guide/15-simulation.md) | how a simulator chooses and replays thread orders, and what it cannot see |
-| [16 Fork](https://github.com/serle/worldports/blob/main/docs/guide/16-fork.md) | what `fork` breaks in a threaded program, and every guard against it |
-| [17 Conformance](https://github.com/serle/worldports/blob/main/docs/guide/17-conformance.md) | writing a part or a whole world, and checking it against the contract's cases |
-| [18 How the code is laid out](https://github.com/serle/worldports/blob/main/docs/guide/18-codebase.md) | the crates, their rules, and the lanes that check them |
-| [19 AF_XDP](https://github.com/serle/worldports/blob/main/docs/guide/19-af-xdp.md) | frames through memory shared with the kernel: the UMEM, the four rings, a token per frame |
+/// Saves the closing SPX level, and tells the desk how that went.
+fn save_close<W: World>(w: &W, path: &Path, level: &str) -> String {
+    let saved = (|| -> io::Result<()> {
+        let file = w.fs().open(path, OpenOptions::new().write(true).create(true))?;
+        w.fs().write_at(&file, level.as_bytes(), 0)?;
+        w.fs().sync_all(&file)
+    })();
+    match saved {
+        Ok(()) => format!("saved {level}"),
+        Err(why) => format!("NOT saved: {why}"),
+    }
+}
+
+/// A disk that fails every sync with `EIO`.
+struct NoSync;
+impl Observer for NoSync {
+    fn enter(&self, call: &TypedCall<'_>) -> Verdict {
+        match call.entry() {
+            "fs.sync_all" => Verdict::Refuse(NonZeroI32::new(5).expect("EIO is 5")),
+            _ => Verdict::Run,
+        }
+    }
+}
+
+let path = std::env::temp_dir().join(format!("spx-close-{}", std::process::id()));
+assert_eq!(save_close(&Host, &path, "5912.25"), "saved 5912.25");
+
+let w = observed! { observer: NoSync };
+assert_eq!(save_close(&w, &path, "5913.00"), "NOT saved: Input/output error (os error 5)");
+Host.fs().remove_file(&path).expect("removed");
+```
+
+A program makes many syncs. To fail one and leave the others alone, the library names it: `sites!` declares the
+name, and `w.at(sites::SYNC_CLOSE).sync_data(&file)` makes the call under it. [Labelled calls and
+faults](https://github.com/serle/worldports/blob/main/docs/guide/11-calls.md) has the whole story, and what to
+do where the answer should be wrong and not an error, such as half a file.
+
+`observed!` is for tests: it needs the feature `test_util` of `worldports-host`, as [below](#add-it).
+
+## Forbid a call
+
+Some code must not touch some part of the machine at all. A `Sandbox` is the real machine, except that it
+panics at the calls you deny, and says which call it was:
+
+```rust
+use std::panic::catch_unwind;
+
+use worldports::prelude::*;
+use worldports_host::{Sandbox, parts};
+
+let w = parts! { kernel: Sandbox::denying(&["fs", "net"]) };
+assert!(w.os().page_size().get() >= 4096); // every other part is real
+
+let denied = catch_unwind(|| w.fs().read_to_string("/etc/hostname")).unwrap_err();
+assert_eq!(denied.downcast_ref::<String>().unwrap(), "sandboxed: fs.read_to_string(/etc/hostname)");
+```
+
+So a test can show that the pricing code opens no file, or that the hot path never unmaps memory
+(`"os.munmap"`). It panics and does not return an error, so code that ignores errors cannot hide the call. A
+misspelt name is refused, and so cannot make a sandbox that denies nothing.
+
+The same seam serves outside tests. A kernel of your own under `Host::with_kernel` can keep a
+[journal](https://github.com/serle/worldports/blob/main/docs/guide/01-worlds.md) of every system call that the
+program makes, in order.
+
+## The whole world
+
+Those examples used the clock, the files and the system calls. The world has eleven such parts, and three kinds of
+world can stand behind them:
+
+```text
+                       your program, generic over  W: World
+                                       |
+                  w.clock()  w.os()  w.fs()  w.net()  w.threads()  ...
+                                       |
+  +------------------------------------v-------------------------------------+
+  |                                  World                                   |
+  |                                                                          |
+  |   Clock      Os           Fs     Net     Threads   Random                |
+  |              +- Ring                                                     |
+  |                 (io_uring)       Processes         Signals               |
+  |                                                                          |
+  |   and Env, Shm, Loader; the program's own Endpoint and Store             |
+  +------------------^-----------------------^-----------------------^-------+
+                     |                       |                       |
+         +-----------+---------+   +---------+---------+   +---------+---------+
+         | Host                |   | parts! { ... }    |   | a simulated world |
+         | the real machine,   |   | Host, with the    |   | every call        |
+         | zero-sized          |   | parts a test      |   | answered from a   |
+         +---------------------+   | names replaced:   |   | model; seeded,    |
+         | Kernel              |   | a ManualClock,    |   | faultable,        |
+         | one method per      |   | an in-memory Fs   |   | replayable        |
+         | system call: where  |   +-------------------+   +-------------------+
+         | a test faults most  |
+         +----------+----------+
+                    |
+         Linux 7.0+ and its devices: GPUs, RDMA NICs, DPUs, FPGAs, NVMe
+```
+
+## A contract, and one implementation of it
+
+The two crates keep apart what a machine must answer and who answers:
+
+| crate | what it holds | who needs it |
+|---|---|---|
+| `worldports` | **the contract:** the `World` trait, a trait for each part, and the types that pass through them. It makes no system call and links no C library | every library and program written against a world |
+| `worldports-host` | **a ready-made implementation:** `Host`, the real Linux machine, with `parts!` and the helpers for tests | a program that wants it, once, at its root |
+
+```text
+   your libraries ──► worldports            traits and types
+                          ▲
+                          │ implement
+          ┌───────────────┼───────────────────┐
+   worldports-host     cleantest          a world of your own
+   Host: ready made    SimWorld           another kernel layer, a recorder, a model
+```
+
+`worldports-host` is the reference, and it is optional. Every trait is open, so you can write one part and take
+the rest from `Host`, or write a whole world and leave `worldports-host` out. The contract comes with its own
+[conformance cases](https://github.com/serle/worldports/blob/main/docs/guide/17-conformance.md), which `Host`
+passes, so a world of yours can be held to the same rules.
+
+## Devices plug in at the loader
+
+worldports covers the operating system as a process sees it: the kernel's interfaces, and the C runtime that
+every process has. It knows no device and no vendor's library. What it has is two seams where a crate above
+it plugs one in:
+
+```text
+   your program
+        │
+   a device layer, such as devlib
+        │
+        ├─ 1. open the library    w.loader().open(c"libcuda.so.1", ..)     is it on this machine?
+        │                         w.loader().symbol(lib, c"cuInit")        has it this function?
+        │
+        └─ 2. call into it        enter ──► cuInit(0) ──► leave            what did it answer?
+        │
+        ▼
+   Host:    the dynamic linker, and the vendor's library
+   a test:  no library at all, or functions of the test's own, or a simulated card
+```
+
+1. **The loader** is a part of the world, like its files. A program asks it for a library and for the address
+   of each function, so a test can answer "not here" on a machine that has a GPU, or hand out functions of
+   its own on a machine that has none.
+2. **A library's calls** are declared by the crate that binds it, each with the errors it can give. They then
+   pass `enter` and `leave` just as a file's `write` does, so a test can watch them or make them fail.
+
+Here is the first seam, with no GPU needed to run it:
+
+```rust
+use worldports::{LoadFlags, NoLoader, prelude::*};
+use worldports_host::parts;
+
+/// Where this machine prices its options.
+fn pricer<W: World>(w: &W) -> &'static str {
+    // SAFETY: libcuda is built to be loaded at run time, and nothing is called in it here.
+    match unsafe { w.loader().open(c"libcuda.so.1", LoadFlags::standard()) } {
+        Ok(_) => "the GPU",
+        Err(_) => "the CPU",
+    }
+}
+
+// A machine without the driver, whatever this one has.
+assert_eq!(pricer(&parts! { loader: NoLoader }), "the CPU");
+```
+
+**[devlib](https://github.com/serle/devlib) is the reference implementation** of a device layer on these seams.
+It binds CUDA, NVML, Vulkan, RDMA, DPDK, SPDK and libbpf, checks each library's version, and answers a missing
+one with a typed error. Use it as it is, or read it to see how a library of your own is bound. The guide has
+both seams in full: [the
+loader](https://github.com/serle/worldports/blob/main/docs/guide/10-other-parts.md#3f-loader) and [a library's
+own calls](https://github.com/serle/worldports/blob/main/docs/guide/11-calls.md#3h-a-librarys-own-calls).
+
+## Where it ends
+
+- **It sees only the calls made through it.** A library that calls `std` or the kernel by itself goes past the
+  world. For your own code, `world-lint.toml` is a clippy list that flags every such call and names the one to
+  use ([Staying in the
+  world](https://github.com/serle/worldports/blob/main/docs/guide/12-staying-in-the-world.md)).
+- **A `Sandbox` is a testing aid and not a security boundary,** for the same reason. Nor does it see a part's own
+  work for another: with `"fs"` denied, spawning a process still searches `PATH`.
+- **It is not a simulator.** It can move a clock, replace a part or fail a call. A machine that keeps its state,
+  and replays a failing run with its threads in the same order, is a world such as cleantest's.
+- **Your types carry a parameter.** `W: World` appears on everything that touches the machine.
+- **It is for Linux 7.0 or later.** Elsewhere only `Clock` and `Timestamp` build ([platform](#platform)).
+
+## Three repositories
+
+Each answers one question, and knows nothing of the ones below it in this table:
+
+| | Its question | What it holds | You depend on it |
+|---|---|---|---|
+| worldports | what can a program ask of a machine? | the `World` trait and its parts, and `Host`, the real machine | in production |
+| [devlib](https://github.com/serle/devlib) | how does a program talk to a device? | typed calls to the device libraries, made through a world | in production, if you use devices |
+| [cleantest](https://github.com/serle/cleantest) | what if the machine answered differently? | a simulated machine with simulated cards, its faults, and the order of its threads | in tests only |
+
+```text
+                     your program
+                      │        │
+                      │        ▼
+                      │      devlib          typed calls to the libraries that drive devices
+                      ▼        ▼
+                     worldports              what may be asked of a machine: the `World` trait
+                      ▲        ▲
+                      │        │             who answers
+          production  │        │  tests
+                    Host     cleantest
+               real kernel,  simulated machine,
+               real cards    simulated cards
+```
+
+## Add it
+
+Take 0.4 from GitHub; your `Cargo.lock` holds the commit:
+
+```toml
+[dependencies]
+worldports = { git = "https://github.com/serle/worldports" }
+worldports-host = { git = "https://github.com/serle/worldports" }
+
+[dev-dependencies]
+worldports-host = { git = "https://github.com/serle/worldports", features = ["test_util"] }
+```
 
 ## Guarantees
 
@@ -180,8 +359,6 @@ nothing else.
   handles answer `Forked` in a forked child, and their drop leaves the parent's resource alone.
 - **The contract is checkable.** `worldports::conformance` holds one case per rule, so any world
   checks itself against the cases `Host` passes.
-- **Stray calls are flagged.** The package ships `world-lint.toml`, a clippy deny-list of every
-  call that goes around the world, each entry naming the world call that replaces it.
 
 ## Platform
 
@@ -191,22 +368,30 @@ cores, Linux 6.8) starts with `Host::checked_on`, and the calls above its floor 
 `std` feature, `worldports` builds `Clock` and `Timestamp` on any target. The minimum supported
 Rust version is 1.100.
 
-## A companion device layer
+## The guide
 
-worldports is the bottom layer of a stack for heterogeneous hosts. A device layer that builds on
-it, with discovery, lifecycles and typed handles for GPUs, NICs, DPUs and FPGAs, is coming
-separately; every call it makes to the kernel or a vendor library goes through the world.
+[The guide](https://github.com/serle/worldports/blob/main/docs/guide/README.md) teaches the world
+area by area: each chapter starts from the problem its area solves, draws the mechanism, and ends
+with short compiled examples, the guarantees and limits, and a checklist. It assumes Rust and
+nothing else.
+
+**Start here:**
+
+- **Evaluating worldports:** [00](https://github.com/serle/worldports/blob/main/docs/guide/00-overview.md), [01](https://github.com/serle/worldports/blob/main/docs/guide/01-worlds.md) and [02](https://github.com/serle/worldports/blob/main/docs/guide/02-waiting.md), then the guarantees and limits of the chapter for your area.
+- **Writing code against `World`:** 00 to 03 in order, then the chapter for each part your code touches, and [11](https://github.com/serle/worldports/blob/main/docs/guide/11-calls.md) to fault one call in a test.
+- **Writing a world or a simulator:** 01 to 03, then [13](https://github.com/serle/worldports/blob/main/docs/guide/13-threads.md) to [17](https://github.com/serle/worldports/blob/main/docs/guide/17-conformance.md).
+
+The [index](https://github.com/serle/worldports/blob/main/docs/guide/README.md) lists all twenty chapters.
 
 ## Roadmap
 
-Async support is coming. 0.3 is the sans-IO, caller-driven base: plain calls that never block,
+Async support is coming. What is here now is the sans-IO, caller-driven base: plain calls that never block,
 `_by` forms with deadlines, the epoll poller and the `io_uring` ring, which is what an executor
 builds on. An async face over the same worlds comes in a later release.
 
 ## Links
 
-- API documentation: [worldports](https://docs.rs/worldports) and
-  [worldports-host](https://docs.rs/worldports-host) on docs.rs
+- API documentation: `cargo doc --open` in this repository
 - [The guide](https://github.com/serle/worldports/blob/main/docs/guide/README.md)
 - What changed: [CHANGELOG.md](https://github.com/serle/worldports/blob/main/CHANGELOG.md)
 - Contributing: run `cargo xtask ci` before a change; `cargo xtask` lists the lanes.
