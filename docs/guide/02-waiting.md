@@ -81,7 +81,7 @@ Both are bugs of the same rule, stated loosely. The rule below states it exactly
 4. **`TimedOut` is never an error** of a world call. A deadline passing is an answer, not a
    failure. `TimedOut` appears only where a peer or the kernel reports one (an unanswered TCP
    handshake).
-5. **A deadline is a [`Timestamp`](https://docs.rs/worldports/0.3.0/worldports/struct.Timestamp.html)**
+5. **A deadline is a `Timestamp`**
    on the world's clock: never an `Option`, never a `Duration`, and the last argument before any
    closure.
 6. **That clock is monotonic.** It never goes backwards, and it moves only by its own source:
@@ -146,9 +146,9 @@ Some calls are only waits, and have only the `_by` form; the others come in pair
 ### 3a. "Nothing yet" in the signatures
 
 Every call that can have nothing yet returns `io::Result<Option<T>>`:
-[`Net::recv`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.recv) is
+`Net::recv` is
 `io::Result<Option<usize>>`, `Os::eventfd_read` is `io::Result<Option<NonZeroU64>>`. A call that
-cannot fail returns `Option<T>`: [`Os::futex_wait_by`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#tymethod.futex_wait_by)
+cannot fail returns `Option<T>`: `Os::futex_wait_by`
 answers `Option<WaitEnd>`, `None` at the deadline. The type makes "nothing yet" impossible to
 mistake for an error, and impossible to ignore.
 
@@ -166,7 +166,7 @@ and writers sleep on the same word and are woken a kind at a time.
    (and a plain futex_wake wakes all three, whatever their masks)
 ```
 
-[`Os::futex_wait_bitset_by`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.futex_wait_bitset_by)
+`Os::futex_wait_bitset_by`
 and `Os::futex_wake_bitset` take the mask as a `NonZeroU32` (the kernel refuses an empty one,
 and the type rules it out). Unlike the plain pair they answer `io::Result`: a world that does not
 serve masks refuses with `Unsupported`, and the existing waits keep their signatures. A world that
@@ -196,8 +196,8 @@ path. A caller that forgets treats an empty socket as a broken one and tears the
 ### 3b. The `_by` forms, and the clock read on every pass
 
 The contract provides the `_by` forms of `Net` for every implementor, built from the plain call
-and [`Net::poll_by`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.poll_by),
-and reads [`Net::now`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#tymethod.now), the
+and `Net::poll_by`,
+and reads `Net::now`, the
 clock the part reads its deadlines on, on every pass of the loop drawn above. `Host`'s own waits
 follow the same shape:
 
@@ -273,14 +273,14 @@ values) refuses `RWF_NOWAIT` on a write. For these, the descriptor's own flag is
 protection, so `Host` keeps it set:
 
 - the world makes every listener and every eventfd with `O_NONBLOCK`, and marks its own handle;
-- [`Os::fcntl_setfl`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.fcntl_setfl)
+- `Os::fcntl_setfl`
   refuses to clear `NonBlock` on such a description, with `InvalidInput`, before any system call;
 - a handle the world did not mark (a duplicate, a borrowed view, one received over a socket) is
   asked what it names: a socket whether it listens now (`SO_ACCEPTCONN`), any other descriptor
   whether it is an eventfd (`/proc/self/fdinfo`);
 - a descriptor adopted from outside is set `O_NONBLOCK` at adoption. Adopting means turning a
   `std` `OwnedFd` into `Host`'s own handle for a descriptor of any kind,
-  [`LibcFd`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.LibcFd.html), with
+  `LibcFd`, with
   `os.adopt_fd(owned)` (chapter [11](11-calls.md), section 3i).
 
 *What goes wrong without it:* exactly the hang of section 1. Clearing the flag on a listener turns
@@ -382,8 +382,8 @@ small sets of flags combined with `|`:
 
 | Type | Flags | Used as |
 |---|---|---|
-| [`Interest`](https://docs.rs/worldports/0.3.0/worldports/struct.Interest.html) | `READABLE`, `WRITABLE`, `PRIORITY` (urgent data or a state change); the poller's modifiers `EDGE` and `ONESHOT` | what a wait asks for |
-| [`Readiness`](https://docs.rs/worldports/0.3.0/worldports/struct.Readiness.html) | `READABLE`, `WRITABLE`, `PRIORITY`, `ERROR` (an error is pending), `HANGUP` (both directions closed), `READ_CLOSED` (the peer closed its writing side) | what was found ready |
+| `Interest` | `READABLE`, `WRITABLE`, `PRIORITY` (urgent data or a state change); the poller's modifiers `EDGE` and `ONESHOT` | what a wait asks for |
+| `Readiness` | `READABLE`, `WRITABLE`, `PRIORITY`, `ERROR` (an error is pending), `HANGUP` (both directions closed), `READ_CLOSED` (the peer closed its writing side) | what was found ready |
 
 `ERROR` and `HANGUP` are reported whatever the interest: a wait for "readable" on a socket that
 failed wakes, so the program's next plain call can collect the error.
@@ -411,23 +411,23 @@ are descriptors of the `Os` part, so one wait can hold any mix of them. A regula
    good for: a few descriptors, one wait        good for: many descriptors, a loop
 ```
 
-- **`poll`.** [`Os::poll(&mut entries)`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.poll)
-  takes a list of [`PollEntry`](https://docs.rs/worldports/0.3.0/worldports/struct.PollEntry.html)
+- **`poll`.** `Os::poll(&mut entries)`
+  takes a list of `PollEntry`
   values, each made with `PollEntry::new(&descriptor, interest)`. It sets each entry's public
   `readiness` field and answers how many are ready, or `Ok(None)` when none is: it never waits
   (`ppoll(2)` with a zero timeout). `poll_by(&mut entries, deadline)` waits until one is ready or
   the deadline. On `Host` it is one `ppoll(2)`. For a single socket,
-  [`Net::poll(&s, interest)`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.poll)
+  `Net::poll(&s, interest)`
   and `Net::poll_by` answer the socket's `Readiness` directly; they are what the `_by` forms of
   `Net` are built from.
 - **The poller.** An **epoll instance** is a kernel object that keeps an *interest list*: each
-  descriptor added to it, with what to watch for. [`Os::poller_create`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.poller_create)
+  descriptor added to it, with what to watch for. `Os::poller_create`
   makes one (`epoll_create1(2)`), as the part's `Poller` type. `poller_add(&p, &fd, interest, token)`
-  adds a descriptor with a [`Token`](https://docs.rs/worldports/0.3.0/worldports/struct.Token.html),
+  adds a descriptor with a `Token`,
   a `u64` of the caller's choosing that comes back with every event for that descriptor;
   `poller_modify` changes the interest or token, and `poller_delete` removes the descriptor.
   `poller_wait(&p, &mut events)` fills the front of the caller's array of
-  [`Event`](https://docs.rs/worldports/0.3.0/worldports/struct.Event.html)s (each a token and a
+  `Event`s (each a token and a
   `Readiness`) and answers that filled part, or `Ok(None)` when nothing is ready; it never waits.
   `poller_wait_by` waits until something is ready or the deadline. The array is the caller's, made
   once as `[Event::EMPTY; 64]`, so a wait allocates nothing.
@@ -783,14 +783,14 @@ Notice that the peer's close shows as readable: the next `recv` has something to
 
 ## 8. Further reading
 
-- [`Net`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html) and
-  [`Os`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html): every plain call and its
-  `_by` form; [`Timestamp`](https://docs.rs/worldports/0.3.0/worldports/struct.Timestamp.html);
-  [`Interest`](https://docs.rs/worldports/0.3.0/worldports/struct.Interest.html),
-  [`Readiness`](https://docs.rs/worldports/0.3.0/worldports/struct.Readiness.html),
-  [`PollEntry`](https://docs.rs/worldports/0.3.0/worldports/struct.PollEntry.html),
-  [`Token`](https://docs.rs/worldports/0.3.0/worldports/struct.Token.html) and
-  [`Event`](https://docs.rs/worldports/0.3.0/worldports/struct.Event.html).
+- `Net` and
+  `Os`: every plain call and its
+  `_by` form; `Timestamp`;
+  `Interest`,
+  `Readiness`,
+  `PollEntry`,
+  `Token` and
+  `Event`.
 - In this guide: [03 Time](03-time.md) for the clock every deadline is read on;
   [13 Threads](13-threads.md) for `join_by`, `lock_by` and the other thread waits;
   [05 Net](05-net.md) and [07 Processes and signals](07-processes-signals.md) for the waits of

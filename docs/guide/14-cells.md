@@ -51,7 +51,7 @@ deadlocks.
 ## 2. The idea
 
 **A cell's value lives in a world, and the cell is only a key.** A library declares a
-[`WorldCell<T>`](https://docs.rs/worldports/0.3.0/worldports/struct.WorldCell.html) static, and reads it only through a world: `w.cached(&CELL, init)`. The world
+`WorldCell<T>` static, and reads it only through a world: `w.cached(&CELL, init)`. The world
 decides where the value is kept:
 
 ```text
@@ -138,9 +138,9 @@ building was copied (the fork) means nobody is coming back to fill it.
 
 | Call | Answers | Waits |
 |---|---|---|
-| [`World::cached`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#tymethod.cached)`(&cell, init)` | the value, running `init` if the cell is empty; `None` only while another thread of the process is in `init` for this cell in this world | never |
-| [`World::cached_by`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#tymethod.cached_by)`(&cell, deadline, init)` | the same, but waits for the other thread's `init`; `None` only once `deadline` has passed on the world's clock and a last look still finds no value | on the world's futex, to the deadline |
-| [`World::install`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#tymethod.install)`(&cell, value)` | the stored value: `value`, unless one was already published | never, and always answers |
+| `World::cached``(&cell, init)` | the value, running `init` if the cell is empty; `None` only while another thread of the process is in `init` for this cell in this world | never |
+| `World::cached_by``(&cell, deadline, init)` | the same, but waits for the other thread's `init`; `None` only once `deadline` has passed on the world's clock and a last look still finds no value | on the world's futex, to the deadline |
+| `World::install``(&cell, value)` | the stored value: `value`, unless one was already published | never, and always answers |
 
 `cached` follows the waiting rule of chapter [02](02-waiting.md): the plain verb never waits.
 `cached_by` takes the rule's last look: after a futex wait that timed out it reads the value
@@ -155,10 +155,10 @@ handed out, a value lives for the rest of the process, and its `Drop` never runs
 
 ### 3b. A world's own cells, or the process's
 
-Every world forwards the three calls to its [`Cells`](https://docs.rs/worldports/0.3.0/worldports/struct.Cells.html), passing itself. The scope is a type
-parameter, [`PerWorld`](https://docs.rs/worldports/0.3.0/worldports/enum.PerWorld.html) or [`PerProcess`](https://docs.rs/worldports/0.3.0/worldports/enum.PerProcess.html):
+Every world forwards the three calls to its `Cells`, passing itself. The scope is a type
+parameter, `PerWorld` or `PerProcess`:
 
-| | [`Cells::new()`](https://docs.rs/worldports/0.3.0/worldports/struct.Cells.html#method.new), `Cells<PerWorld>` | [`Cells::PROCESS`](https://docs.rs/worldports/0.3.0/worldports/struct.Cells.html#associatedconstant.PROCESS), `Cells<PerProcess>` |
+| | `Cells::new()`, `Cells<PerWorld>` | `Cells::PROCESS`, `Cells<PerProcess>` |
 |---|---|---|
 | where a value lives | in a store of the world's own, keyed by the cell's address | in the `WorldCell` static itself |
 | who sees it | that world and its clones only | every world that names the process's cells |
@@ -168,11 +168,11 @@ parameter, [`PerWorld`](https://docs.rs/worldports/0.3.0/worldports/enum.PerWorl
 
 *Why the scope is a type.* A simulated world must not share a value with `Host` threads in the
 same process: a real thread could be inside `init` while a simulated one waits for it, outside
-the simulator. So `Cells<PerProcess>` is [`Scheduled`](https://docs.rs/worldports/0.3.0/worldports/trait.Scheduled.html) only by the real threads (`LibcThreads`) and `NoThreads`, every
+the simulator. So `Cells<PerProcess>` is `Scheduled` only by the real threads (`LibcThreads`) and `NoThreads`, every
 `Cells` method is bounded by `Self: Scheduled<W::Threads>`, and a world with a simulated
 `Threads` that tries to keep its values in the process's cells does not compile.
 
-[`shares_process_values`](https://docs.rs/worldports/0.3.0/worldports/fn.shares_process_values.html) answers whether a world keeps its values in the process's cells. A
+`shares_process_values` answers whether a world keeps its values in the process's cells. A
 copy of a world is the same world: its `Cells` is a pointer to the same store.
 
 ### 3c. Why not `OnceLock`
@@ -204,7 +204,7 @@ is counted); then the panic continues to the caller. The next look, on any threa
 Each thread keeps a short list of the cells it is initialising, innermost last. A look that finds
 a cell `RUNNING` in this generation checks the list: if this very thread holds the claim, the
 look is from inside the cell's own `init`, and it **panics**, naming the value's type, rather
-than waiting for itself. The list holds at most [`MAX_NESTED_INITS`](https://docs.rs/worldports/0.3.0/worldports/constant.MAX_NESTED_INITS.html) (16) claims; a claim past
+than waiting for itself. The list holds at most `MAX_NESTED_INITS` (16) claims; a claim past
 it panics before marking anything.
 
 ### 3e. The fork generation
@@ -251,7 +251,7 @@ generation, by compare-exchange, skipping a word already `DONE`.
 a child still has its own copy of memory, so the wiped page gives it a fresh generation at its
 first look, and vanished threads' marks still read as stale. Only the re-mark of the forking
 thread's own claims is missing. A fork server or a test harness that keeps using a world's cells
-in such a child calls [`enter_forked_child`](https://docs.rs/worldports/0.3.0/worldports/fn.enter_forked_child.html) to do what the handler would have done. It is
+in such a child calls `enter_forked_child` to do what the handler would have done. It is
 `unsafe`, and there is exactly one moment it may be called:
 
 - in a child with **its own copy** of its parent's memory (made by `_Fork`, or `clone` without
@@ -274,7 +274,7 @@ A value already `DONE` before the fork is simply kept: the child reads it like a
 
 Under a simulator the cells make a scheduling point (chapter [15](15-simulation.md)) when a look
 claims a cell, when it answers `None`, when an `init` ends, and on every `install`, through the
-thread's [`Scheduler`](https://docs.rs/worldports/0.3.0/worldports/trait.Scheduler.html) hook. A look that finds the value makes none, so a hot path that reads a
+thread's `Scheduler` hook. A look that finds the value makes none, so a hot path that reads a
 cached gate pays no hand-off. Each point is made where no claim is half-taken, so a simulator
 that ends a run by unwinding from a point leaves no mark behind.
 
@@ -282,7 +282,7 @@ The cells also tell the hook which thread is making which value: `init_began(cel
 a look claims a cell, and `init_ended(cell)` right after the cell's word moves (to done, or back
 to empty when `init` panicked) and before its waiters are woken, with no scheduling point between
 and on the unwinding path too. The cell is named by a
-[`CellId`](https://docs.rs/worldports/0.3.0/worldports/struct.CellId.html), the address of its
+`CellId`, the address of its
 state word. A simulator uses the pair to draw a wait on a cell as an edge to the thread in
 `init`, so two `init`s waiting on each other's cells show as a deadlock it can name (chapter
 [15](15-simulation.md), section 3b). The cells build the guard that empties a cell before they
@@ -478,14 +478,14 @@ the value's type, which points straight at the cell.
 
 ## 7. Further reading
 
-- docs.rs: [`WorldCell`](https://docs.rs/worldports/0.3.0/worldports/struct.WorldCell.html),
-  [`Cells`](https://docs.rs/worldports/0.3.0/worldports/struct.Cells.html),
-  [`World::cached`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#tymethod.cached),
-  [`World::cached_by`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#tymethod.cached_by),
-  [`World::install`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#tymethod.install),
-  [`shares_process_values`](https://docs.rs/worldports/0.3.0/worldports/fn.shares_process_values.html),
-  [`enter_forked_child`](https://docs.rs/worldports/0.3.0/worldports/fn.enter_forked_child.html),
-  [`MAX_NESTED_INITS`](https://docs.rs/worldports/0.3.0/worldports/constant.MAX_NESTED_INITS.html).
+- docs.rs: `WorldCell`,
+  `Cells`,
+  `World::cached`,
+  `World::cached_by`,
+  `World::install`,
+  `shares_process_values`,
+  `enter_forked_child`,
+  `MAX_NESTED_INITS`.
 - In this guide: [02 The waiting rule](02-waiting.md); [15 Simulation](15-simulation.md) for the
   scheduling points; [16 Fork](16-fork.md) for the cells in a real forked child;
   [12 Staying in the world](12-staying-in-the-world.md) for the `OnceLock` lint.

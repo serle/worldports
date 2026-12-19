@@ -58,7 +58,7 @@ them, in memory mapped into both the program and the kernel:
 
 Each SQE carries a 64-bit **user data** value that the kernel copies into its CQE untouched, so the
 program can tell which request finished. worldports calls it a
-[`Token`](https://docs.rs/worldports/0.3.0/worldports/struct.Token.html).
+`Token`.
 
 ```text
           program (one thread)                          kernel
@@ -149,8 +149,8 @@ datagram) may simply finish. So "my cancel completed" never means "the buffer is
 ### 3a. An inert ring, and every call on `Os`
 
 A ring is an `Os::Ring` value made by
-[`os.ring_setup(cfg)`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.ring_setup)
-from a [`RingConfig`](https://docs.rs/worldports/0.3.0/worldports/struct.RingConfig.html): the
+`os.ring_setup(cfg)`
+from a `RingConfig`: the
 SQ depth (`entries`), the receive pool's and send pool's slot counts, each slot's length (rounded
 up to a page), the fixed-file table's size, `big_entries` for NVMe, `drop_within`, the drop's
 bound, and `sq_poll`, a kernel thread that takes entries as they are pushed, so a submit makes no
@@ -160,7 +160,7 @@ system call while that thread is awake. The ring has no methods of its own: ever
 second door that neither sees. Two more calls make a ring with a rule of its own, which its type
 carries: `ring_setup_single_issuer`, a ring only its maker's thread enters, and
 `ring_setup_polled`, one whose completions are polled from a drive. On `Host` the ring is
-[`LibcRing`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.LibcRing.html), which
+`LibcRing`, which
 maps both queues and its slots itself and registers the slots with the kernel, so the kernel reads
 and writes the same pages for the ring's whole life and the ring alone decides when that ends.
 
@@ -171,9 +171,9 @@ holding an index, a generation and the ring's identity, and no address.
 
 | Claim | Names | Copy? | Given back by |
 |---|---|---|---|
-| [`Slot`](https://docs.rs/worldports/0.3.0/worldports/struct.Slot.html) | one page-aligned slot of the ring's memory | no | pushing it in an operation, or `ring_give_back` |
-| [`FixedFile`](https://docs.rs/worldports/0.3.0/worldports/struct.FixedFile.html) | one entry of the fixed-file table | no | `ring_unregister` |
-| [`Group`](https://docs.rs/worldports/0.3.0/worldports/struct.Group.html) | a receive pool | yes | nothing: a pool lives as long as its ring |
+| `Slot` | one page-aligned slot of the ring's memory | no | pushing it in an operation, or `ring_give_back` |
+| `FixedFile` | one entry of the fixed-file table | no | `ring_unregister` |
+| `Group` | a receive pool | yes | nothing: a pool lives as long as its ring |
 
 The ring keeps **books**: for each slot, a state and a lend **generation**; for each table entry,
 its state, a generation and a count of the operations naming it; for each operation in flight,
@@ -201,9 +201,9 @@ The rules, each with what goes wrong without it:
   (lent to the program by a completion). *Without it:* the kernel and the program could both hold
   one slot, which is section 1's corruption.
 - **A slot's bytes are reached only through its ring**:
-  [`ring_fill`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.ring_fill),
+  `ring_fill`,
   `ring_fill_at`, `ring_set_len` and
-  [`ring_slot_bytes_mut`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.ring_slot_bytes_mut)
+  `ring_slot_bytes_mut`
   take `&mut ring` and the claim. *Without it:* a slot holding a pointer, kept past its ring,
   would let safe code write into unmapped memory. A claim of a dropped ring reaches nothing.
 - **Every call checks the claim's state and its generation.** The generation moves every time the
@@ -215,7 +215,7 @@ The rules, each with what goes wrong without it:
 - **Dropping a claim is a bug.** A claim holds no pointer, so its drop cannot return what it
   names. In a debug build the drop panics at the caller's line; in a release build the slot (or
   the table entry, with its descriptor open) is lost until the ring drops, and counted in
-  [`RingStats`](https://docs.rs/worldports/0.3.0/worldports/struct.RingStats.html)'s `lost_slots`
+  `RingStats`'s `lost_slots`
   or `lost_fixed_files`.
 
 ```rust
@@ -238,7 +238,7 @@ Notice that the refusal hands the claim back: nothing was lost, and nothing was 
 
 ### 3c. Operations by value, and refusals that hand them back
 
-A [`RingOp`](https://docs.rs/worldports/0.3.0/worldports/struct.RingOp.html) is one operation:
+A `RingOp` is one operation:
 its kind, whose operands are claims, and the caller's `Token`. Its constructors are the complete
 list (`recv`, `recv_multishot`, `recv_msg`, `recv_zc`, `send`, `send_to`, `send_msg`, `accept`,
 `accept_multishot`, `connect`, `shutdown`, `read`, `write`, `read_fixed`, `write_fixed`, `fsync`,
@@ -246,14 +246,14 @@ list (`recv`, `recv_multishot`, `recv_msg`, `recv_zc`, `send`, `send_to`, `send_
 `timeout`, `cancel`, `cancel_fixed_file`, `nop`). An operation that carries a slot owns its claim, and it borrows each `FixedFile` it
 names, so a fixed file cannot be unregistered while an unpushed operation names it (`E0505`).
 
-[`ring_push`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.ring_push) takes
+`ring_push` takes
 the operation **by value**. A refusal answers
-[`HandBackError`](https://docs.rs/worldports/0.3.0/worldports/struct.HandBackError.html): the
+`HandBackError`: the
 reason, and the operation back, slot and all.
 
 | Refusal | When | What the program does |
 |---|---|---|
-| `ResourceBusy` | the SQ is full, or as many operations as the CQ holds are outstanding | submit, then push again: [`ring_push_or_submit`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.ring_push_or_submit) does this once |
+| `ResourceBusy` | the SQ is full, or as many operations as the CQ holds are outstanding | submit, then push again: `ring_push_or_submit` does this once |
 | `InvalidInput` | a foreign or stale claim; an NVMe operation the ring cannot bound (section 3i) | a bug: give the slot back, report the error |
 | `Unsupported` | an operation the world does not run; NVMe on a namespace with metadata; on a polled ring, a `PolledRefusal` | take another path |
 | `PermissionDenied` (`OtherIssuer`) | a ring made by `ring_setup_single_issuer`, used off its maker's thread, which only `unsafe` code can do | a bug |
@@ -281,9 +281,9 @@ carries one, and in a debug build it names the caller's line if a claim is dropp
 
 ### 3d. Submitting, and a wait that counts only the program's completions
 
-[`ring_submit`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.ring_submit)
+`ring_submit`
 hands the kernel everything pushed and answers how many it took. It never waits.
-[`ring_enter_by(&mut ring, wait_for, deadline)`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.ring_enter_by)
+`ring_enter_by(&mut ring, wait_for, deadline)`
 submits too, then waits until `wait_for` completions are ready, `Ok(None)` at the deadline. There
 is no plain `ring_enter`: a submit always has an answer, so by the waiting rule ([02](02-waiting.md))
 the only waiting form is the `_by` one. The deadline is read on the world's clock, so a simulated
@@ -344,9 +344,9 @@ the batch: most of the cost is per enter, not per operation.
 
 ### 3e. Completions, lent one at a time
 
-[`ring_next(&mut ring)`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.ring_next)
+`ring_next(&mut ring)`
 answers the next completion, `Ok(None)` when none is posted. A
-[`Completion`](https://docs.rs/worldports/0.3.0/worldports/trait.Completion.html) **borrows the
+`Completion` **borrows the
 ring** until it is dropped, so no other ring call compiles while it lives (`E0499`), and its drop
 moves the CQ head past it and returns its slot to a pool. This is a **lending** design: the bytes
 of a receive are read in place, from the slot, through `c.bytes()`, and nothing is copied unless
@@ -358,8 +358,8 @@ the program copies it.
   must be pushed again to continue.
 - `no_buffers()`: a receive ended because its pool was empty. That is back-pressure, not failure:
   re-arm once completions have returned their slots. A noisy socket can be given a pool of its own
-  with [`ring_new_recv_group`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.ring_new_recv_group),
-  so its burst cannot empty the others'; [`ring_recv_group`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.ring_recv_group)
+  with `ring_new_recv_group`,
+  so its burst cannot empty the others'; `ring_recv_group`
   answers the pool the ring was made with (its `recv_slots`), for a receive that needs no pool of its own.
 - `take_slot()`: keep the completion's slot as a claim, its bytes intact, to fill a reply into.
   Answers once. *Why the top-up rule in section 3b:* the common reply path takes a received slot
@@ -370,7 +370,7 @@ the program copies it.
 
 ### 3f. Chains: all or none
 
-[`ring_push_chain(&mut ring, [op1, op2, ..])`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.ring_push_chain)
+`ring_push_chain(&mut ring, [op1, op2, ..])`
 pushes `N` operations linked, or none of them.
 
 ```text
@@ -397,13 +397,13 @@ pushes `N` operations linked, or none of them.
 
 ### 3g. The fixed-file table: register, unregister, and the closing entry
 
-[`ring_register(&mut ring, &fd)`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.ring_register)
+`ring_register(&mut ring, &fd)`
 puts a descriptor into an empty entry of the ring's range and answers its `FixedFile`; the
 program may close its own descriptor at once. Every operation names a `FixedFile`, never a
 borrowed descriptor. The table has `files` entries for the ring and as many again that the kernel
 fills itself, for `accept`.
 
-[`ring_unregister(&mut ring, file)`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.ring_unregister)
+`ring_unregister(&mut ring, file)`
 gives the entry up, but never empties it while an operation still names it:
 
 ```text
@@ -461,7 +461,7 @@ file and never completes still holds the entry: the program cancels that first o
   the stuck operation depends on changes, and the leak is reported to the `Kernel`'s `leak` hook
   (the method through which `Host`'s parts tell their kernel of a resource kept for the rest of
   the process; chapter [01](01-worlds.md), section 3e, introduces the `Kernel`) as
-  [`Leaked::Ring`](https://docs.rs/worldports-host/0.3.0/worldports_host/enum.Leaked.html), one
+  `Leaked::Ring`, one
   variant of the enum that names each kind of kept resource. The
   repository's test refuses the drain's waits through a kernel, drops a ring with a receive in
   flight, and sees no unmap and one `Leaked::Ring { in_flight: 1 }`.
@@ -481,13 +481,13 @@ device** (`/dev/ng0n1`) through which a program can send raw NVMe commands; on a
 The danger: in an NVMe command the transfer length lives in the command words, and the kernel's
 passthrough checks neither it nor the memory address against the buffer. A block count past the
 slot makes the device write past the slot. So the typed operations,
-[`RingOp::nvme_read`](https://docs.rs/worldports/0.3.0/worldports/struct.RingOp.html#method.nvme_read),
+`RingOp::nvme_read`,
 `nvme_write` and `nvme_flush`, are safe only because everything that sets the length is the
 ring's, read from the device itself:
 
-- [`NvmeNamespace`](https://docs.rs/worldports/0.3.0/worldports/struct.NvmeNamespace.html) has no
+- `NvmeNamespace` has no
   safe constructor. Only
-  [`os.nvme_namespace(&fd)`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.nvme_namespace)
+  `os.nvme_namespace(&fd)`
   makes one, from the character device, reading its device number, namespace id, LBA size and
   metadata format. *Otherwise:* a namespace forged with `lba_size: 512` for a 4096-byte drive
   makes the device move eight times the slot.
@@ -497,7 +497,7 @@ ring's, read from the device itself:
   65,537 would be written as 1). It refuses a namespace formatted with metadata (`Unsupported`):
   the device would move more than the slot.
 - The ring sets the data address and length from the slot, and the metadata fields to zero.
-- [`RingOp::nvme_raw`](https://docs.rs/worldports/0.3.0/worldports/struct.RingOp.html#method.nvme_raw)
+- `RingOp::nvme_raw`
   sends any NVMe command, and is `unsafe`: its caller promises the command moves at most the
   slot's length and no metadata.
 - A namespace reformatted while a ring holds it is outside the contract: read it again after any
@@ -506,7 +506,7 @@ ring's, read from the device itself:
   `ring_set_len` (a whole number of blocks), and the ring derives both from the slot and the
   namespace it read. The completion's `nvme()` answers the device's status word.
 - Identify, an admin command, is not a ring operation:
-  [`os.nvme_identify(&fd, cns)`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.nvme_identify)
+  `os.nvme_identify(&fd, cns)`
   reads it at open.
 
 A successful `nvme_flush` is a durability point for every write the namespace completed before
@@ -693,18 +693,18 @@ program saw only its own completions, never the ring's cancel; and the entry emp
 
 ## 7. Further reading
 
-- docs.rs: [`Os`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html) (the `ring_*`
-  calls), [`RingConfig`](https://docs.rs/worldports/0.3.0/worldports/struct.RingConfig.html),
-  [`RingOp`](https://docs.rs/worldports/0.3.0/worldports/struct.RingOp.html),
-  [`Completion`](https://docs.rs/worldports/0.3.0/worldports/trait.Completion.html),
-  [`Slot`](https://docs.rs/worldports/0.3.0/worldports/struct.Slot.html),
-  [`FixedFile`](https://docs.rs/worldports/0.3.0/worldports/struct.FixedFile.html),
-  [`HandBackError`](https://docs.rs/worldports/0.3.0/worldports/struct.HandBackError.html),
-  [`RingStats`](https://docs.rs/worldports/0.3.0/worldports/struct.RingStats.html),
-  [`NvmeNamespace`](https://docs.rs/worldports/0.3.0/worldports/struct.NvmeNamespace.html),
-  [`RingIdentity`](https://docs.rs/worldports/0.3.0/worldports/struct.RingIdentity.html) (for a
+- docs.rs: `Os` (the `ring_*`
+  calls), `RingConfig`,
+  `RingOp`,
+  `Completion`,
+  `Slot`,
+  `FixedFile`,
+  `HandBackError`,
+  `RingStats`,
+  `NvmeNamespace`,
+  `RingIdentity` (for a
   world that implements its own ring), and
-  [`LibcRing`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.LibcRing.html).
+  `LibcRing`.
 - In this guide: [02 The waiting rule](02-waiting.md); [04 Files](04-files.md) for durability points;
   [05 Net](05-net.md) for the sockets a ring serves; [16 Fork](16-fork.md);
   [17 Conformance](17-conformance.md) for the cases a world's own ring must pass.

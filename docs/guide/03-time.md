@@ -94,7 +94,7 @@ dinner party from the calendar, because the stopwatch's zero means nothing to yo
 
 ### 3a. `Clock`: the world's clock
 
-[`Clock`](https://docs.rs/worldports/0.3.0/worldports/trait.Clock.html) is the part a program
+`Clock` is the part a program
 reads time through:
 
 | Method | Answers |
@@ -111,14 +111,14 @@ reads time through:
 worker thread and the test's own read the same time. The trait needs no `std`, so `Clock` and
 `Timestamp` build on any target, a `#![no_std]` one included.
 
-`Host`'s clock is [`SystemClock`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.SystemClock.html):
+`Host`'s clock is `SystemClock`:
 `CLOCK_MONOTONIC`, measured from the process's first read of it. It is zero-sized. NTP slews it,
 and neither a step nor `date -s` moves it. `CLOCK_MONOTONIC` also stops while the machine is
 suspended, so a timeout set before a suspend still has its time left after the resume.
 
 ### 3b. `Timestamp`: deadlines and durations
 
-[`Timestamp`](https://docs.rs/worldports/0.3.0/worldports/struct.Timestamp.html) is a `u64` of
+`Timestamp` is a `u64` of
 nanoseconds since the anchor, which spans 584 years.
 
 - `t + duration` is the deadline `duration` from `t`; it panics past 584 years, and
@@ -141,12 +141,12 @@ as a `Duration`, measured at the moment of sending.
 
 ### 3c. `WallTime`: the calendar, and only the calendar
 
-[`WallTime`](https://docs.rs/worldports/0.3.0/worldports/struct.WallTime.html) is an `i64` of
+`WallTime` is an `i64` of
 nanoseconds since 1970-01-01T00:00:00Z (the **Unix epoch**), negative before it, so it spans the
 years 1677 to 2262. It is what the kernel stamps a received packet with, what a file's times are,
 and what a log line shows.
 
-- It is read with [`w.os().clock_gettime(WallClockId::Realtime)`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#tymethod.clock_gettime),
+- It is read with `w.os().clock_gettime(WallClockId::Realtime)`,
   or `WallClockId::Tai` for International Atomic Time (UTC without leap seconds, offset by the
   count the kernel was given). The clock read is a system call, not the clock part's: the world's
   `Clock` has no calendar.
@@ -195,16 +195,16 @@ earlier instructions have finished, and the measurement edge slips into the work
                           AArch64:  isb ; mrs cntvct_el0
 ```
 
-- [`ticks()`](https://docs.rs/worldports/0.3.0/worldports/trait.Clock.html#method.ticks) is the
+- `ticks()` is the
   bare read, the cheapest: `rdtsc`, or `mrs` alone. Use it for a coarse stamp, where a few
   instructions either way do not matter.
-- [`ticks_ordered()`](https://docs.rs/worldports/0.3.0/worldports/trait.Clock.html#method.ticks_ordered)
+- `ticks_ordered()`
   waits for every earlier instruction first: `lfence` then `rdtsc` on x86-64 (cheaper than
   `rdtscp`, and needs no processor number because the counter is the same on every core), and
   `isb` then `mrs` on AArch64. Use it at the edges of a measurement.
 
-A count is not a time. [`tick_rate()`](https://docs.rs/worldports/0.3.0/worldports/trait.Clock.html#method.tick_rate)
-answers a [`TickRate`](https://docs.rs/worldports/0.3.0/worldports/struct.TickRate.html), a
+A count is not a time. `tick_rate()`
+answers a `TickRate`, a
 fixed-point conversion with no division on the hot path:
 
 ```text
@@ -274,7 +274,7 @@ been compiled and checked by clippy for that target, but has not yet run on AArc
 
 ### 3f. `ManualClock`: time moves only when the test says
 
-[`ManualClock`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.ManualClock.html) is
+`ManualClock` is
 a clock a test moves by hand, composed into a world with `parts! { clock: .. }`.
 
 - `ManualClock::at("2026-12-11T14:30:00Z")` starts at `Timestamp::ZERO`, and remembers that
@@ -312,7 +312,7 @@ its event comes or the test advances the clock. A test that wants such waits to 
 the clock from another thread while they wait (a *pump*: a loop that sleeps a little and calls
 `advance`), at whatever pace it likes.
 
-[`TokioClock`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.TokioClock.html)
+`TokioClock`
 (feature `tokio`) is tokio's clock, for an async program on tokio. Under tokio's paused time it
 **advances on its own when the runtime is idle**, so it is not strictly test-driven;
 `ManualClock` is.
@@ -493,16 +493,16 @@ time it jumped to.
 
 ## 7. Further reading
 
-- [`Clock`](https://docs.rs/worldports/0.3.0/worldports/trait.Clock.html),
-  [`Timestamp`](https://docs.rs/worldports/0.3.0/worldports/struct.Timestamp.html),
-  [`WallTime`](https://docs.rs/worldports/0.3.0/worldports/struct.WallTime.html),
-  [`WallClockId`](https://docs.rs/worldports/0.3.0/worldports/enum.WallClockId.html),
-  [`Ticks`](https://docs.rs/worldports/0.3.0/worldports/struct.Ticks.html),
-  [`TickRate`](https://docs.rs/worldports/0.3.0/worldports/struct.TickRate.html) and
-  [`TickRateError`](https://docs.rs/worldports/0.3.0/worldports/enum.TickRateError.html).
-- [`SystemClock`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.SystemClock.html),
-  [`ManualClock`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.ManualClock.html)
-  and [`TokioClock`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.TokioClock.html).
+- `Clock`,
+  `Timestamp`,
+  `WallTime`,
+  `WallClockId`,
+  `Ticks`,
+  `TickRate` and
+  `TickRateError`.
+- `SystemClock`,
+  `ManualClock`
+  and `TokioClock`.
 - In this guide: [02 The waiting rule](02-waiting.md), whose deadlines this clock measures;
   [15 Simulation](15-simulation.md) for `ManualClock` under a scheduler;
   [05 Net](05-net.md) for the kernel's packet stamps, which are `WallTime`s.

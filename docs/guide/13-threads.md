@@ -69,7 +69,7 @@ world's types. The world decides what each one is:
 
 Each wait follows the waiting rule of chapter [02](02-waiting.md): the plain verb (`join`,
 `lock`) never waits and answers "nothing yet" at once, and the `_by` form (`join_by`, `lock_by`,
-`park_by`, `condvar_wait_by`, `barrier_wait_by`) waits until a [`Timestamp`](https://docs.rs/worldports/0.3.0/worldports/struct.Timestamp.html) on the world's clock
+`park_by`, `condvar_wait_by`, `barrier_wait_by`) waits until a `Timestamp` on the world's clock
 and then answers `None`. Reaching a deadline is an answer, not an error. Each `_by` form takes a
 last look at its deadline: a thread that ended, a lock freed, a permit given or a generation
 completed as the futex wait timed out is answered, not `None`. A notify is a hint, not a value,
@@ -97,10 +97,10 @@ opposite orders, each with a deadline, both get `None`, and the program's back-o
 
 ### 3a. Starting and joining
 
-[`Threads::spawn`](https://docs.rs/worldports/0.3.0/worldports/trait.Threads.html#tymethod.spawn) starts a thread named `name` running a closure and returns a handle. The name
+`Threads::spawn` starts a thread named `name` running a closure and returns a handle. The name
 is at most 15 bytes (the kernel keeps no more) and holds no NUL; a longer one is `InvalidInput`.
-[`Threads::join`](https://docs.rs/worldports/0.3.0/worldports/trait.Threads.html#tymethod.join) looks at the handle: `Ok(None)` while the thread runs, and the thread's result
-once it has ended. [`Threads::join_by`](https://docs.rs/worldports/0.3.0/worldports/trait.Threads.html#tymethod.join_by) waits until the thread ends or the deadline passes. The
+`Threads::join` looks at the handle: `Ok(None)` while the thread runs, and the thread's result
+once it has ended. `Threads::join_by` waits until the thread ends or the deadline passes. The
 result is std's `thread::Result<R>`, so a panic in the thread arrives as `Err(payload)` and never
 crosses into the joiner. A joined handle is spent: joining it again is `InvalidInput`.
 
@@ -124,19 +124,19 @@ a flag that is either given or not.
        the deadline ends it (None)
 ```
 
-[`Threads::unpark`](https://docs.rs/worldports/0.3.0/worldports/trait.Threads.html#tymethod.unpark) gives a thread its permit (giving it twice is the same as once), and
-[`Threads::park_by`](https://docs.rs/worldports/0.3.0/worldports/trait.Threads.html#tymethod.park_by) takes the calling thread's permit, sleeping until one arrives or the
+`Threads::unpark` gives a thread its permit (giving it twice is the same as once), and
+`Threads::park_by` takes the calling thread's permit, sleeping until one arrives or the
 deadline passes. Because the permit is remembered, an unpark that arrives *before* the park is
 not lost: the park takes it and returns at once. A thread to unpark is named by a
-[`Threads::Thread`](https://docs.rs/worldports/0.3.0/worldports/trait.Threads.html#associatedtype.Thread), from [`Threads::current`](https://docs.rs/worldports/0.3.0/worldports/trait.Threads.html#tymethod.current), or from [`Threads::thread_of`](https://docs.rs/worldports/0.3.0/worldports/trait.Threads.html#tymethod.thread_of) a handle.
+`Threads::Thread`, from `Threads::current`, or from `Threads::thread_of` a handle.
 
 Parking says only "something may have changed". The waiter re-checks its own condition (usually
 an atomic) in a loop, as the first usage example does.
 
 ### 3c. The locks
 
-The part's [`Threads::mutex`](https://docs.rs/worldports/0.3.0/worldports/trait.Threads.html#tymethod.mutex) makes a mutex; [`Threads::lock`](https://docs.rs/worldports/0.3.0/worldports/trait.Threads.html#tymethod.lock) takes it only if it is free, and
-[`Threads::lock_by`](https://docs.rs/worldports/0.3.0/worldports/trait.Threads.html#tymethod.lock_by) waits for it to the deadline. The guard reads and writes the value and
+The part's `Threads::mutex` makes a mutex; `Threads::lock` takes it only if it is free, and
+`Threads::lock_by` waits for it to the deadline. The guard reads and writes the value and
 unlocks when dropped. Three rules differ from std, each for a reason:
 
 | Rule | Why |
@@ -146,8 +146,8 @@ unlocks when dropped. Three rules differ from std, each for a reason:
 | `condvar_wait_by` answers `Some(guard)` only if it took the mutex back by the deadline; `None` means the caller does not hold it | answering a guard in every case would mean re-taking the mutex after the deadline with no bound, the hang the part exists to remove |
 
 A **condition variable** (condvar) lets a thread holding a mutex sleep until another thread says
-the protected value changed. [`Threads::condvar_wait_by`](https://docs.rs/worldports/0.3.0/worldports/trait.Threads.html#tymethod.condvar_wait_by) unlocks the guard's mutex, sleeps until
-a [`Threads::condvar_notify_one`](https://docs.rs/worldports/0.3.0/worldports/trait.Threads.html#tymethod.condvar_notify_one) or [`Threads::condvar_notify_all`](https://docs.rs/worldports/0.3.0/worldports/trait.Threads.html#tymethod.condvar_notify_all) or the deadline, then
+the protected value changed. `Threads::condvar_wait_by` unlocks the guard's mutex, sleeps until
+a `Threads::condvar_notify_one` or `Threads::condvar_notify_all` or the deadline, then
 re-takes the mutex. Every platform's condvar may wake with no notify (a *spurious* wake), so the
 caller re-checks its condition in a loop:
 
@@ -160,7 +160,7 @@ caller re-checks its condition in a loop:
 ```
 
 A **barrier** lines up a fixed number of threads: each arrives with
-[`Threads::barrier_wait_by`](https://docs.rs/worldports/0.3.0/worldports/trait.Threads.html#tymethod.barrier_wait_by), and all are released when the last arrives. The one that completed
+`Threads::barrier_wait_by`, and all are released when the last arrives. The one that completed
 the group gets `Some(true)`, the others `Some(false)`, and a thread whose deadline passes first
 gets `None` and is no longer counted, so the group then waits for one more arrival. A barrier
 counts at most 65,535 threads.
@@ -171,19 +171,19 @@ holds the lock never gets its turn to release it.
 
 ### 3d. The atomics
 
-The world names its atomics by type, through aliases beside [`World`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html):
+The world names its atomics by type, through aliases beside `World`:
 
 | Alias | What it names | On `Host` |
 |---|---|---|
-| [`AtomicOf<W, V>`](https://docs.rs/worldports/0.3.0/worldports/type.AtomicOf.html) | an atomic integer, `V` one of `u8`..`u64`, `i8`..`i64`, `usize`, `isize` ([`Word`](https://docs.rs/worldports/0.3.0/worldports/trait.Word.html)) | std's atomic itself: `AtomicOf<Host, u64>` *is* `AtomicU64` |
-| [`AtomicBoolOf<W>`](https://docs.rs/worldports/0.3.0/worldports/type.AtomicBoolOf.html) | an atomic `bool` | `AtomicBool` |
-| [`AtomicPtrOf<W, T>`](https://docs.rs/worldports/0.3.0/worldports/type.AtomicPtrOf.html) | an atomic pointer | `AtomicPtr<T>` |
-| [`MutexOf<W, T>`](https://docs.rs/worldports/0.3.0/worldports/type.MutexOf.html), [`MutexGuardOf<'a, W, T>`](https://docs.rs/worldports/0.3.0/worldports/type.MutexGuardOf.html) | the part's mutex and its guard | `LibcMutex<T>`, a futex word |
-| [`CondvarOf<W>`](https://docs.rs/worldports/0.3.0/worldports/type.CondvarOf.html), [`BarrierOf<W>`](https://docs.rs/worldports/0.3.0/worldports/type.BarrierOf.html) | the condvar and barrier | futex words |
-| [`JoinHandleOf<W, R>`](https://docs.rs/worldports/0.3.0/worldports/type.JoinHandleOf.html), [`ThreadOf<W>`](https://docs.rs/worldports/0.3.0/worldports/type.ThreadOf.html) | a started thread, a thread to unpark | std's handle with a done word and a pidfd |
+| `AtomicOf<W, V>` | an atomic integer, `V` one of `u8`..`u64`, `i8`..`i64`, `usize`, `isize` (`Word`) | std's atomic itself: `AtomicOf<Host, u64>` *is* `AtomicU64` |
+| `AtomicBoolOf<W>` | an atomic `bool` | `AtomicBool` |
+| `AtomicPtrOf<W, T>` | an atomic pointer | `AtomicPtr<T>` |
+| `MutexOf<W, T>`, `MutexGuardOf<'a, W, T>` | the part's mutex and its guard | `LibcMutex<T>`, a futex word |
+| `CondvarOf<W>`, `BarrierOf<W>` | the condvar and barrier | futex words |
+| `JoinHandleOf<W, R>`, `ThreadOf<W>` | a started thread, a thread to unpark | std's handle with a done word and a pidfd |
 
-Each atomic has std's method set name for name, through [`AtomicWord`](https://docs.rs/worldports/0.3.0/worldports/trait.AtomicWord.html), [`AtomicFlag`](https://docs.rs/worldports/0.3.0/worldports/trait.AtomicFlag.html) and
-[`AtomicPointer`](https://docs.rs/worldports/0.3.0/worldports/trait.AtomicPointer.html): `load`, `store`, `swap`, `compare_exchange`, `fetch_add`, `update` and the
+Each atomic has std's method set name for name, through `AtomicWord`, `AtomicFlag` and
+`AtomicPointer`: `load`, `store`, `swap`, `compare_exchange`, `fetch_add`, `update` and the
 rest, with std's `Ordering`. An **ordering** says what other memory a thread is guaranteed to
 see along with the atomic's value: `Release` on a store publishes every write the thread made
 before it, and an `Acquire` load that reads that store sees them all; `SeqCst` adds one global
@@ -252,16 +252,16 @@ compile time.
 
 ### 3f. A handle dropped, and a handle kept
 
-Dropping an unjoined [`JoinHandleOf<W, R>`](https://docs.rs/worldports/0.3.0/worldports/type.JoinHandleOf.html) **detaches** the thread, as std's does: it runs on,
+Dropping an unjoined `JoinHandleOf<W, R>` **detaches** the thread, as std's does: it runs on,
 and nobody can join it. That is sometimes a bug (a worker that should have been joined at
 shutdown) and sometimes a choice (a thread that lives as long as the process), and a world must
 tell the two apart. So there are two paths, and `Host` reports each to its kernel's
-[`Kernel::leak`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.Kernel.html#method.leak) hook, which a counting kernel records:
+`Kernel::leak` hook, which a counting kernel records:
 
 | What the program did | Reported as | Meaning |
 |---|---|---|
-| dropped the handle while its thread still ran, in the process that started it | [`Leaked::Detached`](https://docs.rs/worldports-host/0.3.0/worldports_host/enum.Leaked.html#variant.Detached) `{ name }` | possibly a mistake: the one report made from a drop |
-| called `handle.leak()` ([`Leak`](https://docs.rs/worldports/0.3.0/worldports/trait.Leak.html)) | [`Leaked::Thread`](https://docs.rs/worldports-host/0.3.0/worldports_host/enum.Leaked.html#variant.Thread) `{ name }` | kept on purpose, for the rest of the process |
+| dropped the handle while its thread still ran, in the process that started it | `Leaked::Detached` `{ name }` | possibly a mistake: the one report made from a drop |
+| called `handle.leak()` (`Leak`) | `Leaked::Thread` `{ name }` | kept on purpose, for the rest of the process |
 | dropped the handle of a thread that had ended | nothing | nothing outlives the handle |
 
 `leak` is not `mem::forget` under another name: it is a call a world can see, so a test that
@@ -287,15 +287,14 @@ refused without refusing the library, and a thread that never runs the program's
 make a world call, so it is harmless to the contract on both sides. A callback the library runs
 on the *calling* thread, inside one of its polling calls, simply runs on that thread.
 
-worldports 0.3 does not enforce these classes for you: it has no wrapper over any vendor library.
+worldports does not enforce these classes for you: it has no wrapper over any vendor library.
 They are the rule a **library wrapper** (the crate that puts a vendor's C library behind a world)
-must follow. A companion device layer that wraps GPU, NIC and storage libraries this way is
-planned for a later release; until then, a program that wraps a vendor library itself applies the
-table to each of the library's entry points.
+must follow. [devlib](https://github.com/serle/devlib) wraps GPU, NIC and storage libraries; a program that wraps
+a vendor library itself applies the table to each of the library's entry points.
 
 ### 3h. `NoThreads`
 
-[`NoThreads`](https://docs.rs/worldports/0.3.0/worldports/struct.NoThreads.html) is the stand-in for a program of one thread: `spawn` answers `Unsupported`, and
+`NoThreads` is the stand-in for a program of one thread: `spawn` answers `Unsupported`, and
 `park_by` and `condvar_wait_by` answer `None` at once (no other thread could wake them). Its
 locks work, since one thread can always take a free lock; a lock that is already held (by the
 same thread) answers `None` at once, even from `lock_by`, since no other thread could release it.
@@ -429,7 +428,7 @@ assert!(threads.lock(&book).is_some(), "free again");
 Notice that the self-deadlock became a `None` after 20 ms. The program decides what to do next,
 and the test does not hang.
 
-**Seeing a detached thread and a kept one.** A kernel that records [`Leaked`](https://docs.rs/worldports-host/0.3.0/worldports_host/enum.Leaked.html) reports, under
+**Seeing a detached thread and a kept one.** A kernel that records `Leaked` reports, under
 `Host`'s parts, sees both paths of section 3f.
 
 ```rust
@@ -540,14 +539,14 @@ program's intent, and a drop reports only a thread that was still running.
 
 ## 7. Further reading
 
-- docs.rs: [`Threads`](https://docs.rs/worldports/0.3.0/worldports/trait.Threads.html),
-  [`AtomicWord`](https://docs.rs/worldports/0.3.0/worldports/trait.AtomicWord.html),
-  [`AtomicOf<W, V>`](https://docs.rs/worldports/0.3.0/worldports/type.AtomicOf.html),
-  [`MutexOf<W, T>`](https://docs.rs/worldports/0.3.0/worldports/type.MutexOf.html),
-  [`NoThreads`](https://docs.rs/worldports/0.3.0/worldports/struct.NoThreads.html),
-  [`LibcThreads`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.LibcThreads.html),
-  [`Leaked`](https://docs.rs/worldports-host/0.3.0/worldports_host/enum.Leaked.html),
-  [`Leak`](https://docs.rs/worldports/0.3.0/worldports/trait.Leak.html).
+- docs.rs: `Threads`,
+  `AtomicWord`,
+  `AtomicOf<W, V>`,
+  `MutexOf<W, T>`,
+  `NoThreads`,
+  `LibcThreads`,
+  `Leaked`,
+  `Leak`.
 - In this guide: [02 The waiting rule](02-waiting.md); [03 Time](03-time.md) for the clock the
   deadlines are read on; [15 Simulation](15-simulation.md) for scheduling points;
   [16 Fork](16-fork.md); [12 Staying in the world](12-staying-in-the-world.md) for the lints.

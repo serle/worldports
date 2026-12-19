@@ -8,7 +8,7 @@ on any substitute in a test. For [Linux 7.0 or later](#platform), on `x86_64` an
 
 > **Status: experimental.** worldports is under active development, and its API changes often.
 > Expect breaking changes in any 0.x release until 1.0. If you depend on it now, pin an exact
-> version (`worldports = "=0.3.0"`).
+> commit (`rev = ".."` beside `git`).
 
 New to worldports? [The guide](https://github.com/serle/worldports/blob/main/docs/guide/README.md) teaches the world area by area, from the problem each part
 solves to a short, compiled example of it.
@@ -26,7 +26,7 @@ root and calls `w.clock()`, `w.fs()`, `w.os()` instead of `std::time`, `std::fs`
 > and holds no implementation.
 >
 > worldports **is not** the real world. That is
-> [worldports-host](https://docs.rs/worldports-host), one implementation of the contract: `Host`,
+> [worldports-host](https://github.com/serle/worldports/tree/main/crates/worldports-host), one implementation of the contract: `Host`,
 > the production world, and the helpers a test uses to replace one of its parts. It is also not a
 > test framework, a mocking library or a simulator. Those are built *on* the contract: anything
 > that implements `World` stands in for the real world, and a program written against `World`
@@ -136,8 +136,8 @@ It takes two dependencies: the contract, and the implementation production runs 
 
 ```toml
 [dependencies]
-worldports = "0.3"
-worldports-host = "0.3"
+worldports = { git = "https://github.com/serle/worldports" }
+worldports-host = { git = "https://github.com/serle/worldports" }
 ```
 
 ```rust,test_harness
@@ -627,14 +627,14 @@ not be taken up before 1.0.
 
 ## Roadmap
 
-Async support is coming. 0.3 is the sans-IO, caller-driven base: plain calls that never block,
+Async support is coming. What is here now is the sans-IO, caller-driven base: plain calls that never block,
 `_by` forms with deadlines, the epoll poller and the `io_uring` ring. An async face over the same
 worlds comes in a later release.
 
 ## Links
 
-[API documentation](https://docs.rs/worldports) ·
-[worldports-host](https://docs.rs/worldports-host), the reference implementation ·
+API documentation: `cargo doc -p worldports --open` ·
+[worldports-host](https://github.com/serle/worldports/tree/main/crates/worldports-host), the reference implementation ·
 [the guide](https://github.com/serle/worldports/blob/main/docs/guide/README.md) ·
 [CHANGELOG.md](https://github.com/serle/worldports/blob/main/CHANGELOG.md)
 

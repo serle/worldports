@@ -122,10 +122,10 @@ Which handles carry a guard:
 
 ### 3a. `ForkGuard`, `Forked`, `ChildSafe`
 
-[`ForkGuard`](https://docs.rs/worldports/0.3.0/worldports/trait.ForkGuard.html) is the guard's trait, with [`is_forked`](https://docs.rs/worldports/0.3.0/worldports/trait.ForkGuard.html#tymethod.is_forked), [`check`](https://docs.rs/worldports/0.3.0/worldports/trait.ForkGuard.html#method.check) (`Err(Forked)` in a child) and
-[`assert`](https://docs.rs/worldports/0.3.0/worldports/trait.ForkGuard.html#method.assert) (panics with a [`Forked`](https://docs.rs/worldports/0.3.0/worldports/struct.Forked.html) payload). A world's guard is its `Os` part's associated
-type, [`ForkGuardOf<W>`](https://docs.rs/worldports/0.3.0/worldports/type.ForkGuardOf.html), made by [`Os::fork_guard`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#tymethod.fork_guard), so every part of one world uses the same
-guard. On `Host` it is [`HostForkGuard`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.HostForkGuard.html), four bytes, a thin wrapper over the
+`ForkGuard` is the guard's trait, with `is_forked`, `check` (`Err(Forked)` in a child) and
+`assert` (panics with a `Forked` payload). A world's guard is its `Os` part's associated
+type, `ForkGuardOf<W>`, made by `Os::fork_guard`, so every part of one world uses the same
+guard. On `Host` it is `HostForkGuard`, four bytes, a thin wrapper over the
 guard of [`childsafe`](https://crates.io/crates/childsafe), a small fork-detection crate published
 on crates.io.
 
@@ -134,7 +134,7 @@ a fork by moving a generation counter of its own, and its guard reads that count
 reaches a handle's after-fork branch without forking at all. (`ForkGuard`'s own documentation
 has such a guard.)
 
-[`ChildSafe<T, G>`](https://docs.rs/worldports/0.3.0/worldports/struct.ChildSafe.html) wraps a value of your own in a guard: `get` and `get_mut` answer
+`ChildSafe<T, G>` wraps a value of your own in a guard: `get` and `get_mut` answer
 `Err(Forked)` in a child, `Deref` panics there, and its drop in a child **forgets** the value
 instead of dropping it, since the child's copy stands for the parent's resources.
 
@@ -155,7 +155,7 @@ One rule covers every drop: a handle remembers the process that made it, and its
 other process tells no kernel (no `enter`, no `leave`, no `leak`). Each handle carries the
 4-byte guard for it, and its drop reads the guard's word once.
 
-`Forked` arrives as an `io::Error` whose payload is the [`Forked`](https://docs.rs/worldports/0.3.0/worldports/struct.Forked.html) value, so a caller tells it
+`Forked` arrives as an `io::Error` whose payload is the `Forked` value, so a caller tells it
 from any other error with `e.get_ref().is_some_and(|e| e.is::<Forked>())`.
 
 ### 3c. The cells' generation
@@ -165,7 +165,7 @@ thread was initialising at the fork carries a mark from the parent's **fork gene
 reads as stale in the child, so the child's first look runs `init` itself. A cell the *forking*
 thread was initialising is re-marked as its own by a `pthread_atfork` child handler that
 worldports registers before `main`. A child made by `_Fork` or a raw `clone` runs no handler, and
-calls [`enter_forked_child`](https://docs.rs/worldports/0.3.0/worldports/fn.enter_forked_child.html) first, on its only thread, before any world call; the third usage
+calls `enter_forked_child` first, on its only thread, before any world call; the third usage
 example does exactly that. A value finished before the fork is kept.
 
 ### 3d. The world's locks: a timeout, not a hang
@@ -186,9 +186,9 @@ it. That is the recommended way to run code in a child.
 
 A world whose `Threads` is a simulator's scheduler **refuses** fork: its children and workers
 are scripted, and a raw `fork` ends the run. The conformance cases that fork
-([`threads_fork_guarded`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.threads_fork_guarded.html), [`ring_forked`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.ring_forked.html), [`child_after_fork`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.child_after_fork.html), [`subscription_after_fork`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.subscription_after_fork.html),
-[`threads_cached_fork`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.threads_cached_fork.html)) take a [`Forker`](https://docs.rs/worldports/0.3.0/worldports/conformance/trait.Forker.html) from the caller, which runs a check in a forked copy
-and reports how it ended ([`ChildEnd`](https://docs.rs/worldports/0.3.0/worldports/conformance/enum.ChildEnd.html)); chapter [17](17-conformance.md) shows one.
+(`threads_fork_guarded`, `ring_forked`, `child_after_fork`, `subscription_after_fork`,
+`threads_cached_fork`) take a `Forker` from the caller, which runs a check in a forked copy
+and reports how it ended (`ChildEnd`); chapter [17](17-conformance.md) shows one.
 
 ### 3f. What the program must still do
 
@@ -423,14 +423,14 @@ of memory.
 
 ## 7. Further reading
 
-- docs.rs: [`ForkGuard`](https://docs.rs/worldports/0.3.0/worldports/trait.ForkGuard.html),
-  [`Forked`](https://docs.rs/worldports/0.3.0/worldports/struct.Forked.html),
-  [`ChildSafe<T, G>`](https://docs.rs/worldports/0.3.0/worldports/struct.ChildSafe.html),
-  [`ForkGuardOf<W>`](https://docs.rs/worldports/0.3.0/worldports/type.ForkGuardOf.html),
-  [`Os::fork_guard`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#tymethod.fork_guard),
-  [`HostForkGuard`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.HostForkGuard.html),
-  [`enter_forked_child`](https://docs.rs/worldports/0.3.0/worldports/fn.enter_forked_child.html),
-  [`Forker`](https://docs.rs/worldports/0.3.0/worldports/conformance/trait.Forker.html).
+- docs.rs: `ForkGuard`,
+  `Forked`,
+  `ChildSafe<T, G>`,
+  `ForkGuardOf<W>`,
+  `Os::fork_guard`,
+  `HostForkGuard`,
+  `enter_forked_child`,
+  `Forker`.
 - In this guide: [13 Threads](13-threads.md); [14 Cells](14-cells.md) for the fork generation;
   [06 The ring](06-ring.md); [07 Processes and signals](07-processes-signals.md) for workers
   and the signal table; [17 Conformance](17-conformance.md).

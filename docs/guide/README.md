@@ -9,8 +9,8 @@ the guarantees and limits, and a checklist. It assumes you write Rust; it assume
 worldports, simulation testing or the Linux interfaces it covers, and defines each term where it
 first appears.
 
-The guide documents worldports 0.4, in development; its links to docs.rs lead to 0.3, the
-release there, until 0.4 is out. Every `rust` block in it is compiled and run as a doctest of
+The guide documents worldports 0.4. The reference for every name in it is the crates' own
+documentation: `cargo doc --open` in this repository. Every `rust` block in it is compiled and run as a doctest of
 the repository, so the examples match the release, and every number in it names the run it came
 from. A line in a `rust` block that starts with `#` (such as `# Ok::<(), io::Error>(())`) is
 doctest scaffolding: rustdoc hides it, but GitHub shows it.
@@ -95,6 +95,6 @@ contract, and [18](18-codebase.md) for where everything lives and the rules betw
 
 ## Elsewhere
 
-- The API documentation: [worldports](https://docs.rs/worldports/0.3.0/worldports/) and
-  [worldports-host](https://docs.rs/worldports-host/0.3.0/worldports_host/) on docs.rs.
+- The API documentation: worldports and
+  worldports-host on docs.rs.
 - The repository's [README](../../README.md) and [CHANGELOG](../../CHANGELOG.md).

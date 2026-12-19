@@ -46,7 +46,7 @@ worldports puts every door behind one value. A program holds one `w: W`, where `
 calls through it: `w.clock().now()` instead of `Instant::now()`, `w.fs().read(p)` instead of
 `std::fs::read(p)`, `w.env().var(k)` instead of `std::env::var(k)`.
 
-A **world** is a value that implements the trait [`World`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html). It hands out
+A **world** is a value that implements the trait `World`. It hands out
 **parts**, one per kind of door: the clock, the files, the environment, the system calls, the
 network, threads, randomness, child processes, signals, shared memory and the dynamic loader.
 Which world the program is given decides what each door leads to.
@@ -70,7 +70,7 @@ Which world the program is given decides what each door leads to.
 An analogy: a flight simulator gives the pilot the same controls as the aircraft, and what is
 behind them decides whether the plane is real. The precise statement is the one above: the
 program's code is generic over `W: World`, so it compiles once against the contract and runs on
-whichever world it is handed. Production hands it [`Host`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.Host.html), the real machine; a test hands it a
+whichever world it is handed. Production hands it `Host`, the real machine; a test hands it a
 world whose clock moves only when the test says, whose files live in memory, or whose `fsync`
 fails on the second call.
 
@@ -127,7 +127,7 @@ Read it top to bottom.
 | `World` and the parts' traits | the **contract**: what a world must answer, and nothing about how | `worldports` |
 | `Host` | the production world: the real clock, files and system calls | `worldports-host` |
 | `parts!` | a world built from `Host` with some parts replaced | `worldports-host` |
-| [`Kernel`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.Kernel.html) | the layer under `Host`'s system calls, one method per call, which a test can wrap to fault one call: the system-call part's calls and the files part's storage calls, syncs included; every call, a wait or a whole-file read included, can be refused with an error, and for another answer a test replaces the part ([11](11-calls.md)) | `worldports-host` |
+| `Kernel` | the layer under `Host`'s system calls, one method per call, which a test can wrap to fault one call: the system-call part's calls and the files part's storage calls, syncs included; every call, a wait or a whole-file read included, can be refused with an error, and for another answer a test replaces the part ([11](11-calls.md)) | `worldports-host` |
 | a simulated world | any crate's own `World` | anyone's |
 
 The contract crate, `worldports`, makes no system call and links no C library. The reference
@@ -195,13 +195,13 @@ assert!(!watch.stale());
 
 Notice what changed between production and the test: one argument. `FeedWatch` has no clock
 trait of its own and no test-only constructor.
-[`parts! { clock: .. }`](https://docs.rs/worldports-host/0.3.0/worldports_host/macro.parts.html)
+`parts! { clock: .. }`
 builds `Host` with its clock replaced by a
-[`ManualClock`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.ManualClock.html),
+`ManualClock`,
 which moves only when `advance` is called, so the test reaches the stale path without waiting a
 minute, and checks it exactly at its edge. Clock reads are instant; a wait on a real socket still
 takes real time, even beside a manual clock (chapter [02](02-waiting.md), section 3e).
-[`Timestamp`](https://docs.rs/worldports/0.3.0/worldports/struct.Timestamp.html) is a reading of the
+`Timestamp` is a reading of the
 world's deadline clock; chapter [03](03-time.md) explains why it is not a calendar time.
 
 -----
@@ -292,7 +292,7 @@ What it does not do:
 - **It runs on Linux 7.0 or later, on x86-64 or AArch64.** Any other target is a compile error.
 - **It is synchronous today,** apart from `Clock::sleep_by_async` and the program's own `Endpoint`
   and `Store`, whose calls return the program's client's futures, which worldports does not poll
-  ([10](10-other-parts.md), section 3d). 0.3 is the caller-driven base (plain calls, deadlines, the
+  ([10](10-other-parts.md), section 3d). What is here is the caller-driven base (plain calls, deadlines, the
   poller and the ring); an async face over the same worlds is coming in a later release.
 - **It is experimental.** The API changes in any 0.x release.
 
@@ -312,11 +312,9 @@ What it does not do:
 
 ## 9. Further reading
 
-- The contract on docs.rs: [worldports](https://docs.rs/worldports/0.3.0/worldports/), starting at
-  [`World`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html).
-- The reference implementation: [worldports-host](https://docs.rs/worldports-host/0.3.0/worldports_host/),
-  starting at [`Host`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.Host.html)
-  and [`parts!`](https://docs.rs/worldports-host/0.3.0/worldports_host/macro.parts.html).
+- The contract: `cargo doc -p worldports --open`, starting at `World`.
+- The reference implementation: `cargo doc -p worldports-host --open`, starting at `Host` and
+  `parts!`.
 - In this guide: [01 Worlds and their parts](01-worlds.md) next; [the index](README.md) for where
   to start; [18 How the code is laid out](18-codebase.md) for the codemap and its invariants.
 - [`syscalls(2)`](https://man7.org/linux/man-pages/man2/syscalls.2.html): what a system call is,

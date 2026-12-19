@@ -152,7 +152,7 @@ it is bound to the type that makes it.
 
 ### 3a. The part and its handles
 
-[`Fs`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html) is reached as `w.fs()`. Each
+`Fs` is reached as `w.fs()`. Each
 call mirrors the `std::fs` function or the system call of the same name and answers as it does:
 a missing file is `ErrorKind::NotFound`, as in std. Every call but one has a default that answers
 `Unsupported`, so a test double implements only what its test reaches. The one required call is
@@ -163,21 +163,21 @@ methods of their own. Every operation is a part call that takes the handle,
 `fs.read_at(&file, buf, at)`. *What goes wrong without it:* if `read_at` were the file's own
 method, a simulator could fault it only by wrapping the file type, which `Host`'s own logic never
 sees. Code that wants `std::io` gets it from the part:
-[`Fs::reader`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html#method.reader) and
-[`Fs::writer`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html#method.writer) give an
+`Fs::reader` and
+`Fs::writer` give an
 `io::Read + io::Seek` and an `io::Write + io::Seek` whose every call is the part's `read_at` or
 `write_at`.
 
 ### 3b. Positional I/O, with flags per call
 
-[`read_at`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html#method.read_at) and
-[`write_at`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html#method.write_at) are
+`read_at` and
+`write_at` are
 `pread(2)` and `pwrite(2)`. They take `&File`, so two threads can write disjoint records of one
 log through one handle. Their `_with` forms,
-[`read_at_with`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html#method.read_at_with)
-and [`write_at_with`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html#method.write_at_with),
+`read_at_with`
+and `write_at_with`,
 are `preadv2(2)` and `pwritev2(2)`: several buffers in one call, and a set of
-[`RwFlags`](https://docs.rs/worldports/0.3.0/worldports/struct.RwFlags.html) that applies to this
+`RwFlags` that applies to this
 call only.
 
 | Flag | Kernel name | Taken by | What it does |
@@ -205,10 +205,10 @@ offers no non-blocking reads. On a block filesystem a read that misses the cache
 
 ### 3c. `statx`: what the file and its device allow
 
-[`Fs::statx`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html#method.statx) is
+`Fs::statx` is
 `statx(2)` on an open descriptor. It takes a
-[`StatxMask`](https://docs.rs/worldports/0.3.0/worldports/struct.StatxMask.html) saying which
-fields to fetch, and answers a [`Statx`](https://docs.rs/worldports/0.3.0/worldports/struct.Statx.html),
+`StatxMask` saying which
+fields to fetch, and answers a `Statx`,
 a plain record whose own `mask` says which fields the answer holds. Two families of fields matter
 to a storage layer.
 
@@ -225,7 +225,7 @@ to a storage layer.
 zero in the record, and its bit is clear in `mask`. *What goes wrong without reading the mask:* a
 program that read `dio_offset_align == 0` as "any alignment" would issue direct I/O the device
 refuses. The same rule covers the times: `atime`, `mtime`, `ctime` and `btime` are
-[`WallTime`](https://docs.rs/worldports/0.3.0/worldports/struct.WallTime.html) values (calendar
+`WallTime` values (calendar
 time, see [03](03-time.md)), and a time outside `WallTime`'s range (before 1677 or after 2262)
 leaves its bit clear rather than wrapping.
 
@@ -233,35 +233,35 @@ leaves its bit clear rather than wrapping.
 
 | Call | System call | Durability point? |
 |---|---|---|
-| [`sync_all(&file_or_dir)`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html#method.sync_all) | `fsync(2)` | yes: data and all metadata; on a directory, its entries |
-| [`sync_data(&file)`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html#method.sync_data) | `fdatasync(2)` | yes: the data, and the metadata needed to read it |
+| `sync_all(&file_or_dir)` | `fsync(2)` | yes: data and all metadata; on a directory, its entries |
+| `sync_data(&file)` | `fdatasync(2)` | yes: the data, and the metadata needed to read it |
 | `write_at_with(.., RwFlags::DSYNC)` | `pwritev2(2)` with `RWF_DSYNC` | yes, for the bytes of that write |
 | a ring `fsync` ([06](06-ring.md)) | `IORING_OP_FSYNC` | yes, once its completion arrives |
-| [`sync_file_range`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html#method.sync_file_range) | `sync_file_range(2)` | **no**: it starts or waits for writeback and sends no flush |
+| `sync_file_range` | `sync_file_range(2)` | **no**: it starts or waits for writeback and sends no flush |
 
 `sync_file_range` exists for one job: writing a cold file's data back early, so that a later
 `fsync` on a hot log does not queue behind it. Treating it as durable is the classic mistake the
 table guards against.
 
 Two more calls make a publish safe.
-[`rename_at`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html#method.rename_at) is
-`renameat2(2)`: with [`RenameFlags::NOREPLACE`](https://docs.rs/worldports/0.3.0/worldports/struct.RenameFlags.html)
+`rename_at` is
+`renameat2(2)`: with `RenameFlags::NOREPLACE`
 it refuses to replace an existing name (`AlreadyExists`), so two writers cannot silently overwrite
-each other's file. [`set_times`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html#method.set_times)
+each other's file. `set_times`
 sets a file's or a directory's times (`utimensat(2)` on the open descriptor).
 
-[`fallocate`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html#method.fallocate) with
-[`FallocateFlags::WRITE_ZEROES`](https://docs.rs/worldports/0.3.0/worldports/struct.FallocateFlags.html)
+`fallocate` with
+`FallocateFlags::WRITE_ZEROES`
 writes zeros to the device across a range, so a later write there changes no metadata and its sync
 needs no journal commit: a log can prefill its next segment off the hot path.
 
 ### 3e. `Reach`: a claim of "simulated" that names its maker
 
-[`Reach`](https://docs.rs/worldports/0.3.0/worldports/struct.Reach.html) is either `Reach::REAL`
+`Reach` is either `Reach::REAL`
 or a claim of "simulated" made by one type, `unsafe { Reach::simulated_by::<P>() }`. Inside, a
 claim holds the `TypeId` of `P`. Every files part answers one from its required
-[`Fs::reach`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html#tymethod.reach), and
-[`reaches_real_device(&w)`](https://docs.rs/worldports/0.3.0/worldports/fn.reaches_real_device.html)
+`Fs::reach`, and
+`reaches_real_device(&w)`
 reads it:
 
 ```text
@@ -276,7 +276,7 @@ The claim counts only when the files part that answered it is the type it names.
 - **Making a claim is `unsafe`.** Its `# Safety` section is the promise "no call made through `P`
   reaches a real device's cache". A wrapper over a simulated part writes its own one-line claim.
 - **`Host`'s files inherit their kernel's answer.** Every
-  [`Kernel`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.Kernel.html) (the seam of
+  `Kernel` (the seam of
   one method per system call beneath `Host`, see [01](01-worlds.md)) states a `REACH` constant.
   `StdFs<K>` answers its own claim exactly when `K` claims simulated, and a kernel that claims
   simulated must also refuse every real `std::fs` call (`RawCall::StdFile`), so nothing it serves
@@ -327,10 +327,10 @@ Notice that the copying kernel compiles and runs: nothing stops it, but its copi
 worldports assumes Linux 7.0 on the host. A BlueField DPU's Arm cores run the vendor's stock
 kernel, 6.8, which lacks two storage features: untorn writes (`RWF_ATOMIC`, Linux 6.11) and
 `FALLOC_FL_WRITE_ZEROES` (Linux 6.17). A world started with
-[`Host::checked_on(DeviceFloor::BLUEFIELD)`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.Host.html#method.checked_on)
+`Host::checked_on(DeviceFloor::BLUEFIELD)`
 compares each such call against its floor before making it, and answers `Unsupported` carrying a
-[`BelowFloor`](https://docs.rs/worldports/0.3.0/worldports/struct.BelowFloor.html), which names
-the [`KernelFeature`](https://docs.rs/worldports/0.3.0/worldports/enum.KernelFeature.html) and the
+`BelowFloor`, which names
+the `KernelFeature` and the
 floor. *What goes wrong without it:* the old kernel would reject the unknown flag with a bare
 error code, indistinguishable from a misaligned write, and the program could not tell "this device
 cannot" from "I asked wrongly". [08](08-heterogeneous.md) covers device floors in full.
@@ -523,7 +523,7 @@ never taken as a real zero.
 - That an `unsafe` claim is true. `Reach::simulated_by` is a promise the compiler cannot check; a
   wrong one is its implementor's bug.
 - Anything about a file reached around the world (a C library's own `open`).
-  [`Fs::real_path`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html#method.real_path)
+  `Fs::real_path`
   answers the path such code should use, or `None` when the world's file has no real path.
 
 -----
@@ -548,14 +548,14 @@ never taken as a real zero.
 
 ## 7. Further reading
 
-- docs.rs: [`Fs`](https://docs.rs/worldports/0.3.0/worldports/trait.Fs.html),
-  [`RwFlags`](https://docs.rs/worldports/0.3.0/worldports/struct.RwFlags.html),
-  [`Statx`](https://docs.rs/worldports/0.3.0/worldports/struct.Statx.html),
-  [`Reach`](https://docs.rs/worldports/0.3.0/worldports/struct.Reach.html),
-  [`reaches_real_device`](https://docs.rs/worldports/0.3.0/worldports/fn.reaches_real_device.html),
-  [`BelowFloor`](https://docs.rs/worldports/0.3.0/worldports/struct.BelowFloor.html),
-  [`StdFs`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.StdFs.html),
-  [`DeviceLinux`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.DeviceLinux.html).
+- docs.rs: `Fs`,
+  `RwFlags`,
+  `Statx`,
+  `Reach`,
+  `reaches_real_device`,
+  `BelowFloor`,
+  `StdFs`,
+  `DeviceLinux`.
 - In this guide: [02 The waiting rule](02-waiting.md) for the waiting rule;
   [11 Labelled calls](11-calls.md), section 4a, for faulting the sync of a publish; [03 Time](03-time.md) for
   `WallTime`; [14 Cells](14-cells.md) for keeping a value per world; [06 The ring](06-ring.md)

@@ -131,7 +131,7 @@ There are two places a fault can come from. Which one a test needs depends on th
 
 ### 3a. `sites!`: a library's table of sites
 
-[`sites!`](https://docs.rs/worldports/0.3.0/worldports/macro.sites.html) (feature `macros`, on by
+`sites!` (feature `macros`, on by
 default) declares a library's sites, one row each:
 
 ```text
@@ -144,10 +144,10 @@ default) declares a library's sites, one row each:
 
 It writes a module `sites` holding one constant per row, named by the site's last segment in
 capitals (`sites::SYNC_CLOSE`), and `sites::TABLE`, a
-[`Sites`](https://docs.rs/worldports/0.3.0/worldports/struct.Sites.html) whose `rows()` are each
+`Sites` whose `rows()` are each
 site and its call's entry (`("closes.sync_close", "fs.sync_data")`). Each constant is a
-[`Site<C>`](https://docs.rs/worldports/0.3.0/worldports/struct.Site.html), typed by the call it
-labels. The call is a [`Call`](https://docs.rs/worldports/0.3.0/worldports/trait.Call.html), a
+`Site<C>`, typed by the call it
+labels. The call is a `Call`, a
 type standing for one method, whose one constant is its catalogue entry.
 
 `Call` is open. A library implements it for calls of its own, such as each entry of a C library
@@ -173,7 +173,7 @@ passes for the wrong reason.
 
 **The cost is nothing in a release build.** The constants are names. A binary carries the table
 itself only when worldports' feature `site_tables` is on; then
-[`Sites::linked()`](https://docs.rs/worldports/0.3.0/worldports/struct.Sites.html#method.linked)
+`Sites::linked()`
 returns every table linked into it, which a simulator uses to check that a fault it is given names
 a real site. A simulator turns the feature on in its own test build; a program's release build
 never should, and the repository's `release-scan` lane checks the release binary holds no table.
@@ -187,8 +187,8 @@ are the same pair for a library's entries.
 
 ### 3b. `w.at(site)`: making the labelled call
 
-[`World::at`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#method.at) returns an
-[`At`](https://docs.rs/worldports/0.3.0/worldports/struct.At.html), the world seen through one
+`World::at` returns an
+`At`, the world seen through one
 site. It has exactly one method: the call the site was declared for, with the part's own
 signature. `w.at(sites::SYNC_CLOSE).sync_data(&tmp)` is `w.fs().sync_data(&tmp)`, labelled.
 
@@ -214,9 +214,9 @@ unchanged.
 
 ### 3c. The hooks, and who hears them
 
-[`World::enter_site`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#method.enter_site),
-[`leave_site`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#method.leave_site)
-and [`reach_point`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#method.reach_point)
+`World::enter_site`,
+`leave_site`
+and `reach_point`
 are required methods of `World`, and so are `enter_call` and `leave_call`, the two a library's
 own call is told through (section 3h), so a world cannot forget one and lose calls silently. On
 the host's side the same five are the methods of `SiteObserver`, which every `Kernel` is. Each is `#[track_caller]`, so
@@ -262,30 +262,30 @@ fills itself. A part you give by hand carries a kernel of its own, or none, and 
 
 ### 3d. The `Kernel` seam, from a fault's point of view
 
-[`Kernel`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.Kernel.html) is the trait
+`Kernel` is the trait
 of system calls under `Host`'s parts (chapter [01](01-worlds.md), section 3e). Four items matter to a
 fault.
 
 - **The typed call.** A **typed call** is one method of a part as `Host` implements it
   (`LibcOs::munmap`, `StdFs::write_at`); a **raw call** is one system call underneath
   (`munmap(2)`, `pwrite(2)`). A typed call may make several raw calls.
-  [`TypedCall`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.TypedCall.html) is
+  `TypedCall` is
   what the kernel is told: `entry()` is its catalogue entry, and its `Display` writes the
   arguments (`12 bytes at 0`), formatted only if the kernel asks. That text is for a person
   reading a trace: it may name numbers of one run (a descriptor, an address, a process's id),
   and its form may change in any release. A journal that must be the same on every run writes
   its own detail and reads only `entry()`, `handle()` and `site()`.
-- **[`enter`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.Kernel.html#method.enter)**
+- **`enter`**
   is called before the typed call's first raw call. An `Err` *is* the typed call's answer, and the
   call has no effect: no raw call is made. A refused `munmap` gives the mapping back through its
   `HandBackError`. This is where a fault-injecting kernel answers `EIO`.
-- **[`leave`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.Kernel.html#method.leave)**
+- **`leave`**
   is called after the last raw call, with the outcome; not at all when `enter` refused.
-- **[`admits_real`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.Kernel.html#tymethod.admits_real)**
+- **`admits_real`**
   answers whether one raw call, named by a
-  [`RawCall`](https://docs.rs/worldports-host/0.3.0/worldports_host/enum.RawCall.html), may run for
+  `RawCall`, may run for
   real. It is a yes or no: a "no" makes the call answer `ErrorKind::Unsupported` carrying a
-  [`RefusedCall`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.RefusedCall.html)
+  `RefusedCall`
   that names the raw call. `RawCall::StdFile` stands for every `std::fs` call `StdFs` makes,
   `RawCall::StdEnv` for every `std::env` call of the environment, and `RawCall::DynamicLinker` for
   every call of the loader into the C library. A call with no error to answer (`env.var`,
@@ -319,7 +319,7 @@ answer any error. What the kernel can do *below* `enter` differs:
 | the loader (`loader.open`, `loader.symbol`, `loader.link_map`, …) | the dynamic linker, if `admits_real(DynamicLinker)` | refuse it: a `LoadFailure` from `open` and `open_set`, a panic from the rest |
 | a library set's list object (`loader.open_set`) | `Kernel` methods (`memfd_create`, `write`, `fcntl`, `close`), then the dynamic linker | override the methods, or refuse the linker |
 
-[`RAW_CALLS`](https://docs.rs/worldports-host/0.3.0/worldports_host/constant.RAW_CALLS.html) says
+`RAW_CALLS` says
 the same as data: one row per catalogue entry that reaches a kernel, with the `Kernel` methods the
 call may make, or the name a kernel admits or refuses where there is no method (`RawCall::StdFile`,
 `RawCall::StdEnv`, `RawCall::DynamicLinker`, `RawCall::Ppoll`).
@@ -386,18 +386,18 @@ each other part must accept. For the files part the bound reads:
 A wrapper files part therefore has to answer four questions, and each is one trait.
 
 **1. What does my part read from a resource named in a call?**
-[`Descriptors`](https://docs.rs/worldports/0.3.0/worldports/trait.Descriptors.html) is the trait
+`Descriptors` is the trait
 every part implements to say so, through its generic associated type `Descriptor<'a>`. A part
 over the kernel reads a borrowed file descriptor; an in-memory part might read an index into a
 table of its own. The wrapper reads `Option<BorrowedFd<'a>>`: `Some(fd)` for one of its own
 resources, `None` for anyone else's. `None` is `Option`'s `Default`, which matters in step 3. Its
 one method, `library_descriptor`, says what the part reads from a
-[`LibraryFd`](https://docs.rs/worldports/0.3.0/worldports/struct.LibraryFd.html), a descriptor a
+`LibraryFd`, a descriptor a
 C library handed out (chapter [08](08-heterogeneous.md)); the wrapper reads its number, as
 `Host`'s parts do.
 
 **2. Which resources can my part name?**
-[`AsDescriptor<P>`](https://docs.rs/worldports/0.3.0/worldports/trait.AsDescriptor.html) is "a
+`AsDescriptor<P>` is "a
 resource part `P` can name in a call", with one method, `as_descriptor`, returning `P`'s
 `Descriptor`. The `Fs` trait requires `File: AsDescriptor<Self>` and `Dir: AsDescriptor<Self>`:
 a part can always name its own resources. The wrapper's files are a newtype over
@@ -407,7 +407,7 @@ a part can always name its own resources. The wrapper's files are a newtype over
 **3. How do my resources look to the other parts, and theirs to mine?** This is the cross
 product the `World` bound asks for: every wrapper resource named to every `Host` part, and every
 `Host` resource named to the wrapper.
-[`foreign_part!`](https://docs.rs/worldports-host/0.3.0/worldports_host/macro.foreign_part.html)
+`foreign_part!`
 writes all of it from one line. For one resource, `foreign_part! { part: TornLoad, resources:
 [WrappedFile, WrappedDir] }` expands to impls of this shape:
 
@@ -431,7 +431,7 @@ The macro names the part and resources as types with no parameters of their own;
 writes the impls by hand.
 
 **4. Which threads may my part sit beside?**
-[`Scheduled<T>`](https://docs.rs/worldports/0.3.0/worldports/trait.Scheduled.html) marks a part
+`Scheduled<T>` marks a part
 as fit to sit in one world beside the `Threads` part `T`; `World` requires it of every part. A
 simulated world (chapter [15](15-simulation.md)) runs one thread at a time, so a thread that
 blocks inside a real system call would stop every other thread with it. The wrapper's calls are
@@ -442,7 +442,7 @@ its own beside the macro: `impl<C: Clock, K: Kernel> Scheduled<LibcThreads<C, K>
 {}` for the wrapper, and `impl<T: Threads> Scheduled<T> for P {}` for a part that never waits.
 
 The last requirement is not a question but a marker: `Fs::File` and `Fs::Dir` must implement
-[`Leak`](https://docs.rs/worldports/0.3.0/worldports/trait.Leak.html), the trait behind
+`Leak`, the trait behind
 `resource.leak()` (keep this resource open for the rest of the process, on purpose). Its default
 forgets the resource; a world that counts open resources overrides it. A wrapper takes the
 default with an empty `impl Leak for WrappedFile {}`.
@@ -703,7 +703,7 @@ a descriptor the library keeps (a completion channel): it is named in calls and 
 does; a descriptor given away follows the library's fork rule, not the world's; an adopted one
 follows the world's, as one it made does. Adoption sets `O_NONBLOCK` on the description, which
 every holder of that description shares: adopt a descriptor the program alone holds.
-[`conformance::descriptor_crossing`](https://docs.rs/worldports/0.3.0/worldports/conformance/index.html)
+`conformance::descriptor_crossing`
 checks all three on any world with the bound.
 
 ## 4. Worked examples
@@ -1200,7 +1200,7 @@ point of every library.
   while the site is open is faulted too. A test with several threads keys the flag by thread
   (`std::thread::current().id()`) or runs the faulted code on one thread.
 - The inner calls of a call made of others. `net.recv_by` is told once, as itself, however many
-  times it looks: a kernel that counted `net.recv` under it in 0.3 now sees none. The same holds
+  times it looks: a kernel that counts `net.recv` sees none under it. The same holds
   for the other `_by` forms, `os.ring_push_or_submit`, `random.next_u64` and `random.stream`.
 - Facts for a drop. A release's entry has no part prefix (`LibcFd::drop`, not `os.close`), and
   `CallFacts::system` answers `None` for it: a table keyed by `<part>.<call>` skips an entry
@@ -1242,27 +1242,27 @@ point of every library.
 ## 8. Further reading
 
 - docs.rs, the contract:
-  [`sites!`](https://docs.rs/worldports/0.3.0/worldports/macro.sites.html),
-  [`Site`](https://docs.rs/worldports/0.3.0/worldports/struct.Site.html),
-  [`At`](https://docs.rs/worldports/0.3.0/worldports/struct.At.html),
-  [`Point`](https://docs.rs/worldports/0.3.0/worldports/struct.Point.html),
-  [`Sites`](https://docs.rs/worldports/0.3.0/worldports/struct.Sites.html),
-  [`World::at`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#method.at) and the
+  `sites!`,
+  `Site`,
+  `At`,
+  `Point`,
+  `Sites`,
+  `World::at` and the
   hooks beside it; for a wrapper part,
-  [`Descriptors`](https://docs.rs/worldports/0.3.0/worldports/trait.Descriptors.html),
-  [`AsDescriptor`](https://docs.rs/worldports/0.3.0/worldports/trait.AsDescriptor.html),
-  [`Leak`](https://docs.rs/worldports/0.3.0/worldports/trait.Leak.html) and
-  [`Scheduled`](https://docs.rs/worldports/0.3.0/worldports/trait.Scheduled.html).
+  `Descriptors`,
+  `AsDescriptor`,
+  `Leak` and
+  `Scheduled`.
 - docs.rs, the host:
-  [`SiteObserver`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.SiteObserver.html),
-  [`Kernel`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.Kernel.html) and its
-  `# Safety` list, [`TypedCall`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.TypedCall.html),
-  [`RawCall`](https://docs.rs/worldports-host/0.3.0/worldports_host/enum.RawCall.html),
-  [`RAW_CALLS`](https://docs.rs/worldports-host/0.3.0/worldports_host/constant.RAW_CALLS.html),
-  [`RefusedCall`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.RefusedCall.html),
-  [`foreign_part!`](https://docs.rs/worldports-host/0.3.0/worldports_host/macro.foreign_part.html),
-  [`HostDescriptor`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.HostDescriptor.html),
-  [`parts!`](https://docs.rs/worldports-host/0.3.0/worldports_host/macro.parts.html).
+  `SiteObserver`,
+  `Kernel` and its
+  `# Safety` list, `TypedCall`,
+  `RawCall`,
+  `RAW_CALLS`,
+  `RefusedCall`,
+  `foreign_part!`,
+  `HostDescriptor`,
+  `parts!`.
 - In this guide: [01 Worlds and their parts](01-worlds.md) for `parts!` and the `Kernel` seam;
   [04 Files](04-files.md) for durability and the publish this chapter faults;
   [17 Conformance](17-conformance.md) for checking a world you write;

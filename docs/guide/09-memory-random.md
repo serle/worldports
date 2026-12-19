@@ -218,21 +218,21 @@ plain arithmetic in the program's memory: no system call and no scheduling point
 
 ### 3a. Mappings
 
-[`Os::mmap_anon`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.mmap_anon)
-maps anonymous memory, and [`Os::mmap_file`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.mmap_file)
+`Os::mmap_anon`
+maps anonymous memory, and `Os::mmap_file`
 maps a file or memfd. Each answers the world's
-[`Mapping`](https://docs.rs/worldports/0.3.0/worldports/trait.Mapping.html), one run of pages
+`Mapping`, one run of pages
 that is unmapped (one `munmap`) when dropped. Three rules shape it.
 
 - **A mapping hands out no reference.** It gives a raw pointer,
-  [`as_ptr`](https://docs.rs/worldports/0.3.0/worldports/trait.Mapping.html#tymethod.as_ptr), and
+  `as_ptr`, and
   its length. *What goes wrong without it:* a `&[u8]` into a mapping that lives across
   `w.os().munmap(..)` or `madvise(DontNeed)` would read freed or zeroed memory in safe code. So a
   reference is made only in the caller's own `unsafe` code, and ended before the next `Os` call
   on that range.
 - **`MAP_FIXED` is refused** (`EINVAL`, nothing mapped) in `mmap_anon` and `mmap_file`. A fixed
   mapping silently replaces whatever was at those addresses, perhaps another library's memory;
-  [`mmap_fixed`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.mmap_fixed)
+  `mmap_fixed`
   does it only inside a reservation the caller already owns.
 - **A huge-page mapping's length is whole huge pages.** `mmap_anon(4096, .., HUGETLB)` on the
   machine above maps 1 GiB, and the mapping's `len()` says so, so its one `munmap` covers what the
@@ -241,35 +241,35 @@ that is unmapped (one `munmap`) when dropped. Three rules shape it.
 The calls that take a mapping take it by reference with a range of offsets in it:
 `mprotect`, `msync` (with `MsyncFlags::SYNC`, a durability point for a file), `mseal` (no later
 unmap, remap or protection change), `madvise` with an
-[`Advice`](https://docs.rs/worldports/0.3.0/worldports/enum.Advice.html), and
-[`madvise_populate`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.madvise_populate),
+`Advice`, and
+`madvise_populate`,
 which faults the range in now. `munmap` takes the mapping by value and gives back the runs still
-mapped either side of the range in an [`Unmapped`](https://docs.rs/worldports/0.3.0/worldports/struct.Unmapped.html);
+mapped either side of the range in an `Unmapped`;
 a refused `munmap` hands the whole mapping back in a `HandBackError`, so nothing is lost.
 
 A mapping you `mseal` can never be unmapped: its drop's `munmap` answers `EPERM`, and the run stays
 mapped for the rest of the process. On `Host` the drop says so, telling its kernel
 `Leaked::Unmappable` with the address, the length and the error, so a world that counts its
 resources reports it. If keeping it is your intent, call
-[`leak()`](https://docs.rs/worldports/0.3.0/worldports/trait.Leak.html#method.leak) on it
+`leak()` on it
 instead of dropping it: the keeping is then on purpose, and nothing is reported as a failure.
 
 ### 3b. Huge pages and what the host decides
 
-- **hugetlb:** [`MapFlags::HUGETLB`](https://docs.rs/worldports/0.3.0/worldports/struct.MapFlags.html)
+- **hugetlb:** `MapFlags::HUGETLB`
   asks for the host's default size; `MapFlags::PRIVATE.huge_shift(21)` names 2 MiB and
   `huge_shift(30)` 1 GiB. Add `MapFlags::NORESERVE` to map without reserving pages from the pool
   at `mmap` time, and accept that a later fault may then find the pool empty.
-- **THP:** [`madvise_hugepage(map, range, true)`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.madvise_hugepage)
+- **THP:** `madvise_hugepage(map, range, true)`
   asks for transparent huge pages over a range, and `false` forbids them;
-  [`madvise_collapse`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.madvise_collapse)
+  `madvise_collapse`
   asks the kernel to assemble them now. `prctl_set_thp_disable` turns THP off for the whole
   process. On x86-64 a THP of the usual size is 2 MiB of 2 MiB-aligned addresses, so only the
   aligned stretches of a range can become huge.
-- **Checking what you got:** [`pagemap_scan`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.pagemap_scan)
+- **Checking what you got:** `pagemap_scan`
   reads the page tables of a range, read-only, and reports runs of pages by category
-  ([`PageCategories`](https://docs.rs/worldports/0.3.0/worldports/struct.PageCategories.html):
-  `PRESENT`, `SWAPPED`, `HUGE`, …); [`mincore`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.mincore)
+  (`PageCategories`:
+  `PRESENT`, `SWAPPED`, `HUGE`, …); `mincore`
   answers one byte per page, bit 0 set when resident.
 
 The settings themselves are files: the program reads `/proc/meminfo`,
@@ -281,17 +281,17 @@ test of "no 2 MiB pool" can never run.
 ### 3c. NUMA placement
 
 A **memory policy** says which nodes a page may come from:
-[`MemPolicy`](https://docs.rs/worldports/0.3.0/worldports/enum.MemPolicy.html) is `Default`
+`MemPolicy` is `Default`
 (the faulting thread's node), `Bind` (only these nodes), `Preferred`/`PreferredMany` (these
 first), `Interleave`/`WeightedInterleave` (spread across them), or `Local`. A
-[`NodeMask`](https://docs.rs/worldports/0.3.0/worldports/struct.NodeMask.html) is the set of nodes.
+`NodeMask` is the set of nodes.
 
-- [`mbind`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.mbind) sets the
+- `mbind` sets the
   policy of a range of one mapping, before it is populated. `MbindFlags::MOVE` also moves the
   pages already there.
-- [`set_mempolicy`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.set_mempolicy)
+- `set_mempolicy`
   and `get_mempolicy` set and read the calling thread's default for every later fault.
-- [`move_pages`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.move_pages)
+- `move_pages`
   moves pages, or with no target nodes reports the node each page is on.
 
 The nodes a host has are another startup fact (`/sys/devices/system/node/online`, through
@@ -299,9 +299,9 @@ The nodes a host has are another startup fact (`/sys/devices/system/node/online`
 
 ### 3d. Locking
 
-[`mlock`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.mlock) keeps a range
+`mlock` keeps a range
 resident: it faults the pages in and the kernel never writes them to swap.
-[`mlock2(map, range, true)`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.mlock2)
+`mlock2(map, range, true)`
 locks each page as it is first faulted instead. `mlockall` locks every page of the process, now
 (`MlockAllFlags::CURRENT`) or as mapped (`FUTURE`). `mlock_stack` locks a hot thread's own stack,
 which no world mapping holds, as named by `pthread_getattr_np`.
@@ -313,14 +313,14 @@ device (section 3f) is charged against the same limit.
 
 ### 3e. Memory files and seals
 
-[`memfd_create`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.memfd_create)
+`memfd_create`
 answers the world's descriptor. Every world lets it cross to the files part, so
 `w.fs().set_len(&fd, n)` sizes it, and `w.os().mmap_file(&fd, ..)` maps it.
-[`MemfdFlags`](https://docs.rs/worldports/0.3.0/worldports/struct.MemfdFlags.html) has
+`MemfdFlags` has
 `ALLOW_SEALING` (without it, every seal is refused), `CLOEXEC`, `NOEXEC_SEAL`, and `HUGETLB` with
 `huge_shift(n)` for a memfd of huge pages.
-[`add_seals`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.add_seals) and
-`get_seals` take [`Seals`](https://docs.rs/worldports/0.3.0/worldports/struct.Seals.html):
+`add_seals` and
+`get_seals` take `Seals`:
 `SHRINK`, `GROW`, `WRITE`, `FUTURE_WRITE` (no *new* writable mapping, the existing ones keep
 writing), `EXEC` and `SEAL` (no more seals). `memfd_secret` makes a file whose pages the kernel
 removes from its own direct map; it answers `ENOSYS` where the host has secret memory off.
@@ -329,8 +329,8 @@ removes from its own direct map; it answers `ENOSYS` where the host has secret m
 share: one driver exports memory as a dma-buf, and another imports it by its descriptor (an RDMA
 card registering it as a memory region, a GPU importing it as external memory). Host memory
 becomes one through `/dev/udmabuf`:
-[`udmabuf_create(&memfd, range)`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.udmabuf_create)
-answers a [`DmaBuf`](https://docs.rs/worldports/0.3.0/worldports/struct.DmaBuf.html) over those
+`udmabuf_create(&memfd, range)`
+answers a `DmaBuf` over those
 pages of the memfd, close-on-exec. It is the one type a device library's import call takes, so
 the descriptor says what it is wherever it goes; a crate above lends its number
 (`buf.lend_fd()?`) or gives it away (`buf.into_owned_fd()`) as chapter
@@ -369,11 +369,11 @@ The contract has the calls a device layer needs to give a device memory, each `u
 
 | Call | What it does |
 |---|---|
-| [`iommufd_map`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.iommufd_map) | maps a range of a mapping into an IOMMUFD address space (an *IOAS*) at an IOVA, pinning the pages |
+| `iommufd_map` | maps a range of a mapping into an IOMMUFD address space (an *IOAS*) at an IOVA, pinning the pages |
 | `iommufd_unmap` | removes it |
 | `iommufd_iova_ranges` | the IOVA ranges an IOAS can map, and the alignment a map needs |
 | `iommufd_option` | reads or sets an IOMMUFD option: how pinned pages are charged, whether an IOAS uses huge pages |
-| [`dfl_port_dma_map`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.dfl_port_dma_map) | maps a range for an FPGA's accelerator behind a DFL port (`/dev/dfl-port.N`), and answers the IOVA it gave it |
+| `dfl_port_dma_map` | maps a range for an FPGA's accelerator behind a DFL port (`/dev/dfl-port.N`), and answers the IOVA it gave it |
 | `dfl_port_dma_unmap` | removes it |
 | `vfio_map_dma`, `vfio_unmap_dma` | the same over a VFIO type 1 container |
 | `iommufd_map_file` | maps a range of a memfd or of a VFIO dma-buf, rather than of a mapping |
@@ -391,13 +391,13 @@ DFL port. So there is no compiled example of any of them in this chapter.
 
 ### 3g. The device-page rule
 
-[`Mapping`'s docs](https://docs.rs/worldports/0.3.0/worldports/trait.Mapping.html#a-device-page)
+`Mapping`'s docs
 state the rule for a mapping of registers (an `mmap_file` of a PCI BAR's `resource` file, a UIO
 or VFIO region):
 
 - access it only by `ptr::read_volatile` and `ptr::write_volatile` of the register's own width,
   one aligned access per call, never torn into narrower ones nor merged with a neighbour's;
-- never [`zero`](https://docs.rs/worldports/0.3.0/worldports/trait.Mapping.html#tymethod.zero)
+- never `zero`
   it, `madvise` it, `mlock` it, or copy it as bytes. The kernel refuses most advice on such a
   mapping, and a lock of it has no effect and no error.
 
@@ -422,36 +422,36 @@ fn status<W: World>(w: &W) -> io::Result<u32> {
 
 ### 3h. `Random`
 
-[`Random`](https://docs.rs/worldports/0.3.0/worldports/trait.Random.html) is a small part, shaped
+`Random` is a small part, shaped
 like `Clock`: one kernel call and what is derived from it.
 
-- [`fill(buf)`](https://docs.rs/worldports/0.3.0/worldports/trait.Random.html#tymethod.fill) is
+- `fill(buf)` is
   the only call an implementation must write: on `Host` it is `getrandom(2)` with `GRND_NONBLOCK`,
   so it never waits.
-- [`next_u64()`](https://docs.rs/worldports/0.3.0/worldports/trait.Random.html#method.next_u64)
+- `next_u64()`
   is a `fill` of 8 bytes.
-- [`stream(key)`](https://docs.rs/worldports/0.3.0/worldports/trait.Random.html#method.stream)
-  answers a [`RandomStream`](https://docs.rs/worldports/0.3.0/worldports/struct.RandomStream.html):
+- `stream(key)`
+  answers a `RandomStream`:
   by default seeded from 32 bytes of `fill`; in a simulated world, from the run's seed, the key and
   the calling thread's own program order, as in section 2f.
 
 `RandomStream` is ChaCha8 over a 256-bit key and a 64-bit block counter.
-[`RandomStream::from_seed`](https://docs.rs/worldports/0.3.0/worldports/struct.RandomStream.html#method.from_seed)
+`RandomStream::from_seed`
 makes one directly, and `next_u64` and `fill` draw from it. It is a value, not a handle, and it is
 deliberately not `Clone`: a copy would repeat its draws. For the same reason, a forked child that
 draws from a stream it inherited repeats its parent's draws. Its `Debug` shows only the block
 counter, never the key. Its block function is checked against RFC 8439's ChaCha20 test vector
 when run at ChaCha20's ten double rounds.
 
-[`LibcRandom`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.LibcRandom.html) is
+`LibcRandom` is
 `Host`'s part: zero-sized over `Linux`, retrying a short read or `EINTR`, announcing
 `random.fill` to its `Kernel` like every typed call. Since it uses `GRND_NONBLOCK`, a kernel whose
 random generator is not yet seeded (very early in boot) answers `EAGAIN` to every `fill`. So
-[`Host::checked()`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.Host.html#method.checked)
+`Host::checked()`
 asks once at startup and refuses such a machine with
-[`StartupError::RandomUnseeded`](https://docs.rs/worldports-host/0.3.0/worldports_host/enum.StartupError.html#variant.RandomUnseeded).
+`StartupError::RandomUnseeded`.
 *What goes wrong without it:* the first `fill` fails at some later call site, with an error that
-says nothing about boot. [`NoRandom`](https://docs.rs/worldports/0.3.0/worldports/struct.NoRandom.html)
+says nothing about boot. `NoRandom`
 answers `Unsupported` to everything.
 
 **Where the draws must come from.** Chapters [15](15-simulation.md), [12](12-staying-in-the-world.md)
@@ -686,11 +686,11 @@ a printed seed replay a failing run.
 
 ## 7. Further reading
 
-- [`Os`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html), its "Mappings and
-  references" section, and [`Mapping`](https://docs.rs/worldports/0.3.0/worldports/trait.Mapping.html).
-- [`Random`](https://docs.rs/worldports/0.3.0/worldports/trait.Random.html),
-  [`RandomStream`](https://docs.rs/worldports/0.3.0/worldports/struct.RandomStream.html) and
-  [`LibcRandom`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.LibcRandom.html).
+- `Os`, its "Mappings and
+  references" section, and `Mapping`.
+- `Random`,
+  `RandomStream` and
+  `LibcRandom`.
 - In this guide: [15 Simulation](15-simulation.md) for seeds and replay;
   [12 Staying in the world](12-staying-in-the-world.md) for the lint that flags randomness from
   outside the world; [08 Heterogeneous hosts](08-heterogeneous.md) for the devices these memory

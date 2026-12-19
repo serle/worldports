@@ -119,21 +119,21 @@ function of its own for a symbol, and the program, which only casts and calls, c
 
 ### 3a. `Port` and `Endpoint`
 
-[`Port`](https://docs.rs/worldports/0.3.0/worldports/trait.Port.html) declares one network
+`Port` declares one network
 dependency: a `NAME` (its key in a test's description of the world), the request and response
 types (`Req`, `Resp`, each `Debug + Send`), and its production client `Live<W>`, built by
 `connect(w, addr)`. The program writes that client by implementing
-[`LiveEndpoint<P>`](https://docs.rs/worldports/0.3.0/worldports/trait.LiveEndpoint.html), once per
+`LiveEndpoint<P>`, once per
 port.
 
-A world hands out [`Endpoint<P>`](https://docs.rs/worldports/0.3.0/worldports/trait.Endpoint.html)
-through [`World::endpoint(port, addr)`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#tymethod.endpoint),
-whose one call is [`call(req)`](https://docs.rs/worldports/0.3.0/worldports/trait.Endpoint.html#tymethod.call),
-answering a [`CallError`](https://docs.rs/worldports/0.3.0/worldports/enum.CallError.html) on
+A world hands out `Endpoint<P>`
+through `World::endpoint(port, addr)`,
+whose one call is `call(req)`,
+answering a `CallError` on
 failure: `Reset`, `Timeout`, or `Unavailable` with the client's own words. The error is text on
 purpose: the live client's own error type is the program's, which the contract cannot name.
 
-`Host`'s endpoint is [`Live`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.Live.html)
+`Host`'s endpoint is `Live`
 around the program's client, built in `Host`; a `parts!` world's is the same, built in that
 world. Each call is forwarded as it is.
 
@@ -142,30 +142,30 @@ world. Each call is forwarded as it is.
 | Name | What it is |
 |---|---|
 | the trait `worldports::Port` | this section: one service the program depends on |
-| [`RdmaPort`](https://docs.rs/worldports/0.3.0/worldports/struct.RdmaPort.html) | one port of an RDMA device, as `Net`'s device facts report it |
+| `RdmaPort` | one port of an RDMA device, as `Net`'s device facts report it |
 | a TCP or UDP port | the 16-bit number in a `SocketAddr` |
 
 ### 3b. `Table` and `Store`
 
-[`Table`](https://docs.rs/worldports/0.3.0/worldports/trait.Table.html) declares one data
+`Table` declares one data
 dependency: a `NAME`, a `Key` and a `Row`, and its client `Live<W>`, built by `connect(w, url)`
-and written by the program as a [`LiveStore<T>`](https://docs.rs/worldports/0.3.0/worldports/trait.LiveStore.html).
-[`World::store(table, url)`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html#tymethod.store)
-hands out a [`Store<T>`](https://docs.rs/worldports/0.3.0/worldports/trait.Store.html):
+and written by the program as a `LiveStore<T>`.
+`World::store(table, url)`
+hands out a `Store<T>`:
 
 | Call | Answers |
 |---|---|
-| [`get(&key)`](https://docs.rs/worldports/0.3.0/worldports/trait.Store.html#tymethod.get) | the row, or `None` |
+| `get(&key)` | the row, or `None` |
 | `put(key, row)` | `()`, once written |
 | `delete(&key)` | `()`, once removed |
 | `scan(&from, &to)` | the rows from `from` to `to`, in key order |
 
-A failure is a [`StoreError`](https://docs.rs/worldports/0.3.0/worldports/enum.StoreError.html):
+A failure is a `StoreError`:
 `Conflict` (a write lost a race with another writer), `Timeout`, or `Unavailable`.
 
 ### 3c. Why every world must name them
 
-[`World`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html) has two generic
+`World` has two generic
 associated types, `type Endpoint<P: Port>` and `type Store<T: Table>`, and the methods
 `endpoint` and `store`, none with a default. A world must therefore say what it hands out for
 *every* port and table a program might declare, because code generic over `W: World` may call
@@ -242,8 +242,7 @@ places in the contract return a future instead: `Clock::sleep_by_async` (chapter
 The reason for the second is in whose code runs. worldports does not implement any service's
 protocol. An `Endpoint` on a real world forwards to the client the *program* wrote, and a program's
 network client is usually async: an RPC or HTTP client, a database driver, running on the
-program's executor. The traits were shaped for those clients when they were introduced (in 0.2,
-beside `TokioClock`, a clock for programs on tokio), and 0.3 carried them over unchanged. So:
+program's executor. The traits are shaped for those clients. So:
 
 - worldports has no executor and never polls these futures. `Host`'s `Live` hands back the
   client's own future, and the program `.await`s it on whatever executor it runs.
@@ -257,11 +256,11 @@ first polled is ready at once (section 4's first example does exactly that).
 
 ### 3e. `Shm`
 
-[`Shm`](https://docs.rs/worldports/0.3.0/worldports/trait.Shm.html) has three calls, and a world
+`Shm` has three calls, and a world
 owns the names they use.
 
-- [`create(name, len, pages)`](https://docs.rs/worldports/0.3.0/worldports/trait.Shm.html#method.create)
-  makes and maps a region. With [`PageSize::Base`](https://docs.rs/worldports/0.3.0/worldports/enum.PageSize.html)
+- `create(name, len, pages)`
+  makes and maps a region. With `PageSize::Base`
   it is the POSIX region `name` (`shm_open` with `O_CREAT | O_EXCL`), refused with `EEXIST` when
   the name exists. With `Huge2M` or `Huge1G` it is an anonymous huge-page memfd: `name` only
   labels it in `/proc/<pid>/maps`, `open` cannot reach it, and an empty huge page pool answers
@@ -269,12 +268,12 @@ owns the names they use.
 - `open(name)` maps an existing base-page region, whole.
 - `unlink(name)` removes the name; mappings already made stay valid until dropped.
 
-The region, the world's [`ShmRegion`](https://docs.rs/worldports/0.3.0/worldports/trait.ShmRegion.html),
+The region, the world's `ShmRegion`,
 gives `as_ptr` and `len` like a `Mapping`, is unmapped when dropped, and its descriptor crosses to
 the `Os`, `Fs`, `Net` and `Processes` parts: a peer receives it over a Unix socket or inherits it
 as a child.
 
-`Host`'s part is [`PosixShm`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.PosixShm.html);
+`Host`'s part is `PosixShm`;
 a name without a leading `/` gets one. The world-safe habits:
 
 - **Make names the run's own.** Put the process ID or a draw from `w.random()` in the name, so a
@@ -289,29 +288,32 @@ a name without a leading `/` gets one. The world-safe habits:
 
 ### 3f. `Loader`
 
-[`Loader`](https://docs.rs/worldports/0.3.0/worldports/trait.Loader.html) is the dynamic linker:
+`Loader` is the dynamic linker:
 
 | Call | Linux call | Answers |
 |---|---|---|
-| [`open(soname, flags)`](https://docs.rs/worldports/0.3.0/worldports/trait.Loader.html#method.open), `unsafe` | `dlopen` | a [`Library`](https://docs.rs/worldports/0.3.0/worldports/struct.Library.html) token, or a [`LoadFailure`](https://docs.rs/worldports/0.3.0/worldports/enum.LoadFailure.html): `Absent` or `NotLoaded`, with the linker's words |
+| `open(soname, flags)`, `unsafe` | `dlopen` | a `Library` token, or a `LoadFailure`: `Absent` or `NotLoaded`, with the linker's words |
 | `open_set(members, flags)`, `unsafe` | `dlopen` of a list of the members | the set's token, with every member loaded into one scope, or a `LoadFailure` that names a member (below, *Library sets*) |
 | `in_process(soname)` | `dlopen(RTLD_NOLOAD)` | the library if it is already loaded, loading nothing |
 | `main_program()` | `dlopen(NULL)` | the program itself |
-| [`symbol(lib, name)`](https://docs.rs/worldports/0.3.0/worldports/trait.Loader.html#method.symbol), `versioned_symbol`, `global_symbol` | `dlsym`, `dlvsym` | an address, or `None` |
+| `symbol(lib, name)`, `versioned_symbol`, `global_symbol` | `dlsym`, `dlvsym` | an address, or `None` |
 | `object_of`, `object_at`, `link_map`, `file_of`, `mapped_file_at`, `symbol_at`, `is_undefined_at` | `dlinfo`, `dl_iterate_phdr`, `dladdr` | what the process has loaded, and what an address belongs to |
+
+This is where a device layer plugs in. [devlib](https://github.com/serle/devlib) is the reference
+implementation of one: it opens CUDA, RDMA, DPDK and the other vendors' libraries through this part.
 
 Three design choices, each with its reason.
 
 - **`open` is `unsafe`.** Loading runs the library's initialisers at once, on this thread, and
   which file is loaded depends on `LD_LIBRARY_PATH` and the system's linker cache. Only the
   caller can promise the library is the one meant and is safe to start now; the `# Safety`
-  section lists each promise. [`LoadFlags::standard()`](https://docs.rs/worldports/0.3.0/worldports/struct.LoadFlags.html#method.standard)
+  section lists each promise. `LoadFlags::standard()`
   is `NOW | LOCAL`.
 - **A token is `Copy` and never closed.** A real `dlopen` is never undone, so a `Library` can sit
   in a per-world cache (`w.cached`, chapter [14](14-cells.md)) and every caller binds the library
   once.
 - **A token carries its issuer.** Each loader stamps its tokens with an
-  [`Issuer`](https://docs.rs/worldports/0.3.0/worldports/struct.Issuer.html); a loader given
+  `Issuer`; a loader given
   another world's token refuses it loudly instead of reading a handle that is not its own.
 
 `Loader` is itself an `unsafe trait`: a program casts the addresses it answers to function types
@@ -319,10 +321,10 @@ and calls them, so an implementation promises each address is a real, live defin
 name. A test double may answer the address of a function of its own, as long as it has the type
 and ABI the library declares. Its nine coherence rules (one identity per object, the link map in
 search order, …) are checked by
-[`conformance::loader_coherence`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.loader_coherence.html),
+`conformance::loader_coherence`,
 and the ninth, about sets, by `conformance::loader_set_coherence`.
 
-`Host`'s part is [`DlLoader`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.DlLoader.html).
+`Host`'s part is `DlLoader`.
 It tells its kernel of every call, so a test counts each lookup and can refuse a load
 (`loader.open`, as a file the linker could not open; chapter [11](11-calls.md), section 3e).
 Its own records are kept without a lock, so a forked child binds symbols safely; the calls that
@@ -443,19 +445,19 @@ by a member it lists. A refusal is of the whole call, and answers for the set's 
 
 ### 3g. `Env`
 
-[`Env`](https://docs.rs/worldports/0.3.0/worldports/trait.Env.html) is the process's start state,
-read only: [`args_os`](https://docs.rs/worldports/0.3.0/worldports/trait.Env.html#tymethod.args_os),
-[`var_os`](https://docs.rs/worldports/0.3.0/worldports/trait.Env.html#tymethod.var_os) and
+`Env` is the process's start state,
+read only: `args_os`,
+`var_os` and
 `vars`, which an implementation writes; and `var` (UTF-8, `None` when not), `temp_dir`
 (`TMPDIR`, else `/tmp`) and `current_dir`, which follow. `Host`'s part,
-[`StdEnv`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.StdEnv.html), is
-`std::env`, each call told to its kernel. [`NoEnv`](https://docs.rs/worldports/0.3.0/worldports/struct.NoEnv.html) has no
+`StdEnv`, is
+`std::env`, each call told to its kernel. `NoEnv` has no
 variables and no arguments, and `/` as its working directory. Chapter [01](01-worlds.md)'s first
 usage example writes a test environment in fifteen lines.
 
 There is no `set_var`. A variable a child needs is given to the child when it is spawned: a
-[`Command`](https://docs.rs/worldports/0.3.0/worldports/struct.Command.html)'s
-[`CommandEnv`](https://docs.rs/worldports/0.3.0/worldports/struct.CommandEnv.html) says whether
+`Command`'s
+`CommandEnv` says whether
 to start from the parent's variables or from none (`clear`), which to `set` and which to
 `remove`, and with the `serde` feature it deserialises (from YAML, say, with a serde format
 crate):
@@ -810,17 +812,17 @@ fails with ``Incoherence { rule: 8, what: "`object_of` answered a token of anoth
 
 ## 7. Further reading
 
-- [`Port`](https://docs.rs/worldports/0.3.0/worldports/trait.Port.html),
-  [`Endpoint`](https://docs.rs/worldports/0.3.0/worldports/trait.Endpoint.html),
-  [`Table`](https://docs.rs/worldports/0.3.0/worldports/trait.Table.html),
-  [`Store`](https://docs.rs/worldports/0.3.0/worldports/trait.Store.html), and `Host`'s
-  [`Live`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.Live.html).
-- [`Shm`](https://docs.rs/worldports/0.3.0/worldports/trait.Shm.html) and
-  [`PosixShm`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.PosixShm.html);
-  [`Loader`](https://docs.rs/worldports/0.3.0/worldports/trait.Loader.html), its `# Safety` and
-  coherence rules, and [`DlLoader`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.DlLoader.html);
-  [`Env`](https://docs.rs/worldports/0.3.0/worldports/trait.Env.html) and
-  [`CommandEnv`](https://docs.rs/worldports/0.3.0/worldports/struct.CommandEnv.html).
+- `Port`,
+  `Endpoint`,
+  `Table`,
+  `Store`, and `Host`'s
+  `Live`.
+- `Shm` and
+  `PosixShm`;
+  `Loader`, its `# Safety` and
+  coherence rules, and `DlLoader`;
+  `Env` and
+  `CommandEnv`.
 - In this guide: [01 Worlds and their parts](01-worlds.md) for the smallest world;
   [14 Cells](14-cells.md) for keeping a `Library` per world; [07 Processes and signals](07-processes-signals.md) for spawning children
   and passing descriptors; [08 Heterogeneous hosts](08-heterogeneous.md) for vendor libraries;

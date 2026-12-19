@@ -1,13 +1,13 @@
 # worldports-host
 
-The reference implementation of the [worldports](https://docs.rs/worldports) contract: `Host`, the
+The reference implementation of the [worldports](https://github.com/serle/worldports/tree/main/crates/worldports) contract: `Host`, the
 production world, whose parts are the real clock, system calls, files, network, threads,
 randomness, child processes, signals, environment, shared memory and dynamic loader of a Linux
 7.0+ machine, and the helpers a test uses to replace one of them.
 
 > **Status: experimental.** worldports is under active development, and its API changes often.
 > Expect breaking changes in any 0.x release until 1.0. If you depend on it now, pin an exact
-> version (`worldports-host = "=0.3.0"`).
+> commit (`rev = ".."` beside `git`).
 
 Use it in place of calling `std` and `libc` directly: production makes the same calls, and a test
 can stop the clock, fail one `fsync` or replace the files, in the same program.
@@ -546,14 +546,14 @@ answer the `openat`'s error and change nothing.
 
 ## Roadmap
 
-Async support is coming. 0.3 is the sans-IO, caller-driven base (plain calls that never block,
+Async support is coming. What is here now is the sans-IO, caller-driven base (plain calls that never block,
 `_by` deadlines, the epoll poller and the `io_uring` ring); an async face over the same worlds
 comes in a later release.
 
 ## Links
 
-[API documentation](https://docs.rs/worldports-host) ·
-[worldports](https://docs.rs/worldports), the contract ·
+API documentation: `cargo doc -p worldports-host --open` ·
+[worldports](https://github.com/serle/worldports/tree/main/crates/worldports), the contract ·
 [the guide](https://github.com/serle/worldports/blob/main/docs/guide/README.md) ·
 [CHANGELOG.md](https://github.com/serle/worldports/blob/main/CHANGELOG.md)
 

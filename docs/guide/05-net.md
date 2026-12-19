@@ -139,31 +139,31 @@ reads the value.
 
 ### 3a. Sockets, and calls that never wait
 
-[`Net`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html) is reached as `w.net()`. Its
+`Net` is reached as `w.net()`. Its
 sockets are associated types (`TcpStream`, `UdpSocket`, `UnixStream`, `UnixSeqpacket`, and a
 listener for each stream kind), each an inert handle: `send`, `recv` and every other call are
 part methods taking `&impl AsSocket<Self>`, so one method serves every family, and a file passed
 where a socket is wanted is a compile error. A socket closes when it is dropped.
 
 Every call that can have nothing yet answers `Ok(None)` for it:
-[`recv`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.recv),
-[`send`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.send) (a full send
-buffer), [`tcp_accept`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.tcp_accept)
+`recv`,
+`send` (a full send
+buffer), `tcp_accept`
 (no connection queued), and the rest. Each has its
-[`_by`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.recv_by) form. Two calls
+`_by` form. Two calls
 are nothing but a wait, so they exist only as `_by`:
-[`tcp_connect_by`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.tcp_connect_by)
-and [`resolve_by`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.resolve_by).
+`tcp_connect_by`
+and `resolve_by`.
 `send_by` answers the count it sent, which may be short; there is no "send everything" form,
 because one that stopped at its deadline mid-buffer would lose the count, and a stream cannot be
 resumed without it.
 
 **How `Host` keeps the promise.** `Host`'s network,
-[`LibcNet`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.LibcNet.html), makes every
+`LibcNet`, makes every
 socket `SOCK_NONBLOCK | SOCK_CLOEXEC`, passes `MSG_DONTWAIT` on every byte call and `MSG_NOSIGNAL`
 on every send, and turns the kernel's `EAGAIN` into `Ok(None)`. *What goes wrong without the
 per-call flag:* a descriptor the program did not make (a vendor library's socket, borrowed as a
-[`LibraryFd`](https://docs.rs/worldports/0.3.0/worldports/struct.LibraryFd.html)) may be
+`LibraryFd`) may be
 blocking, and a plain `recv` on it would sleep. *What goes wrong without `MSG_NOSIGNAL`:* a send
 to a closed peer raises `SIGPIPE`, which ends the process; with it, the send answers
 `BrokenPipe`.
@@ -188,31 +188,31 @@ Notice that the socket's own mode did not change: only this call was told not to
 Two kinds of descriptor cannot be protected by a per-call flag, because their calls take none: a
 listening socket (`accept4` has no no-wait flag) and an eventfd (its `write`). So a world's
 listeners stay non-blocking, and
-[`Os::fcntl_setfl`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#method.fcntl_setfl)
+`Os::fcntl_setfl`
 refuses to make one blocking with `InvalidInput`. [02](02-waiting.md) tells that story.
 
 ### 3b. Messages and their metadata
 
-[`send_msg`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.send_msg) takes a
-[`SendMsg`](https://docs.rs/worldports/0.3.0/worldports/struct.SendMsg.html): the bytes, and a
-[`SendMeta`](https://docs.rs/worldports/0.3.0/worldports/struct.SendMeta.html) with the
-destination, the source address, the [`Ecn`](https://docs.rs/worldports/0.3.0/worldports/enum.Ecn.html)
+`send_msg` takes a
+`SendMsg`: the bytes, and a
+`SendMeta` with the
+destination, the source address, the `Ecn`
 mark and the GSO segment size.
-[`recv_msg`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.recv_msg) fills a
-[`RecvMsg`](https://docs.rs/worldports/0.3.0/worldports/struct.RecvMsg.html): the buffer, and a
-[`RecvMeta`](https://docs.rs/worldports/0.3.0/worldports/struct.RecvMeta.html) with the sender,
+`recv_msg` fills a
+`RecvMsg`: the buffer, and a
+`RecvMeta` with the sender,
 the address it was sent to, the ECN mark, the GRO stride, whether the datagram was cut short, and
 the two receive stamps.
 
 The receiver asks for what it wants when it makes the socket, with
-[`SockOpt`](https://docs.rs/worldports/0.3.0/worldports/enum.SockOpt.html) values applied before
+`SockOpt` values applied before
 the bind: `PktInfo(true)` for the destination address, `RecvTos(true)` for the ECN mark,
 `UdpGro(true)` for coalescing, and `Timestamping(flags)` for the stamps. The same enum carries
 the options a stream needs: `ReusePort(true)` lets several sockets bind one port, the kernel
 spreading connections between them; `KeepAlive(Some(idle))` probes a quiet TCP connection after
 `idle`; and `TcpUserTimeout(d)` drops a connection whose sent data has gone unacknowledged for
 `d`, so a dead peer is noticed within a bound.
-[`TimestampFlags`](https://docs.rs/worldports/0.3.0/worldports/struct.TimestampFlags.html) says
+`TimestampFlags` says
 which: `RX_SOFTWARE | SOFTWARE` for the kernel's receive stamp, `TX_SOFTWARE` for a transmit stamp,
 `RX_HARDWARE | RAW_HARDWARE` for the card's, and `OPT_ID` to number each send so a stamp names the
 send it is for. `SockOpt` is one typed enum, so a wrong-sized option value cannot be written.
@@ -235,8 +235,8 @@ stamp with `os.clock_gettime(WallClockId::Realtime)`, another wall-clock reading
 
 ### 3c. Batches
 
-[`send_batch`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.send_batch) and
-[`recv_batch`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.recv_batch) are
+`send_batch` and
+`recv_batch` are
 `sendmmsg(2)` and `recvmmsg(2)`: many messages, one system call. Each answers the count of
 messages moved, and each received message's length is in its `meta.len`. A batch and GSO are
 two ways to the same saving: the batch moves several messages of any sizes, GSO moves one buffer
@@ -244,11 +244,11 @@ cut into equal datagrams. On the ring, the batch is many operations per submit (
 
 ### 3d. The error queue
 
-[`recv_errqueue`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.recv_errqueue)
+`recv_errqueue`
 takes the next report of the sender's error queue, a `TxReport`, or `Ok(None)` when there is
 none. A report is one of two kinds:
 
-- `TxReport::Stamp`, a transmit stamp ([`TxStamp`](https://docs.rs/worldports/0.3.0/worldports/struct.TxStamp.html)),
+- `TxReport::Stamp`, a transmit stamp (`TxStamp`),
   with `SockOpt::Timestamping` on;
 - `TxReport::ZeroCopyDone { sends, copied }`, with `SockOpt::ZeroCopy` on: the sends made with
   `SendFlags::ZEROCOPY` (in `SendMeta::flags`) numbered `sends.first` to `sends.last` are done,
@@ -272,7 +272,7 @@ decided:
 
 ### 3e. Names with a deadline: `resolve_by`
 
-[`resolve_by(host, port, deadline)`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.resolve_by)
+`resolve_by(host, port, deadline)`
 answers the host's addresses in the resolver's order, `Ok(None)` at the deadline, and `NotFound`
 for a name that does not exist.
 
@@ -298,7 +298,7 @@ free that memory when it returns.
 
 `Host` holds each lookup in one heap block that glibc alone writes while the lookup runs, frees it
 only once glibc's own status says it is done, and counts the abandoned lookups still running in
-[`NetStats::resolve_leaks`](https://docs.rs/worldports/0.3.0/worldports/struct.NetStats.html).
+`NetStats::resolve_leaks`.
 One more trap remains: glibc's resolver lock has no fork handler, so a child forked while another
 thread held it would wait for ever in its first lookup. In a child forked (without `exec`) from a
 process that has started a lookup, `resolve_by` answers `Forked` at once; a child of a process
@@ -314,13 +314,13 @@ and one needs a privilege: `devlink_eswitch_mode` is `PermissionDenied` without 
 
 | Call | Kernel request | Answers |
 |---|---|---|
-| [`interfaces()`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.interfaces), `if_nametoindex(name)` | `getifaddrs(3)`, `if_nametoindex(3)` | every interface and its addresses; an index for `SockOpt::MulticastJoin` |
-| [`rtnl_getlink(name)`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.rtnl_getlink) | `RTM_GETLINK` | [`Link`](https://docs.rs/worldports/0.3.0/worldports/struct.Link.html): MTU, state, carrier, queue counts, speed |
+| `interfaces()`, `if_nametoindex(name)` | `getifaddrs(3)`, `if_nametoindex(3)` | every interface and its addresses; an index for `SockOpt::MulticastJoin` |
+| `rtnl_getlink(name)` | `RTM_GETLINK` | `Link`: MTU, state, carrier, queue counts, speed |
 | `ethtool_drvinfo`, `ethtool_channels`, `ethtool_ring_sizes` | `ETHTOOL_G*` | the driver and firmware; queue counts; ring sizes |
-| [`ethtool_ts_info(name)`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.ethtool_ts_info) | `ETHTOOL_GET_TS_INFO` | which stamps the card makes, and its PHC's index |
-| [`rdma_sys_get()`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.rdma_sys_get), `rdma_dev_get(dev)` | `RDMA_NLDEV_CMD_*` | the RDMA core's settings; a device and its ports, with each port's network device |
-| [`dcb_get(name)`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.dcb_get) | `RTM_GETDCB` | data-centre bridging: PFC (priority flow control: which traffic priorities pause rather than drop, which lossless RoCE needs), ETS (enhanced transmission selection: each priority group's share of the link's bandwidth), the priority table |
-| [`phc_open(name)`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html#method.phc_open), `phc_gettime`, `phc_offset` | `/dev/ptpN`, read only | the card's clock, and its offset from the wall clock (the narrowest of up to 25 samples) |
+| `ethtool_ts_info(name)` | `ETHTOOL_GET_TS_INFO` | which stamps the card makes, and its PHC's index |
+| `rdma_sys_get()`, `rdma_dev_get(dev)` | `RDMA_NLDEV_CMD_*` | the RDMA core's settings; a device and its ports, with each port's network device |
+| `dcb_get(name)` | `RTM_GETDCB` | data-centre bridging: PFC (priority flow control: which traffic priorities pause rather than drop, which lossless RoCE needs), ETS (enhanced transmission selection: each priority group's share of the link's bandwidth), the priority table |
+| `phc_open(name)`, `phc_gettime`, `phc_offset` | `/dev/ptpN`, read only | the card's clock, and its offset from the wall clock (the narrowest of up to 25 samples) |
 | `xdp_features(ifindex)`, `ethtool_rings(name)`, `ethtool_features(name)` | `NETDEV_CMD_DEV_GET`, `ETHTOOL_MSG_RINGS_GET`, `ETHTOOL_MSG_FEATURES_GET` | what `AF_XDP` can use on the card; its ring sizes and header split; its offloads |
 | `devlink_ports()`, `devlink_info(handle)`, `devlink_eswitch_mode(handle)` | `DEVLINK_CMD_*_GET` | the card's ports and what each stands for; its firmware versions; its e-switch's mode |
 
@@ -369,7 +369,7 @@ yet, `Some(0)` the peer closed.
 **A datagram's metadata, and its transmit stamp.** A sender marks a quote ECN-capable and asks
 for a transmit stamp; the receiver reads the sender, the destination, the mark and the kernel's
 receive stamp. Two names in it: `OPT_TSONLY` asks the error queue to carry the stamp alone, not a
-copy of the packet; and [`NetAddr`](https://docs.rs/worldports/0.3.0/worldports/enum.NetAddr.html)
+copy of the packet; and `NetAddr`
 is a socket's address of any family (`Ip`, `Unix` for a path, `UnixAbstract`, `Unnamed`), which
 the closure `ip` unwraps to its IP form.
 
@@ -544,14 +544,14 @@ here" rather than as a mismatch.
 
 ## 7. Further reading
 
-- docs.rs: [`Net`](https://docs.rs/worldports/0.3.0/worldports/trait.Net.html),
-  [`SockOpt`](https://docs.rs/worldports/0.3.0/worldports/enum.SockOpt.html),
-  [`SendMeta`](https://docs.rs/worldports/0.3.0/worldports/struct.SendMeta.html),
-  [`RecvMeta`](https://docs.rs/worldports/0.3.0/worldports/struct.RecvMeta.html),
-  [`TxStamp`](https://docs.rs/worldports/0.3.0/worldports/struct.TxStamp.html),
-  [`NetStats`](https://docs.rs/worldports/0.3.0/worldports/struct.NetStats.html),
-  [`LibraryFd`](https://docs.rs/worldports/0.3.0/worldports/struct.LibraryFd.html),
-  [`LibcNet`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.LibcNet.html).
+- docs.rs: `Net`,
+  `SockOpt`,
+  `SendMeta`,
+  `RecvMeta`,
+  `TxStamp`,
+  `NetStats`,
+  `LibraryFd`,
+  `LibcNet`.
 - In this guide: [02 The waiting rule](02-waiting.md) for the waiting rule, `poll` and the poller
   (section 4);
   [03 Time](03-time.md) for `Timestamp` against `WallTime`; [06 The ring](06-ring.md) for

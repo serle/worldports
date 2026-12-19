@@ -375,9 +375,9 @@ default) in `crates/worldports/src/world/<part>`, its call marker in `site`, its
 - In this guide: [01 Worlds and their parts](01-worlds.md) for `Kernel`;
   [12 Staying in the world](12-staying-in-the-world.md) for the world-lint list;
   [17 Conformance](17-conformance.md) for the cases and the `outside` world.
-- docs.rs: [worldports](https://docs.rs/worldports/0.3.0/worldports/),
-  [worldports-host](https://docs.rs/worldports-host/0.3.0/worldports_host/),
-  [`RAW_CALLS`](https://docs.rs/worldports-host/0.3.0/worldports_host/constant.RAW_CALLS.html).
+- docs.rs: worldports,
+  worldports-host,
+  `RAW_CALLS`.
 - The tools the lanes use: [cargo-hack](https://github.com/taiki-e/cargo-hack),
   [cargo-deny](https://github.com/EmbarkStudios/cargo-deny), [nextest](https://nexte.st),
   [loom](https://github.com/tokio-rs/loom) and [Miri](https://github.com/rust-lang/miri).

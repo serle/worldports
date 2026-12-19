@@ -100,7 +100,7 @@ disallowed-types = [
 
 It is generated, never edited by hand. The generator (`cargo xtask lint-list` in the repository)
 builds it from two sources: the table of every raw call worldports-host itself makes
-([`RAW_CALLS`](https://docs.rs/worldports-host/0.3.0/worldports_host/constant.RAW_CALLS.html)),
+(`RAW_CALLS`),
 and a table of the other ambient inputs (the clocks, randomness, threads, std's locks and
 channels, the environment, CPU feature detection, the dynamic linker). The dynamic linker's
 calls (`libc::dlopen`, `dlsym` and the rest, `libloading`'s `Library`) are in the second table:
@@ -112,12 +112,9 @@ cannot find it.
 
 ### 3b. Merging it into a crate
 
-**Where to get the list.** `world-lint.toml` is part of the published `worldports` package, at its
-root, so it is on disk once Cargo has fetched the crate: in Cargo's registry sources,
-`$CARGO_HOME/registry/src/<index>/worldports-0.3.0/world-lint.toml` (`$CARGO_HOME` is `~/.cargo`
-unless set). The same file is in the repository at
+**Where to get the list.** `world-lint.toml` is in the repository at
 [`crates/worldports/world-lint.toml`](https://github.com/serle/worldports/blob/main/crates/worldports/world-lint.toml);
-take it from the tag of the release you depend on, so the list matches the API. 0.3 offers no
+take it at the commit your `Cargo.lock` holds, so the list matches the API. There is no
 command that does the merge for you: it is a copy, redone at each upgrade.
 
 Clippy reads one `clippy.toml`, the one beside the crate's `Cargo.toml` or in a directory above
@@ -150,7 +147,7 @@ disallowed-macros = [
            ├── Cargo.toml
            └── src/            code written against W: World, linted by ../../clippy.toml
 
-   from: $CARGO_HOME/registry/src/<index>/worldports-0.3.0/world-lint.toml   (copied, not linked)
+   from: crates/worldports/world-lint.toml in the repository   (copied, not linked)
 ```
 
 A crate that needs different settings from its neighbours (the binary, say) gets its own
@@ -296,7 +293,7 @@ cycle-counter reads that bypass the kernel fault. A call that is not the world's
 with a report naming the call, the seed and the schedule, so it replays.
 
 The contract has a place for that ending:
-[`RunEnd::Stopped`](https://docs.rs/worldports/0.3.0/worldports/conformance/enum.RunEnd.html)
+`RunEnd::Stopped`
 covers "made a call the simulator traps" (chapter [15](15-simulation.md),
 chapter [17](17-conformance.md)). What such a trap cannot see either (an instruction like
 `rdrand` that no fault exists for, memory a device writes, the AArch64 counter register reads) is
@@ -355,7 +352,7 @@ assert_eq!(tally.seen.load(Ordering::Relaxed), 1);
 assert_eq!(tally.last, clock.now()); // the test's clock, which moved only when told
 ```
 
-Notice that [`AtomicOf<W, u64>`](https://docs.rs/worldports/0.3.0/worldports/type.AtomicOf.html)
+Notice that `AtomicOf<W, u64>`
 names neither `Atomic` nor `AtomicU64`, so the lint stays quiet, though on `Host` it is the same
 type: the lint is about what code names, and code that names the
 world's alias asks the world.
@@ -420,10 +417,10 @@ static is ever rewritten to use the world's type, the `expect` warns and is remo
 - The list: `crates/worldports/world-lint.toml` in the
   [repository](https://github.com/serle/worldports), and its generator,
   `xtask/src/world_lint.rs`.
-- docs.rs: [`RAW_CALLS`](https://docs.rs/worldports-host/0.3.0/worldports_host/constant.RAW_CALLS.html),
-  [`AtomicOf`](https://docs.rs/worldports/0.3.0/worldports/type.AtomicOf.html),
-  [`AtomicWord`](https://docs.rs/worldports/0.3.0/worldports/trait.AtomicWord.html),
-  [`RunEnd`](https://docs.rs/worldports/0.3.0/worldports/conformance/enum.RunEnd.html).
+- docs.rs: `RAW_CALLS`,
+  `AtomicOf`,
+  `AtomicWord`,
+  `RunEnd`.
 - In this guide: [13 Threads](13-threads.md) for the world's atomics and locks;
   [15 Simulation](15-simulation.md) for what a simulator schedules;
   [17 Conformance](17-conformance.md) for the seam a simulator implements.

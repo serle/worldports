@@ -3,12 +3,12 @@
 Every trait in worldports is open: a test double can replace one part, and a simulator can
 implement the whole world. This chapter is about doing that and knowing it is right. It covers
 writing one part or a whole world, the **conformance cases** in
-[`worldports::conformance`](https://docs.rs/worldports/0.3.0/worldports/conformance/index.html)
+`worldports::conformance`
 that check a world's answers against the contract, the list the suite keeps of them, the
-[`Breach`](https://docs.rs/worldports/0.3.0/worldports/conformance/enum.Breach.html) a failing case
+`Breach` a failing case
 reports, how to run the cases (including the ones that fork, through a
-[`Forker`](https://docs.rs/worldports/0.3.0/worldports/conformance/trait.Forker.html)), and the
-[`Simulator`](https://docs.rs/worldports/0.3.0/worldports/conformance/trait.Simulator.html) seam
+`Forker`), and the
+`Simulator` seam
 for the cases only a simulator can run.
 
 -----
@@ -75,7 +75,7 @@ factory's.
 A part is a type that implements its trait and is `Clone + Send + Sync` (it is its own handle: a
 part that keeps state shares it behind an `Arc`). Three rules make it fit into a world:
 
-- **It is [`Scheduled`](https://docs.rs/worldports/0.3.0/worldports/trait.Scheduled.html) by the
+- **It is `Scheduled` by the
   world's `Threads`.** A part that never blocks a thread in the kernel is scheduled by every
   `Threads`, and says so in one line: `impl<T: Threads> Scheduled<T> for MyPart {}`. Without the
   bound, a part that blocks in the kernel could sit beside a simulator's threads and hang a run
@@ -90,7 +90,7 @@ A part goes into a world through `parts!`, which fills every other part with `Ho
 
 ### 3b. Writing a whole world
 
-A whole world implements [`World`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html):
+A whole world implements `World`:
 it names its parts as associated types and hands them out. The bounds on those associated types
 say which resources cross between parts (a file is a descriptor the system calls part can map, a
 child is a descriptor a poller can hold), so code generic over a world needs no bounds of its own.
@@ -98,7 +98,7 @@ For each part the world does not have, it names a stand-in: `NoFs`, `NoEnv`, `No
 `NoShm`, `NoLoader`, `NoRandom`, `NoThreads`, `NoProcesses`, `NoSignals`.
 
 **What there is to answer** is data in the contract crate.
-[`Part`](https://docs.rs/worldports/0.3.0/worldports/enum.Part.html) names the eleven parts,
+`Part` names the eleven parts,
 and `Part::OS.methods()` lists every method of the part's trait: its name, its entry name
 (`os.poll_by`, the name the sites, the catalogue and a breach use), and what the trait gives it
 when a world leaves it out. That is one of three: `Required` (nothing: the world writes it),
@@ -235,14 +235,14 @@ one call.
 ### 3d. Running them: the list, and what a world declares
 
 The suite lists its own cases, so a caller names none of them.
-[`conformance::cases::<W>()`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.cases.html)
+`conformance::cases::<W>()`
 is every case that takes only the world, `conformance::fork_cases::<W>()` the ones that fork,
 and `conformance::probe_cases::<W>()` the two that look at something the caller makes (below).
 `conformance::link_cases::<W>()` is the `AF_XDP` cases that move frames over a link: they take two
 ends of a link and the caller's way to steer a queue to a socket (`Served::xdp_link`), and are
 reported as not run without one ([19](19-af-xdp.md)).
 Each is a
-[`ListedCase`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.ListedCase.html),
+`ListedCase`,
 which says what the case needs before it is run:
 
 | Method | What it says |
@@ -259,7 +259,7 @@ which says what the case needs before it is run:
 
 A world that serves the whole contract loops over the list. A world that serves a subset
 **declares** the subset, once, as a
-[`Served`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.Served.html), and
+`Served`, and
 `served.check(&w)` runs the whole list against the declaration:
 
 ```text
@@ -285,7 +285,7 @@ A case is *declared served* when every part it needs is in `parts` and none of t
 requires is in `except`. The case is run either way. That is what keeps the declaration honest: a call the
 world forgot shows as `LeftOut`, and a declaration the world has outgrown shows as
 `ServedAfterAll`. The
-[`Report`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.Report.html) holds
+`Report` holds
 every case's outcome; `report.is_clean()` is true when none is one of the three failures, and
 the report prints its counts and a line for each failure.
 
@@ -382,14 +382,14 @@ simulator itself, through the `Simulator` trait:
 | `longest_input()` | the longest input a run carries; at least 64 KiB, the default |
 
 A case's program is a
-[`Program`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.Program.html): a plain
+`Program`: a plain
 function `fn(W, &str) -> Result<String, Breach>` that captures nothing, so a simulator that runs
 each run in a fresh process can name it there. What it needs travels as the text input, and what
 it saw comes back as text output or a `Breach` (chapter [15](15-simulation.md), section 3f).
 
-A run ends as a [`RunEnd`](https://docs.rs/worldports/0.3.0/worldports/conformance/enum.RunEnd.html),
+A run ends as a `RunEnd`,
 and every end carries the run's seed and its
-[`Schedule`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.Schedule.html):
+`Schedule`:
 `Finished` with the program's output; `Failed` with its breach, printed; `Panicked` with the
 payload of a panic that escaped the program; `Stopped` with each thread's call, for a run that
 could not progress, made a call the simulator traps, or (in a replay) departed from its schedule;
@@ -428,7 +428,7 @@ Notice that a case takes the world by reference and needs nothing else: no fixtu
 
 **A randomness part of your own, checked.** The first is a seeded double, which passes; the second
 fills with zeros, and the case names the rule it broke. A
-[`RandomStream`](https://docs.rs/worldports/0.3.0/worldports/struct.RandomStream.html) is a
+`RandomStream` is a
 reproducible stream of random draws, a pure function of its 32-byte seed; the `Random` part and its streams
 are taught in [09](09-memory-random.md).
 
@@ -697,18 +697,18 @@ check one it has never seen.
 
 ## 7. Further reading
 
-- docs.rs: [`conformance`](https://docs.rs/worldports/0.3.0/worldports/conformance/index.html),
-  [`Breach`](https://docs.rs/worldports/0.3.0/worldports/conformance/enum.Breach.html),
-  [`cases`](https://docs.rs/worldports/0.3.0/worldports/conformance/fn.cases.html),
-  [`ListedCase`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.ListedCase.html),
-  [`Served`](https://docs.rs/worldports/0.3.0/worldports/conformance/struct.Served.html),
-  [`Forker`](https://docs.rs/worldports/0.3.0/worldports/conformance/trait.Forker.html),
-  [`ChildEnd`](https://docs.rs/worldports/0.3.0/worldports/conformance/enum.ChildEnd.html),
-  [`Simulator`](https://docs.rs/worldports/0.3.0/worldports/conformance/trait.Simulator.html),
-  [`RunEnd`](https://docs.rs/worldports/0.3.0/worldports/conformance/enum.RunEnd.html),
-  [`World`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html),
-  [`Scheduled`](https://docs.rs/worldports/0.3.0/worldports/trait.Scheduled.html),
-  [`parts!`](https://docs.rs/worldports-host/0.3.0/worldports_host/macro.parts.html).
+- docs.rs: `conformance`,
+  `Breach`,
+  `cases`,
+  `ListedCase`,
+  `Served`,
+  `Forker`,
+  `ChildEnd`,
+  `Simulator`,
+  `RunEnd`,
+  `World`,
+  `Scheduled`,
+  `parts!`.
 - The repository: the conformance tests of `Host`, `parts! {}` and the `outside` world in
   `tests/world/world-tests/world/conformance.rs`, and the `outside` world itself in
   `tests/world/fixtures/outside`.

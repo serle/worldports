@@ -35,7 +35,7 @@ controls all of them at once.
 
 ## 2. The idea: a world is a bundle of parts
 
-A **world** is a value of a type that implements [`World`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html).
+A **world** is a value of a type that implements `World`.
 A **part** is one kind of door, with a trait of its own. The world names each part's type as an
 **associated type** (a type a trait asks its implementor to name, such as `Iterator::Item`) and
 hands the part out through an accessor.
@@ -88,7 +88,7 @@ Three properties make the bundle work.
   wait, and the compiler refuses that world. Chapters 13 and 15 explain why.
 
 A world's resource types have aliases, so a struct names what it holds without spelling out the
-part: [`FileOf<W>`](https://docs.rs/worldports/0.3.0/worldports/type.FileOf.html),
+part: `FileOf<W>`,
 `MappingOf<W>`, `TcpOf<W>`, `ChildOf<W>`, `MutexOf<W, T>` and the rest.
 
 There are four ways to get a world, from the most real to the least.
@@ -108,7 +108,7 @@ There are four ways to get a world, from the most real to the least.
 
 ### 3a. `Host`: the real machine at no cost
 
-[`Host`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.Host.html) is the production
+`Host` is the production
 world. It is zero-sized, and its value is a constant of the same name, so code reads
 `QuoteReader::in_world(Host)`. Most of its calls are the `std` call or the system call itself,
 `#[inline]`: on `Host`, `w.fs().read(p)` compiles to `std::fs::read(p)`. Its crate's README lists
@@ -120,7 +120,7 @@ clock it reads, a **process clock** (a clock with one instance for the whole pro
 `Host` reaches without storing it: the `ProcessClock` trait; chapter [03](03-time.md)), and `K` is the `Kernel` its system calls are made on
 (section 3e).
 
-A program's `main` calls [`Host::checked()`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.Host.html#method.checked)
+A program's `main` calls `Host::checked()`
 once. It refuses a kernel older than Linux 7.0 and a random generator not yet seeded, with a
 typed `StartupError`. *What goes wrong without it:* on a kernel older than 7.0 the program runs
 its calls anyway, and the first call that needs a newer kernel fails as that kernel fails it, far
@@ -141,9 +141,9 @@ let _pid = w.os().getpid();
 
 ### 3b. `parts!`: the real machine with some parts replaced
 
-[`parts!`](https://docs.rs/worldports-host/0.3.0/worldports_host/macro.parts.html) takes
+`parts!` takes
 `key: value` pairs, each key a part's accessor, and fills every part not named with `Host`'s. It
-writes a [`Parts`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.Parts.html)
+writes a `Parts`
 value, a struct with one public field per part.
 
 | Key | Value | When left out |
@@ -172,15 +172,15 @@ names is refused where it is written: `parts! { env: 42 }` fails with
 ### 3c. Stand-ins: parts for a world that has none
 
 A **stand-in** is a part for a world that does not have that kind of door. The contract ships one
-per part: [`NoFs`](https://docs.rs/worldports/0.3.0/worldports/struct.NoFs.html), `NoEnv`,
-[`NoOs`](https://docs.rs/worldports/0.3.0/worldports/struct.NoOs.html), `NoNet`, `NoShm`,
+per part: `NoFs`, `NoEnv`,
+`NoOs`, `NoNet`, `NoShm`,
 `NoLoader`, `NoRandom`, `NoProcesses`, `NoSignals` and
-[`NoThreads`](https://docs.rs/worldports/0.3.0/worldports/struct.NoThreads.html).
+`NoThreads`.
 
 - A call that can fail answers `ErrorKind::Unsupported`.
 - A call that cannot fail answers empty: `NoEnv` has no variables, `NoOs` answers a machine of one
   process (IDs of 1, the user `nobody`, 4096-byte pages, no CPU features).
-- Their resources are [`Never`](https://docs.rs/worldports/0.3.0/worldports/struct.Never.html), a
+- Their resources are `Never`, a
   type with no values, so every method on one is unreachable.
 - `NoThreads` is a world of one thread: `spawn` is refused, and the locks still work, because one
   thread can always take a lock it does not hold.
@@ -197,7 +197,7 @@ read them as boilerplate now, and their chapters later:
 
 - `cached`, `cached_by` and `install` keep values made once per world (a parsed configuration,
   say), each in a static `WorldCell`. A world forwards them to a
-  [`Cells`](https://docs.rs/worldports/0.3.0/worldports/struct.Cells.html), the table those
+  `Cells`, the table those
   values live in, which it owns: `Cells::new()` gives a world values of its own (chapter
   [14](14-cells.md)).
 - `Endpoint<P>` and `Store<T>` name the program's own clients: an endpoint for each
@@ -311,33 +311,33 @@ A world can be replaced at two levels.
                                       Linux, or your wrapper around it
 ```
 
-[`Kernel`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.Kernel.html) is a trait in
+`Kernel` is a trait in
 `worldports-host` with one method per system call `Host`'s typed parts make, named after the call
 (`mmap`, `munmap`, `memfd_create`, `statx`, …). Every method has a default: the real call.
-[`Linux`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.Linux.html) is the kernel
+`Linux` is the kernel
 with nothing overridden, and `Host`'s default. A wrapper overrides only the calls it changes, and
-[`Host::with_kernel(k)`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.Host.html#method.with_kernel)
+`Host::with_kernel(k)`
 builds `Host` over it. The seam exists for three jobs.
 
 - **Fault injection with the real code paths.** "The second `munmap` fails with `ENOMEM`" is a
   few lines: `enter` refuses the call. `Host`'s own logic above it still runs, so the test checks
   the code the program will really execute. A refused `munmap` gives the mapping back, still
-  mapped, through its [`HandBackError`](https://docs.rs/worldports/0.3.0/worldports/struct.HandBackError.html):
+  mapped, through its `HandBackError`:
   an error that carries the value the refused call was given, so the caller keeps it rather than
   lose it. `enter` reaches the system-call part's typed calls, its waits on descriptors and rings included,
   and every call of the files part (the end of this section says what it does not reach). `RAW_CALLS`, below, names every
   call it reaches. [11](11-calls.md) shows faulting in full, and the tool for an answer that is no
   error.
 - **Accounting.** Each typed call tells its kernel it starts, `enter`, with a
-  [`TypedCall`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.TypedCall.html) that
+  `TypedCall` that
   holds its **catalogue entry** (`os.munmap`, the stable name of the typed call) and can describe
   its arguments, and how it ended, `leave`. A kernel
   that records them is a journal of every system call the program made, in order.
 - **Refusing the real machine.** `admits_real(call: RawCall) -> bool` is the one method with no
-  default. [`RawCall`](https://docs.rs/worldports-host/0.3.0/worldports_host/enum.RawCall.html)
+  default. `RawCall`
   names each raw call (`MemfdCreate`, `Ppoll`, `StdFile` for `std::fs`'s calls, …). A simulator's
   kernel answers `false`, so a call it forgot to override answers `Unsupported` carrying a
-  [`RefusedCall`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.RefusedCall.html),
+  `RefusedCall`,
   instead of quietly reaching the real kernel. `RAW_CALLS` lists, for each catalogue entry, the
   raw calls it may make, so a simulator's tests can check it overrides every one.
 
@@ -354,7 +354,7 @@ trusted; the trait's `# Safety` section lists each promise. Two rules cover near
   and its drop would unmap the range again, perhaps someone else's by then. It answers `Ok` and
   records the fault, or ends the process as a crash would.
 
-**Why every `Kernel` is also a `SiteObserver`.** A [`SiteObserver`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.SiteObserver.html)
+**Why every `Kernel` is also a `SiteObserver`.** A `SiteObserver`
 is told when the program enters a labelled call (a call it named with `w.at(site)`) and when it
 reaches a labelled point. `Kernel` requires it so that one value can both observe a site and fault
 the calls made there; every method has a default that does nothing, which is why the examples
@@ -565,15 +565,15 @@ Notice that the error names the raw call, so a simulator's author learns which c
 
 ## 7. Further reading
 
-- [`World`](https://docs.rs/worldports/0.3.0/worldports/trait.World.html), its associated types
+- `World`, its associated types
   and the resource aliases.
-- [`Host`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.Host.html),
-  [`parts!`](https://docs.rs/worldports-host/0.3.0/worldports_host/macro.parts.html) and
-  [`Parts`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.Parts.html).
-- [`Kernel`](https://docs.rs/worldports-host/0.3.0/worldports_host/trait.Kernel.html), with its
-  full `# Safety` list, [`RawCall`](https://docs.rs/worldports-host/0.3.0/worldports_host/enum.RawCall.html)
-  and [`RAW_CALLS`](https://docs.rs/worldports-host/0.3.0/worldports_host/constant.RAW_CALLS.html).
-- [`Reach`](https://docs.rs/worldports/0.3.0/worldports/struct.Reach.html); the full story is in
+- `Host`,
+  `parts!` and
+  `Parts`.
+- `Kernel`, with its
+  full `# Safety` list, `RawCall`
+  and `RAW_CALLS`.
+- `Reach`; the full story is in
   [04 Files](04-files.md).
 - In this guide: [02 The waiting rule](02-waiting.md), which every part's calls follow;
   [13 Threads](13-threads.md) and [15 Simulation](15-simulation.md) for `Scheduled`;

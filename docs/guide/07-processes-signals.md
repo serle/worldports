@@ -94,7 +94,7 @@ rather than being pulled out of their chair mid-sentence.
 
 ### 3a. `Command`: what a child runs, as plain data
 
-A [`Command`](https://docs.rs/worldports/0.3.0/worldports/struct.Command.html) is a value with
+A `Command` is a value with
 public fields: the program, its arguments, its environment (the world's `Env` part's variables,
 with `set` and `remove`; on `Host` the process's own, in a `parts!` world with a replaced `env` the
 replaced one; chapter [10](10-other-parts.md), section 3g),
@@ -111,29 +111,29 @@ Rules, each with what goes wrong without it:
   and a missing program is `NotFound` before anything runs. A search on the parent's real `PATH`
   would be wrong for a command that sets its own, and invisible to a simulated world.
 - **Only the standard streams and the descriptors passed in `pass` cross into the child**, each at
-  the number its [`ChildFd`](https://docs.rs/worldports/0.3.0/worldports/struct.ChildFd.html) names
+  the number its `ChildFd` names
   (3 or above, each once). Without it, a descriptor a C library opened without close-on-exec keeps
   a socket or a pipe open in a program that knows nothing of it.
 - **The child starts with every signal at its default and an empty mask.** The kernel's `execve`
   resets only *caught* signals and keeps *ignored* ones, and Rust's runtime ignores `SIGPIPE`.
   Without the full reset, a filter writing into a closed pipe would loop on `EPIPE` errors instead
   of ending quietly.
-- **The waits have deadlines.** A [`Stdio::Pipe`](https://docs.rs/worldports/0.3.0/worldports/enum.Stdio.html)
+- **The waits have deadlines.** A `Stdio::Pipe`
   gives the parent a non-blocking end (in
-  [`ChildPipes`](https://docs.rs/worldports/0.3.0/worldports/struct.ChildPipes.html)), read with the
+  `ChildPipes`), read with the
   waiting rule: `read` answers `Ok(None)` for "nothing yet" and `Ok(Some(0))` at end of file;
   `read_by` waits until a deadline.
 
 ### 3b. Spawning, and learning how it ended
 
-[`Processes::spawn`](https://docs.rs/worldports/0.3.0/worldports/trait.Processes.html#tymethod.spawn)
+`Processes::spawn`
 starts the command and answers the child and the parent's pipe ends. Its second argument, `pass`,
 is the list of extra descriptors to hand the child, each a `ChildFd` naming the number it gets
 there; `&[]` passes none. On `Host`
-([`LibcProcesses`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.LibcProcesses.html))
+(`LibcProcesses`)
 it is one `pidfd_spawn(3)`, glibc's `posix_spawn` that answers a pidfd.
 
-`wait` answers the child's [`ExitStatus`](https://docs.rs/worldports/0.3.0/worldports/enum.ExitStatus.html)
+`wait` answers the child's `ExitStatus`
 if it has ended (and reaps it), or `Ok(None)` while it runs; `wait_by` waits until a deadline.
 After a `Some`, every later call answers the same status. `pid` answers the number the child had
 at its start, kept for logs; nothing that acts on a child takes it.
@@ -166,7 +166,7 @@ learns the status:
 Without the state word, the supervisor and shutdown threads of section 1 would race for the
 kernel's one copy of the status. Without the kill on drop, a forgotten helper outlives its handle;
 to keep one running on purpose, the program calls `.leak()` on the handle (the
-[`Leak`](https://docs.rs/worldports/0.3.0/worldports/trait.Leak.html) trait every resource
+`Leak` trait every resource
 implements: keep this open for the rest of the process, on purpose, where a world that counts its
 resources can see it), and nobody reaps it.
 
@@ -174,21 +174,21 @@ resources can see it), and nobody reaps it.
 
 A *worker* runs a function of this program in a child, rather than another program.
 `fork_worker_by::<M>(&req, deadline)` starts one: `M` is a type implementing
-[`WorkerMain<P>`](https://docs.rs/worldports/0.3.0/worldports/trait.WorkerMain.html), whose `main` is
-the worker's entry, and the [`WorkerRequest`](https://docs.rs/worldports/0.3.0/worldports/struct.WorkerRequest.html)
+`WorkerMain<P>`, whose `main` is
+the worker's entry, and the `WorkerRequest`
 carries bytes and descriptors. The answer is a child like any other, with one output pipe.
 
 - `P` is the processes part the worker is started through (`LibcProcesses` on `Host`): it fixes the
   types the request's descriptors arrive as in the worker.
 - `WorkerMain` names the world the worker runs in (`type World`), and its `main` receives that
-  world and a [`WorkerStart<P>`](https://docs.rs/worldports/0.3.0/worldports/struct.WorkerStart.html):
+  world and a `WorkerStart<P>`:
   the request's bytes (`data()`) and the worker's own copies of its descriptors.
 
 Forking a program that has many threads is dangerous (chapter [16](16-fork.md)): the child gets a
 copy of memory in which other threads may have held locks that nobody will ever release. So
 `Host`'s workers come from a **fork server**, a process forked *before `main`*, while the program
 still had one thread. The program places its constructor once, with
-[`enable_workers!`](https://docs.rs/worldports-host/0.3.0/worldports_host/macro.enable_workers.html).
+`enable_workers!`.
 
 ```text
   before main (one thread)          main, many threads
@@ -290,7 +290,7 @@ Set it once at start-up, before any thread starts a child.
 
 ## 4. How worldports does it: signals
 
-[`Signals::subscribe(sig)`](https://docs.rs/worldports/0.3.0/worldports/trait.Signals.html#tymethod.subscribe)
+`Signals::subscribe(sig)`
 answers a subscription. `recv` answers how many deliveries arrived since the last take (at least
 one) or `Ok(None)`; `recv_by` waits until a deadline. Standard signals *coalesce*, so two
 `SIGHUP`s sent close together may arrive as one: a count means "at least once", never "once per
@@ -298,7 +298,7 @@ send".
 
 ### 4a. On `Host`: a handler, 64 slots, an eventfd per slot
 
-[`LibcSignals`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.LibcSignals.html)
+`LibcSignals`
 keeps a table of 64 slots for the whole process. Each slot has a word (free, reserved, or claimed
 for one signal with a count) and an eventfd. The handler, installed at a signal's first
 subscription, does only async-signal-safe work:
@@ -351,7 +351,7 @@ the child's number later; `kill`, `killpg` and `tgkill` take a `Pid`, a `Pgid` a
 other cases. A program that needs a handler of its own uses the `unsafe` `sigaction`, whose
 `# Safety` section states what its handler may do. To ask before subscribing what the process
 does with a signal now, call
-[`disposition(sig)`](https://docs.rs/worldports/0.3.0/worldports/trait.Signals.html#tymethod.disposition):
+`disposition(sig)`:
 its default action, ignored, or a handler. A program started under `nohup` finds `SIGHUP`
 ignored, and should leave it so rather than subscribe.
 
@@ -559,14 +559,14 @@ bytes.
 
 ## 8. Further reading
 
-- docs.rs: [`Processes`](https://docs.rs/worldports/0.3.0/worldports/trait.Processes.html),
-  [`Command`](https://docs.rs/worldports/0.3.0/worldports/struct.Command.html),
-  [`WorkerMain`](https://docs.rs/worldports/0.3.0/worldports/trait.WorkerMain.html),
-  [`WorkerError`](https://docs.rs/worldports/0.3.0/worldports/enum.WorkerError.html),
-  [`Signals`](https://docs.rs/worldports/0.3.0/worldports/trait.Signals.html),
-  [`LibcProcesses`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.LibcProcesses.html),
-  [`LibcSignals`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.LibcSignals.html),
-  [`enable_workers!`](https://docs.rs/worldports-host/0.3.0/worldports_host/macro.enable_workers.html).
+- docs.rs: `Processes`,
+  `Command`,
+  `WorkerMain`,
+  `WorkerError`,
+  `Signals`,
+  `LibcProcesses`,
+  `LibcSignals`,
+  `enable_workers!`.
 - In this guide: [02 The waiting rule](02-waiting.md) for the waiting rule, `poll_by` and the
   poller; [16 Fork](16-fork.md) for
   what a forked child must not touch; [17 Conformance](17-conformance.md) for the processes and

@@ -86,12 +86,12 @@ the world, which is why the world reaches as far as it does.
 
 ### 3a. The device floor
 
-A [`DeviceFloor`](https://docs.rs/worldports/0.3.0/worldports/struct.DeviceFloor.html) names a
+A `DeviceFloor` names a
 device and the oldest kernel it runs. worldports ships one,
 `DeviceFloor::BLUEFIELD`, Linux 6.8. Code on the device starts with
-[`Host::checked_on(floor)`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.Host.html#method.checked_on)
+`Host::checked_on(floor)`
 instead of `Host::checked()`: it checks once that the running kernel is the floor or newer, and
-answers a `Host` over [`DeviceLinux`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.DeviceLinux.html),
+answers a `Host` over `DeviceLinux`,
 the real kernel that knows its floor.
 
 A device and a host of one architecture are one Rust target (both are `aarch64-unknown-linux-gnu`
@@ -113,7 +113,7 @@ Each call that needs a feature newer than the floor checks it before the system 
    Err(io::Error { kind: Unsupported, payload: BelowFloor { feature: F, floor } })
 ```
 
-| [`KernelFeature`](https://docs.rs/worldports/0.3.0/worldports/enum.KernelFeature.html) | Since | Below the floor |
+| `KernelFeature` | Since | Below the floor |
 |---|---|---|
 | `ThreadPidfd` | 6.9 | `Threads::spawn` takes its fallback: the join waits without the thread's own pidfd |
 | `PidfsIdentity` | 6.9 | `statx` of a pidfd is refused, since every pidfd would read as one inode |
@@ -121,17 +121,17 @@ Each call that needs a feature newer than the floor checks it before the system 
 | `PidfdExitInfo` (`PIDFD_GET_INFO`) | 6.15 | `wait` is refused when the status must be read back from the pidfd: a worker's, or a child something else reaped |
 | `WriteZeroes` (`FALLOC_FL_WRITE_ZEROES`) | 6.17 | an `fallocate` with `WRITE_ZEROES` is refused |
 
-[`BelowFloor::of(&e)`](https://docs.rs/worldports/0.3.0/worldports/struct.BelowFloor.html) reads the
+`BelowFloor::of(&e)` reads the
 refusal back out of an `io::Error`, so a caller can tell "this device's kernel is too old for
 this" from any other `Unsupported`. Without it, the `EINVAL` of section 1 would be the only clue.
 
 ### 3b. The processor's features, as a value
 
-[`Os::cpu_features()`](https://docs.rs/worldports/0.3.0/worldports/trait.Os.html#tymethod.cpu_features)
-answers a [`CpuFeatures`](https://docs.rs/worldports/0.3.0/worldports/struct.CpuFeatures.html): the
+`Os::cpu_features()`
+answers a `CpuFeatures`: the
 features the processor has and the kernel enabled, on a machine of one
-[`Arch`](https://docs.rs/worldports/0.3.0/worldports/enum.Arch.html). Each
-[`CpuFeature`](https://docs.rs/worldports/0.3.0/worldports/enum.CpuFeature.html) is named as std's
+`Arch`. Each
+`CpuFeature` is named as std's
 detection names it (`"avx2"`, `"sve2"`), and the enum holds both architectures' features on every
 target, so a test on an x86-64 laptop can declare an AArch64 machine.
 
@@ -156,7 +156,7 @@ the fallback path of section 1 runs only where the hardware happens to lack the 
 
 ### 3c. A vendor library's descriptor: `LibraryFd`
 
-A [`LibraryFd`](https://docs.rs/worldports/0.3.0/worldports/struct.LibraryFd.html) borrows a
+A `LibraryFd` borrows a
 descriptor a C library handed out, so every part of the world can name it: the poller, `poll`,
 the ring, and the network part's byte calls (it is a socket to every part). The raw number enters
 only through `unsafe { LibraryFd::borrow_raw(fd) }`, whose promise is that the library keeps it
@@ -188,7 +188,7 @@ vendor library from fakes (chapter [15](15-simulation.md)), and the fake hands i
 to borrow as `LibraryFd`, with the same `unsafe` promise. So each number must be a real open
 descriptor of the process: a kernel eventfd or socket the world made, which its parts know by its
 number. Each part's
-[`Descriptors::library_descriptor`](https://docs.rs/worldports/0.3.0/worldports/trait.Descriptors.html#tymethod.library_descriptor)
+`Descriptors::library_descriptor`
 maps the number back to the world's own descriptor, and a number the world never made is refused,
 never guessed at. A number the fake invented would break the caller's promise, whatever the
 world's parts did with it.
@@ -369,14 +369,14 @@ them on the device they are for:
 
 ## 7. Further reading
 
-- docs.rs: [`DeviceFloor`](https://docs.rs/worldports/0.3.0/worldports/struct.DeviceFloor.html),
-  [`BelowFloor`](https://docs.rs/worldports/0.3.0/worldports/struct.BelowFloor.html),
-  [`KernelFeature`](https://docs.rs/worldports/0.3.0/worldports/enum.KernelFeature.html),
-  [`CpuFeatures`](https://docs.rs/worldports/0.3.0/worldports/struct.CpuFeatures.html),
-  [`CpuFeature`](https://docs.rs/worldports/0.3.0/worldports/enum.CpuFeature.html),
-  [`LibraryFd`](https://docs.rs/worldports/0.3.0/worldports/struct.LibraryFd.html),
-  [`Host`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.Host.html),
-  [`DeviceLinux`](https://docs.rs/worldports-host/0.3.0/worldports_host/struct.DeviceLinux.html).
+- docs.rs: `DeviceFloor`,
+  `BelowFloor`,
+  `KernelFeature`,
+  `CpuFeatures`,
+  `CpuFeature`,
+  `LibraryFd`,
+  `Host`,
+  `DeviceLinux`.
 - In this guide: [03 Time](03-time.md) for the cycle counter on both architectures;
   [13 Threads](13-threads.md) for spawn, `join_by` and leaks; [05 Net](05-net.md) for the
   interface and device facts; [06 The ring](06-ring.md) for NVMe passthrough;
